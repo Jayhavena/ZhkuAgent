@@ -1,0 +1,249 @@
+package com.zhku.knowledge.retrieval.structured;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import com.zhku.knowledge.retrieval.structured.DashScopeRerankConfig.Protocol;
+import com.zhku.knowledge.retrieval.structured.RulePassageReranker.RerankOutcome;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.*;
+
+/**
+ * 阿里云百炼文本重排适配器合同测试：协议体、{@code instruct} 参数、超时与错误状态优雅降级。
+ */
+class DashScopeHttpRulePassageRerankerTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String DUMMY_KEY = "sk-test-rerank-secret-do-not-print";
+
+    private HttpServer server;
+    private int port;
+    private final AtomicReference<String> lastPath = new AtomicReference<>();
+    private final AtomicReference<String> lastAuth = new AtomicReference<>();
+    private final AtomicReference<String> lastTrace = new AtomicReference<>();
+    private final AtomicReference<String> lastBody = new AtomicReference<>();
+    private final AtomicInteger statusCode = new AtomicInteger(200);
+    private final AtomicReference<String> responseBody = new AtomicReference<>("{}");
+    private final AtomicInteger delayMillis = new AtomicInteger(0);
+
+    @BeforeEach
+    void setUp() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            lastPath.set(exchange.getRequestURI().getPath());
+            lastAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            lastTrace.set(exchange.getRequestHeaders().getFirst("X-Trace-Id"));
+            lastBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            int delay = delayMillis.get();
+            if (delay > 0) {
+                try {
+                    Thread.sleep(delay);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            byte[] bytes = responseBody.get().getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(statusCode.get(), bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+        port = server.getAddress().getPort();
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void serializesOpenAiCompatibleProtocolWithInstructAndReordersCandidates() throws Exception {
+        responseBody.set("""
+                {"id":"req-1","results":[{"index":1,"relevance_score":0.94},{"index":0,"relevance_score":0.42}]}
+                """);
+        var config = new DashScopeRerankConfig(
+                true,
+                "http://127.0.0.1:" + port + "/compatible-api/v1/reranks",
+                "qwen3.7-text-rerank",
+                "DASHSCOPE_API_KEY",
+                2,
+                "Prioritize rules with explicit thresholds and provisos.",
+                Duration.ofSeconds(2),
+                Duration.ofSeconds(2),
+                Protocol.OPENAI_COMPATIBLE);
+
+        var reranker = new DashScopeHttpRulePassageReranker(config, Map.of("DASHSCOPE_API_KEY", DUMMY_KEY)::get);
+        List<RulePassage> input = List.of(
+                passage("概述条款：公共选修课简介。", 0.032),
+                passage("第二十四条 公共选修课每学期不超过4学分，但毕业班除外。", 0.030));
+
+        RerankOutcome outcome = reranker.rerank("公共选修课学分上限", input, 2, "trace-rerank-001");
+
+        assertThat(outcome.applied()).isTrue();
+        assertThat(outcome.degraded()).isFalse();
+        assertThat(outcome.fallbackReason()).isNull();
+        assertThat(outcome.passages()).hasSize(2);
+        assertThat(outcome.passages().getFirst().content()).contains("第二十四条");
+        assertThat(outcome.passages().getFirst().rerankScore()).isCloseTo(0.94, within(1e-6));
+        assertThat(outcome.passages().get(1).rerankScore()).isCloseTo(0.42, within(1e-6));
+
+        assertThat(lastPath.get()).isEqualTo("/compatible-api/v1/reranks");
+        assertThat(lastAuth.get()).isEqualTo("Bearer " + DUMMY_KEY);
+        assertThat(lastTrace.get()).isEqualTo("trace-rerank-001");
+        assertThat(config.describe()).doesNotContain(DUMMY_KEY);
+
+        JsonNode sent = JSON.readTree(lastBody.get());
+        assertThat(sent.path("model").asText()).isEqualTo("qwen3.7-text-rerank");
+        assertThat(sent.path("query").asText()).isEqualTo("公共选修课学分上限");
+        assertThat(sent.path("top_n").asInt()).isEqualTo(2);
+        assertThat(sent.path("instruct").asText()).contains("explicit thresholds and provisos");
+        assertThat(sent.path("documents")).hasSize(2);
+    }
+
+    @Test
+    void supportsQwen3RerankModelWithDashScopeNativeProtocol() throws Exception {
+        responseBody.set("""
+                {"output":{"results":[{"index":1,"relevance_score":0.88},{"index":0,"relevance_score":0.31}]}}
+                """);
+        var config = new DashScopeRerankConfig(
+                true,
+                "http://127.0.0.1:" + port + "/api/v1/services/rerank/text-rerank/text-rerank",
+                "qwen3-rerank",
+                "DASHSCOPE_API_KEY",
+                2,
+                DashScopeRerankConfig.DEFAULT_INSTRUCT,
+                Duration.ofSeconds(2),
+                Duration.ofSeconds(2),
+                Protocol.DASHSCOPE_NATIVE);
+
+        var reranker = new DashScopeHttpRulePassageReranker(config, Map.of("DASHSCOPE_API_KEY", DUMMY_KEY)::get);
+        List<RulePassage> input = List.of(
+                passage("一般性说明。", 0.032),
+                passage("第二十五条 重修费用与学分限制，但免修学生除外。", 0.029));
+
+        RerankOutcome outcome = reranker.rerank("重修限制", input, 2, "trace-rerank-native");
+
+        assertThat(outcome.applied()).isTrue();
+        assertThat(outcome.degraded()).isFalse();
+        assertThat(outcome.passages().getFirst().content()).contains("第二十五条");
+
+        JsonNode sent = JSON.readTree(lastBody.get());
+        assertThat(sent.path("model").asText()).isEqualTo("qwen3-rerank");
+        assertThat(sent.path("input").path("query").asText()).isEqualTo("重修限制");
+        assertThat(sent.path("input").path("documents")).hasSize(2);
+        assertThat(sent.path("parameters").path("top_n").asInt()).isEqualTo(2);
+        assertThat(sent.path("parameters").path("return_documents").asBoolean()).isFalse();
+        assertThat(sent.path("parameters").path("instruct").asText()).contains("exceptions or provisos");
+    }
+
+    @Test
+    void degradesGracefullyToRrfOnTimeoutHttpErrorsAndMissingApiKey() {
+        List<RulePassage> rrfOrder = List.of(
+                passage("第一条 RRF 首位", 0.033),
+                passage("第二条 RRF 次位", 0.031));
+
+        // 1. 缺密钥降级
+        var enabledConfig = new DashScopeRerankConfig(
+                true,
+                "http://127.0.0.1:" + port + "/compatible-api/v1/reranks",
+                "qwen3.7-text-rerank",
+                "DASHSCOPE_API_KEY",
+                2,
+                DashScopeRerankConfig.DEFAULT_INSTRUCT,
+                Duration.ofMillis(500),
+                Duration.ofMillis(200),
+                Protocol.OPENAI_COMPATIBLE);
+
+        RerankOutcome missingKey = new DashScopeHttpRulePassageReranker(enabledConfig, k -> null)
+                .rerank("选修课", rrfOrder, 2, "trace-missing-key");
+        assertThat(missingKey.applied()).isFalse();
+        assertThat(missingKey.degraded()).isTrue();
+        assertThat(missingKey.fallbackReason()).contains("MISSING_API_KEY");
+        assertThat(missingKey.passages()).containsExactlyElementsOf(rrfOrder);
+
+        var reranker = new DashScopeHttpRulePassageReranker(
+                enabledConfig, Map.of("DASHSCOPE_API_KEY", DUMMY_KEY)::get);
+
+        // 2. HTTP 429 限流降级
+        statusCode.set(429);
+        RerankOutcome rateLimited = reranker.rerank("选修课", rrfOrder, 2, "trace-429");
+        assertThat(rateLimited.applied()).isFalse();
+        assertThat(rateLimited.degraded()).isTrue();
+        assertThat(rateLimited.fallbackReason()).isEqualTo("HTTP_429");
+        assertThat(rateLimited.passages()).containsExactlyElementsOf(rrfOrder);
+
+        // 3. HTTP 503 服务端错误降级
+        statusCode.set(503);
+        RerankOutcome serverError = reranker.rerank("选修课", rrfOrder, 2, "trace-503");
+        assertThat(serverError.applied()).isFalse();
+        assertThat(serverError.degraded()).isTrue();
+        assertThat(serverError.fallbackReason()).isEqualTo("HTTP_503");
+        assertThat(serverError.passages()).containsExactlyElementsOf(rrfOrder);
+
+        // 4. 读超时降级
+        statusCode.set(200);
+        delayMillis.set(600);
+        RerankOutcome timedOut = reranker.rerank("选修课", rrfOrder, 2, "trace-timeout");
+        assertThat(timedOut.applied()).isFalse();
+        assertThat(timedOut.degraded()).isTrue();
+        assertThat(timedOut.fallbackReason()).isEqualTo("TIMEOUT");
+        assertThat(timedOut.passages()).containsExactlyElementsOf(rrfOrder);
+
+        // 5. NoOp 实现直接透传且不标降级
+        RerankOutcome noop = new RulePassageReranker.NoOpRulePassageReranker()
+                .rerank("选修课", rrfOrder, 1, "trace-noop");
+        assertThat(noop.applied()).isFalse();
+        assertThat(noop.degraded()).isFalse();
+        assertThat(noop.passages()).containsExactly(rrfOrder.getFirst());
+
+        // 6. 非回环明文 HTTP 端点配置必须在构造期即被拒绝
+        assertThatIllegalArgumentException().isThrownBy(() -> new DashScopeRerankConfig(
+                true,
+                "http://dashscope.aliyuncs.com/compatible-api/v1/reranks",
+                "qwen3.7-text-rerank",
+                "DASHSCOPE_API_KEY",
+                5,
+                null,
+                Duration.ofSeconds(1),
+                Duration.ofSeconds(1),
+                Protocol.OPENAI_COMPATIBLE));
+    }
+
+    private static RulePassage passage(String content, double rrfScore) {
+        UUID id = UUID.randomUUID();
+        return new RulePassage(
+                id,
+                id,
+                UUID.randomUUID(),
+                "本科生学生手册",
+                "student_handbook_academic",
+                "2025.9.2",
+                List.of("ALL"),
+                "第二十四条",
+                "第二章 > 第二十四条",
+                "第1页",
+                1,
+                content,
+                content,
+                "c".repeat(64),
+                rrfScore,
+                null,
+                1,
+                1);
+    }
+}
