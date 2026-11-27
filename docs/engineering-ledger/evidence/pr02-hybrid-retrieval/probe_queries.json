@@ -1,0 +1,280 @@
+{
+  "schemaVersion" : 1,
+  "generated_at" : "2026-11-27T18:17:47.291221266Z",
+  "sample_size" : 21,
+  "corpus_summary" : {
+    "structured_parent_chunks" : 265,
+    "high_interference_2021_distractors" : 240,
+    "structured_child_chunks" : 5,
+    "total_documents" : 7,
+    "structured_indexed_leaf_entries" : 268,
+    "real_verbatim_clauses_source" : "docs/product/rule-check-2025-verbatim-import-draft.json"
+  },
+  "probes" : [ {
+    "id" : "P01",
+    "category" : "exact_clause_number",
+    "query" : "第10条规定了什么",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_public_elective",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第十条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P02",
+    "category" : "exact_clause_number",
+    "query" : "第6条关于开课人数是怎么规定的",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_public_elective",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第六条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P03",
+    "category" : "exact_clause_number",
+    "query" : "第24条关于必修和专选重修缓考有哪些除外情形",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十四条"
+    } ],
+    "proviso_required_substrings" : [ "重修", "但有下列情形之一的除外", "重修替代考核", "补办缓考审批" ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P04",
+    "category" : "exact_clause_number",
+    "query" : "请查一下第十八条的规定",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_public_elective",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第十八条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P05",
+    "category" : "confusable_academic_terms",
+    "query" : "公共选修课挂科能不能重修或办理缓考",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_public_elective",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第十八条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P06",
+    "category" : "confusable_academic_terms",
+    "query" : "必修课首次考砸了下学期初能免费补考吗",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十二条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P07",
+    "category" : "confusable_academic_terms",
+    "query" : "期末考试无故不参加会怎么处理，还能补考吗",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十三条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P08",
+    "category" : "confusable_academic_terms",
+    "query" : "网课公选课最多能占培养方案选修学分的一半吗",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_public_elective",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第八条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P09",
+    "category" : "confusable_academic_terms",
+    "query" : "没在系统选课直接去参加考试成绩有效吗",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_public_elective",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第九条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P10",
+    "category" : "long_clause_proviso_integrity",
+    "query" : "毕业班最后一学期只缺少量专业选修学分有没有重修替代考核的例外",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十四条"
+    } ],
+    "proviso_required_substrings" : [ "重修", "但有下列情形之一的除外", "重修替代考核", "补办缓考审批" ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P11",
+    "category" : "long_clause_proviso_integrity",
+    "query" : "缺课超过三分之一取消考试资格有没有免听或竞赛请假的例外",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十六条"
+    } ],
+    "proviso_required_substrings" : [ "取消期末考试资格", "但有下列情形之一的除外", "免听", "公派学科竞赛" ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P12",
+    "category" : "long_clause_proviso_integrity",
+    "query" : "留校察看处分解除后还能拿学士学位吗",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十七条"
+    } ],
+    "proviso_required_substrings" : [ "授予学士学位", "但有下列情形之一的除外", "留校察看", "平均学分绩点" ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P13",
+    "category" : "long_clause_proviso_integrity",
+    "query" : "突发急病住院来不及考前办缓考，考后三天内能补办吗",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十四条"
+    } ],
+    "proviso_required_substrings" : [ "缓考", "但有下列情形之一的除外", "三甲医院", "补办缓考审批" ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P14",
+    "category" : "filtered_hnsw_high_interference",
+    "query" : "2024级卓越农林实验班双导师和产教融合学分要求",
+    "cohort" : "2024",
+    "expected_targets" : [ {
+      "doc_family_id" : "cohort_2024_special_rules",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十一条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P15",
+    "category" : "filtered_hnsw_high_interference",
+    "query" : "2024级跨学科微专业要修满多少学分才发结业证书",
+    "cohort" : "2024",
+    "expected_targets" : [ {
+      "doc_family_id" : "cohort_2024_special_rules",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十二条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P16",
+    "category" : "filtered_hnsw_high_interference",
+    "query" : "2024级想去外校交流一学期，至少要修够多少分",
+    "cohort" : "2024",
+    "expected_targets" : [ {
+      "doc_family_id" : "cohort_2024_special_rules",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十三条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P17",
+    "category" : "filtered_hnsw_high_interference",
+    "query" : "2024级素拓与劳育至少要修够几分",
+    "cohort" : "2024",
+    "expected_targets" : [ {
+      "doc_family_id" : "cohort_2024_special_rules",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十四条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P18",
+    "category" : "cohort_isolation_and_conflict",
+    "query" : "每学期总修读学分上限是多少",
+    "cohort" : "2022",
+    "expected_targets" : [ {
+      "doc_family_id" : "cohort_credit_policy",
+      "doc_version" : "2022.9.1",
+      "clause_no" : "第三十一条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P19",
+    "category" : "cohort_isolation_and_conflict",
+    "query" : "每学期总修读学分上限是多少",
+    "cohort" : "2024",
+    "expected_targets" : [ {
+      "doc_family_id" : "cohort_credit_policy",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第三十一条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : false
+  }, {
+    "id" : "P20",
+    "category" : "cohort_isolation_and_conflict",
+    "query" : "本科生每学期总修读学分上限是多少",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "cohort_credit_policy",
+      "doc_version" : "2022.9.1",
+      "clause_no" : "第三十一条"
+    }, {
+      "doc_family_id" : "cohort_credit_policy",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第三十一条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : true,
+    "expected_conflict_family" : "cohort_credit_policy",
+    "expected_conflict_versions" : [ "2022.9.1", "2024.9.1" ],
+    "expected_conflict_cohorts" : [ "2022", "2024" ]
+  }, {
+    "id" : "P21",
+    "category" : "cohort_isolation_and_conflict",
+    "query" : "本科生申请转专业对平均学分绩点排名有什么要求",
+    "cohort" : null,
+    "expected_targets" : [ {
+      "doc_family_id" : "cohort_credit_policy",
+      "doc_version" : "2022.9.1",
+      "clause_no" : "第三十二条"
+    }, {
+      "doc_family_id" : "cohort_credit_policy",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第三十二条"
+    } ],
+    "proviso_required_substrings" : [ ],
+    "expected_conflict" : true,
+    "expected_conflict_family" : "cohort_credit_policy",
+    "expected_conflict_versions" : [ "2022.9.1", "2024.9.1" ],
+    "expected_conflict_cohorts" : [ "2022", "2024" ]
+  } ]
+}

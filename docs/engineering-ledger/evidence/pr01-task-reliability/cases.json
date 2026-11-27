@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "topic": "pr01-task-reliability",
+  "verification_level": "REAL_PG16 + SIMULATED_REPLAY",
+  "cases": [
+    {
+      "case_id": "PR1-C01",
+      "scenario": "async_work_outside_db_tx_and_pool_release",
+      "source_test": "RuleAgentTaskReliabilityTempDbTest#executesOutsideTransactionOnVirtualThreadWithZeroActiveDbConnectionsAndMdcTrace",
+      "observed": {
+        "hikari_active_connections_during_work": 0,
+        "spring_actual_transaction_active": false,
+        "thread_is_virtual": true,
+        "mdc_trace_id": "trace-pg16-no-tx-001",
+        "db_status_during_work": "RUNNING",
+        "db_version_during_work": 1,
+        "final_status": "WAITING_USER",
+        "final_db_version": 2,
+        "audit_trail": [
+          "TASK_CREATED",
+          "TASK_CLAIMED",
+          "TASK_WAITING_USER"
+        ]
+      },
+      "attribution_tags": [
+        "TWO_PHASE_SHORT_TX_REQUIRES_NEW",
+        "ZERO_CONNECTION_HOLD_DURING_IO",
+        "VIRTUAL_THREAD_MDC_PROPAGATION"
+      ]
+    },
+    {
+      "case_id": "PR1-C02",
+      "scenario": "same_idempotency_key_concurrent_create_pg_23505_dedup",
+      "source_test": "RuleAgentTaskReliabilityTempDbTest#concurrentCreateWithSameIdempotencyKeyHandlesPostgres23505Without500",
+      "observed": {
+        "concurrent_threads": 6,
+        "errors_or_500": 0,
+        "primary_accepted_count": 1,
+        "duplicate_true_count": 5,
+        "db_rule_agent_task_rows": 1,
+        "db_idempotency_rows": 1,
+        "db_run_count": 1,
+        "same_key_mutated_question_code": "CONFLICT (409)"
+      },
+      "attribution_tags": [
+        "PG_23505_ROLLBACK_AND_FRESH_READ_TX",
+        "SHA256_PAYLOAD_TAMPER_PROTECTION"
+      ]
+    },
+    {
+      "case_id": "PR1-C03",
+      "scenario": "same_key_vs_diff_key_concurrent_clarification_cas",
+      "source_test": "RuleAgentTaskReliabilityTempDbTest#concurrentClarificationWithSameAndDifferentKeysEnforcesPostgresCasAndDedup",
+      "observed": {
+        "same_key_6_threads": {
+          "errors": 0,
+          "primary": 1,
+          "duplicate": 5,
+          "final_status": "RESOLVED",
+          "run_count": 2
+        },
+        "diff_key_6_threads": {
+          "accepted": 1,
+          "conflict_409": 5,
+          "final_status": "RESOLVED",
+          "run_count": 2
+        }
+      },
+      "attribution_tags": [
+        "OPTIMISTIC_CAS_VERSION_FENCE",
+        "EXACTLY_ONE_CLARIFICATION_WINNER"
+      ]
+    },
+    {
+      "case_id": "PR1-C04",
+      "scenario": "zombie_lease_reaper_retry_and_stale_write_discard",
+      "source_test": "RuleAgentTaskReliabilityTempDbTest#zombieLeaseReaperRetriesDiscardsStaleWriteAndFailsWhenExhaustedOnPostgres16",
+      "observed": {
+        "clock_advance_sec": 35,
+        "lease_duration_sec": 30,
+        "reap_retry_count": 1,
+        "retry_attempt_final_status": "WAITING_USER",
+        "stale_worker_complete_committed": false,
+        "audit_events_present": [
+          "LEASE_REAPED_RETRY",
+          "TASK_STALE_WRITE_DISCARDED"
+        ]
+      },
+      "attribution_tags": [
+        "LEASE_EXPIRATION_AUTO_RECOVERY",
+        "STALE_RUN_ID_VERSION_FENCE_BLOCKS_CORRUPTION"
+      ]
+    },
+    {
+      "case_id": "PR1-C05",
+      "scenario": "zombie_lease_exhausted_max_retries_terminal_failed",
+      "source_test": "RuleAgentTaskReliabilityTempDbTest#zombieLeaseReaperRetriesDiscardsStaleWriteAndFailsWhenExhaustedOnPostgres16",
+      "observed": {
+        "initial_retry_count": 2,
+        "max_retries": 2,
+        "reap_failed_count": 1,
+        "final_status": "FAILED",
+        "failure_code": "LEASE_EXPIRED_MAX_RETRIES",
+        "snapshot_reason_code": "TASK_EXECUTION_UNAVAILABLE",
+        "schema_version": 3,
+        "audit_events": [
+          "LEASE_REAPED_FAILED"
+        ]
+      },
+      "attribution_tags": [
+        "BOUNDED_RETRY_TERMINAL_CONVERGENCE",
+        "SCHEMA_V3_CONTRACT_PRESERVED"
+      ]
+    },
+    {
+      "case_id": "PR1-C06",
+      "scenario": "http_csrf_oversize_isolation_and_cancel_late_result",
+      "source_test": "RuleAgentSimulatedChainTempDbHttpTest#realTempDbCancelCapacityAndTerminalStatesOverActualHttp",
+      "observed": {
+        "execution_mode": "SIMULATED_ENGINEERING_REPLAY",
+        "provider_calls": 0,
+        "oversize_payload_status": 413,
+        "cancel_accepted_status": 202,
+        "cancel_late_execution_final_status": "STOPPED",
+        "cancel_final_reason_code": "CANCELLED",
+        "cancel_final_evidence_count": 0,
+        "cross_owner_task_get_status": 404
+      },
+      "attribution_tags": [
+        "USER_CANCEL_PREVENTS_LATE_OVERWRITE",
+        "HTTP_BOUNDARY_GUARDS_ON_REAL_IDENTITY_DB"
+      ]
+    }
+  ]
+}

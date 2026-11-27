@@ -44,3 +44,26 @@ Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 single-context. See `docs/agents/domain.md`.
+
+## 工程决策与实证沉淀规范（Engineering Ledger）
+
+从 PR 3 起，凡满足触发条件的任务均由 Agent 自动同步沉淀工程决策与实证材料，无需人工反复提醒：
+
+- **版本化目录**：统一落盘至 `docs/engineering-ledger/` 并纳入 Git 版本控制，严禁仅留在 `target/` 或临时目录；目录结构固定为 `docs/engineering-ledger/INDEX.md`、`docs/engineering-ledger/adr/ADR-NNN-<slug>.md` 与 `docs/engineering-ledger/evidence/<topic>/`。
+- **触发边界**：
+  - **必须触发**：凡涉及架构选型、存储/Schema/索引变更、并发/事务模型、文档切分、检索/融合/重排策略、模型/供应商替换，或可量化的性能/准确率/可靠性优化，必须同步新增或更新 ADR、实证数据包与 `INDEX.md`。
+  - **明确跳过**：纯格式调整、文案/注释修改，或无架构权衡与指标变化的局部 Bug 修复。
+- **选型档案 `docs/engineering-ledger/adr/ADR-NNN-<slug>.md` 固定 6 节**：
+  1. `Context & Constraints`（业务目标 + 硬件/WSL2/镜像/合规/单兵维护硬约束）
+  2. `Options Considered`（Markdown 对比表，至少列出 2–3 个真实候选方案，含最终选型与弃选方案，覆盖效果/能力、资源/延迟、运维复杂度与可逆性）
+  3. `Decision`（最终选型与对应代码/迁移相对路径）
+  4. `Rejected Rationale`（直白说明每个弃选方案在当前阶段被否决的具体原因）
+  5. `Revisit Trigger`（明确未来达到什么规模、SLA 或条件变化时值得重新评估/翻案）
+  6. `Evidence Links`（关联 `docs/engineering-ledger/evidence/<topic>/` 文件与一键复现命令）
+- **实证数据包 `docs/engineering-ledger/evidence/<topic>/` 固定 3 文件**：
+  - `metrics.json`（必须包含 `verification_level`、`sample_size`、`baseline` 与 `candidates`，检索/模型类还须标注 `embedding_mode`）
+  - `cases.json`（典型对照/翻盘或故障拦截快照及结构化归因标签）
+  - `report.md`（一页纸中文复盘、组件净收益拆解、未验证边界声明与一键复现命令）
+- **Baseline-First 与诚实纪律**：
+  - 优化类任务必须先冻结旧方案基线或同库开关消融，禁止凭记忆估算收益。
+  - 所有数字必须来自真实执行的测试或实测脚本输出；未调用公网在线 API 的项必须显式标注 `verification_level` 与 `PENDING_ONLINE_EVAL`；严禁在任何文档、JSON 或日志中写入密钥、口令或隐私信息。

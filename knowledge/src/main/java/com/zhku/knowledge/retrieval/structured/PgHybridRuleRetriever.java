@@ -41,11 +41,22 @@ public final class PgHybridRuleRetriever {
     public static final int DEFAULT_RRF_K = 60;
     private static final int TYPED_HNSW_DIMENSIONS = 1024;
 
+    /** 包内消融实验开关；生产默认始终保持双路启用、HNSW 迭代扫描开启且不干预 PG 优化器计划。 */
+    record RetrievalOptions(
+            boolean vectorEnabled,
+            boolean lexicalEnabled,
+            boolean iterativeScanEnabled,
+            boolean forceHnswIndexPlan
+    ) {
+        static final RetrievalOptions PRODUCTION_DEFAULT = new RetrievalOptions(true, true, true, false);
+    }
+
     private final DataSource dataSource;
     private final String profileId;
     private final EmbeddingClient embeddingClient;
     private final RulePassageReranker reranker;
     private final int rrfK;
+    private final RetrievalOptions options;
 
     public PgHybridRuleRetriever(
             DataSource dataSource,
@@ -63,6 +74,17 @@ public final class PgHybridRuleRetriever {
             RulePassageReranker reranker,
             int rrfK
     ) {
+        this(dataSource, profileId, embeddingClient, reranker, rrfK, RetrievalOptions.PRODUCTION_DEFAULT);
+    }
+
+    PgHybridRuleRetriever(
+            DataSource dataSource,
+            String profileId,
+            EmbeddingClient embeddingClient,
+            RulePassageReranker reranker,
+            int rrfK,
+            RetrievalOptions options
+    ) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource 不能为空");
         if (profileId == null || profileId.isBlank()) {
             throw new IllegalArgumentException("profileId 不能为空");
@@ -74,6 +96,7 @@ public final class PgHybridRuleRetriever {
             throw new IllegalArgumentException("rrfK 必须大于 0: " + rrfK);
         }
         this.rrfK = rrfK;
+        this.options = Objects.requireNonNull(options, "options 不能为空");
     }
 
     public RuleRetrievalResult retrieve(RuleRetrievalRequest request) {
@@ -107,7 +130,7 @@ public final class PgHybridRuleRetriever {
     }
 
     private VectorOutcome retrieveVectorBranch(RuleRetrievalRequest request) {
-        if (embeddingClient == null) {
+        if (!options.vectorEnabled() || embeddingClient == null) {
             return new VectorOutcome(false, List.of());
         }
         int declaredDimensions;
@@ -201,7 +224,14 @@ public final class PgHybridRuleRetriever {
             try {
                 // pgvector 0.8.6 迭代扫描：解决在严格年级/状态前置 WHERE 过滤下 HNSW 提前耗尽候选导致的漏召回。
                 try (Statement stmt = connection.createStatement()) {
-                    stmt.execute("SET LOCAL hnsw.iterative_scan = relaxed_order");
+                    stmt.execute(options.iterativeScanEnabled()
+                            ? "SET LOCAL hnsw.iterative_scan = relaxed_order"
+                            : "SET LOCAL hnsw.iterative_scan = off");
+                    if (options.forceHnswIndexPlan()) {
+                        stmt.execute("SET LOCAL enable_seqscan = off");
+                        stmt.execute("SET LOCAL enable_bitmapscan = off");
+                        stmt.execute("SET LOCAL enable_sort = off");
+                    }
                 }
                 try (PreparedStatement ps = connection.prepareStatement(sql)) {
                     ps.setString(1, vectorLiteral);
@@ -234,6 +264,9 @@ public final class PgHybridRuleRetriever {
     }
 
     private LexicalOutcome retrieveLexicalBranch(RuleRetrievalRequest request) {
+        if (!options.lexicalEnabled()) {
+            return new LexicalOutcome(false, List.of());
+        }
         String normalizedQuery = AcademicLexicalTokenizer.normalizeText(request.query());
         String clauseNo = AcademicLexicalTokenizer.extractClauseNo(normalizedQuery).orElse(null);
         String broadTsQuery = AcademicLexicalTokenizer.toTsQueryOrExpression(normalizedQuery).orElse(null);
