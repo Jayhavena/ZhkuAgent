@@ -1,0 +1,1091 @@
+package com.zhku.knowledge.ruleagent;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Clarification;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.RequestAction;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ResultEnvelope;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskSnapshot;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStore.Accepted;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStore.Code;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStore.Failure;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStore.Limits;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 基于 JDBC 短事务与乐观锁 CAS 的异步任务状态仓储。
+ *
+ * <p>为什么每次读写使用独立 {@code TransactionTemplate(PROPAGATION_REQUIRES_NEW)}：
+ * 强制把数据库连接持有时间压缩到毫秒级的状态检查/CAS 更新内，绝不允许在外调/执行阶段挂着 DB 事务连接；
+ * 同时通过唯一约束冲突回滚 + 独立新事务重读幂等记录，消除并发重复提交时的竞态脏状态与 500 错误。</p>
+ */
+public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStateRepository {
+
+    private static final Logger LOG = LoggerFactory.getLogger(JdbcRuleAgentTaskStateRepository.class);
+    private static final TypeReference<Map<String, String>> STRING_MAP_TYPE = new TypeReference<>() { };
+
+    /**
+     * 持久化反序列化单独放宽未知字段检查：保证 schemaVersion=3 只增不减，
+     * 避免未来新增可空扩展字段时破坏旧任务 JSON 读取；对外入口仍由 RuleAgentJson 严格把关。
+     */
+    private static final ObjectMapper PERSISTENCE_JSON = JsonMapper.builder()
+            .findAndAddModules()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
+
+    private static final String TASK_COLUMNS = """
+            task_id, owner_actor_id, owner_session_nonce, question, status, version, snapshot_version,
+            turn_id, run_id, continuation_token, lease_expires_at, retry_count, max_retries,
+            run_count, clarification_count, model_attempts, trace_id, failure_code,
+            conditions_json, snapshot_json, previous_result_json, waiting_expires_at, expires_at
+            """;
+
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate writeTx;
+    private final TransactionTemplate readTx;
+
+    public JdbcRuleAgentTaskStateRepository(DataSource dataSource, PlatformTransactionManager transactionManager) {
+        this.jdbc = new JdbcTemplate(Objects.requireNonNull(dataSource, "dataSource 不能为空"));
+        Objects.requireNonNull(transactionManager, "transactionManager 不能为空");
+        this.writeTx = new TransactionTemplate(transactionManager);
+        this.writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.readTx = new TransactionTemplate(transactionManager);
+        this.readTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.readTx.setReadOnly(true);
+    }
+
+    @Override
+    public CreateOutcome createTask(
+            Owner owner,
+            String question,
+            String idempotencyKey,
+            String requestSha256,
+            Map<String, String> initialConditions,
+            Instant expiresAt,
+            int maxRetries,
+            Limits limits,
+            String traceId,
+            Instant now) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(question);
+        Objects.requireNonNull(idempotencyKey);
+        Objects.requireNonNull(requestSha256);
+        Objects.requireNonNull(expiresAt);
+        Objects.requireNonNull(limits);
+        Objects.requireNonNull(now);
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+
+        CreateOutcome fastDuplicate = readTx.execute(status -> {
+            Optional<Accepted> existing = findIdempotency(owner, RequestAction.CREATE, idempotencyKey, requestSha256, now);
+            return existing.map(accepted -> new CreateOutcome(accepted, null)).orElse(null);
+        });
+        if (fastDuplicate != null) {
+            return fastDuplicate;
+        }
+
+        UUID taskId = UUID.randomUUID();
+        UUID turnId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        String conditionsJson = writeJson(initialConditions == null ? Map.of() : initialConditions);
+
+        try {
+            CreateOutcome created = writeTx.execute(status -> {
+                purgeExpiredIdempotency(now);
+                Optional<Accepted> existing = findIdempotency(owner, RequestAction.CREATE, idempotencyKey, requestSha256, now);
+                if (existing.isPresent()) {
+                    return new CreateOutcome(existing.get(), null);
+                }
+                checkCapacityForCreate(owner, limits, now);
+
+                Timestamp nowTs = Timestamp.from(now);
+                Timestamp expiresTs = Timestamp.from(expiresAt);
+                jdbc.update("""
+                        INSERT INTO rule_agent_task(
+                            task_id, owner_actor_id, owner_session_nonce, question, status, version, snapshot_version,
+                            turn_id, run_id, continuation_token, lease_expires_at, retry_count, max_retries,
+                            run_count, clarification_count, model_attempts, trace_id, failure_code,
+                            conditions_json, snapshot_json, previous_result_json, waiting_expires_at, expires_at,
+                            created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, 'QUEUED', 0, 1, ?, ?, NULL, NULL, 0, ?, 1, 0, 0, ?, NULL, ?, NULL, NULL, NULL, ?, ?, ?)
+                        """,
+                        taskId, owner.actorId(), owner.sessionNonce(), question,
+                        turnId, runId, maxRetries, resolvedTrace, conditionsJson, expiresTs, nowTs, nowTs);
+
+                insertIdempotency(owner, RequestAction.CREATE, idempotencyKey, requestSha256,
+                        taskId, turnId, runId, 1L, resolvedTrace, expiresAt, now);
+
+                insertAuditEvent(
+                        taskId,
+                        resolvedTrace,
+                        "TASK_CREATED",
+                        null,
+                        DbTaskStatus.QUEUED.name(),
+                        null,
+                        null,
+                        writeJson(Map.of("runId", runId.toString(), "snapshotVersion", 1, "dbVersion", 0)),
+                        now);
+
+                TaskRecord record = new TaskRecord(
+                        taskId, owner, question, DbTaskStatus.QUEUED, 0L, 1L, turnId, runId,
+                        null, null, 0, maxRetries, 1, 0, 0, resolvedTrace, null,
+                        initialConditions == null ? Map.of() : initialConditions, null, null, null, expiresAt);
+                return new CreateOutcome(new Accepted(taskId, turnId, runId, 1L, false), record);
+            });
+            if (created != null) {
+                return created;
+            }
+        } catch (DataAccessException ex) {
+            if (!isUniqueViolation(ex)) {
+                throw ex;
+            }
+        }
+
+        // 并发同键触发唯一约束回滚后，在全新只读事务中加载已提交的幂等结果并返回 duplicate=true。
+        Accepted winner = readTx.execute(status ->
+                findIdempotency(owner, RequestAction.CREATE, idempotencyKey, requestSha256, now)
+                        .orElseThrow(() -> new Failure(Code.CONFLICT)));
+        return new CreateOutcome(winner, null);
+    }
+
+    @Override
+    public Optional<ClaimedExecution> claimForExecution(
+            UUID taskId,
+            UUID expectedRunId,
+            long expectedDbVersion,
+            Duration leaseDuration,
+            Instant now,
+            String traceId) {
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(expectedRunId);
+        Objects.requireNonNull(leaseDuration);
+        Objects.requireNonNull(now);
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        Instant leaseExpiresAt = now.plus(leaseDuration);
+
+        return writeTx.execute(status -> {
+            int updated = jdbc.update("""
+                    UPDATE rule_agent_task
+                    SET status = 'RUNNING',
+                        lease_expires_at = ?,
+                        trace_id = ?,
+                        version = version + 1,
+                        updated_at = ?
+                    WHERE task_id = ?
+                      AND run_id = ?
+                      AND status = 'QUEUED'
+                      AND version = ?
+                    """,
+                    Timestamp.from(leaseExpiresAt), resolvedTrace, Timestamp.from(now),
+                    taskId, expectedRunId, expectedDbVersion);
+            if (updated != 1) {
+                return Optional.empty();
+            }
+            TaskRecord row = loadById(taskId).orElseThrow();
+            insertAuditEvent(
+                    taskId,
+                    row.traceId(),
+                    "TASK_CLAIMED",
+                    DbTaskStatus.QUEUED.name(),
+                    DbTaskStatus.RUNNING.name(),
+                    0L,
+                    null,
+                    writeJson(Map.of(
+                            "runId", row.runId().toString(),
+                            "dbVersion", row.dbVersion(),
+                            "retryCount", row.retryCount(),
+                            "leaseExpiresAt", leaseExpiresAt.toString())),
+                    now);
+            return Optional.of(new ClaimedExecution(
+                    row.taskId(),
+                    row.owner(),
+                    row.question(),
+                    row.dbVersion(),
+                    row.snapshotVersion(),
+                    row.turnId(),
+                    row.runId(),
+                    row.runCount(),
+                    row.clarificationCount(),
+                    row.modelAttempts(),
+                    row.traceId(),
+                    row.conditions(),
+                    row.leaseExpiresAt()));
+        });
+    }
+
+    @Override
+    public boolean completeExecution(
+            UUID taskId,
+            UUID expectedRunId,
+            long claimedDbVersion,
+            DbTaskStatus targetStatus,
+            TaskSnapshot snapshot,
+            UUID continuationToken,
+            Instant waitingExpiresAt,
+            int clarificationCount,
+            int totalModelAttempts,
+            String failureCode,
+            String traceId,
+            long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant now) {
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(expectedRunId);
+        Objects.requireNonNull(targetStatus);
+        Objects.requireNonNull(snapshot);
+        Objects.requireNonNull(now);
+        if (targetStatus == DbTaskStatus.QUEUED || targetStatus == DbTaskStatus.RUNNING) {
+            throw new IllegalArgumentException("事务 B 只能落库终态或等待澄清状态: " + targetStatus);
+        }
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        String snapshotJson = writeJson(snapshot);
+        long safeLatency = Math.max(0L, latencyMs);
+        String safeDetail = (detailJson == null || detailJson.isBlank()) ? "{}" : detailJson;
+
+        Boolean committed = writeTx.execute(status -> {
+            int updated = jdbc.update("""
+                    UPDATE rule_agent_task
+                    SET status = ?,
+                        snapshot_version = ?,
+                        continuation_token = ?,
+                        waiting_expires_at = ?,
+                        lease_expires_at = NULL,
+                        clarification_count = ?,
+                        model_attempts = ?,
+                        failure_code = ?,
+                        snapshot_json = ?,
+                        previous_result_json = NULL,
+                        trace_id = ?,
+                        version = version + 1,
+                        updated_at = ?
+                    WHERE task_id = ?
+                      AND run_id = ?
+                      AND status = 'RUNNING'
+                      AND version = ?
+                    """, ps -> {
+                ps.setString(1, targetStatus.name());
+                ps.setLong(2, snapshot.version());
+                if (continuationToken == null) {
+                    ps.setNull(3, Types.OTHER);
+                } else {
+                    ps.setObject(3, continuationToken);
+                }
+                if (waitingExpiresAt == null) {
+                    ps.setNull(4, Types.TIMESTAMP_WITH_TIMEZONE);
+                } else {
+                    ps.setTimestamp(4, Timestamp.from(waitingExpiresAt));
+                }
+                ps.setInt(5, clarificationCount);
+                ps.setInt(6, totalModelAttempts);
+                if (failureCode == null) {
+                    ps.setNull(7, Types.VARCHAR);
+                } else {
+                    ps.setString(7, failureCode);
+                }
+                ps.setString(8, snapshotJson);
+                ps.setString(9, resolvedTrace);
+                ps.setTimestamp(10, Timestamp.from(now));
+                ps.setObject(11, taskId);
+                ps.setObject(12, expectedRunId);
+                ps.setLong(13, claimedDbVersion);
+            });
+
+            if (updated == 1) {
+                insertAuditEvent(
+                        taskId,
+                        resolvedTrace,
+                        auditEventTypeForCompletion(targetStatus),
+                        DbTaskStatus.RUNNING.name(),
+                        targetStatus.name(),
+                        safeLatency,
+                        tokenUsageJson,
+                        safeDetail,
+                        now);
+                return Boolean.TRUE;
+            }
+
+            LOG.warn("CAS 写回未命中，安全丢弃迟到结果: taskId={}, runId={}, claimedDbVersion={}, targetStatus={}",
+                    taskId, expectedRunId, claimedDbVersion, targetStatus);
+            loadById(taskId).ifPresent(current -> insertAuditEvent(
+                    taskId,
+                    resolvedTrace,
+                    "TASK_STALE_WRITE_DISCARDED",
+                    current.status().name(),
+                    current.status().name(),
+                    safeLatency,
+                    tokenUsageJson,
+                    writeJson(Map.of(
+                            "discardedRunId", expectedRunId.toString(),
+                            "claimedDbVersion", claimedDbVersion,
+                            "currentDbVersion", current.dbVersion(),
+                            "intendedStatus", targetStatus.name())),
+                    now));
+            return Boolean.FALSE;
+        });
+        return Boolean.TRUE.equals(committed);
+    }
+
+    @Override
+    public ClarificationPreparation prepareClarification(
+            Owner owner,
+            UUID taskId,
+            UUID continuationToken,
+            long expectedSnapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Instant now) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(continuationToken);
+        Objects.requireNonNull(idempotencyKey);
+        Objects.requireNonNull(requestSha256);
+        Objects.requireNonNull(now);
+
+        return readTx.execute(status -> {
+            Optional<Accepted> duplicate = findIdempotency(owner, RequestAction.MESSAGE, idempotencyKey, requestSha256, now);
+            if (duplicate.isPresent()) {
+                return new ClarificationPreparation(duplicate.get(), null, null, null);
+            }
+            TaskRecord row = loadOwned(owner, taskId, now);
+            if (row.status() != DbTaskStatus.WAITING_USER
+                    || row.snapshotVersion() != expectedSnapshotVersion
+                    || !Objects.equals(row.continuationToken(), continuationToken)
+                    || row.snapshot() == null
+                    || row.snapshot().result() == null) {
+                throw new Failure(Code.CONFLICT);
+            }
+            if (row.waitingExpiresAt() == null || !now.isBefore(row.waitingExpiresAt())) {
+                throw new Failure(Code.EXPIRED);
+            }
+            ResultEnvelope previous = row.snapshot().result();
+            Clarification condition = previous.items().stream()
+                    .flatMap(q -> q.clarification().stream())
+                    .findFirst()
+                    .orElseThrow(() -> new Failure(Code.CONFLICT));
+            return new ClarificationPreparation(null, row, previous, condition);
+        });
+    }
+
+    @Override
+    public ClarificationOutcome submitClarification(
+            Owner owner,
+            UUID taskId,
+            UUID continuationToken,
+            long expectedDbVersion,
+            long expectedSnapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Map<String, String> updatedConditions,
+            ResultEnvelope previousResult,
+            Limits limits,
+            String traceId,
+            Instant now) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(continuationToken);
+        Objects.requireNonNull(idempotencyKey);
+        Objects.requireNonNull(requestSha256);
+        Objects.requireNonNull(previousResult);
+        Objects.requireNonNull(limits);
+        Objects.requireNonNull(now);
+
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        UUID nextTurnId = UUID.randomUUID();
+        UUID nextRunId = UUID.randomUUID();
+        long nextSnapshotVersion = expectedSnapshotVersion + 1;
+        String conditionsJson = writeJson(updatedConditions == null ? Map.of() : updatedConditions);
+        String previousResultJson = writeJson(previousResult);
+
+        try {
+            ClarificationOutcome outcome = writeTx.execute(status -> {
+                purgeExpiredIdempotency(now);
+                Optional<Accepted> duplicate = findIdempotency(owner, RequestAction.MESSAGE, idempotencyKey, requestSha256, now);
+                if (duplicate.isPresent()) {
+                    return new ClarificationOutcome(duplicate.get(), null);
+                }
+                checkIdempotencyCapacity(limits, now);
+
+                int updated = jdbc.update("""
+                        UPDATE rule_agent_task
+                        SET status = 'QUEUED',
+                            version = version + 1,
+                            snapshot_version = ?,
+                            turn_id = ?,
+                            run_id = ?,
+                            continuation_token = NULL,
+                            waiting_expires_at = NULL,
+                            lease_expires_at = NULL,
+                            run_count = run_count + 1,
+                            conditions_json = ?,
+                            previous_result_json = ?,
+                            snapshot_json = NULL,
+                            trace_id = ?,
+                            failure_code = NULL,
+                            updated_at = ?
+                        WHERE task_id = ?
+                          AND owner_actor_id = ?
+                          AND owner_session_nonce = ?
+                          AND status = 'WAITING_USER'
+                          AND version = ?
+                          AND snapshot_version = ?
+                          AND continuation_token = ?
+                        """,
+                        nextSnapshotVersion, nextTurnId, nextRunId, conditionsJson, previousResultJson,
+                        resolvedTrace, Timestamp.from(now),
+                        taskId, owner.actorId(), owner.sessionNonce(), expectedDbVersion,
+                        expectedSnapshotVersion, continuationToken);
+
+                if (updated != 1) {
+                    return null;
+                }
+
+                TaskRecord row = loadById(taskId).orElseThrow();
+                insertIdempotency(owner, RequestAction.MESSAGE, idempotencyKey, requestSha256,
+                        taskId, nextTurnId, nextRunId, nextSnapshotVersion, resolvedTrace, row.expiresAt(), now);
+                insertAuditEvent(
+                        taskId,
+                        resolvedTrace,
+                        "TASK_CLARIFICATION_RESUMED",
+                        DbTaskStatus.WAITING_USER.name(),
+                        DbTaskStatus.QUEUED.name(),
+                        null,
+                        null,
+                        writeJson(Map.of(
+                                "turnId", nextTurnId.toString(),
+                                "runId", nextRunId.toString(),
+                                "snapshotVersion", nextSnapshotVersion,
+                                "dbVersion", row.dbVersion())),
+                        now);
+                return new ClarificationOutcome(
+                        new Accepted(taskId, nextTurnId, nextRunId, nextSnapshotVersion, false),
+                        row);
+            });
+            if (outcome != null) {
+                return outcome;
+            }
+        } catch (DataAccessException ex) {
+            if (!isUniqueViolation(ex)) {
+                throw ex;
+            }
+        }
+
+        // CAS 返回 0 或并发唯一冲突：独立新事务复查同键是否已由并发请求成功提交，保证同键返回幂等结果、异键返回 409。
+        Accepted winner = readTx.execute(status ->
+                findIdempotency(owner, RequestAction.MESSAGE, idempotencyKey, requestSha256, now)
+                        .orElseThrow(() -> new Failure(Code.CONFLICT)));
+        return new ClarificationOutcome(winner, null);
+    }
+
+    @Override
+    public CancelPreparation prepareCancel(
+            Owner owner,
+            UUID taskId,
+            UUID expectedRunId,
+            long expectedSnapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Instant now) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(expectedRunId);
+        Objects.requireNonNull(idempotencyKey);
+        Objects.requireNonNull(requestSha256);
+        Objects.requireNonNull(now);
+
+        return readTx.execute(status -> {
+            Optional<Accepted> duplicate = findIdempotency(owner, RequestAction.CANCEL, idempotencyKey, requestSha256, now);
+            if (duplicate.isPresent()) {
+                return new CancelPreparation(duplicate.get(), null);
+            }
+            TaskRecord row = loadOwned(owner, taskId, now);
+            if ((row.status() != DbTaskStatus.QUEUED && row.status() != DbTaskStatus.RUNNING)
+                    || row.snapshotVersion() != expectedSnapshotVersion
+                    || !row.runId().equals(expectedRunId)) {
+                throw new Failure(Code.CONFLICT);
+            }
+            return new CancelPreparation(null, row);
+        });
+    }
+
+    @Override
+    public Accepted recordCancelRequest(
+            Owner owner,
+            UUID taskId,
+            UUID runId,
+            UUID turnId,
+            long snapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Limits limits,
+            String traceId,
+            Instant expiresAt,
+            Instant now) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(runId);
+        Objects.requireNonNull(turnId);
+        Objects.requireNonNull(idempotencyKey);
+        Objects.requireNonNull(requestSha256);
+        Objects.requireNonNull(limits);
+        Objects.requireNonNull(expiresAt);
+        Objects.requireNonNull(now);
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+
+        try {
+            Accepted created = writeTx.execute(status -> {
+                purgeExpiredIdempotency(now);
+                Optional<Accepted> duplicate = findIdempotency(owner, RequestAction.CANCEL, idempotencyKey, requestSha256, now);
+                if (duplicate.isPresent()) {
+                    return duplicate.get();
+                }
+                checkIdempotencyCapacity(limits, now);
+                insertIdempotency(owner, RequestAction.CANCEL, idempotencyKey, requestSha256,
+                        taskId, turnId, runId, snapshotVersion, resolvedTrace, expiresAt, now);
+                loadById(taskId).ifPresent(row -> insertAuditEvent(
+                        taskId,
+                        resolvedTrace,
+                        "TASK_CANCEL_REQUESTED",
+                        row.status().name(),
+                        row.status().name(),
+                        null,
+                        null,
+                        writeJson(Map.of("runId", runId.toString(), "snapshotVersion", snapshotVersion)),
+                        now));
+                return new Accepted(taskId, turnId, runId, snapshotVersion, false);
+            });
+            if (created != null) {
+                return created;
+            }
+        } catch (DataAccessException ex) {
+            if (!isUniqueViolation(ex)) {
+                throw ex;
+            }
+        }
+
+        return readTx.execute(status ->
+                findIdempotency(owner, RequestAction.CANCEL, idempotencyKey, requestSha256, now)
+                        .orElseThrow(() -> new Failure(Code.CONFLICT)));
+    }
+
+    @Override
+    public TaskRecord findTask(Owner owner, UUID taskId, Instant now) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(now);
+        return readTx.execute(status -> loadOwned(owner, taskId, now));
+    }
+
+    @Override
+    public Optional<TaskRecord> findTaskForExecution(UUID taskId) {
+        Objects.requireNonNull(taskId);
+        return readTx.execute(status -> loadById(taskId));
+    }
+
+    @Override
+    public Accepted lookupIdempotency(Owner owner, RequestAction action, String idempotencyKey, Instant now) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(action);
+        Objects.requireNonNull(idempotencyKey);
+        Objects.requireNonNull(now);
+        return readTx.execute(status -> {
+            List<IdempotencyRow> rows = jdbc.query("""
+                    SELECT request_sha256, task_id, turn_id, run_id, snapshot_version, expires_at
+                    FROM rule_agent_task_idempotency
+                    WHERE owner_actor_id = ?
+                      AND owner_session_nonce = ?
+                      AND action = ?
+                      AND idempotency_key = ?
+                    """,
+                    (rs, idx) -> new IdempotencyRow(
+                            rs.getString("request_sha256"),
+                            rs.getObject("task_id", UUID.class),
+                            rs.getObject("turn_id", UUID.class),
+                            rs.getObject("run_id", UUID.class),
+                            rs.getLong("snapshot_version"),
+                            rs.getTimestamp("expires_at").toInstant()),
+                    owner.actorId(), owner.sessionNonce(), action.name(), idempotencyKey);
+            if (rows.isEmpty()) {
+                throw new Failure(Code.NOT_AVAILABLE);
+            }
+            IdempotencyRow row = rows.getFirst();
+            if (!now.isBefore(row.expiresAt())) {
+                throw new Failure(Code.EXPIRED);
+            }
+            return new Accepted(row.taskId(), row.turnId(), row.runId(), row.snapshotVersion(), false);
+        });
+    }
+
+    @Override
+    public List<ReapedTask> reapExpiredLeases(Instant now, int batchLimit) {
+        Objects.requireNonNull(now);
+        if (batchLimit < 1) {
+            throw new IllegalArgumentException("batchLimit 必须大于 0");
+        }
+        List<TaskRecord> expired = readTx.execute(status -> jdbc.query(
+                "SELECT " + TASK_COLUMNS + """
+                        FROM rule_agent_task
+                        WHERE status = 'RUNNING'
+                          AND lease_expires_at IS NOT NULL
+                          AND lease_expires_at < ?
+                        ORDER BY lease_expires_at ASC
+                        LIMIT ?
+                        """,
+                this::mapTaskRow,
+                Timestamp.from(now), batchLimit));
+        if (expired == null || expired.isEmpty()) {
+            return List.of();
+        }
+
+        List<ReapedTask> reaped = new ArrayList<>();
+        for (TaskRecord candidate : expired) {
+            ReapedTask result = writeTx.execute(status -> reapSingle(candidate, now));
+            if (result != null) {
+                reaped.add(result);
+            }
+        }
+        return List.copyOf(reaped);
+    }
+
+    @Override
+    public List<AuditEvent> listAuditEvents(UUID taskId) {
+        Objects.requireNonNull(taskId);
+        return readTx.execute(status -> jdbc.query("""
+                SELECT id, task_id, trace_id, event_type, from_status, to_status,
+                       latency_ms, token_usage_json, detail_json, created_at
+                FROM task_audit_events
+                WHERE task_id = ?
+                ORDER BY created_at ASC, seq ASC
+                """,
+                (rs, idx) -> {
+                    long latencyRaw = rs.getLong("latency_ms");
+                    Long latency = rs.wasNull() ? null : latencyRaw;
+                    return new AuditEvent(
+                            rs.getObject("id", UUID.class),
+                            rs.getObject("task_id", UUID.class),
+                            rs.getString("trace_id"),
+                            rs.getString("event_type"),
+                            rs.getString("from_status"),
+                            rs.getString("to_status"),
+                            latency,
+                            rs.getString("token_usage_json"),
+                            rs.getString("detail_json"),
+                            rs.getTimestamp("created_at").toInstant());
+                },
+                taskId));
+    }
+
+    private ReapedTask reapSingle(TaskRecord candidate, Instant now) {
+        if (candidate.retryCount() < candidate.maxRetries()) {
+            UUID nextRunId = UUID.randomUUID();
+            int nextRetry = candidate.retryCount() + 1;
+            int updated = jdbc.update("""
+                    UPDATE rule_agent_task
+                    SET status = 'QUEUED',
+                        lease_expires_at = NULL,
+                        retry_count = ?,
+                        run_id = ?,
+                        version = version + 1,
+                        updated_at = ?
+                    WHERE task_id = ?
+                      AND status = 'RUNNING'
+                      AND version = ?
+                      AND lease_expires_at < ?
+                    """,
+                    nextRetry, nextRunId, Timestamp.from(now),
+                    candidate.taskId(), candidate.dbVersion(), Timestamp.from(now));
+            if (updated != 1) {
+                return null;
+            }
+            long nextDbVersion = candidate.dbVersion() + 1;
+            insertAuditEvent(
+                    candidate.taskId(),
+                    candidate.traceId(),
+                    "LEASE_REAPED_RETRY",
+                    DbTaskStatus.RUNNING.name(),
+                    DbTaskStatus.QUEUED.name(),
+                    null,
+                    null,
+                    writeJson(Map.of(
+                            "previousRunId", candidate.runId().toString(),
+                            "newRunId", nextRunId.toString(),
+                            "retryCount", nextRetry,
+                            "maxRetries", candidate.maxRetries())),
+                    now);
+            return new ReapedTask(
+                    candidate.taskId(),
+                    candidate.owner(),
+                    candidate.question(),
+                    ReapAction.RETRY,
+                    nextDbVersion,
+                    candidate.snapshotVersion(),
+                    candidate.turnId(),
+                    candidate.runId(),
+                    nextRunId,
+                    nextRetry,
+                    candidate.traceId(),
+                    candidate.conditions(),
+                    candidate.previousResult());
+        }
+
+        long nextSnapshotVersion = candidate.snapshotVersion() + 1;
+        TaskSnapshot failedSnapshot = buildLeaseExpiredSnapshot(candidate, nextSnapshotVersion);
+        String snapshotJson = writeJson(failedSnapshot);
+        int updated = jdbc.update("""
+                UPDATE rule_agent_task
+                SET status = 'FAILED',
+                    lease_expires_at = NULL,
+                    failure_code = 'LEASE_EXPIRED_MAX_RETRIES',
+                    snapshot_version = ?,
+                    snapshot_json = ?,
+                    previous_result_json = NULL,
+                    version = version + 1,
+                    updated_at = ?
+                WHERE task_id = ?
+                  AND status = 'RUNNING'
+                  AND version = ?
+                  AND lease_expires_at < ?
+                """,
+                nextSnapshotVersion, snapshotJson, Timestamp.from(now),
+                candidate.taskId(), candidate.dbVersion(), Timestamp.from(now));
+        if (updated != 1) {
+            return null;
+        }
+        insertAuditEvent(
+                candidate.taskId(),
+                candidate.traceId(),
+                "LEASE_REAPED_FAILED",
+                DbTaskStatus.RUNNING.name(),
+                DbTaskStatus.FAILED.name(),
+                null,
+                null,
+                writeJson(Map.of(
+                        "runId", candidate.runId().toString(),
+                        "failureCode", "LEASE_EXPIRED_MAX_RETRIES",
+                        "retryCount", candidate.retryCount(),
+                        "maxRetries", candidate.maxRetries())),
+                now);
+        return new ReapedTask(
+                candidate.taskId(),
+                candidate.owner(),
+                candidate.question(),
+                ReapAction.FAILED,
+                candidate.dbVersion() + 1,
+                nextSnapshotVersion,
+                candidate.turnId(),
+                candidate.runId(),
+                candidate.runId(),
+                candidate.retryCount(),
+                candidate.traceId(),
+                candidate.conditions(),
+                null);
+    }
+
+    static TaskSnapshot buildLeaseExpiredSnapshot(TaskRecord candidate, long snapshotVersion) {
+        var issue = new RuleAgentContract.Issue(
+                "lease-expired",
+                RuleAgentContract.IssueKind.PROCESSING_FAILURE,
+                RuleAgentContract.ReasonCode.TASK_EXECUTION_UNAVAILABLE,
+                "任务执行租约超时且已达到最大重试次数（LEASE_EXPIRED_MAX_RETRIES）。",
+                "请查询任务状态后重新发起查证。");
+        var questions = RuleAgentTaskStore.splitQuestions(candidate.question());
+        var items = questions.stream()
+                .map(q -> new RuleAgentContract.Subquestion(
+                        q.id(), RuleAgentContract.Coverage.NONE, List.of(), List.of(issue), List.of()))
+                .toList();
+        var envelope = new ResultEnvelope(
+                snapshotVersion,
+                candidate.runId(),
+                "unavailable",
+                "2025.9.2",
+                RuleAgentContract.Coverage.NONE,
+                items,
+                List.of(),
+                List.of());
+        var execution = new RuleAgentContract.Execution(
+                RuleAgentContract.Mode.ONLINE,
+                0,
+                0,
+                false,
+                RuleAgentContract.AnswerSource.NONE,
+                RuleAgentContract.ReplayCoverage.NOT_APPLICABLE);
+        return new TaskSnapshot(
+                RuleAgentContract.SCHEMA_VERSION,
+                candidate.taskId(),
+                candidate.turnId(),
+                candidate.runId(),
+                snapshotVersion,
+                RuleAgentContract.TaskStatus.FAILED,
+                com.zhku.agent.agent.runtime.AgentRunState.FAILED,
+                true,
+                envelope,
+                null,
+                execution);
+    }
+
+    private Optional<Accepted> findIdempotency(
+            Owner owner,
+            RequestAction action,
+            String idempotencyKey,
+            String requestSha256,
+            Instant now) {
+        List<IdempotencyRow> rows = jdbc.query("""
+                SELECT request_sha256, task_id, turn_id, run_id, snapshot_version, expires_at
+                FROM rule_agent_task_idempotency
+                WHERE owner_actor_id = ?
+                  AND owner_session_nonce = ?
+                  AND action = ?
+                  AND idempotency_key = ?
+                """,
+                (rs, idx) -> new IdempotencyRow(
+                        rs.getString("request_sha256"),
+                        rs.getObject("task_id", UUID.class),
+                        rs.getObject("turn_id", UUID.class),
+                        rs.getObject("run_id", UUID.class),
+                        rs.getLong("snapshot_version"),
+                        rs.getTimestamp("expires_at").toInstant()),
+                owner.actorId(), owner.sessionNonce(), action.name(), idempotencyKey);
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        IdempotencyRow row = rows.getFirst();
+        if (!now.isBefore(row.expiresAt())) {
+            return Optional.empty();
+        }
+        if (!row.requestSha256().equals(requestSha256)) {
+            throw new Failure(Code.CONFLICT);
+        }
+        return Optional.of(new Accepted(row.taskId(), row.turnId(), row.runId(), row.snapshotVersion(), true));
+    }
+
+    private void purgeExpiredIdempotency(Instant now) {
+        jdbc.update("DELETE FROM rule_agent_task_idempotency WHERE expires_at <= ?", Timestamp.from(now));
+    }
+
+    private void checkIdempotencyCapacity(Limits limits, Instant now) {
+        Long count = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_task_idempotency WHERE expires_at > ?",
+                Long.class, Timestamp.from(now));
+        if (count != null && count >= limits.maxRequestKeys()) {
+            throw new Failure(Code.CAPACITY);
+        }
+    }
+
+    private void checkCapacityForCreate(Owner owner, Limits limits, Instant now) {
+        checkIdempotencyCapacity(limits, now);
+        Timestamp nowTs = Timestamp.from(now);
+        Long totalTasks = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_task WHERE expires_at > ? OR status IN ('QUEUED', 'RUNNING')",
+                Long.class, nowTs);
+        if (totalTasks != null && totalTasks >= limits.maxTasks()) {
+            throw new Failure(Code.CAPACITY);
+        }
+        Long actorTasks = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_task WHERE owner_actor_id = ? AND (expires_at > ? OR status IN ('QUEUED', 'RUNNING'))",
+                Long.class, owner.actorId(), nowTs);
+        if (actorTasks != null && actorTasks >= limits.maxTasksPerActor()) {
+            throw new Failure(Code.CAPACITY);
+        }
+    }
+
+    private void insertIdempotency(
+            Owner owner,
+            RequestAction action,
+            String idempotencyKey,
+            String requestSha256,
+            UUID taskId,
+            UUID turnId,
+            UUID runId,
+            long snapshotVersion,
+            String traceId,
+            Instant expiresAt,
+            Instant now) {
+        jdbc.update("""
+                INSERT INTO rule_agent_task_idempotency(
+                    id, owner_actor_id, owner_session_nonce, action, idempotency_key, request_sha256,
+                    task_id, turn_id, run_id, snapshot_version, trace_id, expires_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                UUID.randomUUID(), owner.actorId(), owner.sessionNonce(), action.name(), idempotencyKey, requestSha256,
+                taskId, turnId, runId, snapshotVersion, traceId, Timestamp.from(expiresAt), Timestamp.from(now));
+    }
+
+    private void insertAuditEvent(
+            UUID taskId,
+            String traceId,
+            String eventType,
+            String fromStatus,
+            String toStatus,
+            Long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant now) {
+        jdbc.update("""
+                INSERT INTO task_audit_events(
+                    id, task_id, trace_id, event_type, from_status, to_status,
+                    latency_ms, token_usage_json, detail_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, ps -> {
+            ps.setObject(1, UUID.randomUUID());
+            ps.setObject(2, taskId);
+            ps.setString(3, traceId);
+            ps.setString(4, eventType);
+            if (fromStatus == null) {
+                ps.setNull(5, Types.VARCHAR);
+            } else {
+                ps.setString(5, fromStatus);
+            }
+            ps.setString(6, toStatus);
+            if (latencyMs == null) {
+                ps.setNull(7, Types.BIGINT);
+            } else {
+                ps.setLong(7, latencyMs);
+            }
+            if (tokenUsageJson == null) {
+                ps.setNull(8, Types.VARCHAR);
+            } else {
+                ps.setString(8, tokenUsageJson);
+            }
+            ps.setString(9, detailJson == null ? "{}" : detailJson);
+            ps.setTimestamp(10, Timestamp.from(now));
+        });
+    }
+
+    private TaskRecord loadOwned(Owner owner, UUID taskId, Instant now) {
+        TaskRecord row = loadById(taskId).orElseThrow(() -> new Failure(Code.NOT_AVAILABLE));
+        if (!row.owner().equals(owner)) {
+            throw new Failure(Code.NOT_AVAILABLE);
+        }
+        if (!now.isBefore(row.expiresAt())) {
+            throw new Failure(Code.EXPIRED);
+        }
+        return row;
+    }
+
+    private Optional<TaskRecord> loadById(UUID taskId) {
+        List<TaskRecord> rows = jdbc.query(
+                "SELECT " + TASK_COLUMNS + " FROM rule_agent_task WHERE task_id = ?",
+                this::mapTaskRow,
+                taskId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    private TaskRecord mapTaskRow(ResultSet rs, int rowNum) throws SQLException {
+        UUID taskId = rs.getObject("task_id", UUID.class);
+        Owner owner = new Owner(
+                rs.getObject("owner_actor_id", UUID.class),
+                rs.getObject("owner_session_nonce", UUID.class));
+        Timestamp leaseTs = rs.getTimestamp("lease_expires_at");
+        Timestamp waitingTs = rs.getTimestamp("waiting_expires_at");
+        Map<String, String> conditions = readJson(rs.getString("conditions_json"), STRING_MAP_TYPE);
+        TaskSnapshot snapshot = readJson(rs.getString("snapshot_json"), TaskSnapshot.class);
+        ResultEnvelope previousResult = readJson(rs.getString("previous_result_json"), ResultEnvelope.class);
+        return new TaskRecord(
+                taskId,
+                owner,
+                rs.getString("question"),
+                DbTaskStatus.valueOf(rs.getString("status")),
+                rs.getLong("version"),
+                rs.getLong("snapshot_version"),
+                rs.getObject("turn_id", UUID.class),
+                rs.getObject("run_id", UUID.class),
+                rs.getObject("continuation_token", UUID.class),
+                leaseTs == null ? null : leaseTs.toInstant(),
+                rs.getInt("retry_count"),
+                rs.getInt("max_retries"),
+                rs.getInt("run_count"),
+                rs.getInt("clarification_count"),
+                rs.getInt("model_attempts"),
+                rs.getString("trace_id"),
+                rs.getString("failure_code"),
+                conditions == null ? Map.of() : conditions,
+                snapshot,
+                previousResult,
+                waitingTs == null ? null : waitingTs.toInstant(),
+                rs.getTimestamp("expires_at").toInstant());
+    }
+
+    private static String auditEventTypeForCompletion(DbTaskStatus status) {
+        return switch (status) {
+            case WAITING_USER -> "TASK_WAITING_USER";
+            case RESOLVED -> "TASK_COMPLETED";
+            case STOPPED -> "TASK_STOPPED";
+            case FAILED -> "TASK_FAILED";
+            default -> "TASK_UPDATED";
+        };
+    }
+
+    private static boolean isUniqueViolation(Throwable ex) {
+        if (ex instanceof DuplicateKeyException) {
+            return true;
+        }
+        for (Throwable cur = ex; cur != null; cur = cur.getCause()) {
+            if (cur instanceof SQLException sqlEx && "23505".equals(sqlEx.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String writeJson(Object value) {
+        try {
+            return PERSISTENCE_JSON.writeValueAsString(value);
+        } catch (Exception invalid) {
+            throw new IllegalStateException("任务持久化 JSON 序列化失败", invalid);
+        }
+    }
+
+    private static <T> T readJson(String raw, Class<T> type) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return PERSISTENCE_JSON.readValue(raw, type);
+        } catch (Exception invalid) {
+            throw new IllegalStateException("任务持久化 JSON 反序列化失败", invalid);
+        }
+    }
+
+    private static <T> T readJson(String raw, TypeReference<T> type) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return PERSISTENCE_JSON.readValue(raw, type);
+        } catch (Exception invalid) {
+            throw new IllegalStateException("任务持久化 Map JSON 反序列化失败", invalid);
+        }
+    }
+
+    private record IdempotencyRow(
+            String requestSha256,
+            UUID taskId,
+            UUID turnId,
+            UUID runId,
+            long snapshotVersion,
+            Instant expiresAt) {
+    }
+}

@@ -1,19 +1,96 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.ruleagent.BoundedVirtualTaskExecutor;
+import com.zhku.knowledge.ruleagent.InMemoryRuleAgentTaskStateRepository;
+import com.zhku.knowledge.ruleagent.JdbcRuleAgentTaskStateRepository;
+import com.zhku.knowledge.ruleagent.RuleAgentLeaseReaper;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
 import java.time.Clock;
-import java.util.concurrent.*;
+import java.time.Duration;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.*;
-import org.springframework.context.annotation.*;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.Ordered;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** 显式开关且依赖外部提供真实Factory/原文端口；缺配置启动失败，不加载测试替身。 */
-@Configuration(proxyBeanMethods=false)
-@ConditionalOnProperty(name="zhku.rule-agent-http.enabled",havingValue="true")
-@Import({RuleAgentTaskController.class,RuleAgentOnlineHttpConfiguration.class,RuleAgentReviewedToolsConfiguration.class})
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(name = "zhku.rule-agent-http.enabled", havingValue = "true")
+@Import({RuleAgentTaskController.class, RuleAgentOnlineHttpConfiguration.class, RuleAgentReviewedToolsConfiguration.class})
 public class RuleAgentHttpConfiguration {
-    @Bean(name="ruleAgentHttpExecutor",destroyMethod="shutdown")
-    @ConditionalOnMissingBean(name="ruleAgentHttpExecutor")
-    ExecutorService ruleAgentExecutor(){return new ThreadPoolExecutor(2,2,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(16),r->new Thread(r,"zhku-t06-task"),new ThreadPoolExecutor.AbortPolicy());}
-    @Bean(destroyMethod="close") RuleAgentTaskStore ruleAgentTaskStore(@Qualifier("ruleAgentHttpExecutor") Executor executor,RuleAgentTaskStore.Factory factory,Clock clock){return new RuleAgentTaskStore(executor,factory,clock,RuleAgentTaskStore.DEFAULT_LIMITS);}
+
+    @Bean(name = "ruleAgentHttpExecutor", destroyMethod = "shutdown")
+    @ConditionalOnMissingBean(name = "ruleAgentHttpExecutor")
+    ExecutorService ruleAgentExecutor(Environment environment) {
+        int maxConcurrent = environment.getProperty(
+                "zhku.rule-agent-http.max-concurrent-executions",
+                Integer.class,
+                BoundedVirtualTaskExecutor.DEFAULT_MAX_CONCURRENT);
+        int maxQueued = environment.getProperty(
+                "zhku.rule-agent-http.max-queued-executions",
+                Integer.class,
+                BoundedVirtualTaskExecutor.DEFAULT_MAX_QUEUED);
+        return new BoundedVirtualTaskExecutor(maxConcurrent, maxQueued);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(RuleAgentTaskStateRepository.class)
+    RuleAgentTaskStateRepository ruleAgentTaskStateRepository(
+            ObjectProvider<DataSource> dataSources,
+            ObjectProvider<Flyway> flyways,
+            ObjectProvider<PlatformTransactionManager> txManagers) {
+        DataSource dataSource = dataSources.getIfAvailable();
+        if (dataSource == null) {
+            return new InMemoryRuleAgentTaskStateRepository();
+        }
+        // 确保规则库迁移在任务仓储启用前已完成，避免 V24 表尚未就绪。
+        flyways.getIfAvailable();
+        PlatformTransactionManager txManager = txManagers.getIfAvailable(() -> new DataSourceTransactionManager(dataSource));
+        return new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+    }
+
+    @Bean(destroyMethod = "close")
+    RuleAgentTaskStore ruleAgentTaskStore(
+            @Qualifier("ruleAgentHttpExecutor") Executor executor,
+            RuleAgentTaskStore.Factory factory,
+            Clock clock,
+            RuleAgentTaskStateRepository stateRepository,
+            Environment environment) {
+        long leaseDurationMs = environment.getProperty("zhku.rule-agent-http.lease-duration-ms", Long.class, 120_000L);
+        int maxRetries = environment.getProperty("zhku.rule-agent-http.max-retries", Integer.class, 2);
+        int reaperBatchSize = environment.getProperty("zhku.rule-agent-http.reaper-batch-size", Integer.class, 32);
+        var reliability = new RuleAgentTaskStateRepository.ReliabilityConfig(
+                Duration.ofMillis(leaseDurationMs), maxRetries, reaperBatchSize);
+        return new RuleAgentTaskStore(
+                executor, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, stateRepository, reliability);
+    }
+
+    @Bean(destroyMethod = "close")
+    RuleAgentLeaseReaper ruleAgentLeaseReaper(RuleAgentTaskStore taskStore, Environment environment) {
+        boolean enabled = environment.getProperty("zhku.rule-agent-http.reaper-enabled", Boolean.class, true);
+        long intervalMs = environment.getProperty("zhku.rule-agent-http.reaper-interval-ms", Long.class, 15_000L);
+        return new RuleAgentLeaseReaper(taskStore, enabled, intervalMs);
+    }
+
+    @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    FilterRegistrationBean<RuleAgentTraceFilter> ruleAgentTraceFilter() {
+        var registration = new FilterRegistrationBean<>(new RuleAgentTraceFilter());
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        registration.addUrlPatterns("/zhku/controlled-preview/v2/*");
+        return registration;
+    }
 }

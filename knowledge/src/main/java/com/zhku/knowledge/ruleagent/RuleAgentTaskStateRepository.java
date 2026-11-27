@@ -1,0 +1,255 @@
+package com.zhku.knowledge.ruleagent;
+
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Clarification;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.RequestAction;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ResultEnvelope;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskSnapshot;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 规则查证异步任务状态机仓储接口。
+ *
+ * <p>主状态以任务表 {@code status + version} 为唯一真相，{@code task_audit_events} 仅作只追加审计；
+ * 所有状态跃迁方法均应表现为短事务，绝不允许在数据库事务或锁内执行外部检索或模型调用。</p>
+ */
+public interface RuleAgentTaskStateRepository {
+
+    enum DbTaskStatus {
+        QUEUED,
+        RUNNING,
+        WAITING_USER,
+        RESOLVED,
+        STOPPED,
+        FAILED;
+
+        public boolean isTerminal() {
+            return this == RESOLVED || this == STOPPED || this == FAILED;
+        }
+    }
+
+    enum ReapAction {
+        RETRY,
+        FAILED
+    }
+
+    record ReliabilityConfig(Duration leaseDuration, int maxRetries, int reaperBatchSize) {
+        public ReliabilityConfig {
+            Objects.requireNonNull(leaseDuration, "租约时长不能为空");
+            if (leaseDuration.isZero() || leaseDuration.isNegative()) {
+                throw new IllegalArgumentException("租约时长必须大于 0");
+            }
+            if (maxRetries < 0 || maxRetries > 16) {
+                throw new IllegalArgumentException("最大重试次数必须位于 0..16");
+            }
+            if (reaperBatchSize < 1 || reaperBatchSize > 256) {
+                throw new IllegalArgumentException("租约回收批大小必须位于 1..256");
+            }
+        }
+
+        public static ReliabilityConfig defaults() {
+            return new ReliabilityConfig(Duration.ofSeconds(120), 2, 32);
+        }
+    }
+
+    record TaskRecord(
+            UUID taskId,
+            Owner owner,
+            String question,
+            DbTaskStatus status,
+            long dbVersion,
+            long snapshotVersion,
+            UUID turnId,
+            UUID runId,
+            UUID continuationToken,
+            Instant leaseExpiresAt,
+            int retryCount,
+            int maxRetries,
+            int runCount,
+            int clarificationCount,
+            int modelAttempts,
+            String traceId,
+            String failureCode,
+            Map<String, String> conditions,
+            TaskSnapshot snapshot,
+            ResultEnvelope previousResult,
+            Instant waitingExpiresAt,
+            Instant expiresAt) {
+        public TaskRecord {
+            conditions = conditions == null ? Map.of() : Map.copyOf(conditions);
+        }
+    }
+
+    record ClaimedExecution(
+            UUID taskId,
+            Owner owner,
+            String question,
+            long dbVersion,
+            long snapshotVersion,
+            UUID turnId,
+            UUID runId,
+            int runCount,
+            int clarificationCount,
+            int modelAttempts,
+            String traceId,
+            Map<String, String> conditions,
+            Instant leaseExpiresAt) {
+        public ClaimedExecution {
+            conditions = conditions == null ? Map.of() : Map.copyOf(conditions);
+        }
+    }
+
+    record CreateOutcome(RuleAgentTaskStore.Accepted accepted, TaskRecord createdTask) {
+    }
+
+    record ClarificationPreparation(
+            RuleAgentTaskStore.Accepted duplicateAccepted,
+            TaskRecord waitingTask,
+            ResultEnvelope previousResult,
+            Clarification clarification) {
+    }
+
+    record ClarificationOutcome(RuleAgentTaskStore.Accepted accepted, TaskRecord resumedTask) {
+    }
+
+    record CancelPreparation(
+            RuleAgentTaskStore.Accepted duplicateAccepted,
+            TaskRecord activeTask) {
+    }
+
+    record ReapedTask(
+            UUID taskId,
+            Owner owner,
+            String question,
+            ReapAction action,
+            long newDbVersion,
+            long snapshotVersion,
+            UUID turnId,
+            UUID previousRunId,
+            UUID newRunId,
+            int retryCount,
+            String traceId,
+            Map<String, String> conditions,
+            ResultEnvelope previousResult) {
+        public ReapedTask {
+            conditions = conditions == null ? Map.of() : Map.copyOf(conditions);
+        }
+    }
+
+    record AuditEvent(
+            UUID id,
+            UUID taskId,
+            String traceId,
+            String eventType,
+            String fromStatus,
+            String toStatus,
+            Long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant createdAt) {
+    }
+
+    CreateOutcome createTask(
+            Owner owner,
+            String question,
+            String idempotencyKey,
+            String requestSha256,
+            Map<String, String> initialConditions,
+            Instant expiresAt,
+            int maxRetries,
+            RuleAgentTaskStore.Limits limits,
+            String traceId,
+            Instant now);
+
+    /** 事务 A：毫秒级 CAS 抢占 QUEUED -> RUNNING 并写入租约截止时间，立即提交释放数据库连接。 */
+    Optional<ClaimedExecution> claimForExecution(
+            UUID taskId,
+            UUID expectedRunId,
+            long expectedDbVersion,
+            Duration leaseDuration,
+            Instant now,
+            String traceId);
+
+    /** 事务 B：按 id + runId + status='RUNNING' + version 做 CAS 写回并同事务追加审计事件。 */
+    boolean completeExecution(
+            UUID taskId,
+            UUID expectedRunId,
+            long claimedDbVersion,
+            DbTaskStatus targetStatus,
+            TaskSnapshot snapshot,
+            UUID continuationToken,
+            Instant waitingExpiresAt,
+            int clarificationCount,
+            int totalModelAttempts,
+            String failureCode,
+            String traceId,
+            long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant now);
+
+    ClarificationPreparation prepareClarification(
+            Owner owner,
+            UUID taskId,
+            UUID continuationToken,
+            long expectedSnapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Instant now);
+
+    ClarificationOutcome submitClarification(
+            Owner owner,
+            UUID taskId,
+            UUID continuationToken,
+            long expectedDbVersion,
+            long expectedSnapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Map<String, String> updatedConditions,
+            ResultEnvelope previousResult,
+            RuleAgentTaskStore.Limits limits,
+            String traceId,
+            Instant now);
+
+    CancelPreparation prepareCancel(
+            Owner owner,
+            UUID taskId,
+            UUID expectedRunId,
+            long expectedSnapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Instant now);
+
+    RuleAgentTaskStore.Accepted recordCancelRequest(
+            Owner owner,
+            UUID taskId,
+            UUID runId,
+            UUID turnId,
+            long snapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            RuleAgentTaskStore.Limits limits,
+            String traceId,
+            Instant expiresAt,
+            Instant now);
+
+    TaskRecord findTask(Owner owner, UUID taskId, Instant now);
+
+    Optional<TaskRecord> findTaskForExecution(UUID taskId);
+
+    RuleAgentTaskStore.Accepted lookupIdempotency(
+            Owner owner,
+            RequestAction action,
+            String idempotencyKey,
+            Instant now);
+
+    List<ReapedTask> reapExpiredLeases(Instant now, int batchLimit);
+
+    List<AuditEvent> listAuditEvents(UUID taskId);
+}

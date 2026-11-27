@@ -1,0 +1,459 @@
+package com.zhku.knowledge.ruleagent;
+
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Clarification;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.RequestAction;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ResultEnvelope;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskSnapshot;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStore.Accepted;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStore.Code;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStore.Failure;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStore.Limits;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 内存态状态仓储实现：与 {@link JdbcRuleAgentTaskStateRepository} 遵循完全一致的
+ * 状态机、CAS 语义、幂等防重与租约回收规则，供无数据库单元测试与轻量 HTTP 夹具使用。
+ */
+public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTaskStateRepository {
+
+    private record IdempotencyKey(Owner owner, RequestAction action, String key) {
+    }
+
+    private record IdempotencyEntry(
+            String requestSha256,
+            UUID taskId,
+            UUID turnId,
+            UUID runId,
+            long snapshotVersion,
+            Instant expiresAt) {
+    }
+
+    private final Object monitor = new Object();
+    private final Map<UUID, TaskRecord> tasks = new LinkedHashMap<>();
+    private final Map<IdempotencyKey, IdempotencyEntry> idempotency = new LinkedHashMap<>();
+    private final List<AuditEvent> auditEvents = new ArrayList<>();
+
+    @Override
+    public CreateOutcome createTask(
+            Owner owner,
+            String question,
+            String idempotencyKey,
+            String requestSha256,
+            Map<String, String> initialConditions,
+            Instant expiresAt,
+            int maxRetries,
+            Limits limits,
+            String traceId,
+            Instant now) {
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(question);
+        Objects.requireNonNull(idempotencyKey);
+        Objects.requireNonNull(requestSha256);
+        Objects.requireNonNull(expiresAt);
+        Objects.requireNonNull(limits);
+        Objects.requireNonNull(now);
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+
+        synchronized (monitor) {
+            purgeExpired(now);
+            IdempotencyKey key = new IdempotencyKey(owner, RequestAction.CREATE, idempotencyKey);
+            Accepted dup = findDuplicate(key, requestSha256, now);
+            if (dup != null) {
+                return new CreateOutcome(dup, null);
+            }
+            if (idempotency.size() >= limits.maxRequestKeys()) {
+                throw new Failure(Code.CAPACITY);
+            }
+            long activeCount = tasks.values().stream()
+                    .filter(t -> now.isBefore(t.expiresAt()) || t.status() == DbTaskStatus.QUEUED || t.status() == DbTaskStatus.RUNNING)
+                    .count();
+            long actorCount = tasks.values().stream()
+                    .filter(t -> t.owner().actorId().equals(owner.actorId()))
+                    .filter(t -> now.isBefore(t.expiresAt()) || t.status() == DbTaskStatus.QUEUED || t.status() == DbTaskStatus.RUNNING)
+                    .count();
+            if (activeCount >= limits.maxTasks() || actorCount >= limits.maxTasksPerActor()) {
+                throw new Failure(Code.CAPACITY);
+            }
+            UUID taskId = UUID.randomUUID();
+            UUID turnId = UUID.randomUUID();
+            UUID runId = UUID.randomUUID();
+            TaskRecord record = new TaskRecord(
+                    taskId, owner, question, DbTaskStatus.QUEUED, 0L, 1L, turnId, runId,
+                    null, null, 0, maxRetries, 1, 0, 0, resolvedTrace, null,
+                    initialConditions == null ? Map.of() : initialConditions, null, null, null, expiresAt);
+            tasks.put(taskId, record);
+            idempotency.put(key, new IdempotencyEntry(requestSha256, taskId, turnId, runId, 1L, expiresAt));
+            appendAudit(taskId, resolvedTrace, "TASK_CREATED", null, DbTaskStatus.QUEUED.name(), null, null,
+                    "{\"runId\":\"" + runId + "\"}", now);
+            return new CreateOutcome(new Accepted(taskId, turnId, runId, 1L, false), record);
+        }
+    }
+
+    @Override
+    public Optional<ClaimedExecution> claimForExecution(
+            UUID taskId,
+            UUID expectedRunId,
+            long expectedDbVersion,
+            Duration leaseDuration,
+            Instant now,
+            String traceId) {
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        Instant leaseExpiresAt = now.plus(leaseDuration);
+        synchronized (monitor) {
+            TaskRecord row = tasks.get(taskId);
+            if (row == null
+                    || !row.runId().equals(expectedRunId)
+                    || row.status() != DbTaskStatus.QUEUED
+                    || row.dbVersion() != expectedDbVersion) {
+                return Optional.empty();
+            }
+            TaskRecord next = new TaskRecord(
+                    row.taskId(), row.owner(), row.question(), DbTaskStatus.RUNNING,
+                    row.dbVersion() + 1, row.snapshotVersion(), row.turnId(), row.runId(),
+                    row.continuationToken(), leaseExpiresAt, row.retryCount(), row.maxRetries(),
+                    row.runCount(), row.clarificationCount(), row.modelAttempts(), resolvedTrace,
+                    row.failureCode(), row.conditions(), row.snapshot(), row.previousResult(),
+                    row.waitingExpiresAt(), row.expiresAt());
+            tasks.put(taskId, next);
+            appendAudit(taskId, resolvedTrace, "TASK_CLAIMED", DbTaskStatus.QUEUED.name(), DbTaskStatus.RUNNING.name(),
+                    0L, null, "{\"runId\":\"" + row.runId() + "\"}", now);
+            return Optional.of(new ClaimedExecution(
+                    next.taskId(), next.owner(), next.question(), next.dbVersion(), next.snapshotVersion(),
+                    next.turnId(), next.runId(), next.runCount(), next.clarificationCount(), next.modelAttempts(),
+                    next.traceId(), next.conditions(), next.leaseExpiresAt()));
+        }
+    }
+
+    @Override
+    public boolean completeExecution(
+            UUID taskId,
+            UUID expectedRunId,
+            long claimedDbVersion,
+            DbTaskStatus targetStatus,
+            TaskSnapshot snapshot,
+            UUID continuationToken,
+            Instant waitingExpiresAt,
+            int clarificationCount,
+            int totalModelAttempts,
+            String failureCode,
+            String traceId,
+            long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant now) {
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        long safeLatency = Math.max(0L, latencyMs);
+        synchronized (monitor) {
+            TaskRecord row = tasks.get(taskId);
+            if (row == null
+                    || !row.runId().equals(expectedRunId)
+                    || row.status() != DbTaskStatus.RUNNING
+                    || row.dbVersion() != claimedDbVersion) {
+                if (row != null) {
+                    appendAudit(taskId, resolvedTrace, "TASK_STALE_WRITE_DISCARDED",
+                            row.status().name(), row.status().name(), safeLatency, tokenUsageJson,
+                            "{\"discardedRunId\":\"" + expectedRunId + "\"}", now);
+                }
+                return false;
+            }
+            TaskRecord next = new TaskRecord(
+                    row.taskId(), row.owner(), row.question(), targetStatus,
+                    row.dbVersion() + 1, snapshot.version(), row.turnId(), row.runId(),
+                    continuationToken, null, row.retryCount(), row.maxRetries(),
+                    row.runCount(), clarificationCount, totalModelAttempts, resolvedTrace,
+                    failureCode, row.conditions(), snapshot, null, waitingExpiresAt, row.expiresAt());
+            tasks.put(taskId, next);
+            appendAudit(taskId, resolvedTrace, "TASK_" + targetStatus.name(), DbTaskStatus.RUNNING.name(),
+                    targetStatus.name(), safeLatency, tokenUsageJson, detailJson == null ? "{}" : detailJson, now);
+            return true;
+        }
+    }
+
+    @Override
+    public ClarificationPreparation prepareClarification(
+            Owner owner,
+            UUID taskId,
+            UUID continuationToken,
+            long expectedSnapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Instant now) {
+        synchronized (monitor) {
+            purgeExpired(now);
+            Accepted dup = findDuplicate(new IdempotencyKey(owner, RequestAction.MESSAGE, idempotencyKey), requestSha256, now);
+            if (dup != null) {
+                return new ClarificationPreparation(dup, null, null, null);
+            }
+            TaskRecord row = requireOwned(owner, taskId, now);
+            if (row.status() != DbTaskStatus.WAITING_USER
+                    || row.snapshotVersion() != expectedSnapshotVersion
+                    || !Objects.equals(row.continuationToken(), continuationToken)
+                    || row.snapshot() == null
+                    || row.snapshot().result() == null) {
+                throw new Failure(Code.CONFLICT);
+            }
+            if (row.waitingExpiresAt() == null || !now.isBefore(row.waitingExpiresAt())) {
+                throw new Failure(Code.EXPIRED);
+            }
+            ResultEnvelope previous = row.snapshot().result();
+            Clarification condition = previous.items().stream()
+                    .flatMap(q -> q.clarification().stream())
+                    .findFirst()
+                    .orElseThrow(() -> new Failure(Code.CONFLICT));
+            return new ClarificationPreparation(null, row, previous, condition);
+        }
+    }
+
+    @Override
+    public ClarificationOutcome submitClarification(
+            Owner owner,
+            UUID taskId,
+            UUID continuationToken,
+            long expectedDbVersion,
+            long expectedSnapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Map<String, String> updatedConditions,
+            ResultEnvelope previousResult,
+            Limits limits,
+            String traceId,
+            Instant now) {
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        synchronized (monitor) {
+            purgeExpired(now);
+            IdempotencyKey key = new IdempotencyKey(owner, RequestAction.MESSAGE, idempotencyKey);
+            Accepted dup = findDuplicate(key, requestSha256, now);
+            if (dup != null) {
+                return new ClarificationOutcome(dup, null);
+            }
+            if (idempotency.size() >= limits.maxRequestKeys()) {
+                throw new Failure(Code.CAPACITY);
+            }
+            TaskRecord row = tasks.get(taskId);
+            if (row == null
+                    || !row.owner().equals(owner)
+                    || row.status() != DbTaskStatus.WAITING_USER
+                    || row.dbVersion() != expectedDbVersion
+                    || row.snapshotVersion() != expectedSnapshotVersion
+                    || !Objects.equals(row.continuationToken(), continuationToken)) {
+                throw new Failure(Code.CONFLICT);
+            }
+            UUID nextTurnId = UUID.randomUUID();
+            UUID nextRunId = UUID.randomUUID();
+            long nextSnapshotVersion = expectedSnapshotVersion + 1;
+            TaskRecord next = new TaskRecord(
+                    row.taskId(), row.owner(), row.question(), DbTaskStatus.QUEUED,
+                    row.dbVersion() + 1, nextSnapshotVersion, nextTurnId, nextRunId,
+                    null, null, row.retryCount(), row.maxRetries(),
+                    row.runCount() + 1, row.clarificationCount(), row.modelAttempts(),
+                    resolvedTrace, null, updatedConditions, null, previousResult, null, row.expiresAt());
+            tasks.put(taskId, next);
+            idempotency.put(key, new IdempotencyEntry(requestSha256, taskId, nextTurnId, nextRunId, nextSnapshotVersion, row.expiresAt()));
+            appendAudit(taskId, resolvedTrace, "TASK_CLARIFICATION_RESUMED",
+                    DbTaskStatus.WAITING_USER.name(), DbTaskStatus.QUEUED.name(), null, null,
+                    "{\"runId\":\"" + nextRunId + "\"}", now);
+            return new ClarificationOutcome(new Accepted(taskId, nextTurnId, nextRunId, nextSnapshotVersion, false), next);
+        }
+    }
+
+    @Override
+    public CancelPreparation prepareCancel(
+            Owner owner,
+            UUID taskId,
+            UUID expectedRunId,
+            long expectedSnapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Instant now) {
+        synchronized (monitor) {
+            purgeExpired(now);
+            Accepted dup = findDuplicate(new IdempotencyKey(owner, RequestAction.CANCEL, idempotencyKey), requestSha256, now);
+            if (dup != null) {
+                return new CancelPreparation(dup, null);
+            }
+            TaskRecord row = requireOwned(owner, taskId, now);
+            if ((row.status() != DbTaskStatus.QUEUED && row.status() != DbTaskStatus.RUNNING)
+                    || row.snapshotVersion() != expectedSnapshotVersion
+                    || !row.runId().equals(expectedRunId)) {
+                throw new Failure(Code.CONFLICT);
+            }
+            return new CancelPreparation(null, row);
+        }
+    }
+
+    @Override
+    public Accepted recordCancelRequest(
+            Owner owner,
+            UUID taskId,
+            UUID runId,
+            UUID turnId,
+            long snapshotVersion,
+            String idempotencyKey,
+            String requestSha256,
+            Limits limits,
+            String traceId,
+            Instant expiresAt,
+            Instant now) {
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        synchronized (monitor) {
+            purgeExpired(now);
+            IdempotencyKey key = new IdempotencyKey(owner, RequestAction.CANCEL, idempotencyKey);
+            Accepted dup = findDuplicate(key, requestSha256, now);
+            if (dup != null) {
+                return dup;
+            }
+            if (idempotency.size() >= limits.maxRequestKeys()) {
+                throw new Failure(Code.CAPACITY);
+            }
+            idempotency.put(key, new IdempotencyEntry(requestSha256, taskId, turnId, runId, snapshotVersion, expiresAt));
+            TaskRecord row = tasks.get(taskId);
+            if (row != null) {
+                appendAudit(taskId, resolvedTrace, "TASK_CANCEL_REQUESTED", row.status().name(), row.status().name(),
+                        null, null, "{\"runId\":\"" + runId + "\"}", now);
+            }
+            return new Accepted(taskId, turnId, runId, snapshotVersion, false);
+        }
+    }
+
+    @Override
+    public TaskRecord findTask(Owner owner, UUID taskId, Instant now) {
+        synchronized (monitor) {
+            return requireOwned(owner, taskId, now);
+        }
+    }
+
+    @Override
+    public Optional<TaskRecord> findTaskForExecution(UUID taskId) {
+        synchronized (monitor) {
+            return Optional.ofNullable(tasks.get(taskId));
+        }
+    }
+
+    @Override
+    public Accepted lookupIdempotency(Owner owner, RequestAction action, String idempotencyKey, Instant now) {
+        synchronized (monitor) {
+            IdempotencyEntry entry = idempotency.get(new IdempotencyKey(owner, action, idempotencyKey));
+            if (entry == null) {
+                throw new Failure(Code.NOT_AVAILABLE);
+            }
+            if (!now.isBefore(entry.expiresAt())) {
+                throw new Failure(Code.EXPIRED);
+            }
+            return new Accepted(entry.taskId(), entry.turnId(), entry.runId(), entry.snapshotVersion(), false);
+        }
+    }
+
+    @Override
+    public List<ReapedTask> reapExpiredLeases(Instant now, int batchLimit) {
+        synchronized (monitor) {
+            List<TaskRecord> candidates = tasks.values().stream()
+                    .filter(t -> t.status() == DbTaskStatus.RUNNING && t.leaseExpiresAt() != null && t.leaseExpiresAt().isBefore(now))
+                    .sorted(Comparator.comparing(TaskRecord::leaseExpiresAt))
+                    .limit(batchLimit)
+                    .toList();
+            List<ReapedTask> reaped = new ArrayList<>();
+            for (TaskRecord candidate : candidates) {
+                if (candidate.retryCount() < candidate.maxRetries()) {
+                    UUID nextRunId = UUID.randomUUID();
+                    int nextRetry = candidate.retryCount() + 1;
+                    TaskRecord next = new TaskRecord(
+                            candidate.taskId(), candidate.owner(), candidate.question(), DbTaskStatus.QUEUED,
+                            candidate.dbVersion() + 1, candidate.snapshotVersion(), candidate.turnId(), nextRunId,
+                            candidate.continuationToken(), null, nextRetry, candidate.maxRetries(),
+                            candidate.runCount(), candidate.clarificationCount(), candidate.modelAttempts(),
+                            candidate.traceId(), candidate.failureCode(), candidate.conditions(),
+                            candidate.snapshot(), candidate.previousResult(), candidate.waitingExpiresAt(),
+                            candidate.expiresAt());
+                    tasks.put(candidate.taskId(), next);
+                    appendAudit(candidate.taskId(), candidate.traceId(), "LEASE_REAPED_RETRY",
+                            DbTaskStatus.RUNNING.name(), DbTaskStatus.QUEUED.name(), null, null,
+                            "{\"retryCount\":" + nextRetry + "}", now);
+                    reaped.add(new ReapedTask(
+                            candidate.taskId(), candidate.owner(), candidate.question(), ReapAction.RETRY,
+                            next.dbVersion(), next.snapshotVersion(), next.turnId(), candidate.runId(),
+                            nextRunId, nextRetry, next.traceId(), next.conditions(), next.previousResult()));
+                } else {
+                    long nextSnapshotVersion = candidate.snapshotVersion() + 1;
+                    TaskSnapshot failedSnapshot = JdbcRuleAgentTaskStateRepository.buildLeaseExpiredSnapshot(candidate, nextSnapshotVersion);
+                    TaskRecord next = new TaskRecord(
+                            candidate.taskId(), candidate.owner(), candidate.question(), DbTaskStatus.FAILED,
+                            candidate.dbVersion() + 1, nextSnapshotVersion, candidate.turnId(), candidate.runId(),
+                            null, null, candidate.retryCount(), candidate.maxRetries(),
+                            candidate.runCount(), candidate.clarificationCount(), candidate.modelAttempts(),
+                            candidate.traceId(), "LEASE_EXPIRED_MAX_RETRIES", candidate.conditions(),
+                            failedSnapshot, null, null, candidate.expiresAt());
+                    tasks.put(candidate.taskId(), next);
+                    appendAudit(candidate.taskId(), candidate.traceId(), "LEASE_REAPED_FAILED",
+                            DbTaskStatus.RUNNING.name(), DbTaskStatus.FAILED.name(), null, null,
+                            "{\"failureCode\":\"LEASE_EXPIRED_MAX_RETRIES\"}", now);
+                    reaped.add(new ReapedTask(
+                            candidate.taskId(), candidate.owner(), candidate.question(), ReapAction.FAILED,
+                            next.dbVersion(), nextSnapshotVersion, next.turnId(), candidate.runId(),
+                            candidate.runId(), candidate.retryCount(), next.traceId(), next.conditions(), null));
+                }
+            }
+            return List.copyOf(reaped);
+        }
+    }
+
+    @Override
+    public List<AuditEvent> listAuditEvents(UUID taskId) {
+        synchronized (monitor) {
+            return auditEvents.stream().filter(e -> e.taskId().equals(taskId)).toList();
+        }
+    }
+
+    private TaskRecord requireOwned(Owner owner, UUID taskId, Instant now) {
+        TaskRecord row = tasks.get(taskId);
+        if (row == null || !row.owner().equals(owner)) {
+            throw new Failure(Code.NOT_AVAILABLE);
+        }
+        if (!now.isBefore(row.expiresAt())) {
+            throw new Failure(Code.EXPIRED);
+        }
+        return row;
+    }
+
+    private Accepted findDuplicate(IdempotencyKey key, String requestSha256, Instant now) {
+        IdempotencyEntry entry = idempotency.get(key);
+        if (entry == null || !now.isBefore(entry.expiresAt())) {
+            return null;
+        }
+        if (!entry.requestSha256().equals(requestSha256)) {
+            throw new Failure(Code.CONFLICT);
+        }
+        return new Accepted(entry.taskId(), entry.turnId(), entry.runId(), entry.snapshotVersion(), true);
+    }
+
+    private void purgeExpired(Instant now) {
+        idempotency.entrySet().removeIf(e -> !now.isBefore(e.getValue().expiresAt()));
+        tasks.entrySet().removeIf(e ->
+                (e.getValue().status().isTerminal() || e.getValue().status() == DbTaskStatus.WAITING_USER)
+                        && !now.isBefore(e.getValue().expiresAt()));
+    }
+
+    private void appendAudit(
+            UUID taskId,
+            String traceId,
+            String eventType,
+            String fromStatus,
+            String toStatus,
+            Long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant now) {
+        auditEvents.add(new AuditEvent(
+                UUID.randomUUID(), taskId, traceId, eventType, fromStatus, toStatus,
+                latencyMs, tokenUsageJson, detailJson, now));
+    }
+}

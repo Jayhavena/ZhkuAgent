@@ -1,169 +1,986 @@
 package com.zhku.knowledge.ruleagent;
-import com.zhku.agent.agent.runtime.*;
-import com.zhku.agent.agent.runtime.contract.AgentRunEvent;
-import java.time.*;
-import java.util.*;
-import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.function.Consumer;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.agent.agent.runtime.AgentRunObservationDispatcher;
+import com.zhku.agent.agent.runtime.AgentRunState;
+import com.zhku.agent.agent.runtime.AgentRunTask;
+import com.zhku.agent.agent.runtime.AgentStopReason;
+import com.zhku.agent.agent.runtime.contract.AgentRunEvent;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.AuditEvent;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.ClaimedExecution;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.DbTaskStatus;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.ReapAction;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.ReapedTask;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.ReliabilityConfig;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.TaskRecord;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import static com.zhku.knowledge.ruleagent.RuleAgentContract.*;
 
-/** 单机短期任务存储，主体与Session共同隔离；不承诺跨重启恢复。 */
+/**
+ * 异步查证任务调度协调器：强制"短事务 A（CAS 抢占）→ 无事务异步执行 → 短事务 B（CAS 写回与审计）"三段式边界。
+ *
+ * <p>为什么将状态迁移从纯内存锁替换为状态仓储 CAS：
+ * <ul>
+ *   <li>外调模型/检索必须在数据库连接事务之外执行，避免长耗时 I/O 占死 DB 连接池；</li>
+ *   <li>乐观锁 {@code version} + {@code runId} 双重栅栏确保僵尸租约回收后旧线程迟到结果被安全丢弃；</li>
+ *   <li>保留 {@code observer}/{@code dispatcher} 与内存 {@code RuntimeSlot}，兼容全部既有观测与取消契约。</li>
+ * </ul>
+ */
 public final class RuleAgentTaskStore implements AutoCloseable {
-    public enum Code { NOT_AVAILABLE,CONFLICT,EXPIRED,CAPACITY,NEEDS_CONFIRMATION,NEW_TASK_REQUIRED,CLOSED }
-    public static final class Failure extends RuntimeException {public final Code code;public Failure(Code code){super(code.name(),null,false,false);this.code=code;}}
-    public record Limits(int maxTasks,int maxTasksPerActor,int maxRequestKeys){public Limits{if(maxTasks<1||maxTasks>2048||maxTasksPerActor<1||maxTasksPerActor>maxTasks||maxRequestKeys<1||maxRequestKeys>8192)throw new IllegalArgumentException("任务容量无效");}}
-    public static final Limits DEFAULT_LIMITS=new Limits(128,8,512);
-    /** 每任务只留最近4次已接受运行，防止澄清链和异常重试造成无界内存增长。 */
-    static final int MAX_TRACES_PER_TASK=4;
-    public record Accepted(UUID taskId,UUID turnId,UUID runId,long version,boolean duplicate){}
-    public record Turn(UUID turnId,UUID runId,String message,Map<String,String> conditions,TaskStatus status,int attempts){public Turn{conditions=Map.copyOf(conditions);}}
-    public interface Work {RuleAgentRunner.Outcome run(AgentRunContext context,RuleAgentRunner.Input input);boolean revalidate(ResultEnvelope previous);}
-    public interface Factory {Work open(Owner owner,UUID task);}
-    private final Object lock=new Object();private final Executor executor;private final Factory factory;private final Clock clock;private final Limits limits;
-    private final Consumer<AgentRunEvent> observer;private final AgentRunObservationDispatcher dispatcher;
-    private final Map<UUID,Slot> tasks=new LinkedHashMap<>();private final Map<RequestKey,StoredRequest> requests=new LinkedHashMap<>();private final AtomicInteger jobs=new AtomicInteger();private boolean closed;
-    private record StoredRequest(String payload,Accepted accepted,Instant expires){}
-    private static final class Slot {
-        final UUID id;final Owner owner;final String question;final List<RuleAgentRunner.Question> questions;final Instant expires;
-        final List<RuleAgentQuestionConditions.Declared> firstQuestionDeclarations;
-        long version=1;int runs=1,clarifications,attempts;UUID turn=UUID.randomUUID();AgentRunContext context;TaskSnapshot published;ResultEnvelope previous;Instant waitingExpires;Work work;
-        Map<String,String> conditions=Map.of();final List<Turn> history=new ArrayList<>();List<RuleAgentRunTrace> traces=List.of();
-        Slot(Owner owner,String question,Instant expires,AgentRunContext context){
-            this.id=UUID.randomUUID();this.owner=owner;this.question=question;this.expires=expires;this.questions=split(question);this.context=context;
-            // 只装配首问明确声明；不把模型猜测写入条件，也不赋予声明任何证据或发布资格。
-            firstQuestionDeclarations=RuleAgentQuestionConditions.extract(question,questions);
-            var declared=new LinkedHashMap<String,String>();
-            firstQuestionDeclarations.forEach(d->declared.put(d.conditionId(),d.value()));
-            conditions=Map.copyOf(declared);
-            history.add(new Turn(turn,context.runId(),question,conditions,TaskStatus.ACTIVE,0));
+
+    private static final Logger LOG = LoggerFactory.getLogger(RuleAgentTaskStore.class);
+    private static final ObjectMapper CANONICAL_JSON = new ObjectMapper();
+
+    public enum Code { NOT_AVAILABLE, CONFLICT, EXPIRED, CAPACITY, NEEDS_CONFIRMATION, NEW_TASK_REQUIRED, CLOSED }
+
+    public static final class Failure extends RuntimeException {
+        public final Code code;
+
+        public Failure(Code code) {
+            super(code.name(), null, false, false);
+            this.code = code;
         }
     }
-    private record Ticket(Slot slot,long version,AgentRunContext context,UUID turn,Map<String,String> conditions){}
-    public RuleAgentTaskStore(Executor executor,Factory factory,Clock clock,Limits limits){this.executor=Objects.requireNonNull(executor);this.factory=Objects.requireNonNull(factory);this.clock=Objects.requireNonNull(clock);this.limits=Objects.requireNonNull(limits);this.observer=null;this.dispatcher=null;}
+
+    public record Limits(int maxTasks, int maxTasksPerActor, int maxRequestKeys) {
+        public Limits {
+            if (maxTasks < 1 || maxTasks > 2048 || maxTasksPerActor < 1 || maxTasksPerActor > maxTasks
+                    || maxRequestKeys < 1 || maxRequestKeys > 8192) {
+                throw new IllegalArgumentException("任务容量无效");
+            }
+        }
+    }
+
+    public static final Limits DEFAULT_LIMITS = new Limits(128, 8, 512);
+
+    /** 每任务只留最近4次已接受运行，防止澄清链和异常重试造成无界内存增长。 */
+    static final int MAX_TRACES_PER_TASK = 4;
+
+    public record Accepted(UUID taskId, UUID turnId, UUID runId, long version, boolean duplicate) { }
+
+    public record Turn(UUID turnId, UUID runId, String message, Map<String, String> conditions,
+                       TaskStatus status, int attempts) {
+        public Turn {
+            conditions = Map.copyOf(conditions);
+        }
+    }
+
+    public interface Work {
+        RuleAgentRunner.Outcome run(AgentRunContext context, RuleAgentRunner.Input input);
+        boolean revalidate(ResultEnvelope previous);
+    }
+
+    public interface Factory {
+        Work open(Owner owner, UUID task);
+    }
+
+    private static final class RuntimeSlot {
+        final Owner owner;
+        final String question;
+        final List<RuleAgentRunner.Question> questions;
+        final List<RuleAgentQuestionConditions.Declared> firstQuestionDeclarations;
+        final List<Turn> history = new ArrayList<>();
+        volatile List<RuleAgentRunTrace> traces = List.of();
+        volatile Work work;
+        volatile UUID activeRunId;
+        volatile AgentRunContext activeContext;
+
+        RuntimeSlot(Owner owner, String question, List<RuleAgentRunner.Question> questions,
+                    List<RuleAgentQuestionConditions.Declared> declarations) {
+            this.owner = owner;
+            this.question = question;
+            this.questions = questions;
+            this.firstQuestionDeclarations = declarations;
+        }
+
+        synchronized void recordTurn(Turn turn) {
+            history.add(turn);
+        }
+
+        synchronized void updateLastTurn(UUID runId, TaskStatus status, int attempts) {
+            for (int i = history.size() - 1; i >= 0; i--) {
+                Turn old = history.get(i);
+                if (old.runId().equals(runId)) {
+                    history.set(i, new Turn(old.turnId(), old.runId(), old.message(), old.conditions(), status, attempts));
+                    return;
+                }
+            }
+        }
+
+        synchronized List<Turn> snapshotHistory() {
+            return List.copyOf(history);
+        }
+
+        synchronized void appendTrace(RuleAgentRunTrace trace) {
+            traces = retainTrace(traces, trace);
+        }
+    }
+
+    private record Ticket(
+            Owner owner,
+            UUID taskId,
+            UUID turnId,
+            UUID runId,
+            long dbVersion,
+            long snapshotVersion,
+            String question,
+            List<RuleAgentRunner.Question> questions,
+            Map<String, String> conditions,
+            String traceId,
+            AgentRunContext context) {
+    }
+
+    private final Executor executor;
+    private final Factory factory;
+    private final Clock clock;
+    private final Limits limits;
+    private final Consumer<AgentRunEvent> observer;
+    private final AgentRunObservationDispatcher dispatcher;
+    private final RuleAgentTaskStateRepository stateRepository;
+    private final ReliabilityConfig reliabilityConfig;
+    private final Map<UUID, RuntimeSlot> runtimes = new ConcurrentHashMap<>();
+    private final AtomicInteger jobs = new AtomicInteger();
+    private volatile boolean closed;
+
+    public RuleAgentTaskStore(Executor executor, Factory factory, Clock clock, Limits limits) {
+        this(executor, factory, clock, limits, new InMemoryRuleAgentTaskStateRepository(), ReliabilityConfig.defaults());
+    }
+
     /**
      * 可选旁路入口：仅在OBS集成获批后，由T08宿主注入隐私安全的消费者。
      * dispatcher由宿主管理；TaskStore只管理RunContext，绝不关闭借用资源（包括processDefault）。
-     * 默认HTTP Bean仍使用四参构造器；此接口不授权真实/rules接线。
      */
-    public RuleAgentTaskStore(Executor executor,Factory factory,Clock clock,Limits limits,Consumer<AgentRunEvent> observer,AgentRunObservationDispatcher dispatcher){this.executor=Objects.requireNonNull(executor);this.factory=Objects.requireNonNull(factory);this.clock=Objects.requireNonNull(clock);this.limits=Objects.requireNonNull(limits);this.observer=Objects.requireNonNull(observer);this.dispatcher=Objects.requireNonNull(dispatcher);}
-    // subscribe只建立订阅，不调用消费者；避免在任务锁内执行用户代码。事件仍由Runtime异步有界投递。
-    private AgentRunContext newContext(String question){return observer==null?AgentRunContext.create(question):AgentRunContext.create(UUID.randomUUID(),question,observer,dispatcher);}
-    public Accepted create(Owner owner,CreateTask request){
-        Objects.requireNonNull(owner);Objects.requireNonNull(request);RequestKey key=new RequestKey(owner,RequestAction.CREATE,request.clientRequestId());String payload=payload(request);Ticket ticket;Accepted accepted;
-        synchronized(lock){admit();var old=duplicate(key,payload);if(old!=null)return old;
-            checkNewRequestCapacity();
-            if(tasks.size()>=limits.maxTasks()||tasks.values().stream().filter(s->s.owner.actorId().equals(owner.actorId())).count()>=limits.maxTasksPerActor())throw new Failure(Code.CAPACITY);
-            var slot=new Slot(owner,request.question(),clock.instant().plusMillis(DEFAULT_BUDGET.taskTtlMillis()),newContext(request.question()));tasks.put(slot.id,slot);accepted=accepted(slot,false);reserve(key,payload,accepted,slot.expires);ticket=ticket(slot);
-        }
-        schedule(ticket);return accepted;
+    public RuleAgentTaskStore(
+            Executor executor,
+            Factory factory,
+            Clock clock,
+            Limits limits,
+            Consumer<AgentRunEvent> observer,
+            AgentRunObservationDispatcher dispatcher) {
+        this(executor, factory, clock, limits, observer, dispatcher,
+                new InMemoryRuleAgentTaskStateRepository(), ReliabilityConfig.defaults());
     }
-    public Accepted message(Owner owner,UUID task,Message request){
-        RequestKey key=new RequestKey(owner,RequestAction.MESSAGE,request.clientRequestId());String payload=payload(List.of(task,request));Slot slot;long version;ResultEnvelope previous;Clarification condition;Work work;
-        synchronized(lock){admit();var old=duplicate(key,payload);if(old!=null)return old;slot=owned(owner,task);checkWaiting(slot,request);version=slot.version;previous=slot.published.result();condition=previous.items().stream().flatMap(q->q.clarification().stream()).findFirst().orElseThrow();work=slot.work;}
-        String value=resolve(request.message(),condition);
-        // 真实证据重验在锁外；回来后再次比较版本/nonce，避免两个窗口拼接同一轮条件。
-        boolean valid;try{valid=work!=null&&work.revalidate(previous);}catch(RuntimeException unavailable){throw new Failure(Code.NEEDS_CONFIRMATION);}
-        if(!valid)throw new Failure(Code.EXPIRED);
-        Ticket ticket;Accepted accepted;
-        synchronized(lock){admit();var old=duplicate(key,payload);if(old!=null)return old;if(owned(owner,task)!=slot||slot.version!=version)throw new Failure(Code.CONFLICT);checkWaiting(slot,request);
-            checkNewRequestCapacity();
-            if(slot.runs>=DEFAULT_BUDGET.maxTaskRuns()||slot.clarifications>DEFAULT_BUDGET.maxClarificationTurns()||slot.attempts+DEFAULT_BUDGET.maxModelAttemptsPerRun()>DEFAULT_BUDGET.maxModelAttemptsPerTask()||slot.version+2>MAX_SAFE_VERSION)throw new Failure(Code.CAPACITY);
-            var conditions=new LinkedHashMap<>(slot.conditions);conditions.put(condition.conditionId(),value);slot.conditions=Map.copyOf(conditions);
-            slot.previous=previous;slot.published=null;slot.version++;slot.runs++;slot.turn=UUID.randomUUID();slot.context=newContext(slot.question);slot.waitingExpires=null;
-            slot.history.add(new Turn(slot.turn,slot.context.runId(),request.message(),slot.conditions,TaskStatus.ACTIVE,0));accepted=accepted(slot,false);reserve(key,payload,accepted,slot.expires);ticket=ticket(slot);
-        }
-        schedule(ticket);return accepted;
+
+    public RuleAgentTaskStore(
+            Executor executor,
+            Factory factory,
+            Clock clock,
+            Limits limits,
+            RuleAgentTaskStateRepository stateRepository,
+            ReliabilityConfig reliabilityConfig) {
+        this.executor = Objects.requireNonNull(executor);
+        this.factory = Objects.requireNonNull(factory);
+        this.clock = Objects.requireNonNull(clock);
+        this.limits = Objects.requireNonNull(limits);
+        this.observer = null;
+        this.dispatcher = null;
+        this.stateRepository = Objects.requireNonNull(stateRepository);
+        this.reliabilityConfig = Objects.requireNonNull(reliabilityConfig);
     }
-    public Accepted cancel(Owner owner,UUID task,Cancel request){
-        RequestKey key=new RequestKey(owner,RequestAction.CANCEL,request.clientRequestId());String payload=payload(List.of(task,request));
-        synchronized(lock){admit();var old=duplicate(key,payload);if(old!=null)return old;var slot=owned(owner,task);
-            if(slot.published!=null||slot.version!=request.expectedVersion()||!slot.context.runId().equals(request.runId()))throw new Failure(Code.CONFLICT);
-            checkNewRequestCapacity();
+
+    public RuleAgentTaskStore(
+            Executor executor,
+            Factory factory,
+            Clock clock,
+            Limits limits,
+            Consumer<AgentRunEvent> observer,
+            AgentRunObservationDispatcher dispatcher,
+            RuleAgentTaskStateRepository stateRepository,
+            ReliabilityConfig reliabilityConfig) {
+        this.executor = Objects.requireNonNull(executor);
+        this.factory = Objects.requireNonNull(factory);
+        this.clock = Objects.requireNonNull(clock);
+        this.limits = Objects.requireNonNull(limits);
+        this.observer = Objects.requireNonNull(observer);
+        this.dispatcher = Objects.requireNonNull(dispatcher);
+        this.stateRepository = Objects.requireNonNull(stateRepository);
+        this.reliabilityConfig = Objects.requireNonNull(reliabilityConfig);
+    }
+
+    // subscribe只建立订阅，不调用消费者；避免在锁或事务内执行用户代码。
+    private AgentRunContext newContext(UUID runId, String question) {
+        return observer == null
+                ? AgentRunContext.create(runId, question)
+                : AgentRunContext.create(runId, question, observer, dispatcher);
+    }
+
+    public Accepted create(Owner owner, CreateTask request) {
+        Objects.requireNonNull(request);
+        return create(owner, request, request.clientRequestId().toString(), RuleAgentTraceContext.currentOrGenerate());
+    }
+
+    public Accepted create(Owner owner, CreateTask request, String idempotencyKey, String traceId) {
+        ensureOpen();
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(request);
+        Objects.requireNonNull(idempotencyKey);
+
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        List<RuleAgentRunner.Question> questions = splitQuestions(request.question());
+        List<RuleAgentQuestionConditions.Declared> declarations =
+                RuleAgentQuestionConditions.extract(request.question(), questions);
+        var declared = new LinkedHashMap<String, String>();
+        declarations.forEach(d -> declared.put(d.conditionId(), d.value()));
+        Map<String, String> initialConditions = Map.copyOf(declared);
+
+        Instant now = clock.instant();
+        Instant expiresAt = now.plusMillis(DEFAULT_BUDGET.taskTtlMillis());
+        String requestSha256 = sha256(canonicalPayload(List.of(request.question())));
+
+        var outcome = stateRepository.createTask(
+                owner,
+                request.question(),
+                idempotencyKey,
+                requestSha256,
+                initialConditions,
+                expiresAt,
+                reliabilityConfig.maxRetries(),
+                limits,
+                resolvedTrace,
+                now);
+
+        if (outcome.createdTask() == null) {
+            return outcome.accepted();
+        }
+
+        TaskRecord created = outcome.createdTask();
+        AgentRunContext context = newContext(created.runId(), created.question());
+        RuntimeSlot slot = new RuntimeSlot(owner, created.question(), questions, declarations);
+        slot.activeRunId = created.runId();
+        slot.activeContext = context;
+        slot.recordTurn(new Turn(created.turnId(), created.runId(), created.question(),
+                initialConditions, TaskStatus.ACTIVE, 0));
+        runtimes.put(created.taskId(), slot);
+
+        Ticket ticket = new Ticket(
+                owner,
+                created.taskId(),
+                created.turnId(),
+                created.runId(),
+                created.dbVersion(),
+                created.snapshotVersion(),
+                created.question(),
+                questions,
+                initialConditions,
+                resolvedTrace,
+                context);
+        schedule(ticket);
+        return outcome.accepted();
+    }
+
+    public Accepted message(Owner owner, UUID taskId, Message request) {
+        Objects.requireNonNull(request);
+        return message(owner, taskId, request, request.clientRequestId().toString(),
+                RuleAgentTraceContext.currentOrGenerate());
+    }
+
+    public Accepted message(Owner owner, UUID taskId, Message request, String idempotencyKey, String traceId) {
+        ensureOpen();
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(request);
+        Objects.requireNonNull(idempotencyKey);
+
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        String requestSha256 = sha256(canonicalPayload(
+                List.of(taskId, request.message(), request.continuationToken(), request.expectedVersion())));
+        Instant now = clock.instant();
+
+        var prep = stateRepository.prepareClarification(
+                owner, taskId, request.continuationToken(), request.expectedVersion(),
+                idempotencyKey, requestSha256, now);
+        if (prep.duplicateAccepted() != null) {
+            return prep.duplicateAccepted();
+        }
+
+        TaskRecord waiting = prep.waitingTask();
+        String resolvedValue = resolve(request.message(), prep.clarification());
+
+        // 真实证据重验必须在锁与数据库事务之外完成。
+        Work work = resolveOrOpenWork(owner, taskId);
+        boolean valid;
+        try {
+            valid = work != null && work.revalidate(prep.previousResult());
+        } catch (RuntimeException unavailable) {
+            throw new Failure(Code.NEEDS_CONFIRMATION);
+        }
+        if (!valid) {
+            throw new Failure(Code.EXPIRED);
+        }
+
+        if (waiting.runCount() >= DEFAULT_BUDGET.maxTaskRuns()
+                || waiting.clarificationCount() > DEFAULT_BUDGET.maxClarificationTurns()
+                || waiting.modelAttempts() + DEFAULT_BUDGET.maxModelAttemptsPerRun() > DEFAULT_BUDGET.maxModelAttemptsPerTask()
+                || waiting.snapshotVersion() + 2 > MAX_SAFE_VERSION) {
+            throw new Failure(Code.CAPACITY);
+        }
+
+        var nextConditions = new LinkedHashMap<>(waiting.conditions());
+        nextConditions.put(prep.clarification().conditionId(), resolvedValue);
+        Map<String, String> immutableConditions = Map.copyOf(nextConditions);
+
+        var outcome = stateRepository.submitClarification(
+                owner,
+                taskId,
+                request.continuationToken(),
+                waiting.dbVersion(),
+                waiting.snapshotVersion(),
+                idempotencyKey,
+                requestSha256,
+                immutableConditions,
+                prep.previousResult(),
+                limits,
+                resolvedTrace,
+                clock.instant());
+
+        if (outcome.resumedTask() == null) {
+            return outcome.accepted();
+        }
+
+        TaskRecord resumed = outcome.resumedTask();
+        RuntimeSlot slot = getOrInitRuntimeSlot(resumed);
+        AgentRunContext nextContext = newContext(resumed.runId(), resumed.question());
+        slot.activeRunId = resumed.runId();
+        slot.activeContext = nextContext;
+        slot.recordTurn(new Turn(resumed.turnId(), resumed.runId(), request.message(),
+                immutableConditions, TaskStatus.ACTIVE, 0));
+
+        Ticket ticket = new Ticket(
+                owner,
+                resumed.taskId(),
+                resumed.turnId(),
+                resumed.runId(),
+                resumed.dbVersion(),
+                resumed.snapshotVersion(),
+                resumed.question(),
+                slot.questions,
+                immutableConditions,
+                resolvedTrace,
+                nextContext);
+        schedule(ticket);
+        return outcome.accepted();
+    }
+
+    public Accepted cancel(Owner owner, UUID taskId, Cancel request) {
+        Objects.requireNonNull(request);
+        return cancel(owner, taskId, request, request.clientRequestId().toString(),
+                RuleAgentTraceContext.currentOrGenerate());
+    }
+
+    public Accepted cancel(Owner owner, UUID taskId, Cancel request, String idempotencyKey, String traceId) {
+        ensureOpen();
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(request);
+        Objects.requireNonNull(idempotencyKey);
+
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        String requestSha256 = sha256(canonicalPayload(List.of(taskId, request.runId(), request.expectedVersion())));
+        Instant now = clock.instant();
+
+        var prep = stateRepository.prepareCancel(
+                owner, taskId, request.runId(), request.expectedVersion(), idempotencyKey, requestSha256, now);
+        if (prep.duplicateAccepted() != null) {
+            return prep.duplicateAccepted();
+        }
+
+        TaskRecord active = prep.activeTask();
+        RuntimeSlot slot = runtimes.get(taskId);
+        AgentRunContext context = slot != null && active.runId().equals(slot.activeRunId) ? slot.activeContext : null;
+        if (context == null || !context.requestStop(AgentStopReason.USER_REQUEST)) {
             // runtime终止但尚未保存的窗口不能虚称取消已受理；让调用方查询最终快照。
-            if(!slot.context.requestStop(AgentStopReason.USER_REQUEST))throw new Failure(Code.CONFLICT);
-            var accepted=accepted(slot,false);reserve(key,payload,accepted,slot.expires);return accepted;
+            throw new Failure(Code.CONFLICT);
         }
+
+        return stateRepository.recordCancelRequest(
+                owner,
+                taskId,
+                active.runId(),
+                active.turnId(),
+                active.snapshotVersion(),
+                idempotencyKey,
+                requestSha256,
+                limits,
+                resolvedTrace,
+                active.expiresAt(),
+                clock.instant());
     }
-    public TaskSnapshot snapshot(Owner owner,UUID task){synchronized(lock){ensureOpen();var slot=owned(owner,task);return slot.published!=null?slot.published:new TaskSnapshot(SCHEMA_VERSION,slot.id,slot.turn,slot.context.runId(),slot.version,TaskStatus.ACTIVE,slot.context.state(),false,slot.previous,null,new Execution(Mode.ONLINE,0,0,false,AnswerSource.NONE,ReplayCoverage.NOT_APPLICABLE));}}
-    public Accepted lookup(Owner owner,RequestAction action,UUID key){synchronized(lock){ensureOpen();var entry=requests.get(new RequestKey(owner,action,key));if(entry==null)throw new Failure(Code.NOT_AVAILABLE);if(!clock.instant().isBefore(entry.expires()))throw new Failure(Code.EXPIRED);return entry.accepted();}}
-    public List<Turn> history(Owner owner,UUID task){synchronized(lock){ensureOpen();return List.copyOf(owned(owner,task).history);}}
+
+    public TaskSnapshot snapshot(Owner owner, UUID taskId) {
+        ensureOpen();
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(taskId);
+
+        TaskRecord row = stateRepository.findTask(owner, taskId, clock.instant());
+        if (row.snapshot() != null) {
+            return row.snapshot();
+        }
+        AgentRunState runState = row.status() == DbTaskStatus.RUNNING ? AgentRunState.RUNNING : AgentRunState.CREATED;
+        RuntimeSlot slot = runtimes.get(taskId);
+        if (slot != null && row.runId().equals(slot.activeRunId) && slot.activeContext != null) {
+            runState = slot.activeContext.state();
+        }
+        return new TaskSnapshot(
+                SCHEMA_VERSION,
+                row.taskId(),
+                row.turnId(),
+                row.runId(),
+                row.snapshotVersion(),
+                TaskStatus.ACTIVE,
+                runState,
+                false,
+                row.previousResult(),
+                null,
+                new Execution(Mode.ONLINE, 0, 0, false, AnswerSource.NONE, ReplayCoverage.NOT_APPLICABLE));
+    }
+
+    public Accepted lookup(Owner owner, RequestAction action, UUID key) {
+        Objects.requireNonNull(key);
+        return lookup(owner, action, key.toString());
+    }
+
+    public Accepted lookup(Owner owner, RequestAction action, String idempotencyKey) {
+        ensureOpen();
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(action);
+        Objects.requireNonNull(idempotencyKey);
+        return stateRepository.lookupIdempotency(owner, action, idempotencyKey, clock.instant());
+    }
+
+    public List<Turn> history(Owner owner, UUID taskId) {
+        ensureOpen();
+        stateRepository.findTask(owner, taskId, clock.instant());
+        RuntimeSlot slot = runtimes.get(taskId);
+        return slot == null ? List.of() : slot.snapshotHistory();
+    }
+
     /** 跨度始终指向任务首问，不指向后续Turn.message；沿用Owner隔离，不扩展HTTP协议。 */
-    public List<RuleAgentQuestionConditions.Declared> firstQuestionDeclarations(Owner owner,UUID task){synchronized(lock){ensureOpen();return owned(owner,task).firstQuestionDeclarations;}}
+    public List<RuleAgentQuestionConditions.Declared> firstQuestionDeclarations(Owner owner, UUID taskId) {
+        ensureOpen();
+        TaskRecord row = stateRepository.findTask(owner, taskId, clock.instant());
+        RuntimeSlot slot = runtimes.get(taskId);
+        if (slot != null) {
+            return slot.firstQuestionDeclarations;
+        }
+        return RuleAgentQuestionConditions.extract(row.question(), splitQuestions(row.question()));
+    }
+
     /** 评测侧只读入口：Owner必须完全匹配；返回副本，元素为不可变投影，跨Owner读取直接失败。 */
-    public List<RuleAgentRunTrace> traceHistory(Owner owner,UUID task){synchronized(lock){ensureOpen();return List.copyOf(owned(owner,task).traces);}}
+    public List<RuleAgentRunTrace> traceHistory(Owner owner, UUID taskId) {
+        ensureOpen();
+        stateRepository.findTask(owner, taskId, clock.instant());
+        RuntimeSlot slot = runtimes.get(taskId);
+        return slot == null ? List.of() : List.copyOf(slot.traces);
+    }
+
+    /** 查询指定任务的只追加审计事件（按发生时间升序）。 */
+    public List<AuditEvent> auditEvents(UUID taskId) {
+        Objects.requireNonNull(taskId);
+        return stateRepository.listAuditEvents(taskId);
+    }
+
+    /** 执行一次僵尸任务租约回收：未达重试上限回退重跑，达到上限转入 FAILED 终态。 */
+    public RuleAgentLeaseReaper.ReapSummary reapExpiredLeases() {
+        if (closed) {
+            return new RuleAgentLeaseReaper.ReapSummary(0, 0);
+        }
+        List<ReapedTask> reaped = stateRepository.reapExpiredLeases(
+                clock.instant(), reliabilityConfig.reaperBatchSize());
+        int retried = 0;
+        int failed = 0;
+        for (ReapedTask item : reaped) {
+            RuntimeSlot slot = runtimes.get(item.taskId());
+            if (slot != null && item.previousRunId().equals(slot.activeRunId) && slot.activeContext != null) {
+                // 尽力通知僵死线程上的旧上下文停止，避免继续占用外部资源。
+                try {
+                    slot.activeContext.requestStop(AgentStopReason.RUN_TIMEOUT);
+                } catch (IllegalStateException ignored) {
+                    // 旧上下文可能已进入终态但尚未写回 DB
+                }
+            }
+            if (item.action() == ReapAction.RETRY) {
+                retried++;
+                if (!closed) {
+                    RuntimeSlot targetSlot = slot != null ? slot : getOrInitRuntimeSlot(item);
+                    AgentRunContext nextContext = newContext(item.newRunId(), item.question());
+                    targetSlot.activeRunId = item.newRunId();
+                    targetSlot.activeContext = nextContext;
+                    targetSlot.updateLastTurn(item.previousRunId(), TaskStatus.ACTIVE, 0);
+                    targetSlot.recordTurn(new Turn(item.turnId(), item.newRunId(), item.question(),
+                            item.conditions(), TaskStatus.ACTIVE, 0));
+                    Ticket retryTicket = new Ticket(
+                            item.owner(),
+                            item.taskId(),
+                            item.turnId(),
+                            item.newRunId(),
+                            item.newDbVersion(),
+                            item.snapshotVersion(),
+                            item.question(),
+                            targetSlot.questions,
+                            item.conditions(),
+                            item.traceId(),
+                            nextContext);
+                    schedule(retryTicket);
+                }
+            } else {
+                failed++;
+                if (slot != null) {
+                    slot.updateLastTurn(item.previousRunId(), TaskStatus.FAILED, 0);
+                }
+            }
+        }
+        return new RuleAgentLeaseReaper.ReapSummary(retried, failed);
+    }
+
     /** 轨迹随任务Slot删除而释放；只保留最近MAX_TRACES_PER_TASK条，超限淘汰最旧。 */
-    static List<RuleAgentRunTrace> retainTrace(List<RuleAgentRunTrace> existing,RuleAgentRunTrace trace){
-        var kept=new ArrayList<RuleAgentRunTrace>(existing);kept.add(Objects.requireNonNull(trace));
-        while(kept.size()>MAX_TRACES_PER_TASK)kept.removeFirst();
+    static List<RuleAgentRunTrace> retainTrace(List<RuleAgentRunTrace> existing, RuleAgentRunTrace trace) {
+        var kept = new ArrayList<RuleAgentRunTrace>(existing);
+        kept.add(Objects.requireNonNull(trace));
+        while (kept.size() > MAX_TRACES_PER_TASK) {
+            kept.removeFirst();
+        }
         return List.copyOf(kept);
     }
-    public int activeJobs(){return jobs.get();}
-    private void schedule(Ticket ticket){
-        var task=AgentRunTask.create(ticket.context(),()->execute(ticket));
-        try{executor.execute(task);}catch(RejectedExecutionException rejected){publishFailure(ticket,ReasonCode.TASK_EXECUTION_UNAVAILABLE);}
+
+    public int activeJobs() {
+        return jobs.get();
     }
-    private void execute(Ticket ticket){
-        jobs.incrementAndGet();RuleAgentRunner.Outcome outcome=null;
-        try{
-            if(ticket.context().isStopRequested()){publishFailure(ticket,ReasonCode.CANCELLED);return;}
-            Work work=ticket.slot().work;
-            if(work==null){work=factory.open(ticket.slot().owner,ticket.slot().id);synchronized(lock){ticket.slot().work=Objects.requireNonNull(work);}}
-            var input=new RuleAgentRunner.Input(ticket.slot().owner,ticket.slot().id,ticket.version()+1,ticket.slot().question,ticket.slot().questions,ticket.conditions());outcome=work.run(ticket.context(),input);
-        }catch(RuntimeException failure){publishFailure(ticket,ReasonCode.TASK_EXECUTION_UNAVAILABLE);}
-        finally{jobs.decrementAndGet();}
-        if(outcome!=null)publish(ticket,outcome.snapshot(),outcome.events(),false);
-    }
-    private void publish(Ticket t,TaskSnapshot result,List<RuleAgentRunner.Event> events,boolean exceptionalFailure){
-        synchronized(lock){var slot=t.slot();if(tasks.get(slot.id)!=slot||slot.context!=t.context()||slot.version!=t.version()||slot.published!=null)return;
-            if(!result.taskId().equals(slot.id)||!result.runId().equals(t.context().runId())||!result.terminated()||!t.context().termination().isDone()||result.version()!=t.version()+1)throw new Failure(Code.CONFLICT);
-            // 取消赢得runtime状态后，迟到的成功产物不能覆盖任务。停止标记不等于工作线程已退出。
-            if(t.context().state()==AgentRunState.CANCELLED&&result.runState()!=AgentRunState.CANCELLED)return;
-            // 第三轮可以完成答案，但不能发出已没有续答额度的第三次追问。
-            if(result.taskStatus()==TaskStatus.WAITING_USER&&slot.clarifications>=DEFAULT_BUDGET.maxClarificationTurns()){
-                var issue=new Issue("clarification-budget",IssueKind.PROCESSING_FAILURE,ReasonCode.BUDGET_EXCEEDED,"本任务已达到必要澄清次数上限，尚未完成的部分不作结论。","请整理已知条件后重新发起查证。");
-                var limited=new ResultEnvelope(result.version(),result.runId(),result.result().catalogueVersion(),result.result().referenceRevision(),Coverage.NONE,slot.questions.stream().map(q->new Subquestion(q.id(),Coverage.NONE,List.of(),List.of(issue),List.of())).toList(),List.of(),List.of());
-                var execution=result.execution();
-                result=new TaskSnapshot(SCHEMA_VERSION,slot.id,t.turn(),result.runId(),result.version(),TaskStatus.STOPPED,result.runState(),true,limited,null,new Execution(execution.mode(),execution.modelAttemptCount(),execution.toolStepCount(),execution.providerResponseReceived(),AnswerSource.NONE,execution.replayCoverage()));
+
+    static List<RuleAgentRunner.Question> splitQuestions(String question) {
+        var result = new ArrayList<RuleAgentRunner.Question>();
+        for (String text : question.split("[；;]")) {
+            if (!text.isBlank()) {
+                result.add(new RuleAgentRunner.Question("q" + (result.size() + 1), text.trim()));
             }
-            // 轨迹必须与已接受快照在同一锁内落账：过期ticket已在入口返回，迟到的成功或取消都不能追加。
-            var retained=retainTrace(slot.traces,RuleAgentRunTrace.project(result,t.turn(),events,exceptionalFailure));
-            slot.version=result.version();slot.attempts+=result.execution().modelAttemptCount();slot.published=new TaskSnapshot(SCHEMA_VERSION,slot.id,t.turn(),result.runId(),slot.version,result.taskStatus(),result.runState(),true,result.result(),result.continuationToken(),result.execution());slot.previous=null;slot.traces=retained;
-            if(result.taskStatus()==TaskStatus.WAITING_USER){slot.clarifications++;slot.waitingExpires=clock.instant().plusMillis(DEFAULT_BUDGET.waitingTtlMillis());}
-            int last=slot.history.size()-1;var old=slot.history.get(last);slot.history.set(last,new Turn(old.turnId(),old.runId(),old.message(),old.conditions(),result.taskStatus(),result.execution().modelAttemptCount()));
-            if(closed)tasks.remove(slot.id);
+        }
+        if (result.isEmpty() || result.size() > 4) {
+            throw new Failure(Code.NEEDS_CONFIRMATION);
+        }
+        return List.copyOf(result);
+    }
+
+    private void schedule(Ticket ticket) {
+        var task = AgentRunTask.create(ticket.context(), () -> execute(ticket));
+        try {
+            executor.execute(task);
+        } catch (RejectedExecutionException rejected) {
+            try (var ignored = RuleAgentTraceContext.bind(ticket.traceId())) {
+                var claimedOpt = stateRepository.claimForExecution(
+                        ticket.taskId(),
+                        ticket.runId(),
+                        ticket.dbVersion(),
+                        reliabilityConfig.leaseDuration(),
+                        clock.instant(),
+                        ticket.traceId());
+                claimedOpt.ifPresent(claimed -> completeWithFailure(ticket, claimed, ReasonCode.TASK_EXECUTION_UNAVAILABLE, 0L));
+            }
         }
     }
-    private void publishFailure(Ticket ticket,ReasonCode reason){
-        var context=ticket.context();if(context.isStopRequested())reason=ReasonCode.CANCELLED;boolean cancelled=reason==ReasonCode.CANCELLED;
-        context.finish(cancelled?AgentRunState.CANCELLED:AgentRunState.FAILED);context.cleanupOnce(()->{});context.signalTermination();context.publishTermination();
-        var issue=new Issue("failure",reason.kind,reason,cancelled?"本轮已停止，未完成的部分不作结论。":"本轮任务执行失败，不代表资料没有规定。","请查询任务状态后重新查证，不自动重复提交。");
-        var result=new ResultEnvelope(ticket.version()+1,context.runId(),"unavailable","2025.9.2",Coverage.NONE,ticket.slot().questions.stream().map(q->new Subquestion(q.id(),Coverage.NONE,List.of(),List.of(issue),List.of())).toList(),List.of(),List.of());
-        publish(ticket,new TaskSnapshot(SCHEMA_VERSION,ticket.slot().id,ticket.turn(),context.runId(),ticket.version()+1,cancelled?TaskStatus.STOPPED:TaskStatus.FAILED,context.state(),true,result,null,new Execution(Mode.ONLINE,Math.min(context.currentStep(),DEFAULT_BUDGET.maxModelAttemptsPerRun()),0,false,AnswerSource.NONE,ReplayCoverage.NOT_APPLICABLE)),List.of(),true);
+
+    /**
+     * 三段式异步执行：
+     * 1) 事务 A：毫秒级 CAS 抢占 QUEUED -> RUNNING（立即释放连接）；
+     * 2) 无事务层：执行实际 Work.run（禁止任何 DB 事务包裹）；
+     * 3) 事务 B：CAS 写回状态与只追加审计事件。
+     */
+    private void execute(Ticket ticket) {
+        try (var traceScope = RuleAgentTraceContext.bind(ticket.traceId())) {
+            var claimedOpt = stateRepository.claimForExecution(
+                    ticket.taskId(),
+                    ticket.runId(),
+                    ticket.dbVersion(),
+                    reliabilityConfig.leaseDuration(),
+                    clock.instant(),
+                    ticket.traceId());
+            if (claimedOpt.isEmpty()) {
+                return;
+            }
+            ClaimedExecution claimed = claimedOpt.get();
+            jobs.incrementAndGet();
+            long startedNanos = System.nanoTime();
+            RuleAgentRunner.Outcome outcome = null;
+            boolean exceptionalFailure = false;
+            try {
+                if (ticket.context().isStopRequested()) {
+                    long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
+                    completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, elapsed);
+                    return;
+                }
+                Work work = resolveOrOpenWork(ticket.owner(), ticket.taskId());
+                var input = new RuleAgentRunner.Input(
+                        ticket.owner(),
+                        ticket.taskId(),
+                        ticket.snapshotVersion() + 1,
+                        ticket.question(),
+                        ticket.questions(),
+                        ticket.conditions());
+                outcome = work.run(ticket.context(), input);
+            } catch (RuntimeException failure) {
+                exceptionalFailure = true;
+                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
+                completeWithFailure(ticket, claimed, ReasonCode.TASK_EXECUTION_UNAVAILABLE, elapsed);
+                return;
+            } finally {
+                jobs.decrementAndGet();
+            }
+
+            if (outcome != null) {
+                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
+                completeOutcome(ticket, claimed, outcome, exceptionalFailure, elapsed);
+            }
+        }
     }
-    private void checkWaiting(Slot slot,Message request){if(slot.published==null||slot.published.taskStatus()!=TaskStatus.WAITING_USER||slot.version!=request.expectedVersion()||!Objects.equals(slot.published.continuationToken(),request.continuationToken()))throw new Failure(Code.CONFLICT);if(slot.waitingExpires==null||!clock.instant().isBefore(slot.waitingExpires))throw new Failure(Code.EXPIRED);}
-    private Slot owned(Owner owner,UUID task){var slot=tasks.get(task);if(slot==null||!slot.owner.equals(owner))throw new Failure(Code.NOT_AVAILABLE);if(!clock.instant().isBefore(slot.expires))throw new Failure(Code.EXPIRED);return slot;}
-    private void admit(){ensureOpen();Instant now=clock.instant();requests.entrySet().removeIf(e->!now.isBefore(e.getValue().expires()));tasks.entrySet().removeIf(e->e.getValue().published!=null&&!now.isBefore(e.getValue().expires));}
-    // 满容量仍须返回已有受理记录；新请求必须在改变任务或消费续接令牌前检查容量。
-    private void checkNewRequestCapacity(){if(requests.size()>=limits.maxRequestKeys())throw new Failure(Code.CAPACITY);}
-    private void ensureOpen(){if(closed)throw new Failure(Code.CLOSED);}
-    private Accepted duplicate(RequestKey key,String payload){var old=requests.get(key);if(old==null)return null;if(!old.payload().equals(payload))throw new Failure(Code.CONFLICT);var a=old.accepted();return new Accepted(a.taskId(),a.turnId(),a.runId(),a.version(),true);}
-    private void reserve(RequestKey key,String payload,Accepted accepted,Instant expires){requests.put(key,new StoredRequest(payload,accepted,expires));}
-    private static Accepted accepted(Slot slot,boolean duplicate){return new Accepted(slot.id,slot.turn,slot.context.runId(),slot.version,duplicate);}
-    private static Ticket ticket(Slot slot){return new Ticket(slot,slot.version,slot.context,slot.turn,slot.conditions);}
-    private static String payload(Object value){try{return new ObjectMapper().writeValueAsString(value);}catch(Exception invalid){throw new Failure(Code.CONFLICT);}}
-    private static List<RuleAgentRunner.Question> split(String question){var result=new ArrayList<RuleAgentRunner.Question>();for(String text:question.split("[；;]")){if(!text.isBlank())result.add(new RuleAgentRunner.Question("q"+(result.size()+1),text.trim()));}if(result.isEmpty()||result.size()>4)throw new Failure(Code.NEEDS_CONFIRMATION);return List.copyOf(result);}
-    private static String resolve(String message,Clarification condition){
-        String text=message.trim();if(condition.allowedValues().contains(text))return text;
-        if(text.matches("^(?:改问|换个问题|另外问|我想问|我要问).+"))throw new Failure(Code.NEW_TASK_REQUIRED);
+
+    private void completeOutcome(
+            Ticket ticket,
+            ClaimedExecution claimed,
+            RuleAgentRunner.Outcome outcome,
+            boolean exceptionalFailure,
+            long latencyMs) {
+        TaskSnapshot result = outcome.snapshot();
+        if (!result.taskId().equals(ticket.taskId())
+                || !result.runId().equals(ticket.runId())
+                || !result.terminated()
+                || !ticket.context().termination().isDone()
+                || result.version() != ticket.snapshotVersion() + 1) {
+            throw new Failure(Code.CONFLICT);
+        }
+
+        // 用户主动取消赢得 runtime 状态后，迟到的非 CANCELLED 产物不能覆盖任务；
+        // 租约回收触发的 RUN_TIMEOUT 允许进入事务 B 走数据库 CAS，由 version + runId 栅栏记录丢弃并审计。
+        if (ticket.context().stopReason() == AgentStopReason.USER_REQUEST
+                && (ticket.context().state() == AgentRunState.CANCELLED || ticket.context().isStopRequested())
+                && result.runState() != AgentRunState.CANCELLED) {
+            LOG.warn("用户已取消运行，忽略迟到正常产出并收敛为 STOPPED: taskId={}, runId={}", ticket.taskId(), ticket.runId());
+            completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, latencyMs);
+            return;
+        }
+
+        int clarificationCount = claimed.clarificationCount();
+        // 第三轮可以完成答案，但不能发出已没有续答额度的第三次追问。
+        if (result.taskStatus() == TaskStatus.WAITING_USER
+                && clarificationCount >= DEFAULT_BUDGET.maxClarificationTurns()) {
+            var issue = new Issue(
+                    "clarification-budget",
+                    IssueKind.PROCESSING_FAILURE,
+                    ReasonCode.BUDGET_EXCEEDED,
+                    "本任务已达到必要澄清次数上限，尚未完成的部分不作结论。",
+                    "请整理已知条件后重新发起查证。");
+            var limited = new ResultEnvelope(
+                    result.version(),
+                    result.runId(),
+                    result.result().catalogueVersion(),
+                    result.result().referenceRevision(),
+                    Coverage.NONE,
+                    ticket.questions().stream()
+                            .map(q -> new Subquestion(q.id(), Coverage.NONE, List.of(), List.of(issue), List.of()))
+                            .toList(),
+                    List.of(),
+                    List.of());
+            var execution = result.execution();
+            result = new TaskSnapshot(
+                    SCHEMA_VERSION,
+                    ticket.taskId(),
+                    ticket.turnId(),
+                    result.runId(),
+                    result.version(),
+                    TaskStatus.STOPPED,
+                    result.runState(),
+                    true,
+                    limited,
+                    null,
+                    new Execution(
+                            execution.mode(),
+                            execution.modelAttemptCount(),
+                            execution.toolStepCount(),
+                            execution.providerResponseReceived(),
+                            AnswerSource.NONE,
+                            execution.replayCoverage()));
+        }
+
+        TaskSnapshot normalized = new TaskSnapshot(
+                SCHEMA_VERSION,
+                ticket.taskId(),
+                ticket.turnId(),
+                result.runId(),
+                result.version(),
+                result.taskStatus(),
+                result.runState(),
+                true,
+                result.result(),
+                result.continuationToken(),
+                result.execution());
+
+        DbTaskStatus targetStatus = mapToDbStatus(normalized.taskStatus());
+        Instant now = clock.instant();
+        Instant waitingExpiresAt = normalized.taskStatus() == TaskStatus.WAITING_USER
+                ? now.plusMillis(DEFAULT_BUDGET.waitingTtlMillis())
+                : null;
+        int nextClarificationCount = normalized.taskStatus() == TaskStatus.WAITING_USER
+                ? clarificationCount + 1
+                : clarificationCount;
+        int totalAttempts = claimed.modelAttempts() + normalized.execution().modelAttemptCount();
+        String failureCode = extractFailureCode(normalized);
+        String detailJson = canonicalPayload(Map.of(
+                "runId", normalized.runId().toString(),
+                "snapshotVersion", normalized.version(),
+                "taskStatus", normalized.taskStatus().name(),
+                "runState", normalized.runState().name(),
+                "modelAttempts", normalized.execution().modelAttemptCount(),
+                "toolSteps", normalized.execution().toolStepCount()));
+
+        boolean committed = stateRepository.completeExecution(
+                ticket.taskId(),
+                ticket.runId(),
+                claimed.dbVersion(),
+                targetStatus,
+                normalized,
+                normalized.continuationToken(),
+                waitingExpiresAt,
+                nextClarificationCount,
+                totalAttempts,
+                failureCode,
+                ticket.traceId(),
+                latencyMs,
+                null,
+                detailJson,
+                now);
+
+        if (!committed) {
+            return;
+        }
+        updateRuntimeSlotAfterCommit(ticket, normalized, outcome.events(), exceptionalFailure);
+    }
+
+    private void completeWithFailure(Ticket ticket, ClaimedExecution claimed, ReasonCode reason, long latencyMs) {
+        var context = ticket.context();
+        if (context.isStopRequested()) {
+            reason = ReasonCode.CANCELLED;
+        }
+        boolean cancelled = reason == ReasonCode.CANCELLED;
+        context.finish(cancelled ? AgentRunState.CANCELLED : AgentRunState.FAILED);
+        context.cleanupOnce(() -> { });
+        context.signalTermination();
+        context.publishTermination();
+
+        var issue = new Issue(
+                "failure",
+                reason.kind,
+                reason,
+                cancelled ? "本轮已停止，未完成的部分不作结论。" : "本轮任务执行失败，不代表资料没有规定。",
+                "请查询任务状态后重新查证，不自动重复提交。");
+        long nextSnapshotVersion = ticket.snapshotVersion() + 1;
+        var result = new ResultEnvelope(
+                nextSnapshotVersion,
+                context.runId(),
+                "unavailable",
+                "2025.9.2",
+                Coverage.NONE,
+                ticket.questions().stream()
+                        .map(q -> new Subquestion(q.id(), Coverage.NONE, List.of(), List.of(issue), List.of()))
+                        .toList(),
+                List.of(),
+                List.of());
+        TaskSnapshot snapshot = new TaskSnapshot(
+                SCHEMA_VERSION,
+                ticket.taskId(),
+                ticket.turnId(),
+                context.runId(),
+                nextSnapshotVersion,
+                cancelled ? TaskStatus.STOPPED : TaskStatus.FAILED,
+                context.state(),
+                true,
+                result,
+                null,
+                new Execution(
+                        Mode.ONLINE,
+                        Math.min(context.currentStep(), DEFAULT_BUDGET.maxModelAttemptsPerRun()),
+                        0,
+                        false,
+                        AnswerSource.NONE,
+                        ReplayCoverage.NOT_APPLICABLE));
+
+        DbTaskStatus targetStatus = cancelled ? DbTaskStatus.STOPPED : DbTaskStatus.FAILED;
+        int totalAttempts = claimed.modelAttempts() + snapshot.execution().modelAttemptCount();
+        String detailJson = canonicalPayload(Map.of(
+                "runId", snapshot.runId().toString(),
+                "snapshotVersion", snapshot.version(),
+                "reasonCode", reason.name(),
+                "exceptionalFailure", !cancelled));
+
+        boolean committed = stateRepository.completeExecution(
+                ticket.taskId(),
+                ticket.runId(),
+                claimed.dbVersion(),
+                targetStatus,
+                snapshot,
+                null,
+                null,
+                claimed.clarificationCount(),
+                totalAttempts,
+                reason.name(),
+                ticket.traceId(),
+                latencyMs,
+                null,
+                detailJson,
+                clock.instant());
+        if (!committed) {
+            return;
+        }
+        updateRuntimeSlotAfterCommit(ticket, snapshot, List.of(), true);
+    }
+
+    private void updateRuntimeSlotAfterCommit(
+            Ticket ticket,
+            TaskSnapshot committedSnapshot,
+            List<RuleAgentRunner.Event> events,
+            boolean exceptionalFailure) {
+        RuntimeSlot slot = runtimes.get(ticket.taskId());
+        if (slot == null) {
+            return;
+        }
+        slot.appendTrace(RuleAgentRunTrace.project(committedSnapshot, ticket.turnId(), events, exceptionalFailure));
+        slot.updateLastTurn(ticket.runId(), committedSnapshot.taskStatus(),
+                committedSnapshot.execution().modelAttemptCount());
+        if (closed) {
+            runtimes.remove(ticket.taskId());
+        }
+    }
+
+    private Work resolveOrOpenWork(Owner owner, UUID taskId) {
+        RuntimeSlot slot = runtimes.get(taskId);
+        if (slot != null && slot.work != null) {
+            return slot.work;
+        }
+        Work opened = Objects.requireNonNull(factory.open(owner, taskId));
+        if (slot != null) {
+            slot.work = opened;
+        }
+        return opened;
+    }
+
+    private RuntimeSlot getOrInitRuntimeSlot(TaskRecord task) {
+        return runtimes.computeIfAbsent(task.taskId(), id -> {
+            List<RuleAgentRunner.Question> questions = splitQuestions(task.question());
+            List<RuleAgentQuestionConditions.Declared> declarations =
+                    RuleAgentQuestionConditions.extract(task.question(), questions);
+            return new RuntimeSlot(task.owner(), task.question(), questions, declarations);
+        });
+    }
+
+    private RuntimeSlot getOrInitRuntimeSlot(ReapedTask reaped) {
+        return runtimes.computeIfAbsent(reaped.taskId(), id -> {
+            List<RuleAgentRunner.Question> questions = splitQuestions(reaped.question());
+            List<RuleAgentQuestionConditions.Declared> declarations =
+                    RuleAgentQuestionConditions.extract(reaped.question(), questions);
+            return new RuntimeSlot(reaped.owner(), reaped.question(), questions, declarations);
+        });
+    }
+
+    private static DbTaskStatus mapToDbStatus(TaskStatus status) {
+        return switch (status) {
+            case ACTIVE -> DbTaskStatus.RUNNING;
+            case WAITING_USER -> DbTaskStatus.WAITING_USER;
+            case RESOLVED -> DbTaskStatus.RESOLVED;
+            case STOPPED -> DbTaskStatus.STOPPED;
+            case FAILED -> DbTaskStatus.FAILED;
+        };
+    }
+
+    private static String extractFailureCode(TaskSnapshot snapshot) {
+        if (snapshot.taskStatus() != TaskStatus.FAILED && snapshot.taskStatus() != TaskStatus.STOPPED) {
+            return null;
+        }
+        return snapshot.result().items().stream()
+                .flatMap(q -> q.issues().stream())
+                .map(i -> i.reasonCode().name())
+                .findFirst()
+                .orElse(null);
+    }
+
+    private void ensureOpen() {
+        if (closed) {
+            throw new Failure(Code.CLOSED);
+        }
+    }
+
+    private static String canonicalPayload(Object value) {
+        try {
+            return CANONICAL_JSON.writeValueAsString(value);
+        } catch (Exception invalid) {
+            throw new Failure(Code.CONFLICT);
+        }
+    }
+
+    private static String sha256(String text) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception unavailable) {
+            throw new IllegalStateException("SHA-256 不可用", unavailable);
+        }
+    }
+
+    private static String resolve(String message, Clarification condition) {
+        String text = message.trim();
+        if (condition.allowedValues().contains(text)) {
+            return text;
+        }
+        if (text.matches("^(?:改问|换个问题|另外问|我想问|我要问).+")) {
+            throw new Failure(Code.NEW_TASK_REQUIRED);
+        }
         // 只接受明确的完整补充，不从否定或混合请求中摘一个公选关键词认定条件。
-        if(condition.conditionId().equals("courseType")){
-            if(text.matches("^(?:我这门课是|这门课是|课程属于|是)?(?:公共选修课|公共选修|公选课|公选)[。！!]?$"))return "PUBLIC";
-            if(text.matches("^(?:我这门课是|这门课是|课程属于|是)?(?:专业选修课|专业选修|专选课|专选)[。！!]?$"))return "PROFESSIONAL";
+        if (condition.conditionId().equals("courseType")) {
+            if (text.matches("^(?:我这门课是|这门课是|课程属于|是)?(?:公共选修课|公共选修|公选课|公选)[。！!]?$")) {
+                return "PUBLIC";
+            }
+            if (text.matches("^(?:我这门课是|这门课是|课程属于|是)?(?:专业选修课|专业选修|专选课|专选)[。！!]?$")) {
+                return "PROFESSIONAL";
+            }
         }
         throw new Failure(Code.NEEDS_CONFIRMATION);
     }
-    @Override public void close(){List<AgentRunContext> contexts;synchronized(lock){if(closed)return;closed=true;contexts=tasks.values().stream().filter(s->s.published==null).map(s->s.context).toList();tasks.entrySet().removeIf(e->e.getValue().published!=null);requests.clear();}contexts.forEach(c->c.requestStop(AgentStopReason.USER_REQUEST));}
+
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        List<AgentRunContext> contexts = new ArrayList<>();
+        for (RuntimeSlot slot : runtimes.values()) {
+            AgentRunContext ctx = slot.activeContext;
+            if (ctx != null && !ctx.state().isTerminal()) {
+                contexts.add(ctx);
+            }
+        }
+        runtimes.clear();
+        contexts.forEach(c -> {
+            try {
+                c.requestStop(AgentStopReason.USER_REQUEST);
+            } catch (IllegalStateException ignored) {
+                // 上下文可能已同时跃迁到终态
+            }
+        });
+    }
 }
