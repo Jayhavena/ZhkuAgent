@@ -1,6 +1,6 @@
 # PR 2 混合检索真实 PG16 消融实证报告
 
-- **验证级别**：`REAL_PG16`（`pgvector/pgvector:0.8.6-pg16-bookworm` 临时容器，V1–V25 全量迁移）
+- **验证级别**：`REAL_PG16 + SYNTHETIC_VECTOR`（`pgvector/pgvector:0.8.6-pg16-bookworm` 临时容器，V1–V25 全量迁移）
 - **向量模式**：`DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024`（1024 维；重排器离线阶段使用 `NoOpRulePassageReranker`）
 - **语料规模**：7 份文档 → PR 2 共切分 265 个父条款 + 5 个子切片（入库 268 条叶子检索向量，含 240 条 2021 级 HNSW 干扰向量）
 - **探针数量**：21 条固定探针（覆盖 5 类场景；Real 2025 手册精选条款 + 高干扰/多版本对照条款）
@@ -10,11 +10,11 @@
 
 | 实验组 | Recall@1 | Recall@5 | MRR | 但书完整率 | 跨年级串台数 | 冲突正例召回 | 全集冲突准确率(误报数) | Cat5冲突组准确率 | P50 (ms) | P95 (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `E0_legacy_baseline` | 0.3810 | 0.6667 | 0.4841 | 0.0000 | 24 | 0.0000 | 0.9048 (0) | 0.5000 | 8.07 | 11.80 |
-| `E1_structured_lexical_only` | 0.8095 | 1.0000 | 0.8905 | 1.0000 | 0 | 1.0000 | 0.8095 (4) | 1.0000 | 6.53 | 15.33 |
-| `E2_structured_vector_no_iterative` | 0.4762 | 0.6190 | 0.5397 | 0.8000 | 0 | 1.0000 | 0.6190 (8) | 1.0000 | 3.19 | 4.47 |
-| `E3_structured_vector_iterative` | 0.6667 | 0.8095 | 0.7302 | 0.8000 | 0 | 1.0000 | 0.6190 (8) | 1.0000 | 3.77 | 4.36 |
-| `E4_structured_hybrid_rrf_parent` | 0.8095 | 1.0000 | 0.8730 | 1.0000 | 0 | 1.0000 | 0.6190 (8) | 1.0000 | 9.36 | 21.76 |
+| `E0_legacy_baseline` | 0.3810 | 0.6667 | 0.4841 | 0.0000 | 23 | 0.0000 | 0.9048 (0) | 0.5000 | 8.88 | 10.97 |
+| `E1_structured_lexical_only` | 0.8095 | 1.0000 | 0.8905 | 1.0000 | 0 | 1.0000 | 0.8095 (4) | 1.0000 | 5.45 | 14.60 |
+| `E2_structured_vector_no_iterative` | 0.4286 | 0.6190 | 0.5159 | 0.8000 | 0 | 1.0000 | 0.6190 (8) | 1.0000 | 3.21 | 4.21 |
+| `E3_structured_vector_iterative` | 0.6190 | 0.8095 | 0.7063 | 0.8000 | 0 | 1.0000 | 0.6190 (8) | 1.0000 | 3.17 | 3.87 |
+| `E4_structured_hybrid_rrf_parent` | 0.8095 | 1.0000 | 0.8746 | 1.0000 | 0 | 1.0000 | 0.6190 (8) | 1.0000 | 7.29 | 17.41 |
 | `E5_hybrid_plus_rerank_online` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | - | - |
 
 ## 2. 分类别 Recall@5 与串台拆解
@@ -25,14 +25,14 @@
 | `confusable_academic_terms` | 5 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0 | 0 |
 | `long_clause_proviso_integrity` | 4 | 1.0000 | 1.0000 | 0.7500 | 0.7500 | 1.0000 | 0 | 0 |
 | `filtered_hnsw_high_interference` | 4 | 0.0000 | 1.0000 | 0.0000 | 1.0000 | 1.0000 | 20 | 0 |
-| `cohort_isolation_and_conflict` | 4 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 4 | 0 |
+| `cohort_isolation_and_conflict` | 4 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 3 | 0 |
 
 ## 3. 各选型组件净收益拆解
 
 1. **PG16 原生词法 + 条款号双向归一化（E4 vs E3）**：在精确条款号与术语混用场景下，`exact_clause_number` 组 Recall@5 从 `E3=0.2500` 提升至 `E4=1.0000`，补足纯向量对孤立条款号不敏感的盲区。
 2. **`pgvector 0.8.6` `hnsw.iterative_scan=relaxed_order`（E3 vs E2）**：在 240 条 2021 级高相似度干扰项过滤下，`filtered_hnsw_high_interference` 组 Recall@5 从 `E2=0.0000` 恢复至 `E3=1.0000`，实证关闭迭代扫描会触发 HNSW 前置过滤漏召回。
 3. **父子切片保护但书 + 回溯（E4 vs E0）**：`FactAwareChunker` 按 `一、/二、` 机械拆块导致但书完整率仅 `0.0000`；`StructuredRuleChunker` 保护但书并通过 `parent_chunk_id` 回溯完整父条款，但书完整率提升至 `1.0000`。
-4. **适用年级硬过滤 + 多版本冲突检测（E4 vs E0）**：跨年级串台数由 `E0=24` 降至 `E4=0`；冲突正例召回率由 `E0=0.0000` 提升至 `E4=1.0000`（Category 5 冲突专题准确率 `1.0000`）。同时消融真实暴露出 PR 2 现行实现的一个可量化工程边界：`PgHybridRuleRetriever.retrieve()` 在 `candidateLimit=20` 粗召回池而非 `topK=5` 上运行 `RuleVersionConflictDetector`，导致在全库多文档并存时，未声明年级的非冲突探针（`P01`–`P13`）中有 `8` 条因尾部第 6–20 名偶发命中不同年级学分条款而产生冲突误报（全集 21 题准确率 `E4=0.6190` vs `E0=0.9048`）。该实证发现已记录至 `ADR-005` 的 `Revisit Trigger`，留待 PR 3 收敛冲突检测作用域至 `topK` 或显著分数阈值。
+4. **适用年级硬过滤 + 多版本冲突检测（E4 vs E0）**：跨年级串台数由 `E0=23` 降至 `E4=0`；冲突正例召回率由 `E0=0.0000` 提升至 `E4=1.0000`（Category 5 冲突专题准确率 `1.0000`）。同时消融真实暴露出 PR 2 现行实现的一个可量化工程边界：`PgHybridRuleRetriever.retrieve()` 在 `candidateLimit=20` 粗召回池而非 `topK=5` 上运行 `RuleVersionConflictDetector`，导致在全库多文档并存时，未声明年级的非冲突探针（`P01`–`P13`）中有 `8` 条因尾部第 6–20 名偶发命中不同年级学分条款而产生冲突误报（全集 21 题准确率 `E4=0.6190` vs `E0=0.9048`）。该实证发现已记录至 `ADR-005` 的 `Revisit Trigger`，留待 PR 3 收敛冲突检测作用域至 `topK` 或显著分数阈值。
 
 ## 4. 典型对照快照摘要
 
@@ -62,10 +62,11 @@ docker run -d --name zhku-ablation-pg16 -p 127.0.0.1:55438:5432 \
   -e POSTGRES_USER=zhkuagent -e POSTGRES_DB=zhkuagent_rulecheck_e2e \
   -e POSTGRES_PASSWORD="$TEMP_PW" pgvector/pgvector:0.8.6-pg16-bookworm
 
-# 2. 运行真实 PG16 消融评测并刷新证据包
+# 2. 运行真实 PG16 消融评测并刷新账本证据包（不传 -Dzhku.ablation.writeLedger=true 时写入 knowledge/target/ablation-evidence，避免污染 Git 账本）
 ZHKU_DB_PASSWORD="$TEMP_PW" ./mvnw -pl knowledge \
   -Dmaven.repo.local=/mnt/c/Users/nangua/.m2/repository -o test \
   -Dzhku.db.url=jdbc:postgresql://127.0.0.1:55438/zhkuagent_rulecheck_e2e \
+  -Dzhku.ablation.writeLedger=true \
   -Dtest=RuleHybridRetrievalAblationTempDbTest
 
 # 3. 清理临时容器

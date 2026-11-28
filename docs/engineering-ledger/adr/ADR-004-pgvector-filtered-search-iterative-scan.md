@@ -16,7 +16,7 @@
 
 | 候选方案 | 严苛过滤下召回能力 | 资源与查询延迟 | 运维复杂度 | 可逆性 |
 | --- | --- | --- | --- | --- |
-| **方案 A（选型）：`embedding_1024 vector(1024)` 部分 HNSW 索引 + SQL 前置硬过滤 + `SET LOCAL hnsw.iterative_scan = relaxed_order`** | 真实 PG16 240 条干扰项实测：Category 4 召回率从关闭迭代扫描时的 `0.0000` 恢复至 `1.0000`（零跨年级串台） | 近似图索引；`E3` 实测 P50=`3.77ms`、P95=`4.36ms` | **低**：`pgvector 0.8.6` 原生参数 + 单行 `SET LOCAL` | **极高**：`SET LOCAL` 事务级生效；旧 `embedding` 列完整保留 |
+| **方案 A（选型）：`embedding_1024 vector(1024)` 部分 HNSW 索引 + SQL 前置硬过滤 + `SET LOCAL hnsw.iterative_scan = relaxed_order`** | 真实 PG16 240 条干扰项实测：Category 4 召回率从关闭迭代扫描时的 `0.0000` 恢复至 `1.0000`（零跨年级串台） | 近似图索引；`E3` 实测 P50=`3.17ms`、P95=`3.87ms` | **低**：`pgvector 0.8.6` 原生参数 + 单行 `SET LOCAL` | **极高**：`SET LOCAL` 事务级生效；旧 `embedding` 列完整保留 |
 | **方案 B（弃选）：标准 HNSW Top-K 后置过滤（Post-filtering）** | 当 Top-40 均被其它年级或 `SUPERSEDED` 条款占据时，过滤后直接返回空集（实测 `E2` Category 4 Recall@5=`0.0000`） | 低延迟但召回严重失真；靠无脑调大 `ef_search=500` 会拖慢所有无过滤查询 | **低**：无需迭代扫描 | **高**：可随时切换 |
 | **方案 C（弃选）：放弃向量索引，全量精确全表扫描（Exact SeqScan）** | 100% 精确近邻，无过滤漏召回 | 随切片数增长呈 $O(N \cdot d)$ 线性恶化；每新增一年级全套培养方案/通知，全库余弦扫描 CPU 占用成倍上升 | **极低**：不建 HNSW 索引 | **高**：随时补建索引 |
 
@@ -47,9 +47,10 @@
 ## 6. Evidence Links
 
 - PR 2 消融报告与 HNSW EXPLAIN 核验：[`docs/engineering-ledger/evidence/pr02-hybrid-retrieval/report.md`](../evidence/pr02-hybrid-retrieval/report.md)、[`docs/engineering-ledger/evidence/pr02-hybrid-retrieval/metrics.json`](../evidence/pr02-hybrid-retrieval/metrics.json)
-- HNSW 计划与迭代扫描防漏召回实测（`RuleHybridRetrievalTempDbTest` & `RuleHybridRetrievalAblationTempDbTest`）：
+- HNSW 计划与迭代扫描防漏召回实测（`RuleHybridRetrievalTempDbTest` & `RuleHybridRetrievalAblationTempDbTest`；刷新账本证据时附加 `-Dzhku.ablation.writeLedger=true`，不传则写至 `knowledge/target/ablation-evidence/`）：
   ```bash
   ZHKU_DB_PASSWORD="$TEMP_PW" ./mvnw -pl knowledge -Dmaven.repo.local=/mnt/c/Users/nangua/.m2/repository -o test \
     -Dzhku.db.url=jdbc:postgresql://127.0.0.1:55438/zhkuagent_rulecheck_e2e \
+    -Dzhku.ablation.writeLedger=true \
     -Dtest=RuleHybridRetrievalTempDbTest,RuleHybridRetrievalAblationTempDbTest
   ```

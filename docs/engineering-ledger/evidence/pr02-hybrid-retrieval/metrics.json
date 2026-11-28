@@ -1,11 +1,12 @@
 {
   "schemaVersion" : 1,
   "topic" : "pr02-hybrid-retrieval",
-  "generated_at" : "2026-11-27T18:17:47.316893599Z",
-  "verification_level" : "REAL_PG16",
+  "generated_at" : "2026-11-28T04:10:46.480320998Z",
+  "verification_level" : "REAL_PG16 + SYNTHETIC_VECTOR",
   "postgres_image" : "pgvector/pgvector:0.8.6-pg16-bookworm",
   "postgres_version" : "PostgreSQL 16.15 (Debian 16.15-1.pgdg12+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
   "embedding_mode" : "DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024",
+  "embedding_generation_policy" : "确定性 1024 维主题轴向量（L2 归一化）：故意不将孤立条款号编入稠密向量以暴露纯向量对精确条款号的盲区；对 Category 4 的 240 条 2021 级历史干扰项在独立主题轴 200..203 赋予高于 2024 级目标条款的余弦权重，以在真实 HNSW 图上复现关闭 iterative_scan 时的前置过滤漏召回。",
   "embedding_dimensions" : 1024,
   "reranker_mode_offline" : "NoOpRulePassageReranker",
   "hnsw_plan_verified" : true,
@@ -23,14 +24,14 @@
     "mrr" : 0.4841,
     "but_clause_integrity_rate" : 0.0,
     "but_clause_integrity_top1_rate" : 0.0,
-    "cross_cohort_leak_count" : 24,
+    "cross_cohort_leak_count" : 23,
     "cross_cohort_leak_queries" : 6,
     "version_conflict_detection_accuracy" : 0.9048,
     "conflict_suite_accuracy" : 0.5,
     "conflict_positive_recall" : 0.0,
     "conflict_false_positive_count" : 0,
-    "latency_p50_ms" : 8.07,
-    "latency_p95_ms" : 11.8,
+    "latency_p50_ms" : 8.88,
+    "latency_p95_ms" : 10.97,
     "category_breakdown" : {
       "exact_clause_number" : {
         "sample_size" : 4,
@@ -65,7 +66,7 @@
         "recall_at_1" : 0.5,
         "recall_at_5" : 1.0,
         "mrr" : 0.7083,
-        "cross_cohort_leak_count" : 4
+        "cross_cohort_leak_count" : 3
       }
     }
   },
@@ -85,8 +86,8 @@
       "conflict_suite_accuracy" : 1.0,
       "conflict_positive_recall" : 1.0,
       "conflict_false_positive_count" : 4,
-      "latency_p50_ms" : 6.53,
-      "latency_p95_ms" : 15.33,
+      "latency_p50_ms" : 5.45,
+      "latency_p95_ms" : 14.6,
       "category_breakdown" : {
         "exact_clause_number" : {
           "sample_size" : 4,
@@ -129,9 +130,9 @@
       "group_id" : "E2_structured_vector_no_iterative",
       "description" : "结构化切片 + 仅 HNSW 向量路（关闭 hnsw.iterative_scan）",
       "status" : "MEASURED",
-      "recall_at_1" : 0.4762,
+      "recall_at_1" : 0.4286,
       "recall_at_5" : 0.619,
-      "mrr" : 0.5397,
+      "mrr" : 0.5159,
       "but_clause_integrity_rate" : 0.8,
       "but_clause_integrity_top1_rate" : 0.2,
       "cross_cohort_leak_count" : 0,
@@ -140,8 +141,8 @@
       "conflict_suite_accuracy" : 1.0,
       "conflict_positive_recall" : 1.0,
       "conflict_false_positive_count" : 8,
-      "latency_p50_ms" : 3.19,
-      "latency_p95_ms" : 4.47,
+      "latency_p50_ms" : 3.21,
+      "latency_p95_ms" : 4.21,
       "category_breakdown" : {
         "exact_clause_number" : {
           "sample_size" : 4,
@@ -152,9 +153,9 @@
         },
         "confusable_academic_terms" : {
           "sample_size" : 5,
-          "recall_at_1" : 1.0,
+          "recall_at_1" : 0.8,
           "recall_at_5" : 1.0,
-          "mrr" : 1.0,
+          "mrr" : 0.9,
           "cross_cohort_leak_count" : 0
         },
         "long_clause_proviso_integrity" : {
@@ -184,9 +185,9 @@
       "group_id" : "E3_structured_vector_iterative",
       "description" : "结构化切片 + 仅 HNSW 向量路（开启 hnsw.iterative_scan=relaxed_order）",
       "status" : "MEASURED",
-      "recall_at_1" : 0.6667,
+      "recall_at_1" : 0.619,
       "recall_at_5" : 0.8095,
-      "mrr" : 0.7302,
+      "mrr" : 0.7063,
       "but_clause_integrity_rate" : 0.8,
       "but_clause_integrity_top1_rate" : 0.2,
       "cross_cohort_leak_count" : 0,
@@ -195,8 +196,8 @@
       "conflict_suite_accuracy" : 1.0,
       "conflict_positive_recall" : 1.0,
       "conflict_false_positive_count" : 8,
-      "latency_p50_ms" : 3.77,
-      "latency_p95_ms" : 4.36,
+      "latency_p50_ms" : 3.17,
+      "latency_p95_ms" : 3.87,
       "category_breakdown" : {
         "exact_clause_number" : {
           "sample_size" : 4,
@@ -207,9 +208,9 @@
         },
         "confusable_academic_terms" : {
           "sample_size" : 5,
-          "recall_at_1" : 1.0,
+          "recall_at_1" : 0.8,
           "recall_at_5" : 1.0,
-          "mrr" : 1.0,
+          "mrr" : 0.9,
           "cross_cohort_leak_count" : 0
         },
         "long_clause_proviso_integrity" : {
@@ -241,7 +242,7 @@
       "status" : "MEASURED",
       "recall_at_1" : 0.8095,
       "recall_at_5" : 1.0,
-      "mrr" : 0.873,
+      "mrr" : 0.8746,
       "but_clause_integrity_rate" : 1.0,
       "but_clause_integrity_top1_rate" : 0.8,
       "cross_cohort_leak_count" : 0,
@@ -250,14 +251,14 @@
       "conflict_suite_accuracy" : 1.0,
       "conflict_positive_recall" : 1.0,
       "conflict_false_positive_count" : 8,
-      "latency_p50_ms" : 9.36,
-      "latency_p95_ms" : 21.76,
+      "latency_p50_ms" : 7.29,
+      "latency_p95_ms" : 17.41,
       "category_breakdown" : {
         "exact_clause_number" : {
           "sample_size" : 4,
           "recall_at_1" : 0.25,
           "recall_at_5" : 1.0,
-          "mrr" : 0.4583,
+          "mrr" : 0.4667,
           "cross_cohort_leak_count" : 0
         },
         "confusable_academic_terms" : {

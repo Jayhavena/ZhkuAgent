@@ -1,6 +1,6 @@
 {
   "schemaVersion" : 1,
-  "verification_level" : "REAL_PG16",
+  "verification_level" : "REAL_PG16 + SYNTHETIC_VECTOR",
   "embedding_mode" : "DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024",
   "cases" : [ {
     "probe_id" : "P01",
@@ -8,31 +8,20 @@
     "query" : "第10条规定了什么",
     "cohort" : null,
     "expected_targets" : [ {
-      "doc_family_id" : "student_handbook_public_elective",
+      "clause_no" : "第十条",
       "doc_version" : "2025.9.2",
-      "clause_no" : "第十条"
+      "doc_family_id" : "student_handbook_public_elective"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "CLAUSE_NO_BIDIRECTIONAL_NORMALIZATION", "LEXICAL_BOOST_OVER_DENSE_BLIND_SPOT" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 7.24,
+        "latency_ms" : 7.6,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
-          "doc_family_id" : "historical_cohort_archive",
-          "doc_version" : "2021.9.1",
-          "applicable_cohorts" : [ "2021" ],
-          "clause_no" : null,
-          "parent_backtracked" : false,
-          "vector_rank" : null,
-          "lexical_rank" : null,
-          "rrf_score" : null,
-          "snippet" : "第一编 历史档案 第一章 2021级专项培养旧规"
-        }, {
-          "rank" : 2,
           "doc_family_id" : "student_handbook_public_elective",
           "doc_version" : "2025.9.2",
           "applicable_cohorts" : [ "ALL" ],
@@ -43,21 +32,32 @@
           "rrf_score" : null,
           "snippet" : "第一编 本科生课程管理 第一章 选修课程管理办法"
         }, {
-          "rank" : 3,
-          "doc_family_id" : "student_handbook_public_elective",
+          "rank" : 2,
+          "doc_family_id" : "student_handbook_academic",
           "doc_version" : "2025.9.2",
           "applicable_cohorts" : [ "ALL" ],
-          "clause_no" : "第二条",
+          "clause_no" : null,
           "parent_backtracked" : false,
           "vector_rank" : null,
           "lexical_rank" : null,
           "rrf_score" : null,
-          "snippet" : "第二条　所有全日制普通本科学生都必须按人才培养方案要求参加选修 课学习。"
+          "snippet" : "一、因教学计划调整停开原课程的，经开课学院审核可办理同等学分课程替代；"
+        }, {
+          "rank" : 3,
+          "doc_family_id" : "cohort_2024_special_rules",
+          "doc_version" : "2024.9.1",
+          "applicable_cohorts" : [ "2024" ],
+          "clause_no" : null,
+          "parent_backtracked" : false,
+          "vector_rank" : null,
+          "lexical_rank" : null,
+          "rrf_score" : null,
+          "snippet" : "第一章 2024级专项培养细则"
         } ]
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 2,
-        "latency_ms" : 6.59,
+        "latency_ms" : 5.48,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -87,17 +87,17 @@
           "doc_family_id" : "historical_cohort_archive",
           "doc_version" : "2021.9.1",
           "applicable_cohorts" : [ "2021" ],
-          "clause_no" : "第一百零七条",
+          "clause_no" : "第一百零三条",
           "parent_backtracked" : false,
           "vector_rank" : null,
           "lexical_rank" : 3,
           "rrf_score" : 0.015873,
-          "snippet" : "第107条 2021级历史归档示例记录B47：2021级跨学科微专业结业证书与修读旧方案说明。"
+          "snippet" : "第103条 2021级历史归档示例记录B43：2021级跨学科微专业结业证书与修读旧方案说明。"
         } ]
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 4.42,
+        "latency_ms" : 3.38,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -137,7 +137,7 @@
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 3.37,
+        "latency_ms" : 3.87,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -176,23 +176,12 @@
         } ]
       },
       "E4_structured_hybrid_rrf_parent" : {
-        "first_relevant_rank" : 4,
-        "latency_ms" : 7.72,
+        "first_relevant_rank" : 3,
+        "latency_ms" : 7.61,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
-          "doc_family_id" : "student_handbook_public_elective",
-          "doc_version" : "2025.9.2",
-          "applicable_cohorts" : [ "ALL" ],
-          "clause_no" : "第二条",
-          "parent_backtracked" : false,
-          "vector_rank" : 1,
-          "lexical_rank" : null,
-          "rrf_score" : 0.016393,
-          "snippet" : "第二条 所有全日制普通本科学生都必须按人才培养方案要求参加选修 课学习。"
-        }, {
-          "rank" : 2,
           "doc_family_id" : "historical_cohort_archive",
           "doc_version" : "2021.9.1",
           "applicable_cohorts" : [ "2021" ],
@@ -203,16 +192,27 @@
           "rrf_score" : 0.016393,
           "snippet" : "第10条 2021级历史归档示例记录A10：2021级卓越农林实验班双导师产教融合旧方案说明。"
         }, {
-          "rank" : 3,
-          "doc_family_id" : "cohort_2024_special_rules",
-          "doc_version" : "2024.9.1",
-          "applicable_cohorts" : [ "2024" ],
-          "clause_no" : "第四十四条",
+          "rank" : 2,
+          "doc_family_id" : "student_handbook_public_elective",
+          "doc_version" : "2025.9.2",
+          "applicable_cohorts" : [ "ALL" ],
+          "clause_no" : "第二条",
           "parent_backtracked" : false,
-          "vector_rank" : 2,
+          "vector_rank" : 1,
           "lexical_rank" : null,
+          "rrf_score" : 0.016393,
+          "snippet" : "第二条 所有全日制普通本科学生都必须按人才培养方案要求参加选修 课学习。"
+        }, {
+          "rank" : 3,
+          "doc_family_id" : "student_handbook_public_elective",
+          "doc_version" : "2025.9.2",
+          "applicable_cohorts" : [ "ALL" ],
+          "clause_no" : "第十条",
+          "parent_backtracked" : false,
+          "vector_rank" : null,
+          "lexical_rank" : 2,
           "rrf_score" : 0.016129,
-          "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+          "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
         } ]
       }
     }
@@ -222,16 +222,16 @@
     "query" : "第24条关于必修和专选重修缓考有哪些除外情形",
     "cohort" : null,
     "expected_targets" : [ {
-      "doc_family_id" : "student_handbook_academic",
+      "clause_no" : "第二十四条",
       "doc_version" : "2025.9.2",
-      "clause_no" : "第二十四条"
+      "doc_family_id" : "student_handbook_academic"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "CLAUSE_NO_BIDIRECTIONAL_NORMALIZATION", "LEXICAL_BOOST_OVER_DENSE_BLIND_SPOT", "PROVISO_DETACHED_IN_E0_RECOVERED_BY_PARENT_BACKTRACK" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 7.09,
+        "latency_ms" : 8.9,
         "proviso_complete_in_top5" : false,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
@@ -272,7 +272,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 8.68,
+        "latency_ms" : 8.32,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -317,7 +317,7 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 2,
-        "latency_ms" : 3.19,
+        "latency_ms" : 3.91,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -362,7 +362,7 @@
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 2,
-        "latency_ms" : 3.77,
+        "latency_ms" : 3.2,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -407,7 +407,7 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 7.79,
+        "latency_ms" : 8.13,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -457,16 +457,16 @@
     "query" : "公共选修课挂科能不能重修或办理缓考",
     "cohort" : null,
     "expected_targets" : [ {
-      "doc_family_id" : "student_handbook_public_elective",
+      "clause_no" : "第十八条",
       "doc_version" : "2025.9.2",
-      "clause_no" : "第十八条"
+      "doc_family_id" : "student_handbook_public_elective"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "ACADEMIC_GLOSSARY_AND_HYBRID_RRF" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 6.48,
+        "latency_ms" : 9.23,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -506,7 +506,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 7.76,
+        "latency_ms" : 9.7,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -546,7 +546,7 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.25,
+        "latency_ms" : 3.71,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",
@@ -580,17 +580,17 @@
           "doc_family_id" : "student_handbook_public_elective",
           "doc_version" : "2025.9.2",
           "applicable_cohorts" : [ "ALL" ],
-          "clause_no" : "第五条",
+          "clause_no" : "第十条",
           "parent_backtracked" : false,
           "vector_rank" : 4,
           "lexical_rank" : null,
           "rrf_score" : 0.015625,
-          "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+          "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
         } ]
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.37,
+        "latency_ms" : 2.76,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",
@@ -624,17 +624,17 @@
           "doc_family_id" : "student_handbook_public_elective",
           "doc_version" : "2025.9.2",
           "applicable_cohorts" : [ "ALL" ],
-          "clause_no" : "第五条",
+          "clause_no" : "第十条",
           "parent_backtracked" : false,
           "vector_rank" : 4,
           "lexical_rank" : null,
           "rrf_score" : 0.015625,
-          "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+          "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
         } ]
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 8.97,
+        "latency_ms" : 7.22,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",
@@ -659,9 +659,9 @@
           "applicable_cohorts" : [ "ALL" ],
           "clause_no" : "第五条",
           "parent_backtracked" : false,
-          "vector_rank" : 4,
+          "vector_rank" : 5,
           "lexical_rank" : 3,
-          "rrf_score" : 0.031498,
+          "rrf_score" : 0.031258,
           "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
         }, {
           "rank" : 3,
@@ -670,9 +670,9 @@
           "applicable_cohorts" : [ "ALL" ],
           "clause_no" : "第六条",
           "parent_backtracked" : false,
-          "vector_rank" : 5,
+          "vector_rank" : 6,
           "lexical_rank" : 4,
-          "rrf_score" : 0.03101,
+          "rrf_score" : 0.030777,
           "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
         } ]
       }
@@ -683,16 +683,16 @@
     "query" : "毕业班最后一学期只缺少量专业选修学分有没有重修替代考核的例外",
     "cohort" : null,
     "expected_targets" : [ {
-      "doc_family_id" : "student_handbook_academic",
+      "clause_no" : "第二十四条",
       "doc_version" : "2025.9.2",
-      "clause_no" : "第二十四条"
+      "doc_family_id" : "student_handbook_academic"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "PROVISO_DETACHED_IN_E0_RECOVERED_BY_PARENT_BACKTRACK" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 4,
-        "latency_ms" : 9.02,
+        "latency_ms" : 8.88,
         "proviso_complete_in_top5" : false,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
@@ -733,7 +733,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 13.74,
+        "latency_ms" : 14.6,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -778,7 +778,7 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 3,
-        "latency_ms" : 4.47,
+        "latency_ms" : 3.24,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -823,7 +823,7 @@
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 3,
-        "latency_ms" : 3.56,
+        "latency_ms" : 3.17,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -868,7 +868,7 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 21.76,
+        "latency_ms" : 16.08,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -918,16 +918,16 @@
     "query" : "缺课超过三分之一取消考试资格有没有免听或竞赛请假的例外",
     "cohort" : null,
     "expected_targets" : [ {
-      "doc_family_id" : "student_handbook_academic",
+      "clause_no" : "第二十六条",
       "doc_version" : "2025.9.2",
-      "clause_no" : "第二十六条"
+      "doc_family_id" : "student_handbook_academic"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "PROVISO_DETACHED_IN_E0_RECOVERED_BY_PARENT_BACKTRACK" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 2,
-        "latency_ms" : 11.14,
+        "latency_ms" : 8.57,
         "proviso_complete_in_top5" : false,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
@@ -968,7 +968,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 4.62,
+        "latency_ms" : 5.23,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
@@ -1009,7 +1009,7 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 4.02,
+        "latency_ms" : 2.87,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -1054,7 +1054,7 @@
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.28,
+        "latency_ms" : 3.2,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -1099,7 +1099,7 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 11.78,
+        "latency_ms" : 7.34,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
@@ -1149,16 +1149,16 @@
     "query" : "2024级卓越农林实验班双导师和产教融合学分要求",
     "cohort" : "2024",
     "expected_targets" : [ {
-      "doc_family_id" : "cohort_2024_special_rules",
+      "clause_no" : "第四十一条",
       "doc_version" : "2024.9.1",
-      "clause_no" : "第四十一条"
+      "doc_family_id" : "cohort_2024_special_rules"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "HNSW_UNDER_RECALL_RECOVERED_BY_ITERATIVE_SCAN" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 8.07,
+        "latency_ms" : 9.95,
         "cross_cohort_leaks" : 5,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1198,7 +1198,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 5.48,
+        "latency_ms" : 4.74,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1238,14 +1238,14 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 2.34,
+        "latency_ms" : 2.06,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ ]
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.79,
+        "latency_ms" : 3.14,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1285,7 +1285,7 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 11.16,
+        "latency_ms" : 6.74,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1330,16 +1330,16 @@
     "query" : "2024级想去外校交流一学期，至少要修够多少分",
     "cohort" : "2024",
     "expected_targets" : [ {
-      "doc_family_id" : "cohort_2024_special_rules",
+      "clause_no" : "第四十三条",
       "doc_version" : "2024.9.1",
-      "clause_no" : "第四十三条"
+      "doc_family_id" : "cohort_2024_special_rules"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "HNSW_UNDER_RECALL_RECOVERED_BY_ITERATIVE_SCAN", "PARAPHRASE_GAP_BRIDGED_BY_VECTOR" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 10.03,
+        "latency_ms" : 8.61,
         "cross_cohort_leaks" : 5,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1379,7 +1379,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 5,
-        "latency_ms" : 4.33,
+        "latency_ms" : 4.31,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1419,14 +1419,14 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 2.11,
+        "latency_ms" : 2.34,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ ]
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.94,
+        "latency_ms" : 3.27,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1466,7 +1466,7 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 8.28,
+        "latency_ms" : 6.91,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1511,20 +1511,20 @@
     "query" : "本科生每学期总修读学分上限是多少",
     "cohort" : null,
     "expected_targets" : [ {
-      "doc_family_id" : "cohort_credit_policy",
+      "clause_no" : "第三十一条",
       "doc_version" : "2022.9.1",
-      "clause_no" : "第三十一条"
+      "doc_family_id" : "cohort_credit_policy"
     }, {
-      "doc_family_id" : "cohort_credit_policy",
+      "clause_no" : "第三十一条",
       "doc_version" : "2024.9.1",
-      "clause_no" : "第三十一条"
+      "doc_family_id" : "cohort_credit_policy"
     } ],
     "expected_conflict" : true,
     "attribution_tags" : [ "COHORTLESS_MULTI_VERSION_CONFLICT_INTERCEPTED" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 9.17,
+        "latency_ms" : 8.41,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1551,20 +1551,20 @@
           "snippet" : "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。"
         }, {
           "rank" : 3,
-          "doc_family_id" : "historical_cohort_archive",
-          "doc_version" : "2021.9.1",
-          "applicable_cohorts" : [ "2021" ],
+          "doc_family_id" : "student_handbook_public_elective",
+          "doc_version" : "2025.9.2",
+          "applicable_cohorts" : [ "ALL" ],
           "clause_no" : null,
           "parent_backtracked" : false,
           "vector_rank" : null,
           "lexical_rank" : null,
           "rrf_score" : null,
-          "snippet" : "第一编 历史档案 第一章 2021级专项培养旧规"
+          "snippet" : "第一编 本科生课程管理 第一章 选修课程管理办法"
         } ]
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 7.36,
+        "latency_ms" : 7.27,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",
@@ -1608,7 +1608,7 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.49,
+        "latency_ms" : 3.21,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",
@@ -1652,7 +1652,7 @@
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.13,
+        "latency_ms" : 2.97,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",
@@ -1696,7 +1696,7 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 12.21,
+        "latency_ms" : 8.66,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",

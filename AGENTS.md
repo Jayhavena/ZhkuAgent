@@ -61,7 +61,7 @@ single-context. See `docs/agents/domain.md`.
   5. `Revisit Trigger`（明确未来达到什么规模、SLA 或条件变化时值得重新评估/翻案）
   6. `Evidence Links`（关联 `docs/engineering-ledger/evidence/<topic>/` 文件与一键复现命令）
 - **实证数据包 `docs/engineering-ledger/evidence/<topic>/` 固定 3 文件**：
-  - `metrics.json`（必须包含 `verification_level`、`sample_size`、`baseline` 与 `candidates`，检索/模型类还须标注 `embedding_mode`）
+  - `metrics.json`（必须包含 `verification_level`（取值如 `REAL_PG16` / `REAL_ONLINE_API` / `MOCK_OR_H2` / `SYNTHETIC_VECTOR` 及其组合；未跑公网项标 `PENDING_ONLINE_EVAL`）、`sample_size`、`baseline` 与 `candidates`，检索/模型类还须标注 `embedding_mode`）
   - `cases.json`（典型对照/翻盘或故障拦截快照及结构化归因标签）
   - `report.md`（一页纸中文复盘、组件净收益拆解、未验证边界声明与一键复现命令）
 - **Baseline-First 与诚实纪律**：

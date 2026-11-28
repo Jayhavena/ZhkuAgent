@@ -88,6 +88,12 @@ class RuleHybridRetrievalAblationTempDbTest {
     private static final String E0_SCOPE = "ABLATION_E0";
     private static final String PR2_PROFILE_ID = "ablation-pr2-profile-1024";
     private static final String EMBEDDING_MODE = "DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024";
+    private static final String WRITE_LEDGER_PROPERTY = "zhku.ablation.writeLedger";
+    private static final String VERIFICATION_LEVEL = "REAL_PG16 + SYNTHETIC_VECTOR";
+    private static final String EMBEDDING_GENERATION_POLICY =
+            "确定性 1024 维主题轴向量（L2 归一化）：故意不将孤立条款号编入稠密向量以暴露纯向量对精确条款号的盲区；"
+                    + "对 Category 4 的 240 条 2021 级历史干扰项在独立主题轴 200..203 赋予高于 2024 级目标条款的余弦权重，"
+                    + "以在真实 HNSW 图上复现关闭 iterative_scan 时的前置过滤漏召回。";
     private static final int TOP_K = 5;
     private static final int CANDIDATE_LIMIT = 20;
 
@@ -701,10 +707,11 @@ class RuleHybridRetrievalAblationTempDbTest {
         metricsDoc.put("schemaVersion", 1);
         metricsDoc.put("topic", "pr02-hybrid-retrieval");
         metricsDoc.put("generated_at", Instant.now().toString());
-        metricsDoc.put("verification_level", "REAL_PG16");
+        metricsDoc.put("verification_level", VERIFICATION_LEVEL);
         metricsDoc.put("postgres_image", "pgvector/pgvector:0.8.6-pg16-bookworm");
         metricsDoc.put("postgres_version", postgresVersion);
         metricsDoc.put("embedding_mode", EMBEDDING_MODE);
+        metricsDoc.put("embedding_generation_policy", EMBEDDING_GENERATION_POLICY);
         metricsDoc.put("embedding_dimensions", 1024);
         metricsDoc.put("reranker_mode_offline", "NoOpRulePassageReranker");
         metricsDoc.put("hnsw_plan_verified", explainSnippet.contains("idx_retrieval_index_entry_embedding_1024_hnsw"));
@@ -761,7 +768,7 @@ class RuleHybridRetrievalAblationTempDbTest {
         }
         Map<String, Object> casesDoc = new LinkedHashMap<>();
         casesDoc.put("schemaVersion", 1);
-        casesDoc.put("verification_level", "REAL_PG16");
+        casesDoc.put("verification_level", VERIFICATION_LEVEL);
         casesDoc.put("embedding_mode", EMBEDDING_MODE);
         casesDoc.put("cases", casesList);
         writeJson(outputDir.resolve("cases.json"), casesDoc);
@@ -846,7 +853,8 @@ class RuleHybridRetrievalAblationTempDbTest {
             List<Map<String, Object>> cases) {
         StringBuilder sb = new StringBuilder();
         sb.append("# PR 2 混合检索真实 PG16 消融实证报告\n\n");
-        sb.append("- **验证级别**：`REAL_PG16`（`pgvector/pgvector:0.8.6-pg16-bookworm` 临时容器，V1–V25 全量迁移）\n");
+        sb.append("- **验证级别**：`").append(VERIFICATION_LEVEL)
+                .append("`（`pgvector/pgvector:0.8.6-pg16-bookworm` 临时容器，V1–V25 全量迁移）\n");
         sb.append("- **向量模式**：`").append(EMBEDDING_MODE).append("`（1024 维；重排器离线阶段使用 `NoOpRulePassageReranker`）\n");
         sb.append("- **语料规模**：").append(totals.documents()).append(" 份文档 → PR 2 共切分 ")
                 .append(totals.parents()).append(" 个父条款 + ").append(totals.children())
@@ -921,10 +929,11 @@ class RuleHybridRetrievalAblationTempDbTest {
         sb.append("docker run -d --name zhku-ablation-pg16 -p 127.0.0.1:55438:5432 \\\n");
         sb.append("  -e POSTGRES_USER=zhkuagent -e POSTGRES_DB=zhkuagent_rulecheck_e2e \\\n");
         sb.append("  -e POSTGRES_PASSWORD=\"$TEMP_PW\" pgvector/pgvector:0.8.6-pg16-bookworm\n\n");
-        sb.append("# 2. 运行真实 PG16 消融评测并刷新证据包\n");
+        sb.append("# 2. 运行真实 PG16 消融评测并刷新账本证据包（不传 -Dzhku.ablation.writeLedger=true 时写入 knowledge/target/ablation-evidence，避免污染 Git 账本）\n");
         sb.append("ZHKU_DB_PASSWORD=\"$TEMP_PW\" ./mvnw -pl knowledge \\\n");
         sb.append("  -Dmaven.repo.local=/mnt/c/Users/nangua/.m2/repository -o test \\\n");
         sb.append("  -Dzhku.db.url=jdbc:postgresql://127.0.0.1:55438/zhkuagent_rulecheck_e2e \\\n");
+        sb.append("  -Dzhku.ablation.writeLedger=true \\\n");
         sb.append("  -Dtest=RuleHybridRetrievalAblationTempDbTest\n\n");
         sb.append("# 3. 清理临时容器\n");
         sb.append("docker rm -f zhku-ablation-pg16\n");
@@ -1298,7 +1307,11 @@ class RuleHybridRetrievalAblationTempDbTest {
         if (custom != null && !custom.isBlank()) {
             return Path.of(custom).toAbsolutePath().normalize();
         }
-        return repoRoot.resolve("docs/engineering-ledger/evidence/pr02-hybrid-retrieval");
+        // 默认写入 target 构建目录，防止日常回归无意覆盖纳入 Git 的账本时间戳与延迟；仅显式开启 writeLedger=true 时更新账本。
+        if (Boolean.parseBoolean(System.getProperty(WRITE_LEDGER_PROPERTY, "false"))) {
+            return repoRoot.resolve("docs/engineering-ledger/evidence/pr02-hybrid-retrieval");
+        }
+        return repoRoot.resolve("knowledge/target/ablation-evidence/pr02-hybrid-retrieval");
     }
 
     private static void writeJson(Path path, Object payload) throws IOException {
