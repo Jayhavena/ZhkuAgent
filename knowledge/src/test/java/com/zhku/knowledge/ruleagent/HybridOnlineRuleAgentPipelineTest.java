@@ -555,6 +555,108 @@ class HybridOnlineRuleAgentPipelineTest {
     }
 
     @Test
+    void missedExamWithoutLiteralKuangKaoTriggersAssessmentClarificationAndMissingCitationsRetryGuidesUnaddressedGaps() {
+        RulePassage absentRule = passage(
+                SRC_ACADEMIC, "zhku_student_handbook_2025", "2025.9.2", List.of("ALL"), "第四十五条",
+                "第四十五条 未在规定时间内办理缓考手续或缓考申请未获批准而参加考核的，按缺考处理，该课程考核成绩记为“0”分。",
+                0.88);
+        RulePassage makeupRule = passage(
+                SRC_ACADEMIC, "zhku_student_handbook_2025", "2025.9.2", List.of("ALL"), "第十六条",
+                "第十六条 缺考或补考不及格者只能重修，不能再参加补考。", 0.85);
+
+        List<RuleRetrievalRequest> capturedRequests = new ArrayList<>();
+        RuleRetrievalPort retriever = req -> {
+            capturedRequests.add(req);
+            return new TimedRetrievalResult(
+                    new RuleRetrievalResult(List.of(absentRule, makeupRule), List.of(), true, true, true, false, null),
+                    9L, 21L);
+        };
+
+        AtomicInteger attemptCounter = new AtomicInteger();
+        AtomicReference<String> retryPrompt = new AtomicReference<>();
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                int round = attemptCounter.incrementAndGet();
+                if (round == 1) {
+                    return new ChatResponse("""
+                            {
+                              "decision":"ANSWER",
+                              "claims":[
+                                {
+                                  "statement":"未在规定时间内办理缓考手续按缺考处理，成绩记为“0”分。",
+                                  "citations":[{"passage_id":"P1","clause_no":"第四十五条","quote":"未在规定时间内办理缓考手续或缓考申请未获批准而参加考核的，按缺考处理，该课程考核成绩记为“0”分。"}]
+                                },
+                                {
+                                  "statement":"缺考后续奖学金扣分细则以学院通知为准。",
+                                  "citations":[]
+                                }
+                              ],
+                              "unaddressed_gaps":[]
+                            }
+                            """, "qwen-plus", new TokenUsage(240, 60, 300), 120L, "stop");
+                }
+                retryPrompt.set(req.userPrompt());
+                return new ChatResponse("""
+                        {
+                          "decision":"ANSWER",
+                          "claims":[
+                            {
+                              "statement":"未办理缓考手续直接缺考按0分记，且只能重修不能参加补考。",
+                              "citations":[
+                                {"passage_id":"P1","clause_no":"第四十五条","quote":"按缺考处理，该课程考核成绩记为“0”分。"},
+                                {"passage_id":"P2","clause_no":"第十六条","quote":"缺考或补考不及格者只能重修，不能再参加补考。"}
+                              ]
+                            }
+                          ],
+                          "unaddressed_gaps":["未提供奖学金扣分条款"]
+                        }
+                        """, "qwen-plus", new TokenUsage(310, 70, 380), 140L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var created = store.create(owner, new CreateTask("我这次没去参加期末考试，会被怎么处理？", UUID.randomUUID()));
+            drainQueue();
+
+            TaskSnapshot waiting = store.snapshot(owner, created.taskId());
+            assertThat(waiting.taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+            assertThat(waiting.result().items().getFirst().clarification()).singleElement()
+                    .satisfies(c -> assertThat(c.conditionId()).isEqualTo("assessmentStatus"));
+            assertThat(attemptCounter.get()).isZero();
+
+            store.message(owner, created.taskId(),
+                    new Message("无故缺考", waiting.continuationToken(), waiting.version(), UUID.randomUUID()));
+            drainQueue();
+
+            TaskSnapshot done = store.snapshot(owner, created.taskId());
+            assertThat(done.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(done.result().coverage()).isEqualTo(Coverage.PARTIAL);
+            assertThat(done.execution().modelAttemptCount()).isEqualTo(2);
+            assertThat(capturedRequests).hasSize(2);
+            assertThat(capturedRequests.get(1).query()).contains("缺考").contains("旷考");
+            assertThat(retryPrompt.get()).contains("MISSING_CITATIONS").contains("unaddressed_gaps");
+            assertThat(store.auditEvents(created.taskId()))
+                    .extracting(AuditEvent::eventType)
+                    .containsExactly(
+                            "TASK_CREATED", "TASK_CLAIMED", "TASK_WAITING_USER",
+                            "TASK_CLARIFICATION_RESUMED", "TASK_CLAIMED", "RE_RETRIEVE",
+                            "VERIFICATION_RETRY", "TASK_COMPLETED");
+        }
+    }
+
+    @Test
     void allFivePipelineSnapshotsSerializeCleanlyForFrontendV3Contract() throws Exception {
         RulePassage p2022 = passage(
                 SRC_2022, "cohort_credit_policy", "2022.9.1", List.of("2022"), "第三十一条",

@@ -101,12 +101,22 @@ public final class DeterministicCitationVerifier {
             if (violations.isEmpty()) {
                 return "";
             }
+            boolean hasMissingCitations = violations.stream()
+                    .anyMatch(v -> v.code() == ViolationCode.MISSING_CITATIONS);
+            boolean hasQuoteMismatch = violations.stream()
+                    .anyMatch(v -> v.code() == ViolationCode.QUOTE_NOT_IN_PASSAGE);
             StringBuilder sb = new StringBuilder("上一次 JSON 输出未通过确定性核验，请仅基于已有检索片段严格修正以下问题：\n");
             for (int i = 0; i < violations.size(); i++) {
                 Violation v = violations.get(i);
                 sb.append(i + 1).append(". [").append(v.code().name()).append("] ").append(v.detail()).append('\n');
             }
             sb.append("请确保每个引用的 passage_id 存在于 P1..Pn 中、clause_no 与片段一致、quote 为片段中不少于 8 个字的连续原句、不得引用或提及不适用年级的条文，也不得在 statement 中出现引用片段未支撑的条款号。");
+            if (hasMissingCitations) {
+                sb.append(" 若问题中有部分内容未被片段覆盖，请从 claims 中删除该无引用条目并移入 unaddressed_gaps，严禁输出 citations 为空的 claim。");
+            }
+            if (hasQuoteMismatch) {
+                sb.append(" 严禁对原文做任何删字、改写、跨行拼接或省略号缩略，必须直接逐字复制连续原句。");
+            }
             return sb.toString();
         }
     }

@@ -9,7 +9,11 @@ import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -222,6 +226,75 @@ class DashScopeHttpRulePassageRerankerTest {
                 Duration.ofSeconds(1),
                 Duration.ofSeconds(1),
                 Protocol.OPENAI_COMPATIBLE));
+    }
+
+    @Test
+    void failsOverToFallbackModelOnPrimary403WithCooldownAndDegradesToRrfIfFallbackAlsoFails() throws Exception {
+        server.stop(0);
+        List<String> requestedModels = new ArrayList<>();
+        AtomicInteger primaryStatus = new AtomicInteger(403);
+        AtomicInteger fallbackStatus = new AtomicInteger(200);
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            JsonNode req = JSON.readTree(body);
+            String model = req.path("model").asText();
+            requestedModels.add(model);
+            int code = "qwen3-rerank".equals(model) ? fallbackStatus.get() : primaryStatus.get();
+            String resp = code == 200
+                    ? "{\"results\":[{\"index\":1,\"relevance_score\":0.91},{\"index\":0,\"relevance_score\":0.44}]}"
+                    : "{\"code\":\"AllocationQuota.FreeTierOnly\",\"message\":\"Free quota exhausted.\"}";
+            byte[] bytes = resp.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(code, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+        port = server.getAddress().getPort();
+
+        var config = new DashScopeRerankConfig(
+                true,
+                "http://127.0.0.1:" + port + "/compatible-api/v1/reranks",
+                "qwen3.7-text-rerank",
+                "DASHSCOPE_API_KEY",
+                2,
+                DashScopeRerankConfig.DEFAULT_INSTRUCT,
+                Duration.ofSeconds(1),
+                Duration.ofSeconds(1),
+                Protocol.OPENAI_COMPATIBLE,
+                "qwen3-rerank");
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-11-28T12:00:00Z"), ZoneOffset.UTC);
+        var reranker = new DashScopeHttpRulePassageReranker(
+                config, Map.of("DASHSCOPE_API_KEY", DUMMY_KEY)::get, fixedClock);
+        List<RulePassage> rrfOrder = List.of(
+                passage("概述条款：选修课简介。", 0.032),
+                passage("第十八条 专业选修课可申请重修。", 0.030));
+
+        // 1. 首次请求主模型返回 403 -> 自动切换备选模型 qwen3-rerank 并成功返回 applied=true, degraded=false
+        RerankOutcome first = reranker.rerank("专业选修课重修", rrfOrder, 2, "trace-failover-1");
+        assertThat(first.applied()).isTrue();
+        assertThat(first.degraded()).isFalse();
+        assertThat(first.fallbackReason()).isEqualTo("FALLBACK_MODEL:qwen3-rerank");
+        assertThat(first.passages().getFirst().content()).contains("第十八条");
+        assertThat(requestedModels).containsExactly("qwen3.7-text-rerank", "qwen3-rerank");
+
+        // 2. 冷却期内第二次请求直接走备选模型，不再重复发起无效的 403 主模型请求
+        RerankOutcome second = reranker.rerank("专业选修课重修", rrfOrder, 2, "trace-failover-2");
+        assertThat(second.applied()).isTrue();
+        assertThat(second.degraded()).isFalse();
+        assertThat(second.fallbackReason()).isEqualTo("FALLBACK_MODEL:qwen3-rerank");
+        assertThat(requestedModels).containsExactly("qwen3.7-text-rerank", "qwen3-rerank", "qwen3-rerank");
+
+        // 3. 主备均不可用时优雅降级回 RRF，绝不阻断检索主链
+        fallbackStatus.set(503);
+        var freshReranker = new DashScopeHttpRulePassageReranker(
+                config, Map.of("DASHSCOPE_API_KEY", DUMMY_KEY)::get, fixedClock);
+        RerankOutcome bothFailed = freshReranker.rerank("专业选修课重修", rrfOrder, 2, "trace-failover-both-down");
+        assertThat(bothFailed.applied()).isFalse();
+        assertThat(bothFailed.degraded()).isTrue();
+        assertThat(bothFailed.fallbackReason()).isEqualTo("HTTP_503");
+        assertThat(bothFailed.passages()).containsExactlyElementsOf(rrfOrder);
     }
 
     private static RulePassage passage(String content, double rrfScore) {

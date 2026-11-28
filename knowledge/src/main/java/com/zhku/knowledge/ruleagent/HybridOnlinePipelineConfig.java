@@ -15,8 +15,9 @@ public record HybridOnlinePipelineConfig(
 ) {
 
     public static final double DEFAULT_ABSTAIN_RERANK_THRESHOLD = 0.18;
-    public static final int DEFAULT_CANDIDATE_LIMIT = 20;
-    public static final int DEFAULT_TOP_K = 5;
+    /** 1,281+ 全量手册下保持在合同 maxEvidenceFragments=8 上限内放宽终选证据上限，避免 3 子问复合问题第 3 条款被 top5 挤出。 */
+    public static final int DEFAULT_CANDIDATE_LIMIT = 32;
+    public static final int DEFAULT_TOP_K = 8;
     public static final int DEFAULT_MAX_REWRITE_ATTEMPTS = 1;
     public static final String DEFAULT_CATALOGUE_VERSION = "hybrid-pg16-v3";
     public static final String DEFAULT_REFERENCE_REVISION = "2025.9.2";
