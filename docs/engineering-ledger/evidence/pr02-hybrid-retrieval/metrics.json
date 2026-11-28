@@ -1,0 +1,327 @@
+{
+  "schemaVersion" : 1,
+  "topic" : "pr02-hybrid-retrieval",
+  "generated_at" : "2026-11-28T04:38:58.673875258Z",
+  "verification_level" : "REAL_PG16 + SYNTHETIC_VECTOR",
+  "postgres_image" : "pgvector/pgvector:0.8.6-pg16-bookworm",
+  "postgres_version" : "PostgreSQL 16.15 (Debian 16.15-1.pgdg12+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+  "embedding_mode" : "DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024",
+  "embedding_generation_policy" : "确定性 1024 维主题轴向量（L2 归一化）：故意不将孤立条款号编入稠密向量以暴露纯向量对精确条款号的盲区；对 Category 4 的 240 条 2021 级历史干扰项在独立主题轴 200..203 赋予高于 2024 级目标条款的余弦权重，以在真实 HNSW 图上复现关闭 iterative_scan 时的前置过滤漏召回。",
+  "embedding_dimensions" : 1024,
+  "reranker_mode_offline" : "NoOpRulePassageReranker",
+  "hnsw_plan_verified" : true,
+  "hnsw_explain_excerpt" : "Limit  (cost=1193.04..1193.09 rows=2 width=24)\n  ->  Incremental Sort  (cost=1193.04..1193.09 rows=2 width=24)\n        Sort Key: hnsw_candidates.cosine_distance, hnsw_candidates.chunk_id\n        Presorted Key: hnsw_candidates.cosine_distance\n        ->  Subquery Scan on hnsw_candidates  (cost=1078.70..1193.03 rows=1 width=24)\n              ->  Limit  (cost=1078.70..1193.02 rows=1 width=32)\n                    ->  Nested Loop  (cost=1078.70..1193.02 rows=1 width=32)\n                          ->  Nested Loop  (cost=1078.57..1192.79 rows=1 width=50)\n                                ->  Nested Loop  (cost=1078.30..1188.14 rows=1 width=34)\n                                      ->  Nested Loop  (cost=1078.15..1179.97 rows=1 width=60)\n                                            Join Filter: ((index_run.id = entry.run_id) AND ((index_run.chunking_version)::text = (entry.chunking_version)::text))\n                                            ->  Index Scan using idx_retrieval_index_entry_embedding_1024_hnsw on retrieval_index_entry entry  (cost=1078.01..1171.37 rows=25 width=103)\n                                                  Order By: (embedding_1024 <=> '[0.049937617,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.99875236,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]'::vector(1024))\n                                                  Filter: (((profile_id)::text = 'ablation-pr2-profile-1024'::text) AND ((effective_status)::text = 'ACTIVE'::text) AND ((applicable_cohorts @> '{ALL}'::text[]) OR (applicable_cohorts @> '{2024}'::text[])))\n                                            ->  Materialize  (cost=0.14..8.17 rows=1 width=308)\n                                                  ->  Index Scan using idx_index_run_profile on retrieval_index_run index_run  (cost=0.14..8.16 rows=1 width=308)\n                                                        Index Cond: ((profile_id)::text = 'ablation-pr2-profile-1024'::text)\n                                                        Filter: ((status)::text = 'COMPLETED'::text)\n                                      ->  Index Scan using uq_embedding_profile_single_active on embedding_profile profile  (cost=0.14..8.16 rows=1 width=146)\n                                            Filter: ((profile_id)::text = 'ablation-pr2-profile-1024'::text)\n                                ->  Index Scan using knowledge_chunk_pkey on knowledge_chunk chunk  (cost=0.27..4.61 rows=1 width=32)\n                                      Index Cond: (id = entry.chunk_id)\n                                      Filter: ((effective_status)::text = 'ACTIVE'::text)\n                          ->  Index Scan using knowledge_source_pkey on knowledge_source source  (cost=0.13..0.20 rows=1 width=16)\n                                Index Cond: (id = chunk.source_id)\n                                Filter: (sharing_rights_confirmed AND ((effective_status)::text = 'ACTIVE'::text) AND ((publication_status)::text = 'PUBLISHED'::text) AND ((visibility_scope)::text = 'STUDENT_VISIBLE'::text))",
+  "sample_size" : 21,
+  "proviso_sample_size" : 5,
+  "cohort_filtered_sample_size" : 6,
+  "conflict_positive_sample_size" : 2,
+  "conflict_gating_baseline_857af33a" : {
+    "description" : "门控收敛前基线：在 candidateLimit=20 粗召回池全族聚合，缺乏主导席位、相对分差与主题相关性校验",
+    "E4_version_conflict_detection_accuracy" : 0.619,
+    "E4_false_positives" : 8,
+    "source_commit" : "857af33a",
+    "E1_false_positives" : 4,
+    "E1_version_conflict_detection_accuracy" : 0.8095
+  },
+  "baseline" : {
+    "group_id" : "E0_legacy_baseline",
+    "description" : "改造前基线（FactAwareChunker + 旧词法/向量 RRF）",
+    "status" : "MEASURED",
+    "recall_at_1" : 0.381,
+    "recall_at_5" : 0.6667,
+    "mrr" : 0.4841,
+    "but_clause_integrity_rate" : 0.0,
+    "but_clause_integrity_top1_rate" : 0.0,
+    "cross_cohort_leak_count" : 24,
+    "cross_cohort_leak_queries" : 6,
+    "version_conflict_detection_accuracy" : 0.9048,
+    "conflict_suite_accuracy" : 0.5,
+    "conflict_positive_recall" : 0.0,
+    "conflict_false_positive_count" : 0,
+    "conflict_false_positive_probe_ids" : [ ],
+    "latency_p50_ms" : 8.9,
+    "latency_p95_ms" : 13.88,
+    "category_breakdown" : {
+      "exact_clause_number" : {
+        "sample_size" : 4,
+        "recall_at_1" : 0.25,
+        "recall_at_5" : 0.25,
+        "mrr" : 0.25,
+        "cross_cohort_leak_count" : 0
+      },
+      "confusable_academic_terms" : {
+        "sample_size" : 5,
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "cross_cohort_leak_count" : 0
+      },
+      "long_clause_proviso_integrity" : {
+        "sample_size" : 4,
+        "recall_at_1" : 0.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 0.3333,
+        "cross_cohort_leak_count" : 0
+      },
+      "filtered_hnsw_high_interference" : {
+        "sample_size" : 4,
+        "recall_at_1" : 0.0,
+        "recall_at_5" : 0.0,
+        "mrr" : 0.0,
+        "cross_cohort_leak_count" : 20
+      },
+      "cohort_isolation_and_conflict" : {
+        "sample_size" : 4,
+        "recall_at_1" : 0.5,
+        "recall_at_5" : 1.0,
+        "mrr" : 0.7083,
+        "cross_cohort_leak_count" : 4
+      }
+    }
+  },
+  "candidates" : {
+    "E1_structured_lexical_only" : {
+      "group_id" : "E1_structured_lexical_only",
+      "description" : "结构化切片 + 仅 PG 词法路（clause_no + tsvector + pg_trgm）",
+      "status" : "MEASURED",
+      "recall_at_1" : 0.8095,
+      "recall_at_5" : 1.0,
+      "mrr" : 0.8905,
+      "but_clause_integrity_rate" : 1.0,
+      "but_clause_integrity_top1_rate" : 1.0,
+      "cross_cohort_leak_count" : 0,
+      "cross_cohort_leak_queries" : 0,
+      "version_conflict_detection_accuracy" : 1.0,
+      "conflict_suite_accuracy" : 1.0,
+      "conflict_positive_recall" : 1.0,
+      "conflict_false_positive_count" : 0,
+      "conflict_false_positive_probe_ids" : [ ],
+      "latency_p50_ms" : 5.79,
+      "latency_p95_ms" : 17.21,
+      "category_breakdown" : {
+        "exact_clause_number" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.5,
+          "recall_at_5" : 1.0,
+          "mrr" : 0.75,
+          "cross_cohort_leak_count" : 0
+        },
+        "confusable_academic_terms" : {
+          "sample_size" : 5,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "long_clause_proviso_integrity" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "filtered_hnsw_high_interference" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.5,
+          "recall_at_5" : 1.0,
+          "mrr" : 0.675,
+          "cross_cohort_leak_count" : 0
+        },
+        "cohort_isolation_and_conflict" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        }
+      }
+    },
+    "E2_structured_vector_no_iterative" : {
+      "group_id" : "E2_structured_vector_no_iterative",
+      "description" : "结构化切片 + 仅 HNSW 向量路（关闭 hnsw.iterative_scan）",
+      "status" : "MEASURED",
+      "recall_at_1" : 0.4762,
+      "recall_at_5" : 0.619,
+      "mrr" : 0.5397,
+      "but_clause_integrity_rate" : 0.8,
+      "but_clause_integrity_top1_rate" : 0.2,
+      "cross_cohort_leak_count" : 0,
+      "cross_cohort_leak_queries" : 0,
+      "version_conflict_detection_accuracy" : 1.0,
+      "conflict_suite_accuracy" : 1.0,
+      "conflict_positive_recall" : 1.0,
+      "conflict_false_positive_count" : 0,
+      "conflict_false_positive_probe_ids" : [ ],
+      "latency_p50_ms" : 3.46,
+      "latency_p95_ms" : 4.38,
+      "category_breakdown" : {
+        "exact_clause_number" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.0,
+          "recall_at_5" : 0.25,
+          "mrr" : 0.125,
+          "cross_cohort_leak_count" : 0
+        },
+        "confusable_academic_terms" : {
+          "sample_size" : 5,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "long_clause_proviso_integrity" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.25,
+          "recall_at_5" : 0.75,
+          "mrr" : 0.4583,
+          "cross_cohort_leak_count" : 0
+        },
+        "filtered_hnsw_high_interference" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.0,
+          "recall_at_5" : 0.0,
+          "mrr" : 0.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "cohort_isolation_and_conflict" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        }
+      }
+    },
+    "E3_structured_vector_iterative" : {
+      "group_id" : "E3_structured_vector_iterative",
+      "description" : "结构化切片 + 仅 HNSW 向量路（开启 hnsw.iterative_scan=relaxed_order）",
+      "status" : "MEASURED",
+      "recall_at_1" : 0.6667,
+      "recall_at_5" : 0.8095,
+      "mrr" : 0.7302,
+      "but_clause_integrity_rate" : 0.8,
+      "but_clause_integrity_top1_rate" : 0.2,
+      "cross_cohort_leak_count" : 0,
+      "cross_cohort_leak_queries" : 0,
+      "version_conflict_detection_accuracy" : 1.0,
+      "conflict_suite_accuracy" : 1.0,
+      "conflict_positive_recall" : 1.0,
+      "conflict_false_positive_count" : 0,
+      "conflict_false_positive_probe_ids" : [ ],
+      "latency_p50_ms" : 3.52,
+      "latency_p95_ms" : 4.75,
+      "category_breakdown" : {
+        "exact_clause_number" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.0,
+          "recall_at_5" : 0.25,
+          "mrr" : 0.125,
+          "cross_cohort_leak_count" : 0
+        },
+        "confusable_academic_terms" : {
+          "sample_size" : 5,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "long_clause_proviso_integrity" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.25,
+          "recall_at_5" : 0.75,
+          "mrr" : 0.4583,
+          "cross_cohort_leak_count" : 0
+        },
+        "filtered_hnsw_high_interference" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "cohort_isolation_and_conflict" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        }
+      }
+    },
+    "E4_structured_hybrid_rrf_parent" : {
+      "group_id" : "E4_structured_hybrid_rrf_parent",
+      "description" : "PR 2 完整离线链路（词法 + 迭代扫描向量 + RRF + 父子回溯 + 冲突检测）",
+      "status" : "MEASURED",
+      "recall_at_1" : 0.7619,
+      "recall_at_5" : 1.0,
+      "mrr" : 0.8468,
+      "but_clause_integrity_rate" : 1.0,
+      "but_clause_integrity_top1_rate" : 0.8,
+      "cross_cohort_leak_count" : 0,
+      "cross_cohort_leak_queries" : 0,
+      "version_conflict_detection_accuracy" : 1.0,
+      "conflict_suite_accuracy" : 1.0,
+      "conflict_positive_recall" : 1.0,
+      "conflict_false_positive_count" : 0,
+      "conflict_false_positive_probe_ids" : [ ],
+      "latency_p50_ms" : 9.18,
+      "latency_p95_ms" : 20.23,
+      "category_breakdown" : {
+        "exact_clause_number" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.25,
+          "recall_at_5" : 1.0,
+          "mrr" : 0.4458,
+          "cross_cohort_leak_count" : 0
+        },
+        "confusable_academic_terms" : {
+          "sample_size" : 5,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "long_clause_proviso_integrity" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.75,
+          "recall_at_5" : 1.0,
+          "mrr" : 0.875,
+          "cross_cohort_leak_count" : 0
+        },
+        "filtered_hnsw_high_interference" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.75,
+          "recall_at_5" : 1.0,
+          "mrr" : 0.875,
+          "cross_cohort_leak_count" : 0
+        },
+        "cohort_isolation_and_conflict" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        }
+      }
+    },
+    "E5_hybrid_plus_rerank_online" : {
+      "group_id" : "E5_hybrid_plus_rerank_online",
+      "description" : "PR 2 完整链路 + 百炼 qwen3.7-text-rerank 在线重排",
+      "status" : "PENDING_ONLINE_EVAL",
+      "verification_level" : "PENDING_ONLINE_EVAL",
+      "recall_at_1" : null,
+      "recall_at_5" : null,
+      "mrr" : null,
+      "but_clause_integrity_rate" : null,
+      "cross_cohort_leak_count" : null,
+      "version_conflict_detection_accuracy" : null,
+      "conflict_suite_accuracy" : null,
+      "conflict_positive_recall" : null,
+      "conflict_false_positive_count" : null,
+      "latency_p50_ms" : null,
+      "latency_p95_ms" : null,
+      "note" : "百炼 HTTP 重排器协议/instruct/超时/429降级已通过 DashScopeHttpRulePassageRerankerTest 回环合同验证；公网端到端效果待 PR 3 接入在线评测。"
+    }
+  },
+  "unverified_boundaries" : [ "向量路使用确定性离线 1024 维主题向量（DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024），未调用公网 Embedding API；", "E5_hybrid_plus_rerank_online 标为 PENDING_ONLINE_EVAL，尚未在真实公网 DashScope qwen3.7-text-rerank 上跑分；", "消融库约 260+ 切片，为确保 PG16 在小样本上真实走入 HNSW 图而开启 enable_seqscan=off/enable_bitmapscan=off/enable_sort=off 开关消融（生产默认 forceHnswIndexPlan=false）。" ]
+}

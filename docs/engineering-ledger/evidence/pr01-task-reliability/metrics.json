@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "topic": "pr01-task-reliability",
+  "generated_at": "2026-11-28T02:21:00+08:00",
+  "verification_level": "REAL_PG16 + SIMULATED_REPLAY",
+  "postgres_image": "pgvector/pgvector:0.8.6-pg16-bookworm",
+  "schema_range_verified": "V1-V25 (V24 reliability tables verified on real PG16)",
+  "sample_size": {
+    "pg16_reliability_tests": 5,
+    "pg16_http_simulated_chain_tests": 2,
+    "h2_jdbc_reliability_tests": 5,
+    "h2_http_reliability_tests": 1
+  },
+  "baseline": {
+    "description": "PR 1 改造前纯内存 ConcurrentHashMap 状态机 + 无界或同步状态耦合原型",
+    "durable_persistence": false,
+    "db_optimistic_cas": false,
+    "db_idempotency_unique_constraint": false,
+    "zombie_lease_reaper": false,
+    "append_only_audit_table": false,
+    "bounded_virtual_thread_executor": false,
+    "cross_process_recovery": false
+  },
+  "candidates": {
+    "PR1_short_tx_cas_and_reaper": {
+      "description": "短事务 CAS (REQUIRES_NEW) + Java 21 虚拟线程双层信号量 + 租约回收器 + 只追加 task_audit_events",
+      "verification_level": "REAL_PG16 + SIMULATED_REPLAY",
+      "pg16_tempdb_suite": {
+        "test_class": "RuleAgentTaskReliabilityTempDbTest",
+        "tests_run": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "elapsed_sec": 4.603,
+        "flyway_v24_applied": true,
+        "active_db_connections_during_async_work": 0,
+        "executed_on_virtual_thread": true,
+        "tx_active_during_async_work": false,
+        "mdc_trace_propagated": true,
+        "same_key_create_6_threads": {
+          "threads": 6,
+          "http_500_count": 0,
+          "primary_accepted": 1,
+          "duplicate_replayed": 5,
+          "db_task_rows": 1,
+          "db_idempotency_rows": 1,
+          "same_key_different_payload_status": "CONFLICT (409)"
+        },
+        "same_key_clarify_6_threads": {
+          "threads": 6,
+          "http_500_count": 0,
+          "primary_accepted": 1,
+          "duplicate_replayed": 5,
+          "run_count": 2
+        },
+        "diff_key_clarify_cas_6_threads": {
+          "threads": 6,
+          "cas_winners": 1,
+          "cas_conflicts": 5,
+          "run_count": 2
+        },
+        "zombie_lease_reaper": {
+          "retried_within_limit": 1,
+          "stale_write_committed": false,
+          "stale_write_audit_event": "TASK_STALE_WRITE_DISCARDED",
+          "exhausted_reaped_to_failed": 1,
+          "exhausted_failure_code": "LEASE_EXPIRED_MAX_RETRIES",
+          "exhausted_reason_code": "TASK_EXECUTION_UNAVAILABLE",
+          "schema_version_preserved": 3
+        }
+      },
+      "pg16_simulated_http_chain": {
+        "test_class": "RuleAgentSimulatedChainTempDbHttpTest",
+        "tests_run": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "elapsed_sec": 13.40,
+        "execution_mode": "SIMULATED_ENGINEERING_REPLAY",
+        "provider_calls": 0,
+        "model_attempt_count": 0,
+        "csrf_missing_status": 403,
+        "oversize_payload_status": 413,
+        "cross_owner_isolation_status": 404,
+        "parallel_create_4_threads": {
+          "threads": 4,
+          "accepted_202": 4,
+          "primary": 1,
+          "duplicate": 3,
+          "actual_executions": 1
+        },
+        "cancel_before_exec_final_status": "STOPPED"
+      },
+      "h2_offline_suites": {
+        "RuleAgentTaskReliabilityJdbcTest": {
+          "tests_run": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "elapsed_sec": 0.747,
+          "bounded_executor_backpressure_verified": "maxConcurrent=2,maxQueued=1 -> 4th task RejectedExecutionException"
+        },
+        "RuleAgentP0ReliabilityHttpTest": {
+          "tests_run": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "elapsed_sec": 1.959,
+          "same_key_clarify_4_threads": {
+            "202_count": 4,
+            "primary": 1,
+            "duplicate": 3
+          },
+          "diff_key_clarify_4_threads": {
+            "202_count": 1,
+            "409_count": 3
+          },
+          "audit_events_exact_order": [
+            "TASK_CREATED",
+            "TASK_CLAIMED",
+            "TASK_WAITING_USER",
+            "TASK_CLARIFICATION_RESUMED",
+            "TASK_CLAIMED",
+            "TASK_COMPLETED"
+          ]
+        }
+      }
+    }
+  },
+  "unverified_boundaries": [
+    "RuleAgentSimulatedChainTempDbHttpTest 的执行模式为 SIMULATED_ENGINEERING_REPLAY（providerCalls=0, modelAttemptCount=0），非真实在线大模型端到端问答；",
+    "本次复核运行的是 RuleAgentSimulatedChainTempDbHttpTest 的 2 个直连 HTTP 临时库方法，未启动 repo nginx 代理容器重跑 sameChainThroughRepoNginxProxyWithActualProxiedResponses；",
+    "租约回收与僵死写回在测试中通过注入确定性 Clock 与阻塞门闩触发，未执行长时跨进程 kill -9 压测。"
+  ]
+}
