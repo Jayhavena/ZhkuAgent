@@ -56,12 +56,14 @@ public final class RuleVersionConflictDetector {
             double minTopicOverlapForDifferentClause
     ) {
 
+        // 全量手册（1,281+）开启语义重排时，若已有另一文档族以显著优势（>=10%）占据 Rank #1，
+        // 排在 #2/#3 的次级多版本族不得反客为主抢占前置澄清门控；仅当冲突族自身领跑或接近并列 #1（>=0.90）时才拦截。
         public static final DetectionPolicy DEFAULT = new DetectionPolicy(
                 5,
                 2,
                 0.85,
                 0.85,
-                0.75,
+                0.90,
                 0.75,
                 0.20,
                 0.35

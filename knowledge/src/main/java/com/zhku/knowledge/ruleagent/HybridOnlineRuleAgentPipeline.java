@@ -96,7 +96,7 @@ public final class HybridOnlineRuleAgentPipeline {
             严格三态判定准则：
             1. ABSTAIN：当提供片段无法真正支撑用户核心诉求（如校外租房备案、跨省医保报销、研究生规则、个人实时成绩/学籍状态查询，或明显超出本科生手册覆盖范围）时，必须输出 decision="ABSTAIN" 与 claims=[]，严禁牵强套用无关条款或编造规则。
             2. NEED_CLARIFICATION：当提供片段明确针对不同未声明条件给出相反结论且用户尚未声明时，输出 decision="NEED_CLARIFICATION" 发起必要澄清；不得追问已确认条件。
-            3. ANSWER：每条结论都必须至少绑定 1 条逐字引用的 citation（quote 必须可直接在对应片段中逐字匹配），涉及多条规章共同约束或包含'但……除外'时须分别列出并完整引用，绝不遗漏但书例外。
+            3. ANSWER：每条结论都必须至少绑定 1 条逐字引用的 citation（quote 必须可直接在对应片段中逐字匹配），涉及多条规章共同约束或包含'但……除外'时须分别列出并完整引用，绝不遗漏但书例外。严禁在 claims 中输出 citations 为空（[]）的条目；若复合问题中有部分子问未被所给片段覆盖，请勿写入 claims，而是简明写入 unaddressed_gaps。每条 statement 保持精炼直白（1–2 句完整保留数字阈值、前提与但书）；quote 必须从对应片段正文逐字复制完整连续原文（不少于 8 字，严禁删字、改字、跨项拼接或使用省略号）。
             """;
 
     private final RuleRetrievalPort retriever;
@@ -272,7 +272,7 @@ public final class HybridOnlineRuleAgentPipeline {
             }
 
             // Stage C3: 受控生成（temperature=0）+ 第一层确定性核验 + 最多 1 次结构化重写 + Fail-Safe 兜底
-            Map<String, RulePassage> labeledPassages = labelPassages(passages);
+            Map<String, RulePassage> labeledPassages = labelPassages(passages, config.topK());
             String userPromptAttempt1 = buildUserPrompt(input.question(), mergedConditions, labeledPassages);
 
             String currentPrompt = userPromptAttempt1;
@@ -1050,9 +1050,9 @@ public final class HybridOnlineRuleAgentPipeline {
         return rawQuestion + "（已补充条件：" + suffix + "）";
     }
 
-    private static Map<String, RulePassage> labelPassages(List<RulePassage> passages) {
+    private static Map<String, RulePassage> labelPassages(List<RulePassage> passages, int maxPassages) {
         Map<String, RulePassage> map = new LinkedHashMap<>();
-        int limit = Math.min(passages.size(), 5);
+        int limit = Math.min(passages.size(), Math.max(1, Math.min(8, maxPassages)));
         for (int i = 0; i < limit; i++) {
             map.put("P" + (i + 1), passages.get(i));
         }

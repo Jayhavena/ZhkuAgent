@@ -15,7 +15,8 @@ public record DashScopeRerankConfig(
         String instruct,
         Duration connectTimeout,
         Duration readTimeout,
-        Protocol protocol
+        Protocol protocol,
+        String fallbackModel
 ) {
 
     public enum Protocol {
@@ -26,14 +27,31 @@ public record DashScopeRerankConfig(
     public static final String DEFAULT_ENDPOINT =
             "https://dashscope.aliyuncs.com/compatible-api/v1/reranks";
     public static final String DEFAULT_MODEL = "qwen3.7-text-rerank";
+    /** 当主重排模型遇到免费额度耗尽（403）或限流时自动切换的同系列稳定备选模型。 */
+    public static final String DEFAULT_FALLBACK_MODEL = "qwen3-rerank";
     public static final String DEFAULT_API_KEY_ENV_VAR = "DASHSCOPE_API_KEY";
-    public static final int DEFAULT_TOP_N = 5;
+    public static final int DEFAULT_TOP_N = 8;
     public static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(3);
     public static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(5);
     public static final String DEFAULT_INSTRUCT =
             "Given a university academic regulation query, prioritize passages containing explicit "
                     + "eligibility conditions, credit or numerical thresholds, exact clause numbers, "
                     + "and exceptions or provisos ('但'/'除外'), while ranking down general introductory summaries.";
+
+    /** 兼容既有 9 参构造：未显式指定备选模型时不启用自动切换，由调用方或 {@link #defaults(boolean)} 决定。 */
+    public DashScopeRerankConfig(
+            boolean enabled,
+            String endpoint,
+            String model,
+            String apiKeyEnvVar,
+            int topN,
+            String instruct,
+            Duration connectTimeout,
+            Duration readTimeout,
+            Protocol protocol
+    ) {
+        this(enabled, endpoint, model, apiKeyEnvVar, topN, instruct, connectTimeout, readTimeout, protocol, null);
+    }
 
     public DashScopeRerankConfig {
         endpoint = requireText(endpoint, "endpoint 不能为空");
@@ -53,6 +71,12 @@ public record DashScopeRerankConfig(
             throw new IllegalArgumentException("连接和读取超时必须为正数");
         }
         Objects.requireNonNull(protocol, "protocol 不能为空");
+        if (fallbackModel == null || fallbackModel.isBlank()) {
+            fallbackModel = null;
+        } else {
+            String trimmedFallback = fallbackModel.strip();
+            fallbackModel = trimmedFallback.equals(model) ? null : trimmedFallback;
+        }
     }
 
     public static DashScopeRerankConfig defaults(boolean enabled) {
@@ -65,12 +89,26 @@ public record DashScopeRerankConfig(
                 DEFAULT_INSTRUCT,
                 DEFAULT_CONNECT_TIMEOUT,
                 DEFAULT_READ_TIMEOUT,
-                Protocol.OPENAI_COMPATIBLE
+                Protocol.OPENAI_COMPATIBLE,
+                DEFAULT_FALLBACK_MODEL
         );
+    }
+
+    public DashScopeRerankConfig withModel(String overrideModel) {
+        return new DashScopeRerankConfig(
+                enabled, endpoint, overrideModel, apiKeyEnvVar, topN, instruct,
+                connectTimeout, readTimeout, protocol, fallbackModel);
+    }
+
+    public DashScopeRerankConfig withFallbackModel(String overrideFallbackModel) {
+        return new DashScopeRerankConfig(
+                enabled, endpoint, model, apiKeyEnvVar, topN, instruct,
+                connectTimeout, readTimeout, protocol, overrideFallbackModel);
     }
 
     public String describe() {
         return "enabled=" + enabled + ", endpoint=" + endpoint + ", model=" + model
+                + ", fallbackModel=" + (fallbackModel == null ? "<none>" : fallbackModel)
                 + ", topN=" + topN + ", protocol=" + protocol + ", apiKeyFrom=" + apiKeyEnvVar;
     }
 

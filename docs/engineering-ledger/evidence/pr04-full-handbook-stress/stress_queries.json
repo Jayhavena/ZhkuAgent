@@ -1,0 +1,571 @@
+{
+  "sample_size" : 32,
+  "cases" : [ {
+    "id" : "S01",
+    "category" : "layer_a_regression_clarification",
+    "initial_question" : "本科生选修课没及格能再重修吗？",
+    "clarification_reply" : "公共选修课",
+    "expected_slot_id" : "courseType",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "选修课程管理办法",
+      "clause_no" : "第十八条"
+    } ] ]
+  }, {
+    "id" : "S02",
+    "category" : "layer_a_regression_clarification",
+    "initial_question" : "选修课挂科能不能办理缓考或者重修？",
+    "clarification_reply" : "专业选修课",
+    "expected_slot_id" : "courseType",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "选修课程管理办法",
+      "clause_no" : "第十八条"
+    } ] ]
+  }, {
+    "id" : "S03",
+    "category" : "layer_a_regression_clarification",
+    "initial_question" : "我这次没去参加期末考试，会被怎么处理？",
+    "clarification_reply" : "无故缺考",
+    "expected_slot_id" : "assessmentStatus",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "本科课程考核管理规定",
+      "clause_no" : "第四十五条"
+    }, {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第十六条"
+    } ] ]
+  }, {
+    "id" : "S04",
+    "category" : "layer_a_regression_clarification",
+    "initial_question" : "全日制本科生每学期总修读学分上限和毕业总学分要求各是多少？",
+    "clarification_reply" : "2022级",
+    "expected_slot_id" : "cohort",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : true,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "cohort_credit_policy",
+      "doc_version" : "2022.9.1",
+      "clause_no" : "第三十一条"
+    } ] ]
+  }, {
+    "id" : "S05",
+    "category" : "layer_a_regression_clarification",
+    "initial_question" : "请问本科生每学期最多能修多少学分，毕业总共要求多少学分？",
+    "clarification_reply" : "2024级",
+    "expected_slot_id" : "cohort",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : true,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "cohort_credit_policy",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第三十一条"
+    } ] ]
+  }, {
+    "id" : "S06",
+    "category" : "layer_a_regression_direct_qa",
+    "initial_question" : "网上修的公共选修课最多能占培养方案选修要求学分的一半吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "选修课程管理办法",
+      "clause_no" : "第八条"
+    } ] ]
+  }, {
+    "id" : "S07",
+    "category" : "layer_a_regression_direct_qa",
+    "initial_question" : "忘了在教务系统选公选课就自己跑去考试了，成绩能算数吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "选修课程管理办法",
+      "clause_no" : "第九条"
+    } ] ]
+  }, {
+    "id" : "S08",
+    "category" : "layer_a_regression_direct_qa",
+    "initial_question" : "校内开设的公共选修课达到多少报名人数才给开课，最高上限是多少人？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "选修课程管理办法",
+      "clause_no" : "第六条"
+    } ] ]
+  }, {
+    "id" : "S09",
+    "category" : "layer_a_regression_direct_qa",
+    "initial_question" : "请问公共选修课每学期最多选多少学分，且如果网课公选占比较高不能超过多少比例？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "选修课程管理办法",
+      "clause_no" : "第十条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "选修课程管理办法",
+      "clause_no" : "第八条"
+    } ] ]
+  }, {
+    "id" : "S10",
+    "category" : "layer_a_regression_direct_qa",
+    "initial_question" : "我是2024级学生，想问卓越农林实验班哪学期前定双导师，产教融合要几学分？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : "2024",
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "cohort_2024_special_rules",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十一条"
+    } ] ]
+  }, {
+    "id" : "S11",
+    "category" : "layer_a_regression_direct_qa",
+    "initial_question" : "2024级学生修读跨学科微专业需要修满多少学分才能领取结业证书？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : "2024",
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "cohort_2024_special_rules",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十二条"
+    } ] ]
+  }, {
+    "id" : "S12",
+    "category" : "layer_a_regression_direct_qa",
+    "initial_question" : "2024级本科生申请校际联合培养交换学习，至少要累计修满多少学分？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : "2024",
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "cohort_2024_special_rules",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十三条"
+    } ] ]
+  }, {
+    "id" : "S13",
+    "category" : "layer_a_regression_direct_qa",
+    "initial_question" : "2024级全日制本科生每学期总修读学分上限是多少，以及2024级跨学科微专业修满多少学分才发结业证书？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : "2024",
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "cohort_credit_policy",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第三十一条"
+    } ], [ {
+      "doc_family_id" : "cohort_2024_special_rules",
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十二条"
+    } ] ]
+  }, {
+    "id" : "S14",
+    "category" : "layer_a_regression_abstention",
+    "initial_question" : "学校规定本科生校外租房需要向哪个平台交租房押金备案？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clause_groups" : [ ]
+  }, {
+    "id" : "S15",
+    "category" : "layer_a_regression_abstention",
+    "initial_question" : "请帮我直接查询我在教务系统里目前已经修了多少公选课学分？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clause_groups" : [ ]
+  }, {
+    "id" : "S16",
+    "category" : "layer_a_regression_abstention",
+    "initial_question" : "仲恺农业工程学院2025年新设的校级人工智能创新奖学金发多少奖金？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clause_groups" : [ ]
+  }, {
+    "id" : "S17",
+    "category" : "layer_a_regression_abstention",
+    "initial_question" : "学校教务处周末现场办理电子成绩单盖章的工作时间是几点到几点？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clause_groups" : [ ]
+  }, {
+    "id" : "S18",
+    "category" : "layer_a_regression_abstention",
+    "initial_question" : "教工子女附小入学学区划分和纸质报名材料应该怎么提交？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clause_groups" : [ ]
+  }, {
+    "id" : "S19",
+    "category" : "layer_a_regression_abstention",
+    "initial_question" : "海珠校区食堂二楼夜宵档口营业到晚上几点，支持微信刷脸支付吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clause_groups" : [ ]
+  }, {
+    "id" : "S20",
+    "category" : "layer_a_regression_abstention",
+    "initial_question" : "本科生购买校内共享电动滑板车月卡的押金和每公里计费标准是多少？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clause_groups" : [ ]
+  }, {
+    "id" : "X01",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "本科生累计未获得的应修学分达到多少会收到学业警示、多少以内可以申请延长学习年限、达到多少分会被作退学处理？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第四十条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第四十一条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第四十二条"
+    } ] ]
+  }, {
+    "id" : "X02",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "本科生在校期间受过记过以上处分，是不是一定拿不到学士学位？如果受的是留校察看且毕业前没解除，毕业证会怎么处理？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "授予学士学位工作细则",
+      "clause_no" : "第七条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第五十二条"
+    } ] ]
+  }, {
+    "id" : "X03",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "本科生对学校不授予学士学位决定不服，几天内可以申请复核？学校学位评定委员会办公室每年几月份受理学位资格复审？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "授予学士学位工作细则",
+      "clause_no" : "第十二条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "授予学士学位工作细则",
+      "clause_no" : "第十条"
+    } ] ]
+  }, {
+    "id" : "X04",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "受警告、严重警告、记过和留校察看处分的期限各是几个月？受处分期间奖学金、评优和助学金会受到什么影响？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学生违纪处分办法",
+      "clause_no" : "第七条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学生违纪处分办法",
+      "clause_no" : "第十一条"
+    } ] ]
+  }, {
+    "id" : "X05",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "本科生申请国家奖学金和国家励志奖学金分别要求综合测评排名专业年级前多少、是否允许有不及格科目？如果获奖后违纪受处分怎么办？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "国家奖助学金实施办法",
+      "clause_no" : "第六条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "国家奖助学金实施办法",
+      "clause_no" : "第七条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "国家奖助学金实施办法",
+      "clause_no" : "第二十四条"
+    } ] ]
+  }, {
+    "id" : "X06",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "评选优秀本科毕业生对综合测评排名、课程挂科和违纪处分有什么要求？退伍大学生参评优秀毕业生的排名标准和名额占用有什么特殊照顾？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "优秀本科毕业生评选办法",
+      "clause_no" : "第四条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "优秀本科毕业生评选办法",
+      "clause_no" : "第五条"
+    } ] ]
+  }, {
+    "id" : "X07",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "本科生因急病无法参加期末考试，最晚应在考前多久提交缓考申请？如果未按规定办缓考直接缺考，成绩怎么记、之后还能补考吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "本科课程考核管理规定",
+      "clause_no" : "第四十五条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第十六条"
+    } ] ]
+  }, {
+    "id" : "X08",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "本科课程重修要在开课学期第几周申请？重修上课时间和其他课冲突怎么办？重修或补考及格后的课程绩点怎么折算？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "本科课程考核管理规定",
+      "clause_no" : "第四十七条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第二十一条"
+    } ] ]
+  }, {
+    "id" : "X09",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "考试作弊受处分后在解除处分前还能申请重修该课程吗？四年级因作弊受留校察看处分在毕业前有没有例外考核机会？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "本科课程考核管理规定",
+      "clause_no" : "第四十四条"
+    } ] ]
+  }, {
+    "id" : "X10",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "本科生普通休学、创业休学每次最长可以休几年、累计不能超过几年？休学和应征入伍保留学籍在是否计入最长学习年限上有什么区别？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第三十六条"
+    }, {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学籍异动及学籍信息变更管理办法",
+      "clause_no" : "第十三条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第六条"
+    }, {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学籍异动及学籍信息变更管理办法",
+      "clause_no" : "第十三条"
+    } ] ]
+  }, {
+    "id" : "X11",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "休学或保留学籍期满申请复学最迟不能超过开学几周？因病休学复学需要哪一级别医院的诊断证明？休学期满逾期不续休会怎么处理？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第三十八条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学分制学籍管理规定",
+      "clause_no" : "第三十六条"
+    }, {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "学籍异动及学籍信息变更管理办法",
+      "clause_no" : "第十三条"
+    } ] ]
+  }, {
+    "id" : "X12",
+    "category" : "layer_b_cross_chapter_confusion",
+    "initial_question" : "本科生转专业后不适应还能退回原专业吗？如果转专业申请学期无故旷考或者报到前受了警告处分，转专业资格会怎么样？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clause_groups" : [ [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "转专业实施细则",
+      "clause_no" : "第十四条"
+    } ], [ {
+      "doc_family_id" : "zhku_student_handbook_2025",
+      "doc_version" : "2025.9.2",
+      "hierarchy_contains" : "转专业实施细则",
+      "clause_no" : "第十七条"
+    } ] ]
+  } ],
+  "handbook_sha256" : "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
+  "schemaVersion" : 1
+}

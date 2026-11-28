@@ -233,13 +233,14 @@ public final class HybridSlotGapAnalyzer {
         }
 
         // 2. 考核状态分叉：询问"没去考试/缺考会怎样"但未说明是否无故（旷考）或已有正当原因（缓考）
+        // 校规正文常使用"按缺考处理""不参加课程学习和考核"而非字面"旷考"，故需同步覆盖这些规范表述。
         if (!known.containsKey(AcademicSlot.ASSESSMENT_STATUS.conditionId())
                 && !comparative.contains(AcademicSlot.ASSESSMENT_STATUS.conditionId())
                 && MISSED_EXAM_QUERY.matcher(text).find()
                 && !EXPLICIT_MISS_REASON.matcher(text).find()
                 && !COMPARISON_PATTERN.matcher(text).find()) {
             List<RulePassage> absentRules = window.stream()
-                    .filter(p -> p.content().contains("旷考"))
+                    .filter(p -> containsAny(p.content(), "旷考", "缺考", "不参加课程学习和考核"))
                     .toList();
             List<RulePassage> deferOrMakeupRules = window.stream()
                     .filter(p -> p.content().contains("缓考") || p.content().contains("补考"))
@@ -282,7 +283,7 @@ public final class HybridSlotGapAnalyzer {
         }
         String status = conditions.get(AcademicSlot.ASSESSMENT_STATUS.conditionId());
         if ("ABSENT".equals(status)) {
-            parts.add("旷考 无故不参加期末考试");
+            parts.add("旷考 缺考 无故不参加期末考试");
         } else if ("DEFERRED".equals(status)) {
             parts.add("缓考");
         } else if ("FIRST_FAIL".equals(status)) {

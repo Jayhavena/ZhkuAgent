@@ -54,6 +54,9 @@ public final class AcademicLexicalTokenizer {
             "考试违纪",
             "考试作弊",
             "开除学籍",
+            "学业警示",
+            "奖学金",
+            "助学金",
             "最高学分",
             "最低学分",
             "学分上限",
@@ -72,6 +75,8 @@ public final class AcademicLexicalTokenizer {
             "补考",
             "缓考",
             "旷考",
+            "缺考",
+            "评优",
             "免修",
             "免听",
             "免考",
@@ -98,15 +103,21 @@ public final class AcademicLexicalTokenizer {
             "除外"
     );
 
-    /** 仅用于查询侧同义扩展，避免学生简称“公选课”漏召回规范文本中的“公共选修课”。 */
-    private static final Map<String, List<String>> QUERY_SYNONYMS = Map.of(
-            "公选课", List.of("公共选修课"),
-            "公共选修课", List.of("公选课"),
-            "专选课", List.of("专业选修课"),
-            "专业选修课", List.of("专选课"),
-            "gpa", List.of("平均学分绩点", "学分绩点", "绩点"),
-            "平均学分绩点", List.of("gpa", "学分绩点"),
-            "学分绩点", List.of("gpa", "平均学分绩点")
+    /** 仅用于查询侧同义扩展，覆盖学生简称与手册正文的等价表述（如 公选课/公共选修课、缺考/旷考、留校察看/留校查看）。 */
+    private static final Map<String, List<String>> QUERY_SYNONYMS = Map.ofEntries(
+            Map.entry("公选课", List.of("公共选修课")),
+            Map.entry("公共选修课", List.of("公选课")),
+            Map.entry("专选课", List.of("专业选修课")),
+            Map.entry("专业选修课", List.of("专选课")),
+            Map.entry("缺考", List.of("旷考")),
+            Map.entry("旷考", List.of("缺考")),
+            Map.entry("学业警示", List.of("学籍预警")),
+            Map.entry("学籍预警", List.of("学业警示")),
+            Map.entry("留校察看", List.of("留校查看")),
+            Map.entry("留校查看", List.of("留校察看")),
+            Map.entry("gpa", List.of("平均学分绩点", "学分绩点", "绩点")),
+            Map.entry("平均学分绩点", List.of("gpa", "学分绩点")),
+            Map.entry("学分绩点", List.of("gpa", "平均学分绩点"))
     );
 
     private static final Set<String> QUERY_FILLER_BIGRAMS = Set.of(

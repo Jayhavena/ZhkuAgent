@@ -172,6 +172,23 @@ class RuleHybridFusionAndConflictTest {
     }
 
     @Test
+    void doesNotHijackDominantForeignTop1WhenSecondaryCohortFamilyTrailsByClearRerankMargin() {
+        RulePassage dominantForeign = passage(
+                "zhku_student_handbook_2025", "2025.9.2", List.of("ALL"), "第十七条",
+                "第十七条 学生转专业经批准转入新专业并报到注册后不得退回原专业。", 0.0328, 0.97);
+        RulePassage secondary2024 = passage(
+                "cohort_credit_policy", "2024.9.1", List.of("2024"), "第三十二条",
+                "第三十二条 2024级本科生申请转专业须平均学分绩点位于原专业前30%。", 0.0287, 0.81);
+        RulePassage secondary2022 = passage(
+                "cohort_credit_policy", "2022.9.1", List.of("2022"), "第三十二条",
+                "第三十二条 2022级本科生申请转专业须平均学分绩点位于原专业前25%。", 0.0286, 0.77);
+
+        assertThat(RuleVersionConflictDetector.detect(
+                RuleRetrievalRequest.of("本科生转专业后不适应还能退回原专业吗？"),
+                List.of(dominantForeign, secondary2024, secondary2022))).isEmpty();
+    }
+
+    @Test
     void rrfK60RewardsDualPathConsensusAndIsOrderDeterministic() {
         var fuser = new HybridCandidateFuser();
         UUID a = UUID.fromString("00000000-0000-4000-8000-000000000001");
