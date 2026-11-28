@@ -16,9 +16,9 @@
 
 | 候选方案 | 精排语义能力与指令控制 | 硬件/延迟与可用性 | 运维复杂度 | 可逆性 |
 | --- | --- | --- | --- | --- |
-| **方案 A（选型）：百炼 `qwen3.7-text-rerank` API（支持 `instruct`）+ 事务外调用 + 超时/429/缺密钥自动降级 RRF** | 支持 `instruct` 显式指令加权“资格条件/学分阈值/精确条款号/但书”，兼容 `OPENAI_COMPATIBLE` 与 `DASHSCOPE_NATIVE`（`qwen3-rerank`） | 零本地 GPU/常驻内存占用；公网端到端效果当前为 `PENDING_ONLINE_EVAL`；降级后即刻回落 `E4` RRF（`P50=7.29ms`、`P95=17.41ms`） | **极低**：纯 JDK `HttpClient` + `DashScopeRerankConfig` 环境变量注入 | **极高**：`RulePassageReranker` 接口可随时切换实现或关闭开关 |
+| **方案 A（选型）：百炼 `qwen3.7-text-rerank` API（支持 `instruct`）+ 事务外调用 + 超时/429/缺密钥自动降级 RRF** | 支持 `instruct` 显式指令加权“资格条件/学分阈值/精确条款号/但书”，兼容 `OPENAI_COMPATIBLE` 与 `DASHSCOPE_NATIVE`（`qwen3-rerank`） | 零本地 GPU/常驻内存占用；公网端到端效果当前为 `PENDING_ONLINE_EVAL`；降级后即刻回落 `E4` RRF（`P50=9.18ms`、`P95=20.23ms`） | **极低**：纯 JDK `HttpClient` + `DashScopeRerankConfig` 环境变量注入 | **极高**：`RulePassageReranker` 接口可随时切换实现或关闭开关 |
 | **方案 B（弃选）：WSL2 本地常驻部署开源 Cross-Encoder（如 BGE-Reranker ONNX/PyTorch 服务）** | 中文相关性精排效果良好，但不支持 `instruct` 级指令偏置 | 需额外常驻 1.5–4GB 内存及 Python/ORT 服务进程；无 GPU 时单次 10–20 段精排 CPU 延迟可达数百毫秒至秒级 | **高**：需在 Java 仓库外另管 Python 模型服务生命周期、健康检查与容器打包 | **高**：接口后面替身即换 |
-| **方案 C（弃选）：纯 RRF（`k=60`）无重排阶段** | 仅看名次倒数和，实测 `E4` 整体 `Recall@5=1.0000`、`Recall@1=0.8095`，但 `exact_clause_number` 类 `Recall@1=0.2500`（如 `P01` 排第 3） | 无外调成本与网络失败面 | **最低**：无外部依赖 | **极高**：即保留 `NoOpRulePassageReranker` |
+| **方案 C（弃选）：纯 RRF（`k=60`）无重排阶段** | 仅看名次倒数和，实测 `E4` 整体 `Recall@5=1.0000`、`Recall@1=0.7619`，但 `exact_clause_number` 类 `Recall@1=0.2500`（如 `P01` 排第 3） | 无外调成本与网络失败面 | **最低**：无外部依赖 | **极高**：即保留 `NoOpRulePassageReranker` |
 
 ## 3. Decision
 

@@ -10,11 +10,11 @@
 
 | 实验组 | Recall@1 | Recall@5 | MRR | 但书完整率 | 跨年级串台数 | 冲突正例召回 | 全集冲突准确率(误报数) | Cat5冲突组准确率 | P50 (ms) | P95 (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `E0_legacy_baseline` | 0.3810 | 0.6667 | 0.4841 | 0.0000 | 23 | 0.0000 | 0.9048 (0) | 0.5000 | 8.88 | 10.97 |
-| `E1_structured_lexical_only` | 0.8095 | 1.0000 | 0.8905 | 1.0000 | 0 | 1.0000 | 0.8095 (4) | 1.0000 | 5.45 | 14.60 |
-| `E2_structured_vector_no_iterative` | 0.4286 | 0.6190 | 0.5159 | 0.8000 | 0 | 1.0000 | 0.6190 (8) | 1.0000 | 3.21 | 4.21 |
-| `E3_structured_vector_iterative` | 0.6190 | 0.8095 | 0.7063 | 0.8000 | 0 | 1.0000 | 0.6190 (8) | 1.0000 | 3.17 | 3.87 |
-| `E4_structured_hybrid_rrf_parent` | 0.8095 | 1.0000 | 0.8746 | 1.0000 | 0 | 1.0000 | 0.6190 (8) | 1.0000 | 7.29 | 17.41 |
+| `E0_legacy_baseline` | 0.3810 | 0.6667 | 0.4841 | 0.0000 | 24 | 0.0000 | 0.9048 (0) | 0.5000 | 8.90 | 13.88 |
+| `E1_structured_lexical_only` | 0.8095 | 1.0000 | 0.8905 | 1.0000 | 0 | 1.0000 | 1.0000 (0) | 1.0000 | 5.79 | 17.21 |
+| `E2_structured_vector_no_iterative` | 0.4762 | 0.6190 | 0.5397 | 0.8000 | 0 | 1.0000 | 1.0000 (0) | 1.0000 | 3.46 | 4.38 |
+| `E3_structured_vector_iterative` | 0.6667 | 0.8095 | 0.7302 | 0.8000 | 0 | 1.0000 | 1.0000 (0) | 1.0000 | 3.52 | 4.75 |
+| `E4_structured_hybrid_rrf_parent` | 0.7619 | 1.0000 | 0.8468 | 1.0000 | 0 | 1.0000 | 1.0000 (0) | 1.0000 | 9.18 | 20.23 |
 | `E5_hybrid_plus_rerank_online` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | - | - |
 
 ## 2. 分类别 Recall@5 与串台拆解
@@ -25,14 +25,15 @@
 | `confusable_academic_terms` | 5 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0 | 0 |
 | `long_clause_proviso_integrity` | 4 | 1.0000 | 1.0000 | 0.7500 | 0.7500 | 1.0000 | 0 | 0 |
 | `filtered_hnsw_high_interference` | 4 | 0.0000 | 1.0000 | 0.0000 | 1.0000 | 1.0000 | 20 | 0 |
-| `cohort_isolation_and_conflict` | 4 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 3 | 0 |
+| `cohort_isolation_and_conflict` | 4 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 4 | 0 |
 
 ## 3. 各选型组件净收益拆解
 
 1. **PG16 原生词法 + 条款号双向归一化（E4 vs E3）**：在精确条款号与术语混用场景下，`exact_clause_number` 组 Recall@5 从 `E3=0.2500` 提升至 `E4=1.0000`，补足纯向量对孤立条款号不敏感的盲区。
 2. **`pgvector 0.8.6` `hnsw.iterative_scan=relaxed_order`（E3 vs E2）**：在 240 条 2021 级高相似度干扰项过滤下，`filtered_hnsw_high_interference` 组 Recall@5 从 `E2=0.0000` 恢复至 `E3=1.0000`，实证关闭迭代扫描会触发 HNSW 前置过滤漏召回。
 3. **父子切片保护但书 + 回溯（E4 vs E0）**：`FactAwareChunker` 按 `一、/二、` 机械拆块导致但书完整率仅 `0.0000`；`StructuredRuleChunker` 保护但书并通过 `parent_chunk_id` 回溯完整父条款，但书完整率提升至 `1.0000`。
-4. **适用年级硬过滤 + 多版本冲突检测（E4 vs E0）**：跨年级串台数由 `E0=23` 降至 `E4=0`；冲突正例召回率由 `E0=0.0000` 提升至 `E4=1.0000`（Category 5 冲突专题准确率 `1.0000`）。同时消融真实暴露出 PR 2 现行实现的一个可量化工程边界：`PgHybridRuleRetriever.retrieve()` 在 `candidateLimit=20` 粗召回池而非 `topK=5` 上运行 `RuleVersionConflictDetector`，导致在全库多文档并存时，未声明年级的非冲突探针（`P01`–`P13`）中有 `8` 条因尾部第 6–20 名偶发命中不同年级学分条款而产生冲突误报（全集 21 题准确率 `E4=0.6190` vs `E0=0.9048`）。该实证发现已记录至 `ADR-005` 的 `Revisit Trigger`，留待 PR 3 收敛冲突检测作用域至 `topK` 或显著分数阈值。
+4. **适用年级硬过滤 + 冲突门控收敛（E4 vs E0 & 修复前后对照）**：跨年级串台数由 `E0=24` 降至 `E4=0`；冲突正例召回率由 `E0=0.0000` 提升至 `E4=1.0000`（Category 5 冲突专题准确率 `1.0000`）。同时通过将 `RuleVersionConflictDetector` 移至重排/Top-K 之后并引入核心竞争窗口（前 5 席）、主导席位（前 2 席）、RRF/Rerank 相对分差比及条款/主题相关性校验，全集误报数相对修复前（提交 `857af33a`：`E1=4`、`E4=8`、全集准确率 `0.6190`）收敛为 `E1=0`、`E4=0`，`E4` 全集冲突准确率提升至 `1.0000`（vs `E0=0.9048`），且未出现残余误报，过度追问（Over-clarification）风险在该数据集已清零。
+5. **客观归因：为何当前离线消融中 `E4` MRR（`0.8468`）略低于纯词法 `E1`（`0.8905`）**：离线向量路采用 `DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024`（`SYNTHETIC_VECTOR`），语义信噪比显著低于真实在线 Embedding，且刻意不编码孤立条款号以暴露稠密向量对条款编号的盲区；叠加当前 21 条探针偏重手册标准术语与条款号，使 `E1` 在精确条款号排序占优。即便如此，`filtered_hnsw_high_interference` 类（含口语转述与 240 条 2021 干扰项）的 Recall@1 已由 `E1=0.5000` 提升至 `E4=0.7500`，证明双路混合对口语转述不可或缺。后续 PR 3 接入真实在线 Embedding 与 `qwen3.7-text-rerank`（`E5`）时，将补充更大比例的口语化/同义转述探针以实测 `E4`/`E5` 相对纯词法的真实语义净增量。
 
 ## 4. 典型对照快照摘要
 

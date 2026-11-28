@@ -16,7 +16,7 @@
 
 | 候选方案 | 召回与术语区分能力 | 镜像与资源/延迟 | 运维复杂度 | 可逆性 |
 | --- | --- | --- | --- | --- |
-| **方案 A（选型）：PG16 原生 `pg_trgm` + Java 侧条款号归一化/教务词表/CJK Bigram `tsvector` + GIN** | 精确条款号双向归一化、`focusAnd/focusOr/broad` 三层加权 + `word_similarity`，消融 21 题 `E1` Recall@5 达 `1.0000` | 零新增容器内存；`E1` 实测 P50=`5.45ms`、P95=`14.60ms` | **低**：纯标准 `pgvector:0.8.6-pg16-bookworm` + Flyway V25 | **高**：`lexical_tokens` 为派生列，修改词法器后重建索引即可 |
+| **方案 A（选型）：PG16 原生 `pg_trgm` + Java 侧条款号归一化/教务词表/CJK Bigram `tsvector` + GIN** | 精确条款号双向归一化、`focusAnd/focusOr/broad` 三层加权 + `word_similarity`，消融 21 题 `E1` Recall@5 达 `1.0000` | 零新增容器内存；`E1` 实测 P50=`5.79ms`、P95=`17.21ms` | **低**：纯标准 `pgvector:0.8.6-pg16-bookworm` + Flyway V25 | **高**：`lexical_tokens` 为派生列，修改词法器后重建索引即可 |
 | **方案 B（弃选）：自编译 `zhparser` / `pg_jieba` 定制 PG16 Docker 镜像** | 中文通用分词较自然，但仍无法原生处理“第24条 ↔ 第二十四条”与本校专有缩写词表 | 需在 `pgvector` 基础上自建 C 扩展编译镜像，每次 PG/pgvector 小版本升级都要重编 | **高**：破坏与标准镜像和现有自动化脚本的兼容性，且团队无专职 DBA | **中**：一旦绑定自定义 `regconfig`，所有环境/CI/恢复脚本均被强绑定 |
 | **方案 C（弃选）：独立部署 Elasticsearch + IK 分词器** | 具备 BM25 与丰富插件生态 | ES 8.x 单实例常驻堆内存 1–2GB+，增加网络跨库查询与双写一致性开销 | **高**：WSL2 单机常驻内存暴涨，且需解决 PG 事务与 ES 异步同步的一致性漂移 | **低**：引入独立数据存储与双写同步链路 |
 

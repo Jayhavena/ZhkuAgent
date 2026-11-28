@@ -16,7 +16,7 @@
 
 | 候选方案 | 但书完整性与防串台能力 | 工程与审核成本 | 运维复杂度 | 可逆性 |
 | --- | --- | --- | --- | --- |
-| **方案 A（选型）：按“编/章/节/条”父子切片（保护但书）+ `COEXIST_BY_COHORT`/`SUPERSEDE` + GitOps 离线 CLI Diff + 冲突信号拦截** | 真实 PG16 消融：但书完整率 `1.0000`（vs `E0=0.0000`）；跨年级串台 `0`（vs `E0=23`）；Cat5 冲突检测 `1.0000` | 复用 `git diff` + SHA-256 指纹核对，无新增前端工程 | **极低**：纯离线 CLI（JSON/Markdown）+ PG 单事务入库 | **高**：`chunking_version` 隔离，支持并存与回滚 |
+| **方案 A（选型）：按“编/章/节/条”父子切片（保护但书）+ `COEXIST_BY_COHORT`/`SUPERSEDE` + GitOps 离线 CLI Diff + 冲突信号拦截** | 真实 PG16 消融：但书完整率 `1.0000`（vs `E0=0.0000`）；跨年级串台 `0`（vs `E0=24`）；全集冲突准确率 `1.0000`（误报 `8→0`，Cat5 `1.0000`） | 复用 `git diff` + SHA-256 指纹核对，无新增前端工程 | **极低**：纯离线 CLI（JSON/Markdown）+ PG 单事务入库 | **高**：`chunking_version` 隔离，支持并存与回滚 |
 | **方案 B（弃选）：定长滑动窗口切片（或纯按条/段机械切分）** | 机械滑窗及 `FactAwareChunker` 按 `一、/二、` 拆块会切碎主句与“但……除外”分支（实测 `E0` 但书完整率 `0.0000`） | 实现最简单，但把纠错负担全部推给下游大模型幻觉 | **低**：无需结构化解析器 | **高**：需递增 `chunking_version` 重建索引 |
 | **方案 C（弃选）：建设在线 PDF 上传、Diff 与人工审批后台（HITL Web UI）** | 业务人员可直接浏览器操作 | 需额外开发富文本/PDF 对比前端、多级权限审批流与状态机，工期长且引入大量非核心 UI 维护面 | **高**：前后端界面、文件存储与鉴权扩展维护成本高 | **中**：一旦形成后台状态依赖较难精简回退 |
 
@@ -31,8 +31,9 @@
 2. **GitOps 离线 CLI 与事务级版本治理**（[`knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/RuleHandbookChunkerCli.java`](../../../knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/RuleHandbookChunkerCli.java)、[`knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/JdbcStructuredRuleIngestor.java`](../../../knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/JdbcStructuredRuleIngestor.java)）：
    - 离线 CLI 将 PDF/文本确定性导出带原件 SHA-256 的 JSON + Markdown，供 `git diff` 审阅；
    - 入库在事务外算完所有叶子向量，单事务内按 `COEXIST_BY_COHORT`（多年级并存）或 `SUPERSEDE_PREVIOUS_IN_FAMILY`（整族替代旧版为 `SUPERSEDED` + `INTERNAL_ONLY`）原子落盘。
-3. **未声明年级冲突拦截**（[`knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/RuleVersionConflictDetector.java`](../../../knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/RuleVersionConflictDetector.java)）：
-   - 当 `request.cohort() == null` 且同 `doc_family_id` 同时命中多个 `doc_version` 与适用年级签名时，显式产出 `VersionConflict` 交由上层状态机转入 `WAITING_USER` 追问年级，绝不静默择一。
+3. **未声明年级冲突拦截与竞争力门控**（[`knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/RuleVersionConflictDetector.java`](../../../knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/RuleVersionConflictDetector.java)、[`knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/PgHybridRuleRetriever.java`](../../../knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/PgHybridRuleRetriever.java)）：
+   - `PgHybridRuleRetriever.retrieve()` 在 `reranker.rerank()` 之后（`topK < 2` 时回退融合排序）执行冲突检测，避免对 `candidateLimit=20` 粗召回尾部噪声全量报警；
+   - 当 `request.cohort() == null` 时，`DetectionPolicy.DEFAULT` 仅在核心窗口（前 5 席）内检查进入前 2 席主导位、满足相对分差比（RRF `0.85` / Rerank `0.75` 且 `>= 0.20`），且条款号归一相等或内容词元 Dice `>= 0.35` 的同族多版本集群，产出 `VersionConflict` 交由上层状态机转入 `WAITING_USER` 追问年级。
 
 ## 4. Rejected Rationale
 
@@ -41,9 +42,9 @@
 
 ## 5. Revisit Trigger
 
-当发生以下任一情况时重新评估或微调本方案：
+当发生以下任一情况时重新评估或调优 `DetectionPolicy` 参数与治理流程：
 
-1. **已实证的 PR 3 近期优化项（冲突检测作用域收敛）**：PR 2 真实 PG16 消融暴露出 `PgHybridRuleRetriever.retrieve()` 在 `candidateLimit = 20` 粗召回池而非 `topK = 5`（或显著分数阈值）上执行 `RuleVersionConflictDetector.detect()`，导致全库多文档并存时，13 条无年级非冲突查询中有 `8` 条因尾部第 6–20 名偶发命中多版本学分文档而产生冲突误报（全集 21 题冲突准确率 `0.6190` vs Category 5 专题准确率 `1.0000`）。**在 PR 3 接入主链 `WAITING_USER` 追问前，应优先将冲突检测范围收敛至 `topK` 或重排后高相关候选**；
+1. **尾部误报收敛验证记录（已解决）**：早期提交 `857af33a` 在 `candidateLimit=20` 粗召回池上全族聚合曾导致 `E1` `4` 次、`E4` `8` 次非冲突误报（全集准确率 `0.6190`）；经将冲突检测后移至重排视图并引入窗口/席位/分差/主题相关性门控后，真实 PG16 消融中 `E1` 与 `E4` 误报均收敛为 `0`（全集冲突准确率 `1.0000`、`Cat5` `1.0000`）。后续在 PR 3 跑通真实在线 Embedding 与 `qwen3.7-text-rerank`（`E5`）时，若出现真实多版本漏报（Recall < `1.0000`）或重排分差过近引起的新增误报，应基于在线评测集微调 `DetectionPolicy` 的窗口/比值阈值；
 2. 校方教务部门非技术人员需要每周高频自助发布动态通知且无法使用 Git CLI 时，再考虑在现有治理表之上加一层轻量受控审核 UI。
 
 ## 6. Evidence Links

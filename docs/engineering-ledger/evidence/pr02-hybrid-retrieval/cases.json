@@ -8,16 +8,16 @@
     "query" : "第10条规定了什么",
     "cohort" : null,
     "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_public_elective",
       "clause_no" : "第十条",
-      "doc_version" : "2025.9.2",
-      "doc_family_id" : "student_handbook_public_elective"
+      "doc_version" : "2025.9.2"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "CLAUSE_NO_BIDIRECTIONAL_NORMALIZATION", "LEXICAL_BOOST_OVER_DENSE_BLIND_SPOT" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 7.6,
+        "latency_ms" : 7.22,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -33,6 +33,17 @@
           "snippet" : "第一编 本科生课程管理 第一章 选修课程管理办法"
         }, {
           "rank" : 2,
+          "doc_family_id" : "historical_cohort_archive",
+          "doc_version" : "2021.9.1",
+          "applicable_cohorts" : [ "2021" ],
+          "clause_no" : null,
+          "parent_backtracked" : false,
+          "vector_rank" : null,
+          "lexical_rank" : null,
+          "rrf_score" : null,
+          "snippet" : "第一编 历史档案 第一章 2021级专项培养旧规"
+        }, {
+          "rank" : 3,
           "doc_family_id" : "student_handbook_academic",
           "doc_version" : "2025.9.2",
           "applicable_cohorts" : [ "ALL" ],
@@ -41,23 +52,12 @@
           "vector_rank" : null,
           "lexical_rank" : null,
           "rrf_score" : null,
-          "snippet" : "一、因教学计划调整停开原课程的，经开课学院审核可办理同等学分课程替代；"
-        }, {
-          "rank" : 3,
-          "doc_family_id" : "cohort_2024_special_rules",
-          "doc_version" : "2024.9.1",
-          "applicable_cohorts" : [ "2024" ],
-          "clause_no" : null,
-          "parent_backtracked" : false,
-          "vector_rank" : null,
-          "lexical_rank" : null,
-          "rrf_score" : null,
-          "snippet" : "第一章 2024级专项培养细则"
+          "snippet" : "二、代表学校参加公派学科竞赛或省级以上体育赛事并办理正式请假审批的。"
         } ]
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 2,
-        "latency_ms" : 5.48,
+        "latency_ms" : 5.79,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -87,17 +87,17 @@
           "doc_family_id" : "historical_cohort_archive",
           "doc_version" : "2021.9.1",
           "applicable_cohorts" : [ "2021" ],
-          "clause_no" : "第一百零三条",
+          "clause_no" : "第一百零八条",
           "parent_backtracked" : false,
           "vector_rank" : null,
           "lexical_rank" : 3,
           "rrf_score" : 0.015873,
-          "snippet" : "第103条 2021级历史归档示例记录B43：2021级跨学科微专业结业证书与修读旧方案说明。"
+          "snippet" : "第108条 2021级历史归档示例记录B48：2021级跨学科微专业结业证书与修读旧方案说明。"
         } ]
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 3.38,
+        "latency_ms" : 4.12,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -116,28 +116,28 @@
           "doc_family_id" : "cohort_2024_special_rules",
           "doc_version" : "2024.9.1",
           "applicable_cohorts" : [ "2024" ],
-          "clause_no" : "第四十四条",
+          "clause_no" : "第四十一条",
           "parent_backtracked" : false,
           "vector_rank" : 2,
           "lexical_rank" : null,
           "rrf_score" : 0.016129,
-          "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+          "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
         }, {
           "rank" : 3,
           "doc_family_id" : "cohort_2024_special_rules",
           "doc_version" : "2024.9.1",
           "applicable_cohorts" : [ "2024" ],
-          "clause_no" : "第四十一条",
+          "clause_no" : "第四十四条",
           "parent_backtracked" : false,
           "vector_rank" : 3,
           "lexical_rank" : null,
           "rrf_score" : 0.015873,
-          "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+          "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
         } ]
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 3.87,
+        "latency_ms" : 2.77,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -156,28 +156,28 @@
           "doc_family_id" : "cohort_2024_special_rules",
           "doc_version" : "2024.9.1",
           "applicable_cohorts" : [ "2024" ],
-          "clause_no" : "第四十四条",
+          "clause_no" : "第四十一条",
           "parent_backtracked" : false,
           "vector_rank" : 2,
           "lexical_rank" : null,
           "rrf_score" : 0.016129,
-          "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+          "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
         }, {
           "rank" : 3,
           "doc_family_id" : "cohort_2024_special_rules",
           "doc_version" : "2024.9.1",
           "applicable_cohorts" : [ "2024" ],
-          "clause_no" : "第四十一条",
+          "clause_no" : "第四十四条",
           "parent_backtracked" : false,
           "vector_rank" : 3,
           "lexical_rank" : null,
           "rrf_score" : 0.015873,
-          "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+          "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
         } ]
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 3,
-        "latency_ms" : 7.61,
+        "latency_ms" : 5.66,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -222,16 +222,16 @@
     "query" : "第24条关于必修和专选重修缓考有哪些除外情形",
     "cohort" : null,
     "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
       "clause_no" : "第二十四条",
-      "doc_version" : "2025.9.2",
-      "doc_family_id" : "student_handbook_academic"
+      "doc_version" : "2025.9.2"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "CLAUSE_NO_BIDIRECTIONAL_NORMALIZATION", "LEXICAL_BOOST_OVER_DENSE_BLIND_SPOT", "PROVISO_DETACHED_IN_E0_RECOVERED_BY_PARENT_BACKTRACK" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 8.9,
+        "latency_ms" : 7.55,
         "proviso_complete_in_top5" : false,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
@@ -272,14 +272,10 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 8.32,
+        "latency_ms" : 7.61,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_academic",
@@ -317,14 +313,10 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 2,
-        "latency_ms" : 3.91,
+        "latency_ms" : 4.06,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_public_elective",
@@ -362,14 +354,10 @@
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 2,
-        "latency_ms" : 3.2,
+        "latency_ms" : 3.66,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_public_elective",
@@ -407,14 +395,10 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 8.13,
+        "latency_ms" : 8.33,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_academic",
@@ -457,16 +441,16 @@
     "query" : "公共选修课挂科能不能重修或办理缓考",
     "cohort" : null,
     "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_public_elective",
       "clause_no" : "第十八条",
-      "doc_version" : "2025.9.2",
-      "doc_family_id" : "student_handbook_public_elective"
+      "doc_version" : "2025.9.2"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "ACADEMIC_GLOSSARY_AND_HYBRID_RRF" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 9.23,
+        "latency_ms" : 7.98,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -506,7 +490,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 9.7,
+        "latency_ms" : 7.04,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -546,13 +530,9 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.71,
+        "latency_ms" : 3.26,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_public_elective",
@@ -580,23 +560,19 @@
           "doc_family_id" : "student_handbook_public_elective",
           "doc_version" : "2025.9.2",
           "applicable_cohorts" : [ "ALL" ],
-          "clause_no" : "第十条",
+          "clause_no" : "第六条",
           "parent_backtracked" : false,
           "vector_rank" : 4,
           "lexical_rank" : null,
           "rrf_score" : 0.015625,
-          "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+          "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
         } ]
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 2.76,
+        "latency_ms" : 4.3,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_public_elective",
@@ -624,23 +600,19 @@
           "doc_family_id" : "student_handbook_public_elective",
           "doc_version" : "2025.9.2",
           "applicable_cohorts" : [ "ALL" ],
-          "clause_no" : "第十条",
+          "clause_no" : "第六条",
           "parent_backtracked" : false,
           "vector_rank" : 4,
           "lexical_rank" : null,
           "rrf_score" : 0.015625,
-          "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+          "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
         } ]
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 7.22,
+        "latency_ms" : 9.18,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_public_elective",
@@ -670,9 +642,9 @@
           "applicable_cohorts" : [ "ALL" ],
           "clause_no" : "第六条",
           "parent_backtracked" : false,
-          "vector_rank" : 6,
+          "vector_rank" : 4,
           "lexical_rank" : 4,
-          "rrf_score" : 0.030777,
+          "rrf_score" : 0.03125,
           "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
         } ]
       }
@@ -683,16 +655,16 @@
     "query" : "毕业班最后一学期只缺少量专业选修学分有没有重修替代考核的例外",
     "cohort" : null,
     "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
       "clause_no" : "第二十四条",
-      "doc_version" : "2025.9.2",
-      "doc_family_id" : "student_handbook_academic"
+      "doc_version" : "2025.9.2"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "PROVISO_DETACHED_IN_E0_RECOVERED_BY_PARENT_BACKTRACK" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 4,
-        "latency_ms" : 8.88,
+        "latency_ms" : 13.27,
         "proviso_complete_in_top5" : false,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
@@ -733,14 +705,10 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 14.6,
+        "latency_ms" : 18.85,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_academic",
@@ -778,14 +746,10 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 3,
-        "latency_ms" : 3.24,
+        "latency_ms" : 4.38,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_academic",
@@ -823,14 +787,10 @@
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 3,
-        "latency_ms" : 3.17,
+        "latency_ms" : 2.98,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_academic",
@@ -868,14 +828,10 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 16.08,
+        "latency_ms" : 20.23,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_academic",
@@ -918,16 +874,16 @@
     "query" : "缺课超过三分之一取消考试资格有没有免听或竞赛请假的例外",
     "cohort" : null,
     "expected_targets" : [ {
+      "doc_family_id" : "student_handbook_academic",
       "clause_no" : "第二十六条",
-      "doc_version" : "2025.9.2",
-      "doc_family_id" : "student_handbook_academic"
+      "doc_version" : "2025.9.2"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "PROVISO_DETACHED_IN_E0_RECOVERED_BY_PARENT_BACKTRACK" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 2,
-        "latency_ms" : 8.57,
+        "latency_ms" : 10.31,
         "proviso_complete_in_top5" : false,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
@@ -968,7 +924,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 5.23,
+        "latency_ms" : 5.05,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
@@ -1009,14 +965,10 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 2.87,
+        "latency_ms" : 5.79,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_academic",
@@ -1054,14 +1006,10 @@
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.2,
+        "latency_ms" : 2.87,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_academic",
@@ -1099,14 +1047,10 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 7.34,
+        "latency_ms" : 9.08,
         "proviso_complete_in_top5" : true,
         "cross_cohort_leaks" : 0,
-        "detected_conflicts" : [ {
-          "docFamilyId" : "cohort_credit_policy",
-          "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
-          "candidateCohorts" : [ "2022", "2024" ]
-        } ],
+        "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
           "doc_family_id" : "student_handbook_academic",
@@ -1149,16 +1093,16 @@
     "query" : "2024级卓越农林实验班双导师和产教融合学分要求",
     "cohort" : "2024",
     "expected_targets" : [ {
+      "doc_family_id" : "cohort_2024_special_rules",
       "clause_no" : "第四十一条",
-      "doc_version" : "2024.9.1",
-      "doc_family_id" : "cohort_2024_special_rules"
+      "doc_version" : "2024.9.1"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "HNSW_UNDER_RECALL_RECOVERED_BY_ITERATIVE_SCAN" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 9.95,
+        "latency_ms" : 7.74,
         "cross_cohort_leaks" : 5,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1198,7 +1142,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 4.74,
+        "latency_ms" : 5.28,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1238,14 +1182,14 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 2.06,
+        "latency_ms" : 2.52,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ ]
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.14,
+        "latency_ms" : 3.35,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1285,7 +1229,7 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 6.74,
+        "latency_ms" : 9.75,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1330,16 +1274,16 @@
     "query" : "2024级想去外校交流一学期，至少要修够多少分",
     "cohort" : "2024",
     "expected_targets" : [ {
+      "doc_family_id" : "cohort_2024_special_rules",
       "clause_no" : "第四十三条",
-      "doc_version" : "2024.9.1",
-      "doc_family_id" : "cohort_2024_special_rules"
+      "doc_version" : "2024.9.1"
     } ],
     "expected_conflict" : false,
     "attribution_tags" : [ "HNSW_UNDER_RECALL_RECOVERED_BY_ITERATIVE_SCAN", "PARAPHRASE_GAP_BRIDGED_BY_VECTOR" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 8.61,
+        "latency_ms" : 11.15,
         "cross_cohort_leaks" : 5,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1379,7 +1323,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 5,
-        "latency_ms" : 4.31,
+        "latency_ms" : 3.26,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1419,14 +1363,14 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : null,
-        "latency_ms" : 2.34,
+        "latency_ms" : 1.9,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ ]
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.27,
+        "latency_ms" : 4.27,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1456,21 +1400,32 @@
           "doc_family_id" : "cohort_2024_special_rules",
           "doc_version" : "2024.9.1",
           "applicable_cohorts" : [ "2024" ],
-          "clause_no" : "第四十四条",
+          "clause_no" : "第四十一条",
           "parent_backtracked" : false,
           "vector_rank" : 3,
           "lexical_rank" : null,
           "rrf_score" : 0.015873,
-          "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+          "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
         } ]
       },
       "E4_structured_hybrid_rrf_parent" : {
-        "first_relevant_rank" : 1,
-        "latency_ms" : 6.91,
+        "first_relevant_rank" : 2,
+        "latency_ms" : 7.75,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
           "rank" : 1,
+          "doc_family_id" : "cohort_2024_special_rules",
+          "doc_version" : "2024.9.1",
+          "applicable_cohorts" : [ "2024" ],
+          "clause_no" : "第四十一条",
+          "parent_backtracked" : false,
+          "vector_rank" : 3,
+          "lexical_rank" : 2,
+          "rrf_score" : 0.032002,
+          "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+        }, {
+          "rank" : 2,
           "doc_family_id" : "cohort_2024_special_rules",
           "doc_version" : "2024.9.1",
           "applicable_cohorts" : [ "2024" ],
@@ -1481,26 +1436,15 @@
           "rrf_score" : 0.031778,
           "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
         }, {
-          "rank" : 2,
-          "doc_family_id" : "cohort_2024_special_rules",
-          "doc_version" : "2024.9.1",
-          "applicable_cohorts" : [ "2024" ],
-          "clause_no" : "第四十一条",
-          "parent_backtracked" : false,
-          "vector_rank" : 4,
-          "lexical_rank" : 2,
-          "rrf_score" : 0.031754,
-          "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
-        }, {
           "rank" : 3,
           "doc_family_id" : "cohort_2024_special_rules",
           "doc_version" : "2024.9.1",
           "applicable_cohorts" : [ "2024" ],
           "clause_no" : "第四十四条",
           "parent_backtracked" : false,
-          "vector_rank" : 3,
+          "vector_rank" : 4,
           "lexical_rank" : 3,
-          "rrf_score" : 0.031746,
+          "rrf_score" : 0.031498,
           "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
         } ]
       }
@@ -1511,20 +1455,20 @@
     "query" : "本科生每学期总修读学分上限是多少",
     "cohort" : null,
     "expected_targets" : [ {
+      "doc_family_id" : "cohort_credit_policy",
       "clause_no" : "第三十一条",
-      "doc_version" : "2022.9.1",
-      "doc_family_id" : "cohort_credit_policy"
+      "doc_version" : "2022.9.1"
     }, {
+      "doc_family_id" : "cohort_credit_policy",
       "clause_no" : "第三十一条",
-      "doc_version" : "2024.9.1",
-      "doc_family_id" : "cohort_credit_policy"
+      "doc_version" : "2024.9.1"
     } ],
     "expected_conflict" : true,
     "attribution_tags" : [ "COHORTLESS_MULTI_VERSION_CONFLICT_INTERCEPTED" ],
     "comparison" : {
       "E0_legacy_baseline" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 8.41,
+        "latency_ms" : 11.56,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ ],
         "top3" : [ {
@@ -1564,7 +1508,7 @@
       },
       "E1_structured_lexical_only" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 7.27,
+        "latency_ms" : 7.25,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",
@@ -1608,7 +1552,7 @@
       },
       "E2_structured_vector_no_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 3.21,
+        "latency_ms" : 3.46,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",
@@ -1652,7 +1596,7 @@
       },
       "E3_structured_vector_iterative" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 2.97,
+        "latency_ms" : 3.25,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",
@@ -1696,7 +1640,7 @@
       },
       "E4_structured_hybrid_rrf_parent" : {
         "first_relevant_rank" : 1,
-        "latency_ms" : 8.66,
+        "latency_ms" : 13.42,
         "cross_cohort_leaks" : 0,
         "detected_conflicts" : [ {
           "docFamilyId" : "cohort_credit_policy",

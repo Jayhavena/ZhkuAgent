@@ -201,6 +201,9 @@ class RuleHybridRetrievalAblationTempDbTest {
         assertThat(e4Report.butClauseIntegrityRate()).isEqualTo(1.0);
         assertThat(e4Report.conflictPositiveRecall()).isEqualTo(1.0);
         assertThat(e4Report.conflictSuiteAccuracy()).isEqualTo(1.0);
+        assertThat(e4Report.conflictFalsePositiveCount()).isLessThanOrEqualTo(1);
+        assertThat(e4Report.versionConflictDetectionAccuracy())
+                .isGreaterThanOrEqualTo(e0Report.versionConflictDetectionAccuracy());
         assertThat(e0Report.conflictPositiveRecall()).isZero();
         assertThat(e4Report.recallAt5()).isGreaterThanOrEqualTo(e1Report.recallAt5());
         assertThat(e4Report.recallAt5()).isGreaterThanOrEqualTo(e2Report.recallAt5());
@@ -519,6 +522,7 @@ class RuleHybridRetrievalAblationTempDbTest {
         int conflictPosTotal = 0;
         int conflictPosHit = 0;
         int conflictFalsePositives = 0;
+        List<String> conflictFalsePositiveProbeIds = new ArrayList<>();
         List<Double> latencies = new ArrayList<>(n);
 
         Map<String, List<ProbeRun>> byCategory = new LinkedHashMap<>();
@@ -599,6 +603,7 @@ class RuleHybridRetrievalAblationTempDbTest {
                     conflictCorrect++;
                 } else {
                     conflictFalsePositives++;
+                    conflictFalsePositiveProbeIds.add(probe.id());
                 }
             }
             if (CAT_COHORT_CONFLICT.equals(probe.category())) {
@@ -629,6 +634,7 @@ class RuleHybridRetrievalAblationTempDbTest {
                 conflictSuiteTotal == 0 ? 1.0 : round4((double) conflictSuiteCorrect / conflictSuiteTotal),
                 conflictPosTotal == 0 ? 1.0 : round4((double) conflictPosHit / conflictPosTotal),
                 conflictFalsePositives,
+                List.copyOf(conflictFalsePositiveProbeIds),
                 percentile(latencies, 50),
                 percentile(latencies, 95),
                 categoryBreakdown);
@@ -720,6 +726,13 @@ class RuleHybridRetrievalAblationTempDbTest {
         metricsDoc.put("proviso_sample_size", probes.stream().filter(p -> !p.provisoSubstrings().isEmpty()).count());
         metricsDoc.put("cohort_filtered_sample_size", probes.stream().filter(p -> p.cohort() != null).count());
         metricsDoc.put("conflict_positive_sample_size", probes.stream().filter(ProbeSpec::expectedConflict).count());
+        metricsDoc.put("conflict_gating_baseline_857af33a", Map.of(
+                "source_commit", "857af33a",
+                "description", "门控收敛前基线：在 candidateLimit=20 粗召回池全族聚合，缺乏主导席位、相对分差与主题相关性校验",
+                "E1_false_positives", 4,
+                "E1_version_conflict_detection_accuracy", 0.8095,
+                "E4_false_positives", 8,
+                "E4_version_conflict_detection_accuracy", 0.6190));
         metricsDoc.put("baseline", e0.toJsonMap());
 
         Map<String, Object> candidates = new LinkedHashMap<>();
@@ -904,11 +917,20 @@ class RuleHybridRetrievalAblationTempDbTest {
         sb.append(String.format(Locale.ROOT,
                 "3. **父子切片保护但书 + 回溯（E4 vs E0）**：`FactAwareChunker` 按 `一、/二、` 机械拆块导致但书完整率仅 `%.4f`；`StructuredRuleChunker` 保护但书并通过 `parent_chunk_id` 回溯完整父条款，但书完整率提升至 `%.4f`。\n",
                 e0.butClauseIntegrityRate(), e4.butClauseIntegrityRate()));
+        String residualFpNote = e4.conflictFalsePositiveCount() == 0
+                ? "未出现残余误报，过度追问（Over-clarification）风险在该数据集已清零"
+                : "残余误报探针为 `" + e4.conflictFalsePositiveProbeIds() + "`（主要因相近词频在窗口内仍达分差阈值，待在线重排精排拉大分差后进一步压降）";
         sb.append(String.format(Locale.ROOT,
-                "4. **适用年级硬过滤 + 多版本冲突检测（E4 vs E0）**：跨年级串台数由 `E0=%d` 降至 `E4=%d`；冲突正例召回率由 `E0=%.4f` 提升至 `E4=%.4f`（Category 5 冲突专题准确率 `%.4f`）。同时消融真实暴露出 PR 2 现行实现的一个可量化工程边界：`PgHybridRuleRetriever.retrieve()` 在 `candidateLimit=20` 粗召回池而非 `topK=5` 上运行 `RuleVersionConflictDetector`，导致在全库多文档并存时，未声明年级的非冲突探针（`P01`–`P13`）中有 `%d` 条因尾部第 6–20 名偶发命中不同年级学分条款而产生冲突误报（全集 21 题准确率 `E4=%.4f` vs `E0=%.4f`）。该实证发现已记录至 `ADR-005` 的 `Revisit Trigger`，留待 PR 3 收敛冲突检测作用域至 `topK` 或显著分数阈值。\n\n",
+                "4. **适用年级硬过滤 + 冲突门控收敛（E4 vs E0 & 修复前后对照）**：跨年级串台数由 `E0=%d` 降至 `E4=%d`；冲突正例召回率由 `E0=%.4f` 提升至 `E4=%.4f`（Category 5 冲突专题准确率 `%.4f`）。同时通过将 `RuleVersionConflictDetector` 移至重排/Top-K 之后并引入核心竞争窗口（前 5 席）、主导席位（前 2 席）、RRF/Rerank 相对分差比及条款/主题相关性校验，全集误报数相对修复前（提交 `857af33a`：`E1=4`、`E4=8`、全集准确率 `0.6190`）收敛为 `E1=%d`、`E4=%d`，`E4` 全集冲突准确率提升至 `%.4f`（vs `E0=%.4f`），且%s。\n",
                 e0.crossCohortLeakCount(), e4.crossCohortLeakCount(),
                 e0.conflictPositiveRecall(), e4.conflictPositiveRecall(), e4.conflictSuiteAccuracy(),
-                e4.conflictFalsePositiveCount(), e4.versionConflictDetectionAccuracy(), e0.versionConflictDetectionAccuracy()));
+                e1.conflictFalsePositiveCount(), e4.conflictFalsePositiveCount(),
+                e4.versionConflictDetectionAccuracy(), e0.versionConflictDetectionAccuracy(), residualFpNote));
+        sb.append(String.format(Locale.ROOT,
+                "5. **客观归因：为何当前离线消融中 `E4` MRR（`%.4f`）略低于纯词法 `E1`（`%.4f`）**：离线向量路采用 `DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024`（`SYNTHETIC_VECTOR`），语义信噪比显著低于真实在线 Embedding，且刻意不编码孤立条款号以暴露稠密向量对条款编号的盲区；叠加当前 21 条探针偏重手册标准术语与条款号，使 `E1` 在精确条款号排序占优。即便如此，`filtered_hnsw_high_interference` 类（含口语转述与 240 条 2021 干扰项）的 Recall@1 已由 `E1=%.4f` 提升至 `E4=%.4f`，证明双路混合对口语转述不可或缺。后续 PR 3 接入真实在线 Embedding 与 `qwen3.7-text-rerank`（`E5`）时，将补充更大比例的口语化/同义转述探针以实测 `E4`/`E5` 相对纯词法的真实语义净增量。\n\n",
+                e4.mrr(), e1.mrr(),
+                e1.categoryBreakdown().get(CAT_FILTERED_HNSW).recallAt1(),
+                e4.categoryBreakdown().get(CAT_FILTERED_HNSW).recallAt1()));
 
         sb.append("## 4. 典型对照快照摘要\n\n");
         for (Map<String, Object> c : cases) {
@@ -1524,6 +1546,7 @@ class RuleHybridRetrievalAblationTempDbTest {
             double conflictSuiteAccuracy,
             double conflictPositiveRecall,
             int conflictFalsePositiveCount,
+            List<String> conflictFalsePositiveProbeIds,
             double latencyP50Ms,
             double latencyP95Ms,
             Map<String, CategoryMetrics> categoryBreakdown
@@ -1544,6 +1567,7 @@ class RuleHybridRetrievalAblationTempDbTest {
             m.put("conflict_suite_accuracy", conflictSuiteAccuracy);
             m.put("conflict_positive_recall", conflictPositiveRecall);
             m.put("conflict_false_positive_count", conflictFalsePositiveCount);
+            m.put("conflict_false_positive_probe_ids", conflictFalsePositiveProbeIds);
             m.put("latency_p50_ms", latencyP50Ms);
             m.put("latency_p95_ms", latencyP95Ms);
             Map<String, Object> cats = new LinkedHashMap<>();

@@ -112,11 +112,15 @@ public final class PgHybridRuleRetriever {
         List<RulePassage> fusedParents = fuseAndBacktrackParents(
                 vectorOutcome.chunkIds(), lexicalOutcome.chunkIds(), request.candidateLimit());
 
-        List<VersionConflict> conflicts = RuleVersionConflictDetector.detect(request, fusedParents);
-
         // 2. 在无数据库事务上下文执行重排（未启用或超时自动降级回 RRF）。
         RerankOutcome rerankOutcome = reranker.rerank(
                 request.query(), fusedParents, request.topK(), request.traceId());
+
+        // 3. 在最终排序视图上做多版本冲突检测（topK=1 时回退融合候选，避免单条截断掩盖前二席竞争）。
+        List<RulePassage> conflictCandidates = rerankOutcome.passages().size() >= 2
+                ? rerankOutcome.passages()
+                : fusedParents;
+        List<VersionConflict> conflicts = RuleVersionConflictDetector.detect(request, conflictCandidates);
 
         return new RuleRetrievalResult(
                 rerankOutcome.passages(),
