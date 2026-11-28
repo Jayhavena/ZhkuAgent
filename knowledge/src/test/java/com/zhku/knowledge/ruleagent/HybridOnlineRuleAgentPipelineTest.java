@@ -1,0 +1,757 @@
+package com.zhku.knowledge.ruleagent;
+
+import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.zhku.agent.agent.runtime.AgentRunState;
+import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.TimedRetrievalResult;
+import com.zhku.knowledge.retrieval.structured.RulePassageReranker;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalRequest;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.VersionConflict;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.AnswerSource;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Coverage;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.CreateTask;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.EvidenceRole;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.IssueKind;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Message;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ReasonCode;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskSnapshot;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskStatus;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.AuditEvent;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.ReliabilityConfig;
+import com.zhku.knowledge.ruleagent.RuleChatClient.ChatClientException;
+import com.zhku.knowledge.ruleagent.RuleChatClient.ChatResponse;
+import com.zhku.knowledge.ruleagent.RuleChatClient.ErrorKind;
+import com.zhku.knowledge.ruleagent.RuleChatClient.TokenUsage;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Queue;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import static org.assertj.core.api.Assertions.*;
+
+/**
+ * PR 3 在线闭环管线离线单元测试：覆盖版本冲突前置拦截、强制 RE_RETRIEVE、混合槽位澄清、
+ * 低置信快速拒答、Layer-1 确定性引文核验拦截/重写与 Fail-Safe 降级，以及 H2 V24 + 闭环 v3 契约核对。
+ */
+class HybridOnlineRuleAgentPipelineTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final UUID SRC_ACADEMIC = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID SRC_2022 = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID SRC_2024 = UUID.fromString("33333333-3333-3333-3333-333333333333");
+
+    private Owner owner;
+    private JdbcRuleAgentTaskStateRepository repository;
+    private Queue<Runnable> executorQueue;
+    private Clock clock;
+
+    @BeforeEach
+    void setUp() {
+        owner = new Owner(UUID.randomUUID(), UUID.randomUUID());
+        executorQueue = new ConcurrentLinkedQueue<>();
+        Instant fixed = Instant.parse("2026-11-28T10:00:00Z");
+        clock = Clock.fixed(fixed, ZoneOffset.UTC);
+
+        String dbName = "zhku_pr3_offline_" + UUID.randomUUID().toString().replace("-", "");
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:" + dbName + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1",
+                "sa",
+                "");
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V24__create_rule_agent_task_reliability_tables.sql"))
+                .execute(dataSource);
+        repository = new JdbcRuleAgentTaskStateRepository(dataSource, new DataSourceTransactionManager(dataSource));
+    }
+
+    @Test
+    void versionConflictPreLlmInterceptionResumesWithForcedReRetrieveAndAuditTrail() throws Exception {
+        RulePassage p2022 = passage(
+                SRC_2022, "cohort_credit_policy", "2022.9.1", List.of("2022"), "第三十一条",
+                "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。", 0.91);
+        RulePassage p2024 = passage(
+                SRC_2024, "cohort_credit_policy", "2024.9.1", List.of("2024"), "第三十一条",
+                "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。", 0.90);
+
+        List<RuleRetrievalRequest> capturedRequests = new ArrayList<>();
+        RuleRetrievalPort retriever = req -> {
+            capturedRequests.add(req);
+            if (req.cohort() == null) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(
+                                List.of(p2022, p2024),
+                                List.of(new VersionConflict("cohort_credit_policy", List.of("2022.9.1", "2024.9.1"), List.of("2022", "2024"))),
+                                true, true, true, false, null),
+                        12L, 35L);
+            }
+            return new TimedRetrievalResult(
+                    new RuleRetrievalResult(List.of(p2024), List.of(), true, true, true, false, null),
+                    9L, 28L);
+        };
+
+        AtomicInteger chatCalls = new AtomicInteger();
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                chatCalls.incrementAndGet();
+                return new ChatResponse("""
+                        {
+                          "decision":"ANSWER",
+                          "claims":[{
+                            "statement":"2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。",
+                            "citations":[{"passage_id":"P1","clause_no":"第三十一条","quote":"2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"}]
+                          }],
+                          "unaddressed_gaps":[]
+                        }
+                        """, "qwen-plus", new TokenUsage(420, 68, 488), 310L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var created = store.create(owner, new CreateTask("本科生每学期总修读学分上限是多少？", UUID.randomUUID()));
+            drainQueue();
+
+            TaskSnapshot waiting = store.snapshot(owner, created.taskId());
+            assertThat(waiting.taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+            assertThat(waiting.runState()).isEqualTo(AgentRunState.INCOMPLETE);
+            assertThat(waiting.continuationToken()).isNotNull();
+            assertThat(waiting.execution().modelAttemptCount()).isZero();
+            assertThat(waiting.execution().answerSource()).isEqualTo(AnswerSource.VERIFIED_RULE_ONLY);
+            assertThat(waiting.result().items().getFirst().clarification()).singleElement()
+                    .satisfies(c -> {
+                        assertThat(c.conditionId()).isEqualTo("cohort");
+                        assertThat(c.allowedValues()).containsExactlyInAnyOrder("2022", "2024");
+                    });
+            assertThat(waiting.result().items().getFirst().issues())
+                    .anyMatch(i -> i.kind() == IssueKind.CONFLICT && i.reasonCode() == ReasonCode.UNRESOLVED_CONFLICT);
+            assertThat(waiting.result().evidenceRelations())
+                    .filteredOn(r -> r.role() == EvidenceRole.CONFLICT)
+                    .hasSize(2);
+            assertThat(chatCalls.get()).isZero();
+
+            // 用户以自然语言 "2024级" 回复澄清，触发强制 RE_RETRIEVE（带 cohort=2024 硬过滤重新检索）
+            store.message(owner, created.taskId(),
+                    new Message("我是2024级", waiting.continuationToken(), waiting.version(), UUID.randomUUID()));
+            drainQueue();
+
+            TaskSnapshot resolved = store.snapshot(owner, created.taskId());
+            assertThat(resolved.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(resolved.runState()).isEqualTo(AgentRunState.SUCCEEDED);
+            assertThat(resolved.execution().answerSource()).isEqualTo(AnswerSource.LIVE_AGENT);
+            assertThat(resolved.result().items().getFirst().claims()).singleElement()
+                    .satisfies(c -> assertThat(c.text()).contains("24学分").doesNotContain("20学分"));
+
+            assertThat(capturedRequests).hasSize(2);
+            assertThat(capturedRequests.get(0).cohort()).isNull();
+            assertThat(capturedRequests.get(1).cohort()).isEqualTo("2024");
+            assertThat(capturedRequests.get(1).query()).contains("2024级");
+
+            List<AuditEvent> events = store.auditEvents(created.taskId());
+            assertThat(events).extracting(AuditEvent::eventType)
+                    .containsExactly(
+                            "TASK_CREATED", "TASK_CLAIMED", "TASK_WAITING_USER",
+                            "TASK_CLARIFICATION_RESUMED", "TASK_CLAIMED", "RE_RETRIEVE", "TASK_COMPLETED");
+
+            AuditEvent reRetrieveEvent = events.stream()
+                    .filter(e -> "RE_RETRIEVE".equals(e.eventType()))
+                    .findFirst().orElseThrow();
+            assertThat(reRetrieveEvent.detailJson()).contains("\"cohortFilter\":\"2024\"");
+
+            AuditEvent completedEvent = events.getLast();
+            assertThat(completedEvent.tokenUsageJson()).contains("\"total_tokens\":488").contains("qwen-plus");
+            JsonNode detailNode = JSON.readTree(completedEvent.detailJson());
+            assertThat(detailNode.path("re_retrieved").asBoolean()).isTrue();
+            assertThat(detailNode.path("retrieval_ms").asLong()).isEqualTo(9L);
+            assertThat(detailNode.path("rerank_ms").asLong()).isEqualTo(28L);
+            assertThat(detailNode.path("llm_ms").asLong()).isEqualTo(310L);
+            assertThat(detailNode.path("verifier_passed").asBoolean()).isTrue();
+        }
+    }
+
+    @Test
+    void hybridSlotClarificationTriggersOnlyWhenMissingCourseTypeBranchesAndSkipsWhenDeclared() {
+        RulePassage pubElective = passage(
+                SRC_ACADEMIC, "student_handbook_public_elective", "2025.9.2", List.of("ALL"), "第十八条",
+                "第十八条 公共选修课原则上不组织期初补考，考核不合格且未取得学分者需重新选课或按规定重修。", 0.89);
+        RulePassage requiredRetake = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十四条",
+                "第二十四条 必修课与专业选修课考核不合格者应当参加重修；首次考核不合格未违纪可参加期初免费补考。", 0.87);
+
+        RuleRetrievalPort retriever = req -> {
+            if (req.query().contains("公共选修课")) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(List.of(pubElective), List.of(), true, true, true, false, null),
+                        8L, 20L);
+            }
+            return new TimedRetrievalResult(
+                    new RuleRetrievalResult(List.of(pubElective, requiredRetake), List.of(), true, true, true, false, null),
+                    10L, 22L);
+        };
+
+        AtomicInteger chatCalls = new AtomicInteger();
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                chatCalls.incrementAndGet();
+                return new ChatResponse("""
+                        {
+                          "decision":"ANSWER",
+                          "claims":[{
+                            "statement":"公共选修课不组织期初补考，考核不合格需重新选课或按规定重修。",
+                            "citations":[{"passage_id":"P1","clause_no":"第十八条","quote":"公共选修课原则上不组织期初补考，考核不合格且未取得学分者需重新选课或按规定重修。"}]
+                          }],
+                          "unaddressed_gaps":[]
+                        }
+                        """, "qwen-plus", new TokenUsage(300, 50, 350), 200L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            // 1. 缺课程性质 -> WAITING_USER 追问 -> 回复 "公共选修课" -> 强制 RE_RETRIEVE -> RESOLVED
+            var ambiguous = store.create(owner, new CreateTask("选修课挂科能不能补考", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot wait = store.snapshot(owner, ambiguous.taskId());
+            assertThat(wait.taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+            assertThat(wait.result().items().getFirst().clarification().getFirst().conditionId())
+                    .isEqualTo("courseType");
+            assertThat(chatCalls.get()).isZero();
+
+            store.message(owner, ambiguous.taskId(),
+                    new Message("公共选修课", wait.continuationToken(), wait.version(), UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot done = store.snapshot(owner, ambiguous.taskId());
+            assertThat(done.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(chatCalls.get()).isEqualTo(1);
+            assertThat(store.auditEvents(ambiguous.taskId()))
+                    .extracting(AuditEvent::eventType)
+                    .contains("RE_RETRIEVE");
+
+            // 2. 首问已明确声明课程性质 -> 禁止过度追问，单轮直接进入生成解决
+            var explicit = store.create(owner, new CreateTask("公共选修课挂科能补考吗", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot explicitDone = store.snapshot(owner, explicit.taskId());
+            assertThat(explicitDone.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(chatCalls.get()).isEqualTo(2);
+
+            // 3. 回归 Bug A："选修课挂科能不能办理缓考或者重修？"不得将"办理缓考"误判为已办缓考而掩盖课程性质分叉
+            var deferralEligibility = store.create(owner, new CreateTask("选修课挂科能不能办理缓考或者重修？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot deferralWait = store.snapshot(owner, deferralEligibility.taskId());
+            assertThat(deferralWait.taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+            assertThat(deferralWait.result().items().getFirst().clarification().getFirst().conditionId())
+                    .isEqualTo("courseType");
+            assertThat(chatCalls.get()).isEqualTo(2);
+
+            // 4. 回归 Bug B：逗号从句带修饰语的单一明确主体问句（如"公选课考砸没及格，下学期初学校会组织免费补考吗？"）应单轮直答
+            var colloquialExplicit = store.create(owner, new CreateTask("公选课考砸没及格，下学期初学校会组织免费补考吗？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot colloquialDone = store.snapshot(owner, colloquialExplicit.taskId());
+            assertThat(colloquialDone.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(chatCalls.get()).isEqualTo(3);
+
+            // 5. 反向安全边界：含无关其它课程名或否定词时绝不能误提取 courseType=PUBLIC
+            var otherSubject = HybridSlotGapAnalyzer.extract("我公选课没过，体育课能重修吗");
+            var negatedSubject = HybridSlotGapAnalyzer.extract("不是公选课能缓考吗");
+            assertThat(otherSubject.declaredConditions()).doesNotContainKey("courseType");
+            assertThat(negatedSubject.declaredConditions()).doesNotContainKey("courseType");
+        }
+    }
+
+    @Test
+    void lowRerankScoreFastAbstainsWithoutCallingLlm() {
+        RulePassage weak = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二条",
+                "第二条 本规定适用于仲恺农业工程学院普通全日制本科学生。", 0.08);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(weak), List.of(), true, true, true, false, null),
+                5L, 15L);
+
+        AtomicInteger chatCalls = new AtomicInteger();
+        RuleChatClient neverCalled = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                chatCalls.incrementAndGet();
+                throw new AssertionError("低相关性拒答门槛触发时严禁调用大模型");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, neverCalled, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var created = store.create(owner, new CreateTask("校外租房水电补贴能报销多少？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot snap = store.snapshot(owner, created.taskId());
+            assertThat(snap.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(snap.runState()).isEqualTo(AgentRunState.INCOMPLETE);
+            assertThat(snap.execution().modelAttemptCount()).isZero();
+            assertThat(snap.execution().answerSource()).isEqualTo(AnswerSource.NONE);
+            assertThat(snap.result().items().getFirst().claims()).isEmpty();
+            assertThat(snap.result().items().getFirst().issues()).singleElement()
+                    .satisfies(i -> assertThat(i.kind()).isEqualTo(IssueKind.DATA_GAP));
+            assertThat(chatCalls.get()).isZero();
+        }
+    }
+
+    @Test
+    void layer1VerifierBlocksFabricatedCitationAndTriggersOneBoundedRewriteSuccess() {
+        RulePassage p1 = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十三条",
+                "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。", 0.93);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(p1), List.of(), true, true, true, false, null),
+                6L, 18L);
+
+        AtomicInteger attemptCounter = new AtomicInteger();
+        AtomicReference<String> secondPrompt = new AtomicReference<>();
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                int round = attemptCounter.incrementAndGet();
+                if (round == 1) {
+                    // 第一轮故意编造错误条款号 + 篡改原文数字
+                    return new ChatResponse("""
+                            {
+                              "decision":"ANSWER",
+                              "claims":[{
+                                "statement":"按第九十九条规定，旷考直接扣10学分。",
+                                "citations":[{"passage_id":"P1","clause_no":"第九十九条","quote":"旷考直接扣10学分并且取消学位资格。"}]
+                              }],
+                              "unaddressed_gaps":[]
+                            }
+                            """, "qwen-plus", new TokenUsage(200, 40, 240), 150L, "stop");
+                }
+                secondPrompt.set(req.userPrompt());
+                return new ChatResponse("""
+                        {
+                          "decision":"ANSWER",
+                          "claims":[{
+                            "statement":"学生无故不参加期末考试按旷考认定，成绩以零分记入档案且不得参加正常补考。",
+                            "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"}]
+                          }],
+                          "unaddressed_gaps":[]
+                        }
+                        """, "qwen-plus", new TokenUsage(280, 45, 325), 170L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var created = store.create(owner, new CreateTask("无故旷考怎么处理？", UUID.randomUUID()));
+            drainQueue();
+
+            TaskSnapshot snap = store.snapshot(owner, created.taskId());
+            assertThat(snap.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(snap.execution().modelAttemptCount()).isEqualTo(2);
+            assertThat(snap.result().items().getFirst().claims()).singleElement()
+                    .satisfies(c -> assertThat(c.text()).contains("零分").doesNotContain("第九十九条"));
+            assertThat(secondPrompt.get()).contains("CLAUSE_NO_MISMATCH");
+
+            List<AuditEvent> events = store.auditEvents(created.taskId());
+            assertThat(events).extracting(AuditEvent::eventType)
+                    .containsExactly("TASK_CREATED", "TASK_CLAIMED", "VERIFICATION_RETRY", "TASK_COMPLETED");
+            AuditEvent completed = events.getLast();
+            assertThat(completed.tokenUsageJson()).contains("\"total_tokens\":565");
+        }
+    }
+
+    @Test
+    void persistentVerificationFailureAndLlmTimeoutTriggerFailSafeWithRawClausesOnly() {
+        RulePassage p1 = passage(
+                SRC_2024, "cohort_credit_policy", "2024.9.1", List.of("2024"), "第三十一条",
+                "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。", 0.92);
+        RulePassage p2022 = passage(
+                SRC_2022, "cohort_credit_policy", "2022.9.1", List.of("2022"), "第三十一条",
+                "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。", 0.41);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(p1, p2022), List.of(), true, true, true, false, null),
+                7L, 19L);
+
+        // Case 1: 两次均尝试跨年级混引 + 编造引文 -> Fail-Safe 降级，仅展示原文，禁止输出未核实结论
+        RuleChatClient persistentlyHallucinating = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                return new ChatResponse("""
+                        {
+                          "decision":"ANSWER",
+                          "claims":[{
+                            "statement":"2024级每学期最多修20学分。",
+                            "citations":[{"passage_id":"P2","clause_no":"第三十一条","quote":"2022级全日制本科生每学期总修读学分上限为20学分"}]
+                          }],
+                          "unaddressed_gaps":[]
+                        }
+                        """, "qwen-plus", new TokenUsage(120, 30, 150), 90L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var factoryFailVerify = new HybridOnlineRuleAgentFactory(
+                retriever, persistentlyHallucinating, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        // Case 2: 上游模型 TIMEOUT -> 同样 Fail-Safe 安全降级并附关联原文
+        RuleChatClient timeoutClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                throw new ChatClientException(ErrorKind.TIMEOUT, "timeout");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+        var factoryTimeout = new HybridOnlineRuleAgentFactory(
+                retriever, timeoutClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store1 = new RuleAgentTaskStore(
+                executorQueue::add, factoryFailVerify, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults());
+             var store2 = new RuleAgentTaskStore(
+                     executorQueue::add, factoryTimeout, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                     repository, ReliabilityConfig.defaults())) {
+
+            var t1 = store1.create(owner, new CreateTask("2024级每学期最多修读多少学分？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot failSnap1 = store1.snapshot(owner, t1.taskId());
+            assertThat(failSnap1.taskStatus()).isEqualTo(TaskStatus.FAILED);
+            assertThat(failSnap1.runState()).isEqualTo(AgentRunState.FAILED);
+            assertThat(failSnap1.execution().answerSource()).isEqualTo(AnswerSource.VERIFIED_RULE_ONLY);
+            assertThat(failSnap1.result().items().getFirst().claims()).isEmpty();
+            assertThat(failSnap1.result().items().getFirst().issues()).singleElement()
+                    .satisfies(i -> {
+                        assertThat(i.kind()).isEqualTo(IssueKind.PROCESSING_FAILURE);
+                        assertThat(i.reasonCode()).isEqualTo(ReasonCode.INVALID_MODEL_RESPONSE);
+                    });
+            assertThat(failSnap1.result().evidence()).isNotEmpty();
+            assertThat(failSnap1.result().evidenceRelations())
+                    .allSatisfy(r -> assertThat(r.role()).isEqualTo(EvidenceRole.SCOPE));
+            assertThat(store1.auditEvents(t1.taskId()))
+                    .extracting(AuditEvent::eventType)
+                    .containsExactly("TASK_CREATED", "TASK_CLAIMED", "VERIFICATION_RETRY", "FAIL_SAFE_DEGRADED", "TASK_FAILED");
+
+            var t2 = store2.create(owner, new CreateTask("2024级每学期最多修读多少学分？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot failSnap2 = store2.snapshot(owner, t2.taskId());
+            assertThat(failSnap2.taskStatus()).isEqualTo(TaskStatus.FAILED);
+            assertThat(failSnap2.execution().answerSource()).isEqualTo(AnswerSource.VERIFIED_RULE_ONLY);
+            assertThat(failSnap2.result().items().getFirst().issues().getFirst().reasonCode())
+                    .isEqualTo(ReasonCode.MODEL_TIMEOUT);
+            assertThat(store2.auditEvents(t2.taskId()))
+                    .extracting(AuditEvent::eventType)
+                    .containsExactly("TASK_CREATED", "TASK_CLAIMED", "FAIL_SAFE_DEGRADED", "TASK_FAILED");
+        }
+    }
+
+    @Test
+    void layer1VerifierDirectInvariantsCoverWhitespaceAndUngroundedClauseNumbers() {
+        RulePassage p1 = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十六条",
+                "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，\n任课教师应当报请开课学院审核并取消期末考试资格。",
+                0.95);
+        RulePassage p2 = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十四条",
+                "第二十四条 必修课考核不合格者应当重修。但有下列情形之一的除外：一、免修。",
+                0.60);
+
+        // 1. 空白/换行无关逐字对齐必须还原精确原始 UTF-16 跨度
+        var wsAligned = DeterministicCitationVerifier.verify("""
+                {
+                  "decision":"ANSWER",
+                  "claims":[{
+                    "statement":"第二十六条规定无故缺课达到或超过三分之一将取消期末考试资格。",
+                    "citations":[{"passage_id":"P1","clause_no":"第26条","quote":"无故缺课累计达到或超过该课程教学时数三分之一者， 任课教师应当报请开课学院审核并取消期末考试资格。"}]
+                  }],
+                  "unaddressed_gaps":[]
+                }
+                """, java.util.Map.of("P1", p1, "P2", p2), null);
+        assertThat(wsAligned.passed()).isTrue();
+        var cited = wsAligned.verifiedClaims().getFirst().citations().getFirst();
+        assertThat(p1.content().substring(cited.startInclusive(), cited.endExclusive()))
+                .isEqualTo(cited.verbatimQuote());
+        assertThat(cited.endExclusive() - cited.startInclusive()).isEqualTo(cited.verbatimQuote().length());
+
+        // 2. 结论中夹带所引 P1 未支撑的第二十八条（UNGROUNDED_CLAUSE_REFERENCE）必须拦截
+        var ungroundedClause = DeterministicCitationVerifier.verify("""
+                {
+                  "decision":"ANSWER",
+                  "claims":[{
+                    "statement":"根据第二十六条和第28条，缺课超过三分之一取消考试资格。",
+                    "citations":[{"passage_id":"P1","clause_no":"第二十六条","quote":"无故缺课累计达到或超过该课程教学时数三分之一者"}]
+                  }],
+                  "unaddressed_gaps":[]
+                }
+                """, java.util.Map.of("P1", p1, "P2", p2), null);
+        assertThat(ungroundedClause.passed()).isFalse();
+        assertThat(ungroundedClause.violations())
+                .anyMatch(v -> v.code() == DeterministicCitationVerifier.ViolationCode.UNGROUNDED_CLAUSE_REFERENCE);
+    }
+
+    @Test
+    void allFivePipelineSnapshotsSerializeCleanlyForFrontendV3Contract() throws Exception {
+        RulePassage p2022 = passage(
+                SRC_2022, "cohort_credit_policy", "2022.9.1", List.of("2022"), "第三十一条",
+                "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。", 0.91);
+        RulePassage p2024 = passage(
+                SRC_2024, "cohort_credit_policy", "2024.9.1", List.of("2024"), "第三十一条",
+                "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。", 0.90);
+        RulePassage pPublic = passage(
+                SRC_ACADEMIC, "student_handbook_public_elective", "2025.9.2", List.of("ALL"), "第十八条",
+                "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选修课成绩不合格者可申请重修学习。", 0.89);
+        RulePassage pRequired = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十二条",
+                "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。", 0.88);
+        RulePassage pWeak = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二条",
+                "第二条 所有全日制普通本科学生都必须按人才培养方案要求参加选修课学习。", 0.08);
+        RulePassage pFailSafe = passage(
+                SRC_2024, "cohort_2024_special_rules", "2024.9.1", List.of("2024"), "第四十一条",
+                " 第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。", 0.92);
+
+        RuleRetrievalPort retriever = req -> {
+            String q = req.query();
+            if (q.contains("学分上限") && req.cohort() == null) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(
+                                List.of(p2022, p2024),
+                                List.of(new VersionConflict("cohort_credit_policy", List.of("2022.9.1", "2024.9.1"), List.of("2022", "2024"))),
+                                true, true, true, false, null),
+                        10L, 25L);
+            }
+            if (q.contains("选修课挂科")) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(List.of(pPublic, pRequired), List.of(), true, true, true, false, null),
+                        9L, 22L);
+            }
+            if (q.contains("校外租房")) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(List.of(pWeak), List.of(), true, true, true, false, null),
+                        5L, 12L);
+            }
+            if (q.contains("双导师")) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(List.of(pFailSafe), List.of(), true, true, true, false, null),
+                        7L, 18L);
+            }
+            return new TimedRetrievalResult(
+                    new RuleRetrievalResult(List.of(p2024, pRequired), List.of(), true, true, true, false, null),
+                    11L, 30L);
+        };
+
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                if (req.userPrompt().contains("双导师")) {
+                    throw new ChatClientException(ErrorKind.TIMEOUT, "simulated timeout");
+                }
+                return new ChatResponse("""
+                        {
+                          "decision":"ANSWER",
+                          "claims":[
+                            {
+                              "statement":"2024级全日制本科生每学期总修读学分上限为24学分。",
+                              "citations":[{"passage_id":"P1","clause_no":"第三十一条","quote":"2024级全日制本科生每学期总修读学分上限为24学分"}]
+                            },
+                            {
+                              "statement":"必修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。",
+                              "citations":[{"passage_id":"P2","clause_no":"第二十二条","quote":"必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"}]
+                            }
+                          ],
+                          "unaddressed_gaps":[]
+                        }
+                        """, "qwen-plus", new TokenUsage(320, 75, 395), 210L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        List<TaskSnapshot> snapshots = new ArrayList<>();
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            // 1. WAITING_USER (pre-LLM VersionConflict)
+            var tConflict = store.create(owner, new CreateTask("本科生每学期总修读学分上限是多少？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot conflictWait = store.snapshot(owner, tConflict.taskId());
+            assertThat(conflictWait.taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+            snapshots.add(conflictWait);
+
+            // 2. WAITING_USER (hybrid slot gap)
+            var tSlot = store.create(owner, new CreateTask("选修课挂科怎么处理？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot slotWait = store.snapshot(owner, tSlot.taskId());
+            assertThat(slotWait.taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+            snapshots.add(slotWait);
+
+            // 3. RESOLVED (Layer-1 verified multi-evidence answer with when map)
+            var tAnswer = store.create(owner, new CreateTask("2024级本科生必修课挂科补考和学分上限怎么算？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot verifiedAnswer = store.snapshot(owner, tAnswer.taskId());
+            assertThat(verifiedAnswer.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(verifiedAnswer.result().coverage()).isEqualTo(Coverage.COMPLETE);
+            assertThat(verifiedAnswer.result().evidence()).hasSize(2);
+            assertThat(verifiedAnswer.result().items().getFirst().claims().getFirst().when())
+                    .containsEntry("cohort", "2024")
+                    .containsEntry("courseType", "REQUIRED");
+            snapshots.add(verifiedAnswer);
+
+            // 4. RESOLVED (fast low-rerank abstain)
+            var tAbstain = store.create(owner, new CreateTask("校外租房水电补贴怎么报销？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot abstainSnap = store.snapshot(owner, tAbstain.taskId());
+            assertThat(abstainSnap.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(abstainSnap.result().coverage()).isEqualTo(Coverage.NONE);
+            snapshots.add(abstainSnap);
+
+            // 5. FAILED (Fail-Safe with raw clauses attached via EvidenceRole.SCOPE + leading whitespace preserved)
+            var tFailSafe = store.create(owner, new CreateTask("2024级卓越农林实验班双导师怎么安排？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot failSafeSnap = store.snapshot(owner, tFailSafe.taskId());
+            assertThat(failSafeSnap.taskStatus()).isEqualTo(TaskStatus.FAILED);
+            assertThat(failSafeSnap.result().evidence()).singleElement()
+                    .satisfies(e -> assertThat(pFailSafe.content().substring((int) e.startInclusive(), (int) e.endExclusive()))
+                            .isEqualTo(e.quote()));
+            snapshots.add(failSafeSnap);
+        }
+
+        // 与 RuleAgentTaskController 使用一致的 Jackson 配置序列化，并支持导出给前端 JS v3 契约校验
+        ObjectMapper controllerMapper = JsonMapper.builder()
+                .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .build();
+        String serialized = controllerMapper.writerWithDefaultPrettyPrinter().writeValueAsString(snapshots);
+        JsonNode root = JSON.readTree(serialized);
+        assertThat(root.isArray()).isTrue();
+        assertThat(root).hasSize(5);
+
+        String exportPath = System.getProperty("zhku.pr3.exportContractSnapshots");
+        if (exportPath != null && !exportPath.isBlank()) {
+            Path target = Path.of(exportPath);
+            if (target.getParent() != null) {
+                Files.createDirectories(target.getParent());
+            }
+            Files.writeString(target, serialized + "\n", StandardCharsets.UTF_8);
+        }
+    }
+
+    private void drainQueue() {
+        Runnable job;
+        while ((job = executorQueue.poll()) != null) {
+            job.run();
+        }
+    }
+
+    private static RulePassage passage(
+            UUID sourceId,
+            String docFamilyId,
+            String docVersion,
+            List<String> cohorts,
+            String clauseNo,
+            String content,
+            double rerankScore
+    ) {
+        UUID chunkId = UUID.randomUUID();
+        return new RulePassage(
+                chunkId,
+                chunkId,
+                sourceId,
+                "学生手册测试",
+                docFamilyId,
+                docVersion,
+                cohorts,
+                clauseNo,
+                docFamilyId + " > " + clauseNo,
+                "第1页",
+                1,
+                content,
+                content,
+                sha256(content),
+                0.032,
+                rerankScore,
+                1,
+                1);
+    }
+
+    private static String sha256(String content) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(d);
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+}

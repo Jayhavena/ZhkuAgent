@@ -1,0 +1,51 @@
+package com.zhku.knowledge.ruleagent;
+
+import java.util.Objects;
+
+/**
+ * PR 3 在线查证闭环配置（门控阈值、重写上限、目录与版本标识）。
+ */
+public record HybridOnlinePipelineConfig(
+        double abstainRerankThreshold,
+        int candidateLimit,
+        int topK,
+        int maxRewriteAttempts,
+        String catalogueVersion,
+        String defaultReferenceRevision
+) {
+
+    public static final double DEFAULT_ABSTAIN_RERANK_THRESHOLD = 0.18;
+    public static final int DEFAULT_CANDIDATE_LIMIT = 20;
+    public static final int DEFAULT_TOP_K = 5;
+    public static final int DEFAULT_MAX_REWRITE_ATTEMPTS = 1;
+    public static final String DEFAULT_CATALOGUE_VERSION = "hybrid-pg16-v3";
+    public static final String DEFAULT_REFERENCE_REVISION = "2025.9.2";
+
+    public HybridOnlinePipelineConfig {
+        if (Double.isNaN(abstainRerankThreshold) || abstainRerankThreshold < 0.0 || abstainRerankThreshold > 1.0) {
+            throw new IllegalArgumentException("abstainRerankThreshold 必须在 [0, 1] 之间: " + abstainRerankThreshold);
+        }
+        if (topK < 1 || topK > 8) {
+            throw new IllegalArgumentException("topK 必须位于 1..8: " + topK);
+        }
+        if (candidateLimit < topK || candidateLimit > 50) {
+            throw new IllegalArgumentException("candidateLimit 必须位于 topK..50: " + candidateLimit);
+        }
+        if (maxRewriteAttempts < 0 || maxRewriteAttempts > 2) {
+            throw new IllegalArgumentException("maxRewriteAttempts 必须位于 0..2: " + maxRewriteAttempts);
+        }
+        Objects.requireNonNull(catalogueVersion, "catalogueVersion 不能为空");
+        Objects.requireNonNull(defaultReferenceRevision, "defaultReferenceRevision 不能为空");
+    }
+
+    public static HybridOnlinePipelineConfig defaults() {
+        return new HybridOnlinePipelineConfig(
+                DEFAULT_ABSTAIN_RERANK_THRESHOLD,
+                DEFAULT_CANDIDATE_LIMIT,
+                DEFAULT_TOP_K,
+                DEFAULT_MAX_REWRITE_ATTEMPTS,
+                DEFAULT_CATALOGUE_VERSION,
+                DEFAULT_REFERENCE_REVISION
+        );
+    }
+}

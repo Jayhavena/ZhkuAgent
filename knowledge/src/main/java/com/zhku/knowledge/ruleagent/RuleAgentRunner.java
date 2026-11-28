@@ -33,7 +33,37 @@ public final class RuleAgentRunner {
     public record Event(int attempt,String action,ToolObservation observation,ReasonCode reason,RulePublicationContract.Code publicationReason){
         public Event(int attempt,String action,ToolObservation observation,ReasonCode reason){this(attempt,action,observation,reason,null);}
     }
-    public record Outcome(TaskSnapshot snapshot,List<Event> events){public Outcome{events=List.copyOf(events);}}
+    /** 供异步状态机同事务追加的细粒度审计事件（如 RE_RETRIEVE / VERIFICATION_RETRY / FAIL_SAFE_DEGRADED）。 */
+    public record SupplementaryAudit(
+            String eventType,
+            String fromStatus,
+            String toStatus,
+            Long latencyMs,
+            String tokenUsageJson,
+            Map<String, Object> detail) {
+        public SupplementaryAudit {
+            Objects.requireNonNull(eventType, "eventType 不能为空");
+            Objects.requireNonNull(toStatus, "toStatus 不能为空");
+            detail = detail == null ? Map.of() : Map.copyOf(detail);
+        }
+    }
+
+    public record Outcome(
+            TaskSnapshot snapshot,
+            List<Event> events,
+            String tokenUsageJson,
+            Map<String, Object> auditDetail,
+            List<SupplementaryAudit> supplementaryAudits) {
+        public Outcome {
+            events = List.copyOf(events);
+            auditDetail = auditDetail == null ? Map.of() : Map.copyOf(auditDetail);
+            supplementaryAudits = supplementaryAudits == null ? List.of() : List.copyOf(supplementaryAudits);
+        }
+
+        public Outcome(TaskSnapshot snapshot, List<Event> events) {
+            this(snapshot, events, null, Map.of(), List.of());
+        }
+    }
     static ActionState constrainClarification(ActionState state,List<RulePublicationContract.ReviewedCondition> conditions,Map<String,String> known) {
         // 只收窄动作，不创建发布能力；未知的已审条件仍须由独立核验判断是否必要。
         if(conditions.stream().anyMatch(c->!known.containsKey(c.conditionId())))return state;

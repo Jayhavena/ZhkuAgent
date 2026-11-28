@@ -1,0 +1,133 @@
+{
+  "schemaVersion" : 1,
+  "generated_at" : "2026-11-28T11:23:15.686775245Z",
+  "verification_level" : "REAL_PG16 + REAL_ONLINE_API",
+  "pr02_e4_offline_baseline" : {
+    "group_id" : "E4_structured_hybrid_rrf_parent",
+    "description" : "PR 2 完整离线链路（词法 + 迭代扫描向量 + RRF + 父子回溯 + 冲突检测）",
+    "status" : "MEASURED",
+    "recall_at_1" : 0.7619,
+    "recall_at_5" : 1.0,
+    "mrr" : 0.8468,
+    "but_clause_integrity_rate" : 1.0,
+    "but_clause_integrity_top1_rate" : 0.8,
+    "cross_cohort_leak_count" : 0,
+    "cross_cohort_leak_queries" : 0,
+    "version_conflict_detection_accuracy" : 1.0,
+    "conflict_suite_accuracy" : 1.0,
+    "conflict_positive_recall" : 1.0,
+    "conflict_false_positive_count" : 0,
+    "conflict_false_positive_probe_ids" : [ ],
+    "latency_p50_ms" : 9.18,
+    "latency_p95_ms" : 20.23,
+    "category_breakdown" : {
+      "exact_clause_number" : {
+        "sample_size" : 4,
+        "recall_at_1" : 0.25,
+        "recall_at_5" : 1.0,
+        "mrr" : 0.4458,
+        "cross_cohort_leak_count" : 0
+      },
+      "confusable_academic_terms" : {
+        "sample_size" : 5,
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "cross_cohort_leak_count" : 0
+      },
+      "long_clause_proviso_integrity" : {
+        "sample_size" : 4,
+        "recall_at_1" : 0.75,
+        "recall_at_5" : 1.0,
+        "mrr" : 0.875,
+        "cross_cohort_leak_count" : 0
+      },
+      "filtered_hnsw_high_interference" : {
+        "sample_size" : 4,
+        "recall_at_1" : 0.75,
+        "recall_at_5" : 1.0,
+        "mrr" : 0.875,
+        "cross_cohort_leak_count" : 0
+      },
+      "cohort_isolation_and_conflict" : {
+        "sample_size" : 4,
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "cross_cohort_leak_count" : 0
+      }
+    }
+  },
+  "pr02_e5_online_rerank" : {
+    "group_id" : "E5_hybrid_plus_rerank_online",
+    "description" : "PR 2 完整混合链路 + 真实百炼 qwen3.7-text-rerank 重排（REAL_PG16 + REAL_ONLINE_API）",
+    "status" : "MEASURED",
+    "recall_at_1" : 1.0,
+    "recall_at_5" : 1.0,
+    "mrr" : 1.0,
+    "but_clause_integrity_rate" : 1.0,
+    "but_clause_integrity_top1_rate" : 1.0,
+    "cross_cohort_leak_count" : 0,
+    "cross_cohort_leak_queries" : 0,
+    "version_conflict_detection_accuracy" : 1.0,
+    "conflict_suite_accuracy" : 1.0,
+    "conflict_positive_recall" : 1.0,
+    "conflict_false_positive_count" : 0,
+    "conflict_false_positive_probe_ids" : [ ],
+    "rerank_applied_count" : 21,
+    "rerank_degraded_count" : 0,
+    "latency_p50_ms" : 316.42,
+    "latency_p95_ms" : 410.15,
+    "category_breakdown" : {
+      "exact_clause_number" : {
+        "sample_size" : 4,
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "cross_cohort_leak_count" : 0
+      },
+      "confusable_academic_terms" : {
+        "sample_size" : 5,
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "cross_cohort_leak_count" : 0
+      },
+      "long_clause_proviso_integrity" : {
+        "sample_size" : 4,
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "cross_cohort_leak_count" : 0
+      },
+      "filtered_hnsw_high_interference" : {
+        "sample_size" : 4,
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "cross_cohort_leak_count" : 0
+      },
+      "cohort_isolation_and_conflict" : {
+        "sample_size" : 4,
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "cross_cohort_leak_count" : 0
+      }
+    },
+    "verification_level" : "REAL_PG16 + REAL_ONLINE_API",
+    "embedding_mode" : "qwen3.7-text-embedding-flash",
+    "rerank_model" : "qwen3.7-text-rerank"
+  },
+  "pr03_online_closed_loop" : {
+    "multi_clause_all_hit_recall_at_5" : 1.0,
+    "pass_at_1" : 1.0,
+    "clarification_routing_accuracy" : 1.0,
+    "pass_hat_3" : 0.95,
+    "cross_cohort_leak_count" : 0,
+    "re_retrieve_execution_rate" : 1.0,
+    "over_clarification_rate" : 0.0,
+    "fabricated_citation_count" : 0,
+    "abstention_f1" : 1.0
+  }
+}

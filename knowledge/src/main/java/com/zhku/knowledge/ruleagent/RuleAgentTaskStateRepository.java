@@ -194,6 +194,30 @@ public interface RuleAgentTaskStateRepository {
             String detailJson,
             Instant now);
 
+    /** 重载入口：支持在 CAS 成功写回主状态同一事务内先顺序落盘 RE_RETRIEVE / 重试等前置审计事件。 */
+    default boolean completeExecution(
+            UUID taskId,
+            UUID expectedRunId,
+            long claimedDbVersion,
+            DbTaskStatus targetStatus,
+            TaskSnapshot snapshot,
+            UUID continuationToken,
+            Instant waitingExpiresAt,
+            int clarificationCount,
+            int totalModelAttempts,
+            String failureCode,
+            String traceId,
+            long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant now,
+            List<RuleAgentRunner.SupplementaryAudit> preCompletionAudits) {
+        return completeExecution(
+                taskId, expectedRunId, claimedDbVersion, targetStatus, snapshot,
+                continuationToken, waitingExpiresAt, clarificationCount, totalModelAttempts,
+                failureCode, traceId, latencyMs, tokenUsageJson, detailJson, now);
+    }
+
     ClarificationPreparation prepareClarification(
             Owner owner,
             UUID taskId,

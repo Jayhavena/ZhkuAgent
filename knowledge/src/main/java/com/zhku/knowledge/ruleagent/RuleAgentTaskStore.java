@@ -740,13 +740,17 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 : clarificationCount;
         int totalAttempts = claimed.modelAttempts() + normalized.execution().modelAttemptCount();
         String failureCode = extractFailureCode(normalized);
-        String detailJson = canonicalPayload(Map.of(
-                "runId", normalized.runId().toString(),
-                "snapshotVersion", normalized.version(),
-                "taskStatus", normalized.taskStatus().name(),
-                "runState", normalized.runState().name(),
-                "modelAttempts", normalized.execution().modelAttemptCount(),
-                "toolSteps", normalized.execution().toolStepCount()));
+        var detailMap = new LinkedHashMap<String, Object>();
+        detailMap.put("runId", normalized.runId().toString());
+        detailMap.put("snapshotVersion", normalized.version());
+        detailMap.put("taskStatus", normalized.taskStatus().name());
+        detailMap.put("runState", normalized.runState().name());
+        detailMap.put("modelAttempts", normalized.execution().modelAttemptCount());
+        detailMap.put("toolSteps", normalized.execution().toolStepCount());
+        if (outcome.auditDetail() != null && !outcome.auditDetail().isEmpty()) {
+            detailMap.putAll(outcome.auditDetail());
+        }
+        String detailJson = canonicalPayload(detailMap);
 
         boolean committed = stateRepository.completeExecution(
                 ticket.taskId(),
@@ -761,9 +765,10 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 failureCode,
                 ticket.traceId(),
                 latencyMs,
-                null,
+                outcome.tokenUsageJson(),
                 detailJson,
-                now);
+                now,
+                outcome.supplementaryAudits());
 
         if (!committed) {
             return;
@@ -949,13 +954,62 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         if (text.matches("^(?:改问|换个问题|另外问|我想问|我要问).+")) {
             throw new Failure(Code.NEW_TASK_REQUIRED);
         }
-        // 只接受明确的完整补充，不从否定或混合请求中摘一个公选关键词认定条件。
+        // 只接受明确的完整补充，不从否定或混合请求中摘一个关键词认定条件。
         if (condition.conditionId().equals("courseType")) {
-            if (text.matches("^(?:我这门课是|这门课是|课程属于|是)?(?:公共选修课|公共选修|公选课|公选)[。！!]?$")) {
+            if (condition.allowedValues().contains("PUBLIC")
+                    && text.matches("^(?:我这门课是|这门课是|课程属于|是)?(?:公共选修课|公共选修|公选课|公选)[。！!]?$")) {
                 return "PUBLIC";
             }
-            if (text.matches("^(?:我这门课是|这门课是|课程属于|是)?(?:专业选修课|专业选修|专选课|专选)[。！!]?$")) {
+            if (condition.allowedValues().contains("PROFESSIONAL")
+                    && text.matches("^(?:我这门课是|这门课是|课程属于|是)?(?:专业选修课|专业选修|专选课|专选)[。！!]?$")) {
                 return "PROFESSIONAL";
+            }
+            if (condition.allowedValues().contains("REQUIRED")
+                    && text.matches("^(?:我这门课是|这门课是|课程属于|是)?(?:必修课|专业必修课|公共必修课|必修)[。！!]?$")) {
+                return "REQUIRED";
+            }
+        }
+        if (condition.conditionId().equals("cohort") && !text.matches(".*(?:不确定|可能|也许|或者|还是|区别).*")) {
+            var m = java.util.regex.Pattern.compile("(?<!\\d)(20[1-3][0-9])(?:\\s*级)?(?!\\d)").matcher(text);
+            String found = null;
+            int distinctCount = 0;
+            while (m.find()) {
+                String yr = m.group(1);
+                if (!yr.equals(found)) {
+                    found = yr;
+                    distinctCount++;
+                }
+            }
+            if (distinctCount == 1 && condition.allowedValues().contains(found)) {
+                return found;
+            }
+        }
+        if (condition.conditionId().equals("assessmentStatus")) {
+            if (condition.allowedValues().contains("ABSENT")
+                    && text.matches("^(?:我是|属于|是)?(?:无故缺考|无故没去|旷考|没办缓考直接没去)[。！!]?$")) {
+                return "ABSENT";
+            }
+            if (condition.allowedValues().contains("DEFERRED")
+                    && text.matches("^(?:我是|属于|是)?(?:缓考|已办缓考|急病住院缓考|补办缓考)[。！!]?$")) {
+                return "DEFERRED";
+            }
+            if (condition.allowedValues().contains("FIRST_FAIL")
+                    && text.matches("^(?:我是|属于|是)?(?:首次考核|首次挂科|正常考试没过|第一次挂科|初考不合格)[。！!]?$")) {
+                return "FIRST_FAIL";
+            }
+        }
+        if (condition.conditionId().equals("educationLevel")) {
+            if (condition.allowedValues().contains("UNDERGRADUATE")
+                    && text.matches("^(?:我是|属于|是)?(?:本科|本科生|全日制本科|全日制普通本科)[。！!]?$")) {
+                return "UNDERGRADUATE";
+            }
+            if (condition.allowedValues().contains("UPGRADE")
+                    && text.matches("^(?:我是|属于|是)?(?:专升本|专升本学生)[。！!]?$")) {
+                return "UPGRADE";
+            }
+            if (condition.allowedValues().contains("GRADUATE")
+                    && text.matches("^(?:我是|属于|是)?(?:研究生|硕士|硕士研究生)[。！!]?$")) {
+                return "GRADUATE";
             }
         }
         throw new Failure(Code.NEEDS_CONFIRMATION);

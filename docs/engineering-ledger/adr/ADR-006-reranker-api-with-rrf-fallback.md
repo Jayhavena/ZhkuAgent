@@ -1,8 +1,8 @@
 # ADR-006: 阿里云百炼 `qwen3.7-text-rerank` API 精排与无事务 RRF 优雅降级
 
-- **状态**：Accepted（PR 2 代码与回环合同已落地；公网在线精排标为 `PENDING_ONLINE_EVAL`）
+- **状态**：Accepted（PR 2 离线代码与回环合同已落地；**PR 3 已完成真实 PG16 + 公网 `qwen3.7-text-embedding-flash` + `qwen3.7-text-rerank` 回填与 14 题口语转述扩展实测**）
 - **日期**：2026-11-28
-- **关联代码**：`RulePassageReranker.java`、`DashScopeRerankConfig.java`、`DashScopeHttpRulePassageReranker.java`、`PgHybridRuleRetriever.java`
+- **关联代码**：`RulePassageReranker.java`、`DashScopeRerankConfig.java`、`DashScopeHttpRulePassageReranker.java`、`PgHybridRuleRetriever.java`、`DashScopeEmbeddingConfig.java`、`DashScopeHttpEmbeddingClient.java`
 
 ## 1. Context & Constraints
 
@@ -45,9 +45,18 @@
 
 - 回环合同测试（协议体、`instruct`、429/503/超时/缺密钥降级、非 HTTPS 拒绝）：[`knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/DashScopeHttpRulePassageRerankerTest.java`](../../../knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/DashScopeHttpRulePassageRerankerTest.java)
 - 事务隔离与 RRF 融合测试：[`knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/RuleHybridFusionAndConflictTest.java`](../../../knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/RuleHybridFusionAndConflictTest.java)
-- PR 2 消融边界说明（`E5` 标为 `PENDING_ONLINE_EVAL`）：[`docs/engineering-ledger/evidence/pr02-hybrid-retrieval/metrics.json`](../evidence/pr02-hybrid-retrieval/metrics.json)、[`docs/engineering-ledger/evidence/pr02-hybrid-retrieval/report.md`](../evidence/pr02-hybrid-retrieval/report.md)
-- 本地回环合同复现命令：
+- PR 3 真实 PG16 + 公网在线 `E5` 消融回填（21 原探针 + 14 题口语转述合并 35 题：`Recall@1=1.0000`、`Recall@5=1.0000`、`MRR=1.0000`、`跨年级串台=0`、`冲突误报=0`，35 题 P50=`323.05 ms` / P95=`410.15 ms`，远低于第 5 节 `800ms` 阈值且相对 `E4_real` 提升 `+0.2000` `Recall@1`）：[`knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/RuleHybridOnlineAblationTempDbTest.java`](../../../knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/RuleHybridOnlineAblationTempDbTest.java)
+- 实证数据报告：[`docs/engineering-ledger/evidence/pr02-hybrid-retrieval/metrics.json`](../evidence/pr02-hybrid-retrieval/metrics.json)、[`docs/engineering-ledger/evidence/pr02-hybrid-retrieval/online_ablation_cases.json`](../evidence/pr02-hybrid-retrieval/online_ablation_cases.json)、[`docs/engineering-ledger/evidence/pr02-hybrid-retrieval/report.md`](../evidence/pr02-hybrid-retrieval/report.md)
+- 本地与公网复现命令：
   ```bash
+  # 本地回环合同测试
   ./mvnw -pl knowledge -Dmaven.repo.local=/mnt/c/Users/nangua/.m2/repository -o test \
     -Dtest=DashScopeHttpRulePassageRerankerTest,RuleHybridFusionAndConflictTest
+
+  # 公网真实 PG16 + 百炼 E5 消融回填评测
+  DASHSCOPE_API_KEY="$YOUR_KEY" ZHKU_DB_PASSWORD="$TEMP_PW" ./mvnw -pl knowledge \
+    -Dmaven.repo.local=/mnt/c/Users/nangua/.m2/repository -o test \
+    -Dzhku.online.eval=true -Dzhku.ablation.writeLedger=true \
+    -Dzhku.db.url=jdbc:postgresql://127.0.0.1:55441/zhkuagent_rulecheck_e2e \
+    -Dtest=RuleHybridOnlineAblationTempDbTest
   ```

@@ -1,5 +1,6 @@
 package com.zhku.knowledge.retrieval.structured;
 
+import com.zhku.knowledge.ingestion.ExtractedPdfPage;
 import com.zhku.knowledge.retrieval.structured.StructuredRuleChunker.Metadata;
 import com.zhku.knowledge.retrieval.structured.StructuredRuleDocument.ChunkRole;
 import com.zhku.knowledge.retrieval.structured.StructuredRuleDocument.EffectiveStatus;
@@ -168,5 +169,76 @@ class StructuredRuleChunkerTest {
         assertThat(Files.readString(json1)).isEqualTo(Files.readString(json2));
         assertThat(Files.readString(md1)).isEqualTo(Files.readString(md2));
         assertThat(Files.readString(md1)).contains(first.sourceSha256()).contains("第二条");
+    }
+
+    @Test
+    void chunkPagesStripsTocRunningHeadersAndRejoinsPdfSoftWrapsWithoutSwallowingAppendix() {
+        List<ExtractedPdfPage> pages = List.of(
+                new ExtractedPdfPage(9, """
+                        目　录
+                        1. 仲恺农业工程学院章程………………………………………………1
+                        2. 普通高等学校学生管理规定…………………………………………22
+                        3. 本科生课程考核管理规定……………………………………………60
+                        """),
+                new ExtractedPdfPage(10, """
+                        ◎2025版学生手册◎
+                        2025版页眉测试
+                        仲恺农业工程学院本科课程考核管理规定
+                        第一章 总则
+                        第一条 全日制普通本科生应当按照教学计
+                        划规定参加课程考
+                        10
+                        """),
+                new ExtractedPdfPage(11, """
+                        2025版页眉测试
+                        核，按时完成作业与实验。
+                        第二条 课程考核分为考试和考查两种。
+                        但有下列情形之一的除外：
+                        （一）经教务处批准办理免听的；
+                        （二）因公请假获准缓考的。
+                        11
+                        """),
+                new ExtractedPdfPage(12, """
+                        ◎2025版学生手册◎
+                        2025版页眉测试
+                        第三条 本规定由教务处负责解释。
+                        附件1
+                        课程考核登记申请表
+                        姓名 学号 学院 备注
+                        12
+                        """)
+        );
+
+        var metadata = new Metadata(
+                "handbook_pdf_cleanup_test",
+                "2025.9.2",
+                "学生手册测试",
+                "学生手册",
+                "STUDENT_HANDBOOK_RULES",
+                List.of("ALL"),
+                EffectiveStatus.ACTIVE,
+                "handbook.pdf",
+                SAMPLE_SHA,
+                "structured-parent-child-v1");
+
+        StructuredRuleDocument doc = new StructuredRuleChunker().chunkPages(pages, metadata);
+        List<StructuredRuleChunk> parents = doc.chunks().stream()
+                .filter(c -> c.chunkRole() == ChunkRole.PARENT)
+                .toList();
+
+        assertThat(parents).hasSize(3);
+        assertThat(parents).noneSatisfy(c -> assertThat(c.content())
+                .contains("◎2025版学生手册◎")
+                .contains("2025版页眉测试")
+                .contains("…………")
+                .contains("课程考核登记申请表"));
+
+        StructuredRuleChunk clause1 = parents.getFirst();
+        assertThat(clause1.clauseNo()).isEqualTo("第一条");
+        assertThat(clause1.content()).contains("按照教学计划规定参加课程考核，按时完成作业与实验。");
+
+        StructuredRuleChunk clause3 = parents.get(2);
+        assertThat(clause3.clauseNo()).isEqualTo("第三条");
+        assertThat(clause3.content()).doesNotContain("附件1").doesNotContain("姓名 学号");
     }
 }

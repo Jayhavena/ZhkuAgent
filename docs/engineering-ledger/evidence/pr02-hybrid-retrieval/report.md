@@ -15,7 +15,7 @@
 | `E2_structured_vector_no_iterative` | 0.4762 | 0.6190 | 0.5397 | 0.8000 | 0 | 1.0000 | 1.0000 (0) | 1.0000 | 3.46 | 4.38 |
 | `E3_structured_vector_iterative` | 0.6667 | 0.8095 | 0.7302 | 0.8000 | 0 | 1.0000 | 1.0000 (0) | 1.0000 | 3.52 | 4.75 |
 | `E4_structured_hybrid_rrf_parent` | 0.7619 | 1.0000 | 0.8468 | 1.0000 | 0 | 1.0000 | 1.0000 (0) | 1.0000 | 9.18 | 20.23 |
-| `E5_hybrid_plus_rerank_online` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | `PENDING_ONLINE_EVAL` | - | - |
+| `E5_hybrid_plus_rerank_online` | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0 | 1.0000 | 1.0000 (0) | 1.0000 | 316.42 | 410.15 |
 
 ## 2. 分类别 Recall@5 与串台拆解
 
@@ -73,3 +73,29 @@ ZHKU_DB_PASSWORD="$TEMP_PW" ./mvnw -pl knowledge \
 # 3. 清理临时容器
 docker rm -f zhku-ablation-pg16
 ```
+
+## 7. PR 3 在线实测回填（E4 真实向量 + E5 qwen3.7-text-rerank + 14 题口语转述扩展）
+
+- **验证级别**：`REAL_PG16 + REAL_ONLINE_API`
+- **实际 Embedding 模型**：`qwen3.7-text-embedding-flash`（`dimensions=1024`，累计消耗 Token=16099）
+- **实际 Rerank 模型**：`qwen3.7-text-rerank`（35 题实测生效 `35/35`，降级 `0`）
+
+### 7.1 PR 2 原 21 题真实公网回填对照
+
+| 实验组 | Recall@1 | Recall@5 | MRR | 但书完整率 | 跨年级串台 | 冲突正例召回 | 全集冲突准确率(误报) | P50 (ms) | P95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `E4_real_embedding_hybrid` | 0.8095 | 1.0000 | 0.8968 | 1.0000 | 0 | 0.5000 | 0.9524 (0) | 152.39 | 181.99 |
+| `E5_hybrid_plus_rerank_online` | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0 | 1.0000 | 1.0000 (0) | 316.42 | 410.15 |
+
+### 7.2 新增 14 题口语转述扩展 & 35 题全集净增量（E1 仅词法 vs E4 真实向量 vs E5 在线重排）
+
+| 数据范围 | 实验组 | Recall@1 | Recall@5 | MRR | 跨年级串台 | P50 (ms) | P95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 14题口语转述 | `E1_colloquial_14` | 0.6429 | 0.9286 | 0.7619 | 0 | 8.17 | 22.43 |
+| 14题口语转述 | `E4_colloquial_14` | 0.7857 | 1.0000 | 0.8810 | 0 | 141.92 | 161.72 |
+| 14题口语转述 | `E5_colloquial_14` | 1.0000 | 1.0000 | 1.0000 | 0 | 326.25 | 382.34 |
+| 35题合并全集 | `E1_all_35` | 0.7429 | 0.9714 | 0.8390 | 0 | 9.11 | 28.51 |
+| 35题合并全集 | `E4_all_35` | 0.8000 | 1.0000 | 0.8905 | 0 | 149.17 | 181.99 |
+| 35题合并全集 | `E5_all_35` | 1.0000 | 1.0000 | 1.0000 | 0 | 323.05 | 410.15 |
+
+完整逐题 Top-3 与重排前后分数对比见 [online_ablation_cases.json](online_ablation_cases.json) 与 [metrics.json](metrics.json)。
