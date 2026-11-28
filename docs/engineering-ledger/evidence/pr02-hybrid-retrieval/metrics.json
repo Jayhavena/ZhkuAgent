@@ -306,22 +306,429 @@
     },
     "E5_hybrid_plus_rerank_online" : {
       "group_id" : "E5_hybrid_plus_rerank_online",
-      "description" : "PR 2 完整链路 + 百炼 qwen3.7-text-rerank 在线重排",
-      "status" : "PENDING_ONLINE_EVAL",
-      "verification_level" : "PENDING_ONLINE_EVAL",
-      "recall_at_1" : null,
-      "recall_at_5" : null,
-      "mrr" : null,
-      "but_clause_integrity_rate" : null,
-      "cross_cohort_leak_count" : null,
-      "version_conflict_detection_accuracy" : null,
-      "conflict_suite_accuracy" : null,
-      "conflict_positive_recall" : null,
-      "conflict_false_positive_count" : null,
-      "latency_p50_ms" : null,
-      "latency_p95_ms" : null,
-      "note" : "百炼 HTTP 重排器协议/instruct/超时/429降级已通过 DashScopeHttpRulePassageRerankerTest 回环合同验证；公网端到端效果待 PR 3 接入在线评测。"
+      "description" : "PR 2 完整混合链路 + 真实百炼 qwen3.7-text-rerank 重排（REAL_PG16 + REAL_ONLINE_API）",
+      "status" : "MEASURED",
+      "recall_at_1" : 1.0,
+      "recall_at_5" : 1.0,
+      "mrr" : 1.0,
+      "but_clause_integrity_rate" : 1.0,
+      "but_clause_integrity_top1_rate" : 1.0,
+      "cross_cohort_leak_count" : 0,
+      "cross_cohort_leak_queries" : 0,
+      "version_conflict_detection_accuracy" : 1.0,
+      "conflict_suite_accuracy" : 1.0,
+      "conflict_positive_recall" : 1.0,
+      "conflict_false_positive_count" : 0,
+      "conflict_false_positive_probe_ids" : [ ],
+      "rerank_applied_count" : 21,
+      "rerank_degraded_count" : 0,
+      "latency_p50_ms" : 316.42,
+      "latency_p95_ms" : 410.15,
+      "category_breakdown" : {
+        "exact_clause_number" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "confusable_academic_terms" : {
+          "sample_size" : 5,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "long_clause_proviso_integrity" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "filtered_hnsw_high_interference" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "cohort_isolation_and_conflict" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        }
+      },
+      "verification_level" : "REAL_PG16 + REAL_ONLINE_API",
+      "embedding_mode" : "qwen3.7-text-embedding-flash",
+      "rerank_model" : "qwen3.7-text-rerank"
+    },
+    "E4_real_embedding_hybrid" : {
+      "group_id" : "E4_real_embedding_hybrid",
+      "description" : "PR 2 同库 21 题 + 真实百炼 Embedding 混合检索（RRF，无重排）",
+      "status" : "MEASURED",
+      "recall_at_1" : 0.8095,
+      "recall_at_5" : 1.0,
+      "mrr" : 0.8968,
+      "but_clause_integrity_rate" : 1.0,
+      "but_clause_integrity_top1_rate" : 1.0,
+      "cross_cohort_leak_count" : 0,
+      "cross_cohort_leak_queries" : 0,
+      "version_conflict_detection_accuracy" : 0.9524,
+      "conflict_suite_accuracy" : 0.75,
+      "conflict_positive_recall" : 0.5,
+      "conflict_false_positive_count" : 0,
+      "conflict_false_positive_probe_ids" : [ ],
+      "rerank_applied_count" : 0,
+      "rerank_degraded_count" : 0,
+      "latency_p50_ms" : 152.39,
+      "latency_p95_ms" : 181.99,
+      "category_breakdown" : {
+        "exact_clause_number" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "confusable_academic_terms" : {
+          "sample_size" : 5,
+          "recall_at_1" : 0.8,
+          "recall_at_5" : 1.0,
+          "mrr" : 0.9,
+          "cross_cohort_leak_count" : 0
+        },
+        "long_clause_proviso_integrity" : {
+          "sample_size" : 4,
+          "recall_at_1" : 1.0,
+          "recall_at_5" : 1.0,
+          "mrr" : 1.0,
+          "cross_cohort_leak_count" : 0
+        },
+        "filtered_hnsw_high_interference" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.5,
+          "recall_at_5" : 1.0,
+          "mrr" : 0.7083,
+          "cross_cohort_leak_count" : 0
+        },
+        "cohort_isolation_and_conflict" : {
+          "sample_size" : 4,
+          "recall_at_1" : 0.75,
+          "recall_at_5" : 1.0,
+          "mrr" : 0.875,
+          "cross_cohort_leak_count" : 0
+        }
+      },
+      "verification_level" : "REAL_PG16 + REAL_ONLINE_API",
+      "embedding_mode" : "qwen3.7-text-embedding-flash"
     }
   },
-  "unverified_boundaries" : [ "向量路使用确定性离线 1024 维主题向量（DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024），未调用公网 Embedding API；", "E5_hybrid_plus_rerank_online 标为 PENDING_ONLINE_EVAL，尚未在真实公网 DashScope qwen3.7-text-rerank 上跑分；", "消融库约 260+ 切片，为确保 PG16 在小样本上真实走入 HNSW 图而开启 enable_seqscan=off/enable_bitmapscan=off/enable_sort=off 开关消融（生产默认 forceHnswIndexPlan=false）。" ]
+  "unverified_boundaries" : [ "向量路使用确定性离线 1024 维主题向量（DETERMINISTIC_OFFLINE_TOPIC_VECTOR_1024），未调用公网 Embedding API；", "E5_hybrid_plus_rerank_online 标为 PENDING_ONLINE_EVAL，尚未在真实公网 DashScope qwen3.7-text-rerank 上跑分；", "消融库约 260+ 切片，为确保 PG16 在小样本上真实走入 HNSW 图而开启 enable_seqscan=off/enable_bitmapscan=off/enable_sort=off 开关消融（生产默认 forceHnswIndexPlan=false）。" ],
+  "online_evaluated_at" : "2026-11-28T11:04:51.682728838Z",
+  "online_verification_level" : "REAL_PG16 + REAL_ONLINE_API",
+  "online_postgres_version" : "PostgreSQL 16.15 (Debian 16.15-1.pgdg12+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+  "online_embedding_model" : "qwen3.7-text-embedding-flash",
+  "online_embedding_dimensions" : 1024,
+  "online_embedding_total_tokens" : 16099,
+  "online_rerank_model" : "qwen3.7-text-rerank",
+  "online_corpus_indexed_entries" : 268,
+  "online_colloquial_expansion" : {
+    "verification_level" : "REAL_PG16 + REAL_ONLINE_API",
+    "embedding_mode" : "qwen3.7-text-embedding-flash",
+    "rerank_model" : "qwen3.7-text-rerank",
+    "colloquial_14_sample_size" : 14,
+    "combined_35_sample_size" : 35,
+    "colloquial_14" : {
+      "E5_hybrid_plus_rerank_online" : {
+        "group_id" : "E5_colloquial_14",
+        "description" : "14 题口语转述集 - 真实 Embedding + qwen3.7-text-rerank 精排",
+        "status" : "MEASURED",
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "but_clause_integrity_rate" : 1.0,
+        "but_clause_integrity_top1_rate" : 1.0,
+        "cross_cohort_leak_count" : 0,
+        "cross_cohort_leak_queries" : 0,
+        "version_conflict_detection_accuracy" : 1.0,
+        "conflict_suite_accuracy" : 1.0,
+        "conflict_positive_recall" : 1.0,
+        "conflict_false_positive_count" : 0,
+        "conflict_false_positive_probe_ids" : [ ],
+        "rerank_applied_count" : 14,
+        "rerank_degraded_count" : 0,
+        "latency_p50_ms" : 326.25,
+        "latency_p95_ms" : 382.34,
+        "category_breakdown" : {
+          "colloquial_paraphrase" : {
+            "sample_size" : 14,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          }
+        }
+      },
+      "E4_real_embedding_hybrid" : {
+        "group_id" : "E4_colloquial_14",
+        "description" : "14 题口语转述集 - 真实 Embedding 混合检索",
+        "status" : "MEASURED",
+        "recall_at_1" : 0.7857,
+        "recall_at_5" : 1.0,
+        "mrr" : 0.881,
+        "but_clause_integrity_rate" : 1.0,
+        "but_clause_integrity_top1_rate" : 1.0,
+        "cross_cohort_leak_count" : 0,
+        "cross_cohort_leak_queries" : 0,
+        "version_conflict_detection_accuracy" : 0.8571,
+        "conflict_suite_accuracy" : 1.0,
+        "conflict_positive_recall" : 1.0,
+        "conflict_false_positive_count" : 2,
+        "conflict_false_positive_probe_ids" : [ "P26", "P28" ],
+        "rerank_applied_count" : 0,
+        "rerank_degraded_count" : 0,
+        "latency_p50_ms" : 141.92,
+        "latency_p95_ms" : 161.72,
+        "category_breakdown" : {
+          "colloquial_paraphrase" : {
+            "sample_size" : 14,
+            "recall_at_1" : 0.7857,
+            "recall_at_5" : 1.0,
+            "mrr" : 0.881,
+            "cross_cohort_leak_count" : 0
+          }
+        }
+      },
+      "E1_lexical_only" : {
+        "group_id" : "E1_colloquial_14",
+        "description" : "14 题口语转述集 - 仅 PG 词法路",
+        "status" : "MEASURED",
+        "recall_at_1" : 0.6429,
+        "recall_at_5" : 0.9286,
+        "mrr" : 0.7619,
+        "but_clause_integrity_rate" : 1.0,
+        "but_clause_integrity_top1_rate" : 0.0,
+        "cross_cohort_leak_count" : 0,
+        "cross_cohort_leak_queries" : 0,
+        "version_conflict_detection_accuracy" : 0.9286,
+        "conflict_suite_accuracy" : 1.0,
+        "conflict_positive_recall" : 1.0,
+        "conflict_false_positive_count" : 1,
+        "conflict_false_positive_probe_ids" : [ "P26" ],
+        "rerank_applied_count" : 0,
+        "rerank_degraded_count" : 0,
+        "latency_p50_ms" : 8.17,
+        "latency_p95_ms" : 22.43,
+        "category_breakdown" : {
+          "colloquial_paraphrase" : {
+            "sample_size" : 14,
+            "recall_at_1" : 0.6429,
+            "recall_at_5" : 0.9286,
+            "mrr" : 0.7619,
+            "cross_cohort_leak_count" : 0
+          }
+        }
+      }
+    },
+    "combined_35" : {
+      "E5_hybrid_plus_rerank_online" : {
+        "group_id" : "E5_all_35",
+        "description" : "35 题全集 - 真实 Embedding + 精排",
+        "status" : "MEASURED",
+        "recall_at_1" : 1.0,
+        "recall_at_5" : 1.0,
+        "mrr" : 1.0,
+        "but_clause_integrity_rate" : 1.0,
+        "but_clause_integrity_top1_rate" : 1.0,
+        "cross_cohort_leak_count" : 0,
+        "cross_cohort_leak_queries" : 0,
+        "version_conflict_detection_accuracy" : 1.0,
+        "conflict_suite_accuracy" : 1.0,
+        "conflict_positive_recall" : 1.0,
+        "conflict_false_positive_count" : 0,
+        "conflict_false_positive_probe_ids" : [ ],
+        "rerank_applied_count" : 35,
+        "rerank_degraded_count" : 0,
+        "latency_p50_ms" : 323.05,
+        "latency_p95_ms" : 410.15,
+        "category_breakdown" : {
+          "exact_clause_number" : {
+            "sample_size" : 4,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "confusable_academic_terms" : {
+            "sample_size" : 5,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "long_clause_proviso_integrity" : {
+            "sample_size" : 4,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "filtered_hnsw_high_interference" : {
+            "sample_size" : 4,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "cohort_isolation_and_conflict" : {
+            "sample_size" : 4,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "colloquial_paraphrase" : {
+            "sample_size" : 14,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          }
+        }
+      },
+      "E4_real_embedding_hybrid" : {
+        "group_id" : "E4_all_35",
+        "description" : "35 题全集 - 真实 Embedding 混合",
+        "status" : "MEASURED",
+        "recall_at_1" : 0.8,
+        "recall_at_5" : 1.0,
+        "mrr" : 0.8905,
+        "but_clause_integrity_rate" : 1.0,
+        "but_clause_integrity_top1_rate" : 1.0,
+        "cross_cohort_leak_count" : 0,
+        "cross_cohort_leak_queries" : 0,
+        "version_conflict_detection_accuracy" : 0.9143,
+        "conflict_suite_accuracy" : 0.75,
+        "conflict_positive_recall" : 0.5,
+        "conflict_false_positive_count" : 2,
+        "conflict_false_positive_probe_ids" : [ "P26", "P28" ],
+        "rerank_applied_count" : 0,
+        "rerank_degraded_count" : 0,
+        "latency_p50_ms" : 149.17,
+        "latency_p95_ms" : 181.99,
+        "category_breakdown" : {
+          "exact_clause_number" : {
+            "sample_size" : 4,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "confusable_academic_terms" : {
+            "sample_size" : 5,
+            "recall_at_1" : 0.8,
+            "recall_at_5" : 1.0,
+            "mrr" : 0.9,
+            "cross_cohort_leak_count" : 0
+          },
+          "long_clause_proviso_integrity" : {
+            "sample_size" : 4,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "filtered_hnsw_high_interference" : {
+            "sample_size" : 4,
+            "recall_at_1" : 0.5,
+            "recall_at_5" : 1.0,
+            "mrr" : 0.7083,
+            "cross_cohort_leak_count" : 0
+          },
+          "cohort_isolation_and_conflict" : {
+            "sample_size" : 4,
+            "recall_at_1" : 0.75,
+            "recall_at_5" : 1.0,
+            "mrr" : 0.875,
+            "cross_cohort_leak_count" : 0
+          },
+          "colloquial_paraphrase" : {
+            "sample_size" : 14,
+            "recall_at_1" : 0.7857,
+            "recall_at_5" : 1.0,
+            "mrr" : 0.881,
+            "cross_cohort_leak_count" : 0
+          }
+        }
+      },
+      "E1_lexical_only" : {
+        "group_id" : "E1_all_35",
+        "description" : "35 题全集 - 仅词法",
+        "status" : "MEASURED",
+        "recall_at_1" : 0.7429,
+        "recall_at_5" : 0.9714,
+        "mrr" : 0.839,
+        "but_clause_integrity_rate" : 1.0,
+        "but_clause_integrity_top1_rate" : 0.8333,
+        "cross_cohort_leak_count" : 0,
+        "cross_cohort_leak_queries" : 0,
+        "version_conflict_detection_accuracy" : 0.9714,
+        "conflict_suite_accuracy" : 1.0,
+        "conflict_positive_recall" : 1.0,
+        "conflict_false_positive_count" : 1,
+        "conflict_false_positive_probe_ids" : [ "P26" ],
+        "rerank_applied_count" : 0,
+        "rerank_degraded_count" : 0,
+        "latency_p50_ms" : 9.11,
+        "latency_p95_ms" : 28.51,
+        "category_breakdown" : {
+          "exact_clause_number" : {
+            "sample_size" : 4,
+            "recall_at_1" : 0.5,
+            "recall_at_5" : 1.0,
+            "mrr" : 0.75,
+            "cross_cohort_leak_count" : 0
+          },
+          "confusable_academic_terms" : {
+            "sample_size" : 5,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "long_clause_proviso_integrity" : {
+            "sample_size" : 4,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "filtered_hnsw_high_interference" : {
+            "sample_size" : 4,
+            "recall_at_1" : 0.5,
+            "recall_at_5" : 1.0,
+            "mrr" : 0.675,
+            "cross_cohort_leak_count" : 0
+          },
+          "cohort_isolation_and_conflict" : {
+            "sample_size" : 4,
+            "recall_at_1" : 1.0,
+            "recall_at_5" : 1.0,
+            "mrr" : 1.0,
+            "cross_cohort_leak_count" : 0
+          },
+          "colloquial_paraphrase" : {
+            "sample_size" : 14,
+            "recall_at_1" : 0.6429,
+            "recall_at_5" : 0.9286,
+            "mrr" : 0.7619,
+            "cross_cohort_leak_count" : 0
+          }
+        }
+      }
+    }
+  }
 }

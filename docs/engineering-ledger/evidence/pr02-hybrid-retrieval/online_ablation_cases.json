@@ -1,0 +1,4385 @@
+{
+  "cases" : [ {
+    "probe_id" : "P01",
+    "category" : "exact_clause_number",
+    "query" : "第10条规定了什么",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 39.65,
+      "retrieval_ms" : 34,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第十条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第10条 2021级历史归档示例记录A10：2021级卓越农林实验班双导师产教融合旧方案说明。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第一百零一条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第101条 2021级历史归档示例记录B41：2021级跨学科微专业结业证书与修读旧方案说明。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 167.22,
+      "retrieval_ms" : 166,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第十条",
+        "vector_rank" : 5,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.031778,
+        "rerank_score" : null,
+        "snippet" : "第10条 2021级历史归档示例记录A10：2021级卓越农林实验班双导师产教融合旧方案说明。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第一百条",
+        "vector_rank" : 6,
+        "lexical_rank" : 10,
+        "rrf_score" : 0.029437,
+        "rerank_score" : null,
+        "snippet" : "第100条 2021级历史归档示例记录B40：2021级跨学科微专业结业证书与修读旧方案说明。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 410.15,
+      "retrieval_ms" : 131,
+      "rerank_ms" : 279,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : 0.8998,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第十条",
+        "vector_rank" : 5,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.031778,
+        "rerank_score" : 0.6266,
+        "snippet" : "第10条 2021级历史归档示例记录A10：2021级卓越农林实验班双导师产教融合旧方案说明。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 17,
+        "lexical_rank" : 18,
+        "rrf_score" : 0.025808,
+        "rerank_score" : 0.3706,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P02",
+    "category" : "exact_clause_number",
+    "query" : "第6条关于开课人数是怎么规定的",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 8.42,
+      "retrieval_ms" : 8,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第六条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第6条 2021级历史归档示例记录A6：2021级卓越农林实验班双导师产教融合旧方案说明。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第六条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第九条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第九条 学生应根据教务处公布的公共选修课开课计划，在规定时间内 完成网上选课。未经选课者，不得参加课程考核或考核成绩无效。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 154.53,
+      "retrieval_ms" : 154,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第六条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : null,
+        "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 5,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.030769,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第九条",
+        "vector_rank" : 16,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.029031,
+        "rerank_score" : null,
+        "snippet" : "第九条 学生应根据教务处公布的公共选修课开课计划，在规定时间内 完成网上选课。未经选课者，不得参加课程考核或考核成绩无效。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 268.28,
+      "retrieval_ms" : 131,
+      "rerank_ms" : 136,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第六条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : 0.9962,
+        "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 5,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.030769,
+        "rerank_score" : 0.2743,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第六条",
+        "vector_rank" : 20,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.028893,
+        "rerank_score" : 0.2185,
+        "snippet" : "第6条 2021级历史归档示例记录A6：2021级卓越农林实验班双导师产教融合旧方案说明。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P03",
+    "category" : "exact_clause_number",
+    "query" : "第24条关于必修和专选重修缓考有哪些除外情形",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 11.96,
+      "retrieval_ms" : 11,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第24条 2021级历史归档示例记录A24：2021级卓越农林实验班双导师产教融合旧方案说明。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : null,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.015385,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 155.69,
+      "retrieval_ms" : 154,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032522,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 4,
+        "lexical_rank" : 6,
+        "rrf_score" : 0.030777,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 6,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.030536,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 323.05,
+      "retrieval_ms" : 143,
+      "rerank_ms" : 179,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032522,
+        "rerank_score" : 1.0,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 4,
+        "lexical_rank" : 6,
+        "rrf_score" : 0.030777,
+        "rerank_score" : 0.6735,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 5,
+        "lexical_rank" : 11,
+        "rrf_score" : 0.029469,
+        "rerank_score" : 0.5063,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P04",
+    "category" : "exact_clause_number",
+    "query" : "请查一下第十八条的规定",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 8.61,
+      "retrieval_ms" : 8,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第十八条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第18条 2021级历史归档示例记录A18：2021级卓越农林实验班双导师产教融合旧方案说明。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十八条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十八条 学生因病或其他特殊原因需要休学的，应由本人申请并经学院与教务处审批办理保留学籍手续，休学期间不计入最长修业年限。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 146.75,
+      "retrieval_ms" : 146,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第一百三十八条",
+        "vector_rank" : 2,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031754,
+        "rerank_score" : null,
+        "snippet" : "第138条 2021级历史归档示例记录C18：2021级校际联合培养交换学习旧方案说明。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第一百二十八条",
+        "vector_rank" : 5,
+        "lexical_rank" : 6,
+        "rrf_score" : 0.030536,
+        "rerank_score" : null,
+        "snippet" : "第128条 2021级历史归档示例记录C8：2021级校际联合培养交换学习旧方案说明。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 314.27,
+      "retrieval_ms" : 139,
+      "rerank_ms" : 174,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 0.9199,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第十八条",
+        "vector_rank" : 14,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.029643,
+        "rerank_score" : 0.5074,
+        "snippet" : "第18条 2021级历史归档示例记录A18：2021级卓越农林实验班双导师产教融合旧方案说明。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第一百三十八条",
+        "vector_rank" : 2,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031754,
+        "rerank_score" : 0.1487,
+        "snippet" : "第138条 2021级历史归档示例记录C18：2021级校际联合培养交换学习旧方案说明。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P05",
+    "category" : "confusable_academic_terms",
+    "query" : "公共选修课挂科能不能重修或办理缓考",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 13.08,
+      "retrieval_ms" : 12,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 148.45,
+      "retrieval_ms" : 147,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : 8,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.030579,
+        "rerank_score" : null,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 301.1,
+      "retrieval_ms" : 154,
+      "rerank_ms" : 146,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 3,
+        "lexical_rank" : 10,
+        "rrf_score" : 0.030159,
+        "rerank_score" : 0.925,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : 0.9191,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P06",
+    "category" : "confusable_academic_terms",
+    "query" : "必修课首次考砸了下学期初能免费补考吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 10.99,
+      "retrieval_ms" : 10,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.015625,
+        "rerank_score" : null,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 144.24,
+      "retrieval_ms" : 143,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : 8,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.030331,
+        "rerank_score" : null,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 394.83,
+      "retrieval_ms" : 235,
+      "rerank_ms" : 158,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : 0.7781,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 3,
+        "lexical_rank" : 12,
+        "rrf_score" : 0.029762,
+        "rerank_score" : 0.4052,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P07",
+    "category" : "confusable_academic_terms",
+    "query" : "期末考试无故不参加会怎么处理，还能补考吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 9.9,
+      "retrieval_ms" : 9,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 128.22,
+      "retrieval_ms" : 127,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : 4,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.031498,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 316.42,
+      "retrieval_ms" : 163,
+      "rerank_ms" : 152,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : 0.9475,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 3,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031498,
+        "rerank_score" : 0.7157,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P08",
+    "category" : "confusable_academic_terms",
+    "query" : "网课公选课最多能占培养方案选修学分的一半吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 28.51,
+      "retrieval_ms" : 27,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 144.97,
+      "retrieval_ms" : 143,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 3,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032266,
+        "rerank_score" : null,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二条",
+        "vector_rank" : 6,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.030536,
+        "rerank_score" : null,
+        "snippet" : "第二条 所有全日制普通本科学生都必须按人才培养方案要求参加选修 课学习。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 371.92,
+      "retrieval_ms" : 194,
+      "rerank_ms" : 176,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 3,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032266,
+        "rerank_score" : 0.9988,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : 0.7581,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : 2,
+        "lexical_rank" : 10,
+        "rrf_score" : 0.030415,
+        "rerank_score" : 0.4644,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P09",
+    "category" : "confusable_academic_terms",
+    "query" : "没在系统选课直接去参加考试成绩有效吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 8.96,
+      "retrieval_ms" : 8,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第九条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第九条 学生应根据教务处公布的公共选修课开课计划，在规定时间内 完成网上选课。未经选课者，不得参加课程考核或考核成绩无效。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 158.78,
+      "retrieval_ms" : 158,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第九条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第九条 学生应根据教务处公布的公共选修课开课计划，在规定时间内 完成网上选课。未经选课者，不得参加课程考核或考核成绩无效。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032002,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 3,
+        "lexical_rank" : 6,
+        "rrf_score" : 0.031025,
+        "rerank_score" : null,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 314.66,
+      "retrieval_ms" : 134,
+      "rerank_ms" : 180,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第九条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 0.9909,
+        "snippet" : "第九条 学生应根据教务处公布的公共选修课开课计划，在规定时间内 完成网上选课。未经选课者，不得参加课程考核或考核成绩无效。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 5,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.03101,
+        "rerank_score" : 0.629,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032002,
+        "rerank_score" : 0.5977,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P10",
+    "category" : "long_clause_proviso_integrity",
+    "query" : "毕业班最后一学期只缺少量专业选修学分有没有重修替代考核的例外",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 24.38,
+      "retrieval_ms" : 23,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.015625,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 129.3,
+      "retrieval_ms" : 128,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 5,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.031258,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : 9,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.030118,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 418.05,
+      "retrieval_ms" : 176,
+      "rerank_ms" : 241,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 5,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.031258,
+        "rerank_score" : 0.6672,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 6,
+        "lexical_rank" : 11,
+        "rrf_score" : 0.029236,
+        "rerank_score" : 0.6289,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P11",
+    "category" : "long_clause_proviso_integrity",
+    "query" : "缺课超过三分之一取消考试资格有没有免听或竞赛请假的例外",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 9.11,
+      "retrieval_ms" : 8,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 152.39,
+      "retrieval_ms" : 151,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 5,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.030769,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 308.45,
+      "retrieval_ms" : 125,
+      "rerank_ms" : 182,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 5,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.030769,
+        "rerank_score" : 0.4453,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 3,
+        "lexical_rank" : 7,
+        "rrf_score" : 0.029851,
+        "rerank_score" : 0.4341,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P12",
+    "category" : "long_clause_proviso_integrity",
+    "query" : "留校察看处分解除后还能拿学士学位吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 6.99,
+      "retrieval_ms" : 6,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 161.12,
+      "retrieval_ms" : 161,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : 5,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.031258,
+        "rerank_score" : null,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十八条",
+        "vector_rank" : 3,
+        "lexical_rank" : null,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十八条 学生因病或其他特殊原因需要休学的，应由本人申请并经学院与教务处审批办理保留学籍手续，休学期间不计入最长修业年限。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 336.31,
+      "retrieval_ms" : 152,
+      "rerank_ms" : 183,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 4,
+        "lexical_rank" : null,
+        "rrf_score" : 0.015625,
+        "rerank_score" : 0.0657,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : 5,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.031258,
+        "rerank_score" : 0.0584,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P13",
+    "category" : "long_clause_proviso_integrity",
+    "query" : "突发急病住院来不及考前办缓考，考后三天内能补办吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 10.84,
+      "retrieval_ms" : 9,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : null,
+        "lexical_rank" : 6,
+        "rrf_score" : 0.015152,
+        "rerank_score" : null,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 162.97,
+      "retrieval_ms" : 162,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 7,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.030798,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 3,
+        "lexical_rank" : 7,
+        "rrf_score" : 0.030798,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 290.59,
+      "retrieval_ms" : 132,
+      "rerank_ms" : 157,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 5,
+        "lexical_rank" : 10,
+        "rrf_score" : 0.02967,
+        "rerank_score" : 0.3573,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 4,
+        "lexical_rank" : 6,
+        "rrf_score" : 0.030777,
+        "rerank_score" : 0.2995,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P14",
+    "category" : "filtered_hnsw_high_interference",
+    "query" : "2024级卓越农林实验班双导师和产教融合学分要求",
+    "cohort" : "2024",
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 9.53,
+      "retrieval_ms" : 9,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 149.17,
+      "retrieval_ms" : 149,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十四条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032002,
+        "rerank_score" : null,
+        "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 4,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031754,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 337.25,
+      "retrieval_ms" : 168,
+      "rerank_ms" : 168,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十四条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032002,
+        "rerank_score" : 0.2594,
+        "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 4,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031754,
+        "rerank_score" : 0.1496,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P15",
+    "category" : "filtered_hnsw_high_interference",
+    "query" : "2024级跨学科微专业要修满多少学分才发结业证书",
+    "cohort" : "2024",
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 11.66,
+      "retrieval_ms" : 11,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第四十二条 2024级跨学科微专业修读满12学分且全部课程考核合格者，由学校统一核发微专业结业证书。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 141.77,
+      "retrieval_ms" : 141,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十二条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第四十二条 2024级跨学科微专业修读满12学分且全部课程考核合格者，由学校统一核发微专业结业证书。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 3,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.031746,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : 5,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031514,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 333.79,
+      "retrieval_ms" : 164,
+      "rerank_ms" : 169,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十二条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第四十二条 2024级跨学科微专业修读满12学分且全部课程考核合格者，由学校统一核发微专业结业证书。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 3,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.031746,
+        "rerank_score" : 0.3803,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 11,
+        "lexical_rank" : 11,
+        "rrf_score" : 0.027598,
+        "rerank_score" : 0.3426,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P16",
+    "category" : "filtered_hnsw_high_interference",
+    "query" : "2024级想去外校交流一学期，至少要修够多少分",
+    "cohort" : "2024",
+    "E1_lexical" : {
+      "first_relevant_rank" : 5,
+      "latency_ms" : 9.84,
+      "retrieval_ms" : 9,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 3,
+      "latency_ms" : 142.41,
+      "retrieval_ms" : 142,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 2,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032522,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十一条",
+        "vector_rank" : 3,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032002,
+        "rerank_score" : null,
+        "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : 1,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.031778,
+        "rerank_score" : null,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 324.55,
+      "retrieval_ms" : 153,
+      "rerank_ms" : 170,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : 1,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.031778,
+        "rerank_score" : 1.0,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 2,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032522,
+        "rerank_score" : 0.5234,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十一条",
+        "vector_rank" : 3,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032002,
+        "rerank_score" : 0.4255,
+        "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P17",
+    "category" : "filtered_hnsw_high_interference",
+    "query" : "2024级素拓与劳育至少要修够几分",
+    "cohort" : "2024",
+    "E1_lexical" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 5.37,
+      "retrieval_ms" : 5,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第四十二条 2024级跨学科微专业修读满12学分且全部课程考核合格者，由学校统一核发微专业结业证书。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 181.99,
+      "retrieval_ms" : 181,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十四条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : null,
+        "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : 3,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.031258,
+        "rerank_score" : null,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 270.04,
+      "retrieval_ms" : 122,
+      "rerank_ms" : 147,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十四条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : 0.9299,
+        "snippet" : "第四十四条 2024级学生第二课堂创新实践学分达标线调整为6学分，其中劳动教育实践环节不少于2学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十一条",
+        "vector_rank" : 4,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.03125,
+        "rerank_score" : 0.3486,
+        "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 0.3159,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P18",
+    "category" : "cohort_isolation_and_conflict",
+    "query" : "每学期总修读学分上限是多少",
+    "cohort" : "2022",
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 4.84,
+      "retrieval_ms" : 4,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2022级本科生申请转专业须第一学年必修课程全部考核合格，且平均学分绩点（GPA）位于原专业前25%。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 156.17,
+      "retrieval_ms" : 156,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 5,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.030769,
+        "rerank_score" : null,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 310.6,
+      "retrieval_ms" : 148,
+      "rerank_ms" : 162,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : 0.6766,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 5,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.030769,
+        "rerank_score" : 0.391,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P19",
+    "category" : "cohort_isolation_and_conflict",
+    "query" : "每学期总修读学分上限是多少",
+    "cohort" : "2024",
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 8.74,
+      "retrieval_ms" : 8,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 183.56,
+      "retrieval_ms" : 183,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 5,
+        "lexical_rank" : 7,
+        "rrf_score" : 0.03031,
+        "rerank_score" : null,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 302.18,
+      "retrieval_ms" : 124,
+      "rerank_ms" : 177,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : 0.6766,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 5,
+        "lexical_rank" : 7,
+        "rrf_score" : 0.03031,
+        "rerank_score" : 0.391,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P20",
+    "category" : "cohort_isolation_and_conflict",
+    "query" : "本科生每学期总修读学分上限是多少",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 11.27,
+      "retrieval_ms" : 10,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ {
+        "docFamilyId" : "cohort_credit_policy",
+        "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
+        "candidateCohorts" : [ "2022", "2024" ]
+      } ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 136.77,
+      "retrieval_ms" : 136,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ {
+        "docFamilyId" : "cohort_credit_policy",
+        "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
+        "candidateCohorts" : [ "2022", "2024" ]
+      } ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 2,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032522,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 3,
+        "lexical_rank" : 10,
+        "rrf_score" : 0.030159,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 344.0,
+      "retrieval_ms" : 155,
+      "rerank_ms" : 188,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ {
+        "docFamilyId" : "cohort_credit_policy",
+        "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
+        "candidateCohorts" : [ "2022", "2024" ]
+      } ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : 1.0,
+        "snippet" : "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 2,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032522,
+        "rerank_score" : 1.0,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 3,
+        "lexical_rank" : 10,
+        "rrf_score" : 0.030159,
+        "rerank_score" : 0.6407,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P21",
+    "category" : "cohort_isolation_and_conflict",
+    "query" : "本科生申请转专业对平均学分绩点排名有什么要求",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 16.26,
+      "retrieval_ms" : 16,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ {
+        "docFamilyId" : "cohort_credit_policy",
+        "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
+        "candidateCohorts" : [ "2022", "2024" ]
+      } ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2022级本科生申请转专业须第一学年必修课程全部考核合格，且平均学分绩点（GPA）位于原专业前25%。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 180.98,
+      "retrieval_ms" : 180,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : 1,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.031778,
+        "rerank_score" : null,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2022级本科生申请转专业须第一学年必修课程全部考核合格，且平均学分绩点（GPA）位于原专业前25%。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 294.83,
+      "retrieval_ms" : 146,
+      "rerank_ms" : 148,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ {
+        "docFamilyId" : "cohort_credit_policy",
+        "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
+        "candidateCohorts" : [ "2022", "2024" ]
+      } ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : 1.0,
+        "snippet" : "第三十二条 2022级本科生申请转专业须第一学年必修课程全部考核合格，且平均学分绩点（GPA）位于原专业前25%。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : 1.0,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : null,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.015625,
+        "rerank_score" : 0.2116,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P22",
+    "category" : "colloquial_paraphrase",
+    "query" : "一学期报全校性任选的兴趣通识课最多能抢几分",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 3,
+      "latency_ms" : 5.35,
+      "retrieval_ms" : 5,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 145.6,
+      "retrieval_ms" : 145,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : 3,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032266,
+        "rerank_score" : null,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 1,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032266,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : 2,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031754,
+        "rerank_score" : null,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 382.34,
+      "retrieval_ms" : 138,
+      "rerank_ms" : 243,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 1,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032266,
+        "rerank_score" : 0.9227,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 4,
+        "lexical_rank" : null,
+        "rrf_score" : 0.015625,
+        "rerank_score" : 0.6935,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : 2,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031754,
+        "rerank_score" : 0.5177,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P23",
+    "category" : "colloquial_paraphrase",
+    "query" : "这门课之前已经考及格拿分了，嫌分太低想重新上一遍刷高分允许吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : null,
+      "latency_ms" : 5.13,
+      "retrieval_ms" : 5,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 3,
+      "latency_ms" : 141.45,
+      "retrieval_ms" : 141,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 2,
+        "lexical_rank" : null,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十一条",
+        "vector_rank" : 3,
+        "lexical_rank" : null,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第十一条 学生不得选修与本专业教学计划相同或相近的课程。已考核 合格的课程，不可重复修读。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 343.33,
+      "retrieval_ms" : 172,
+      "rerank_ms" : 170,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十一条",
+        "vector_rank" : 3,
+        "lexical_rank" : null,
+        "rrf_score" : 0.015873,
+        "rerank_score" : 0.9444,
+        "snippet" : "第十一条 学生不得选修与本专业教学计划相同或相近的课程。已考核 合格的课程，不可重复修读。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 5,
+        "lexical_rank" : null,
+        "rrf_score" : 0.015385,
+        "rerank_score" : 0.8593,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十八条",
+        "vector_rank" : 2,
+        "lexical_rank" : null,
+        "rrf_score" : 0.016129,
+        "rerank_score" : 0.6911,
+        "snippet" : "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选 修课成绩不合格者可申请重修学习。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P24",
+    "category" : "colloquial_paraphrase",
+    "query" : "排课表时教务部门会优先确保专业课和公选时间不打架吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 13.4,
+      "retrieval_ms" : 12,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第四条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第四条 学校选修课分为专业选修课和公共选修课。其中，专业选修课 列入教学计划要求在规定学期内修读；公共选修课包 括校内公选课和网络公选课，学生自行选课修读。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 125.25,
+      "retrieval_ms" : 124,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第四条",
+        "vector_rank" : 3,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032002,
+        "rerank_score" : null,
+        "snippet" : "第四条 学校选修课分为专业选修课和公共选修课。其中，专业选修课 列入教学计划要求在规定学期内修读；公共选修课包 括校内公选课和网络公选课，学生自行选课修读。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第六条",
+        "vector_rank" : 4,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.03125,
+        "rerank_score" : null,
+        "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 321.91,
+      "retrieval_ms" : 140,
+      "rerank_ms" : 181,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第六条",
+        "vector_rank" : 5,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.03101,
+        "rerank_score" : 0.531,
+        "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第四条",
+        "vector_rank" : 3,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032002,
+        "rerank_score" : 0.4964,
+        "snippet" : "第四条 学校选修课分为专业选修课和公共选修课。其中，专业选修课 列入教学计划要求在规定学期内修读；公共选修课包 括校内公选课和网络公选课，学生自行选课修读。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P25",
+    "category" : "colloquial_paraphrase",
+    "query" : "教室里选修的校内兴趣班要是报名人太少低于多少名额就不开班了",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 10.55,
+      "retrieval_ms" : 9,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第六条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第四条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第四条 学校选修课分为专业选修课和公共选修课。其中，专业选修课 列入教学计划要求在规定学期内修读；公共选修课包 括校内公选课和网络公选课，学生自行选课修读。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 149.99,
+      "retrieval_ms" : 149,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第六条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : null,
+        "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 2,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031754,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : 4,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.03101,
+        "rerank_score" : null,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 338.86,
+      "retrieval_ms" : 165,
+      "rerank_ms" : 173,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第六条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032522,
+        "rerank_score" : 0.9088,
+        "snippet" : "第六条 公共选修课的选课、课程组织与安排由教务处负责。其中，校 内公选课达到一定的选课人数方可开课，选课人数一般要求 30-150 人，低于 30 人不予开课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第四条",
+        "vector_rank" : 14,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.029387,
+        "rerank_score" : 0.1051,
+        "snippet" : "第四条 学校选修课分为专业选修课和公共选修课。其中，专业选修课 列入教学计划要求在规定学期内修读；公共选修课包 括校内公选课和网络公选课，学生自行选课修读。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 13,
+        "lexical_rank" : 13,
+        "rrf_score" : 0.027397,
+        "rerank_score" : 0.1005,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P26",
+    "category" : "colloquial_paraphrase",
+    "query" : "线上慕课类通识课顶多能顶替毕业要求选修分数的多大比重",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 9.35,
+      "retrieval_ms" : 8,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ {
+        "docFamilyId" : "cohort_credit_policy",
+        "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
+        "candidateCohorts" : [ "2022", "2024" ]
+      } ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2022级全日制本科生每学期总修读学分上限为20学分，毕业总学分要求160学分。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 141.92,
+      "retrieval_ms" : 141,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ {
+        "docFamilyId" : "cohort_credit_policy",
+        "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
+        "candidateCohorts" : [ "2022", "2024" ]
+      } ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 3,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032002,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 5,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.031778,
+        "rerank_score" : null,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二条",
+        "vector_rank" : 2,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031754,
+        "rerank_score" : null,
+        "snippet" : "第二条 所有全日制普通本科学生都必须按人才培养方案要求参加选修 课学习。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 313.0,
+      "retrieval_ms" : 168,
+      "rerank_ms" : 144,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第八条",
+        "vector_rank" : 5,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.031778,
+        "rerank_score" : 0.8715,
+        "snippet" : "第八条 人才培养方案是学生选课的重要依据。学生应全面了解本专业 的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和 公共选修课，取得规定的学分，以达到毕业要求。选修网络公选课一般不能 超过人才培养方案要求选修课的一半学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 1,
+        "lexical_rank" : 8,
+        "rrf_score" : 0.031099,
+        "rerank_score" : 0.2615,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第四条",
+        "vector_rank" : 14,
+        "lexical_rank" : 6,
+        "rrf_score" : 0.028665,
+        "rerank_score" : 0.1544,
+        "snippet" : "第四条 学校选修课分为专业选修课和公共选修课。其中，专业选修课 列入教学计划要求在规定学期内修读；公共选修课包 括校内公选课和网络公选课，学生自行选课修读。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P27",
+    "category" : "colloquial_paraphrase",
+    "query" : "期末考当天睡过头压根没踏进考场，后续怎么登记分数还有机会重考吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 8.17,
+      "retrieval_ms" : 7,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 153.83,
+      "retrieval_ms" : 153,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032002,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 3,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032002,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 336.95,
+      "retrieval_ms" : 139,
+      "rerank_ms" : 196,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 0.9797,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032002,
+        "rerank_score" : 0.858,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 3,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032002,
+        "rerank_score" : 0.8093,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P28",
+    "category" : "colloquial_paraphrase",
+    "query" : "必修挂掉后重新跟班考过拿到了好分数，最终成绩单和绩点怎么算",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 7.7,
+      "retrieval_ms" : 7,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2022.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.015625,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2022级本科生申请转专业须第一学年必修课程全部考核合格，且平均学分绩点（GPA）位于原专业前25%。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 150.79,
+      "retrieval_ms" : 150,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ {
+        "docFamilyId" : "cohort_credit_policy",
+        "conflictingVersions" : [ "2022.9.1", "2024.9.1" ],
+        "candidateCohorts" : [ "2022", "2024" ]
+      } ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : 3,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.031258,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 2,
+        "lexical_rank" : 9,
+        "rrf_score" : 0.030622,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 326.25,
+      "retrieval_ms" : 135,
+      "rerank_ms" : 190,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 0.9851,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : 14,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.029643,
+        "rerank_score" : 0.5443,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 2,
+        "lexical_rank" : 9,
+        "rrf_score" : 0.030622,
+        "rerank_score" : 0.5316,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P29",
+    "category" : "colloquial_paraphrase",
+    "query" : "平时逃课太多缺勤超过三分之一课时，任课老师是不是直接让我考不了期末了",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 6.64,
+      "retrieval_ms" : 6,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 159.66,
+      "retrieval_ms" : 158,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 2,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031754,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 4,
+        "lexical_rank" : 7,
+        "rrf_score" : 0.03055,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 338.65,
+      "retrieval_ms" : 163,
+      "rerank_ms" : 174,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : 2,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031754,
+        "rerank_score" : 0.444,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 5,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.030415,
+        "rerank_score" : 0.4082,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P30",
+    "category" : "colloquial_paraphrase",
+    "query" : "身体抱恙暂时离校把学籍先保留停读一年，这段时间会扣减最长读大学年数吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 8.82,
+      "retrieval_ms" : 8,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十八条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十八条 学生因病或其他特殊原因需要休学的，应由本人申请并经学院与教务处审批办理保留学籍手续，休学期间不计入最长修业年限。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十三条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十三条 学生无故不参加期末考试或考试迟到超过规定时间未入场的，按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 130.93,
+      "retrieval_ms" : 130,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十八条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十八条 学生因病或其他特殊原因需要休学的，应由本人申请并经学院与教务处审批办理保留学籍手续，休学期间不计入最长修业年限。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 3,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.031025,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.030835,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 282.7,
+      "retrieval_ms" : 139,
+      "rerank_ms" : 143,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十八条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 0.9926,
+        "snippet" : "第二十八条 学生因病或其他特殊原因需要休学的，应由本人申请并经学院与教务处审批办理保留学籍手续，休学期间不计入最长修业年限。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.030835,
+        "rerank_score" : 0.1935,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 3,
+        "lexical_rank" : 5,
+        "rrf_score" : 0.031025,
+        "rerank_score" : 0.1701,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      } ]
+    }
+  }, {
+    "probe_id" : "P31",
+    "category" : "colloquial_paraphrase",
+    "query" : "大学期间背过记过级别纪律处理并且毕业时一直没撤销，还能领学士帽吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 7.77,
+      "retrieval_ms" : 6,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十八条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十八条 学生因病或其他特殊原因需要休学的，应由本人申请并经学院与教务处审批办理保留学籍手续，休学期间不计入最长修业年限。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 152.49,
+      "retrieval_ms" : 152,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十八条",
+        "vector_rank" : 6,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031281,
+        "rerank_score" : null,
+        "snippet" : "第二十八条 学生因病或其他特殊原因需要休学的，应由本人申请并经学院与教务处审批办理保留学籍手续，休学期间不计入最长修业年限。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 2,
+        "lexical_rank" : 13,
+        "rrf_score" : 0.029828,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 320.94,
+      "retrieval_ms" : 154,
+      "rerank_ms" : 166,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 1.0,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : null,
+        "lexical_rank" : 8,
+        "rrf_score" : 0.014706,
+        "rerank_score" : 0.2802,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "historical_cohort_archive",
+        "doc_version" : "2021.9.1",
+        "clause_no" : "第八十八条",
+        "vector_rank" : 8,
+        "lexical_rank" : null,
+        "rrf_score" : 0.014706,
+        "rerank_score" : 0.0946,
+        "snippet" : "第88条 2021级历史归档示例记录B28：2021级跨学科微专业结业证书与修读旧方案说明。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P32",
+    "category" : "colloquial_paraphrase",
+    "query" : "全校性公共选修课正常情况下一共要上多少个教学小时",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 3,
+      "latency_ms" : 9.04,
+      "retrieval_ms" : 8,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 128.89,
+      "retrieval_ms" : 128,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : 1,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032266,
+        "rerank_score" : null,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : null,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : 4,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032018,
+        "rerank_score" : null,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 293.57,
+      "retrieval_ms" : 136,
+      "rerank_ms" : 156,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第五条",
+        "vector_rank" : 1,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032266,
+        "rerank_score" : 0.9949,
+        "snippet" : "第五条 公共选修课授课时间原则上为 16 学时，最多不超过 32 学时。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十二条",
+        "vector_rank" : 4,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032018,
+        "rerank_score" : 0.3635,
+        "snippet" : "第十二条 选修课同必修课均在开课前一个学期排课。确定学期开课计 划后，教务处首先安排必修课和专业选修课并保证必修课和专业选修课上课 时间不冲突。然后，安排全校性公共选修课。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 2,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.032258,
+        "rerank_score" : 0.3597,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P33",
+    "category" : "colloquial_paraphrase",
+    "query" : "大四临毕业差一点专业任选分且下学期没人再开课了，学院有特别考核补救通道吗",
+    "cohort" : null,
+    "E1_lexical" : {
+      "first_relevant_rank" : 2,
+      "latency_ms" : 22.43,
+      "retrieval_ms" : 21,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十八条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第二十八条 学生因病或其他特殊原因需要休学的，应由本人申请并经学院与教务处审批办理保留学籍手续，休学期间不计入最长修业年限。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 132.69,
+      "retrieval_ms" : 131,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031778,
+        "rerank_score" : null,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十六条",
+        "vector_rank" : 3,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031498,
+        "rerank_score" : null,
+        "snippet" : "第二十六条 学生每门课程无故缺课累计达到或超过该课程教学时数三分之一者，任课教师应当报请开课学院审核并取消期末考试资格，该课程成绩按不合格记载并需按规定重修处理。 但有下列情形之一的除外： 一、已按规定办理课程免听手续并获开课学院审批备案的..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : 8,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.031099,
+        "rerank_score" : null,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 335.75,
+      "retrieval_ms" : 164,
+      "rerank_ms" : 170,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十四条",
+        "vector_rank" : 1,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031778,
+        "rerank_score" : 0.9979,
+        "snippet" : "第二十四条 必修课与专业选修课考核不合格者应当参加重修；因突发疾病或重大客观原因确实无法参加考核的，须在考前提交证明办理缓考审批手续。学生重修必修课或专业选修课时，新取得的有效成绩将如实记载于成绩总表并纳入平均学分绩点（GPA）统一核算。 ..."
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十七条",
+        "vector_rank" : 4,
+        "lexical_rank" : 11,
+        "rrf_score" : 0.02971,
+        "rerank_score" : 0.6879,
+        "snippet" : "第二十七条 全日制普通本科生授予学士学位须修满培养方案规定学分且平均学分绩点（GPA）达到学校规定标准；在校期间受记过及以上行政或纪律处分至毕业前仍未解除者，不予授予学士学位。 但有下列情形之一的除外： 一、留校察看处分期满表现良好经学校发..."
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "student_handbook_academic",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第二十二条",
+        "vector_rank" : 9,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.030886,
+        "rerank_score" : 0.4234,
+        "snippet" : "第二十二条 公共选修课原则上不单独组织期初补考；必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P34",
+    "category" : "colloquial_paraphrase",
+    "query" : "我是2024级新生，一个学期所有课加一块顶格能挑几学分且毕业总共修几分",
+    "cohort" : "2024",
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 8.47,
+      "retrieval_ms" : 8,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第四十二条 2024级跨学科微专业修读满12学分且全部课程考核合格者，由学校统一核发微专业结业证书。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第四十一条 2024级卓越农林实验班学生须在第3学期前选定校内外双导师并完成不少于4学分的产教融合实践模块。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 136.19,
+      "retrieval_ms" : 136,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十二条",
+        "vector_rank" : 4,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031754,
+        "rerank_score" : null,
+        "snippet" : "第四十二条 2024级跨学科微专业修读满12学分且全部课程考核合格者，由学校统一核发微专业结业证书。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : 3,
+        "lexical_rank" : 4,
+        "rrf_score" : 0.031498,
+        "rerank_score" : null,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 300.3,
+      "retrieval_ms" : 155,
+      "rerank_ms" : 144,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 0.9999,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "student_handbook_public_elective",
+        "doc_version" : "2025.9.2",
+        "clause_no" : "第十条",
+        "vector_rank" : 2,
+        "lexical_rank" : 11,
+        "rrf_score" : 0.030214,
+        "rerank_score" : 0.6695,
+        "snippet" : "第十条 每学期选修公共选修课最高不得超过 4 个学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十二条",
+        "vector_rank" : 4,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031754,
+        "rerank_score" : 0.5577,
+        "snippet" : "第四十二条 2024级跨学科微专业修读满12学分且全部课程考核合格者，由学校统一核发微专业结业证书。"
+      } ]
+    }
+  }, {
+    "probe_id" : "P35",
+    "category" : "colloquial_paraphrase",
+    "query" : "2024级大一想跨大类换学院转专业，成绩排班里多少以内才够格申请",
+    "cohort" : "2024",
+    "E1_lexical" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 7.71,
+      "retrieval_ms" : 7,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : null,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.016393,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : null,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.016129,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : null,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.015873,
+        "rerank_score" : null,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      } ]
+    },
+    "E4_real_embedding" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 161.72,
+      "retrieval_ms" : 161,
+      "rerank_ms" : 0,
+      "rerank_applied" : false,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : null,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032002,
+        "rerank_score" : null,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 4,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031754,
+        "rerank_score" : null,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      } ]
+    },
+    "E5_real_rerank" : {
+      "first_relevant_rank" : 1,
+      "latency_ms" : 364.75,
+      "retrieval_ms" : 205,
+      "rerank_ms" : 159,
+      "rerank_applied" : true,
+      "rerank_degraded" : false,
+      "detected_conflicts" : [ ],
+      "top3" : [ {
+        "rank" : 1,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十二条",
+        "vector_rank" : 1,
+        "lexical_rank" : 1,
+        "rrf_score" : 0.032787,
+        "rerank_score" : 0.9857,
+        "snippet" : "第三十二条 2024级本科生申请转专业须无未通过必修课挂科记录，平均学分绩点（GPA）位于原专业前30%，支持跨学科大类申请转入。"
+      }, {
+        "rank" : 2,
+        "doc_family_id" : "cohort_credit_policy",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第三十一条",
+        "vector_rank" : 4,
+        "lexical_rank" : 2,
+        "rrf_score" : 0.031754,
+        "rerank_score" : 0.0789,
+        "snippet" : "第三十一条 2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"
+      }, {
+        "rank" : 3,
+        "doc_family_id" : "cohort_2024_special_rules",
+        "doc_version" : "2024.9.1",
+        "clause_no" : "第四十三条",
+        "vector_rank" : 2,
+        "lexical_rank" : 3,
+        "rrf_score" : 0.032002,
+        "rerank_score" : 0.0369,
+        "snippet" : "第四十三条 2024级本科生申请校际联合培养交换学习的，须累计已修学分不少于60学分且在校期间无违纪处分记录。"
+      } ]
+    }
+  } ],
+  "rerank_model" : "qwen3.7-text-rerank",
+  "schemaVersion" : 1,
+  "verification_level" : "REAL_PG16 + REAL_ONLINE_API",
+  "embedding_model" : "qwen3.7-text-embedding-flash",
+  "probes_total" : 35
+}

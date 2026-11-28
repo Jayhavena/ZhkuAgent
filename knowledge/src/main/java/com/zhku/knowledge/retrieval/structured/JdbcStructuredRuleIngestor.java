@@ -100,15 +100,22 @@ public final class JdbcStructuredRuleIngestor {
             }
         }
 
+        // 全部外调向量计算必须在开启 DB 事务之前完成，并通过 embedAll 批量请求减少在线 RT 次数。
         int dimensions = embeddingClient.dimensions();
+        List<String> leafTexts = leafChunks.stream().map(StructuredRuleChunk::content).toList();
+        List<float[]> embeddedVectors = embeddingClient.embedAll(leafTexts);
+        if (embeddedVectors == null || embeddedVectors.size() != leafChunks.size()) {
+            throw new IllegalStateException("批量向量数量不符，期望=" + leafChunks.size()
+                    + "，实际=" + (embeddedVectors == null ? "null" : embeddedVectors.size()));
+        }
         Map<String, float[]> leafVectors = new HashMap<>(leafChunks.size());
-        for (StructuredRuleChunk leaf : leafChunks) {
-            float[] vector = embeddingClient.embed(leaf.content());
+        for (int i = 0; i < leafChunks.size(); i++) {
+            float[] vector = embeddedVectors.get(i);
             if (vector == null || vector.length != dimensions) {
                 throw new IllegalStateException("向量维度不符，期望=" + dimensions
                         + "，实际=" + (vector == null ? "null" : vector.length));
             }
-            leafVectors.put(leaf.chunkKey(), vector);
+            leafVectors.put(leafChunks.get(i).chunkKey(), vector);
         }
 
         UUID sourceId = UUID.randomUUID();

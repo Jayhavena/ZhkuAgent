@@ -8,9 +8,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,7 +40,18 @@ public final class StructuredRuleChunker {
     private static final Pattern CLAUSE_HEADING =
             Pattern.compile("^(第(?:[0-9]{1,3}|[一二三四五六七八九十百零〇]{1,7})条)(?:[\\s\\u3000：:]+(.*)|$)");
     private static final Pattern NUMERIC_FOOTER = Pattern.compile("^[-—\\s]*\\d{1,4}[-—\\s]*$");
+    private static final Pattern RUNNING_HEADER_MARKER = Pattern.compile("^◎.{1,40}◎$");
+    private static final Pattern DOT_LEADER_LINE =
+            Pattern.compile("^.*(?:…{2,}|·{4,}|\\.{4,})(?:\\s*\\d{1,4})?\\s*$");
+    private static final Pattern TOC_TITLE_LINE = Pattern.compile("^目[\\s\\u3000]*录$");
+    private static final Pattern APPENDIX_HEADING =
+            Pattern.compile("^附件\\s*[0-9一二三四五六七八九十]+(?:[：:].{0,24})?$");
+    private static final Pattern DOC_NO_LINE =
+            Pattern.compile("^（[^（）]{2,16}〔\\d{4}〕\\d{1,4}号）$");
+    private static final Pattern REGULATION_TITLE_HEADING =
+            Pattern.compile("^(?:仲恺农业工程学院|普通高等学校|高等学校|广东省|教育部).{1,42}?(?:章程|规定|办法|细则|守则|条例|准则)(?:（[^）]{1,16}）)?$");
     private static final Pattern NUMBERED_TOP_HEADING = Pattern.compile("^[一二三四五六七八九十]+、.+");
+    private static final Pattern NOTE_OR_LIST_LINE = Pattern.compile("^(?:注|说明|附件|附表)[：:].*");
 
     private static final Pattern PROVISO_OR_CONTINUATION = Pattern.compile(
             "^[\\s\"“]*(?:但|但是|其中|除外|前款|本款|本条|上述|特殊情况|特别规定|有下列情形|下列情形之一|符合下列).*");
@@ -85,26 +100,97 @@ public final class StructuredRuleChunker {
     public StructuredRuleDocument chunkText(String rawText, Metadata metadata) {
         Objects.requireNonNull(rawText, "正文不能为空");
         Objects.requireNonNull(metadata, "metadata 不能为空");
-        return chunkLines(splitPlainLines(rawText), metadata);
+        return chunkLines(splitPlainLines(rawText), metadata, false);
     }
 
     public StructuredRuleDocument chunkPages(List<ExtractedPdfPage> pages, Metadata metadata) {
         Objects.requireNonNull(pages, "pages 不能为空");
         Objects.requireNonNull(metadata, "metadata 不能为空");
-        List<PageLine> lines = new ArrayList<>();
-        for (ExtractedPdfPage page : pages) {
-            for (String line : page.text().split("\\R")) {
-                String cleaned = cleanLine(line);
-                if (!cleaned.isEmpty() && !NUMERIC_FOOTER.matcher(cleaned).matches()) {
-                    lines.add(new PageLine(page.pdfPageNumber(), cleaned));
-                }
-            }
-        }
-        return chunkLines(lines, metadata);
+        return chunkLines(extractPdfLines(pages), metadata, true);
     }
 
-    private StructuredRuleDocument chunkLines(List<PageLine> lines, Metadata metadata) {
-        List<ParsedClause> clauses = parseClauses(lines);
+    /**
+     * PDF 提取页噪声清洗：跳过目录页、消除奇数页眉/页脚及跨多页重复边界行，防止跨页条款正文夹杂页眉。
+     */
+    private static List<PageLine> extractPdfLines(List<ExtractedPdfPage> pages) {
+        List<List<String>> cleanedPerPage = new ArrayList<>(pages.size());
+        List<Integer> pageNumbers = new ArrayList<>(pages.size());
+        Map<String, Integer> edgeFrequency = new HashMap<>();
+
+        for (ExtractedPdfPage page : pages) {
+            List<String> nonEmpty = new ArrayList<>();
+            int dotLeaders = 0;
+            for (String line : page.text().split("\\R")) {
+                String cleaned = cleanLine(line);
+                if (cleaned.isEmpty() || NUMERIC_FOOTER.matcher(cleaned).matches()
+                        || RUNNING_HEADER_MARKER.matcher(cleaned).matches()) {
+                    continue;
+                }
+                if (DOT_LEADER_LINE.matcher(cleaned).matches()) {
+                    dotLeaders++;
+                }
+                nonEmpty.add(cleaned);
+            }
+            if (nonEmpty.isEmpty()) {
+                continue;
+            }
+            boolean isTocPage = dotLeaders >= 3
+                    || (dotLeaders >= 1 && TOC_TITLE_LINE.matcher(nonEmpty.getFirst()).matches());
+            if (isTocPage) {
+                continue;
+            }
+            pageNumbers.add(page.pdfPageNumber());
+            cleanedPerPage.add(nonEmpty);
+            recordEdgeCandidate(edgeFrequency, nonEmpty.getFirst());
+            if (nonEmpty.size() > 1) {
+                recordEdgeCandidate(edgeFrequency, nonEmpty.getLast());
+            }
+        }
+
+        // 小页数样本按 >=3 次识别页眉/页脚，大部头 PDF 按 >=5 次识别（且已在候选统计中排除"附件N"与"第X条"）。
+        int repeatedEdgeThreshold = cleanedPerPage.size() < 12 ? 3 : 5;
+        Set<String> repeatedRunningEdges = new HashSet<>();
+        edgeFrequency.forEach((line, count) -> {
+            if (count >= repeatedEdgeThreshold) {
+                repeatedRunningEdges.add(line);
+            }
+        });
+
+        List<PageLine> lines = new ArrayList<>();
+        for (int i = 0; i < cleanedPerPage.size(); i++) {
+            int pageNo = pageNumbers.get(i);
+            List<String> pageLines = cleanedPerPage.get(i);
+            for (int j = 0; j < pageLines.size(); j++) {
+                String text = pageLines.get(j);
+                if (DOT_LEADER_LINE.matcher(text).matches()) {
+                    continue;
+                }
+                boolean atEdge = (j == 0 || j == pageLines.size() - 1);
+                if (atEdge && repeatedRunningEdges.contains(text)) {
+                    continue;
+                }
+                lines.add(new PageLine(pageNo, text));
+            }
+        }
+        return lines;
+    }
+
+    private static void recordEdgeCandidate(Map<String, Integer> freq, String candidate) {
+        if (candidate.length() > 40
+                || PART_HEADING.matcher(candidate).matches()
+                || CHAPTER_HEADING.matcher(candidate).matches()
+                || SECTION_HEADING.matcher(candidate).matches()
+                || CLAUSE_HEADING.matcher(candidate).matches()
+                || APPENDIX_HEADING.matcher(candidate).matches()
+                || NUMBERED_TOP_HEADING.matcher(candidate).matches()
+                || candidate.contains("。") || candidate.contains("；")) {
+            return;
+        }
+        freq.merge(candidate, 1, Integer::sum);
+    }
+
+    private StructuredRuleDocument chunkLines(List<PageLine> lines, Metadata metadata, boolean pdfMode) {
+        List<ParsedClause> clauses = parseClauses(lines, pdfMode);
         if (clauses.isEmpty()) {
             throw new IllegalStateException("未能从输入正文中切分出任何结构化条款");
         }
@@ -182,7 +268,7 @@ public final class StructuredRuleChunker {
         );
     }
 
-    private List<ParsedClause> parseClauses(List<PageLine> lines) {
+    private List<ParsedClause> parseClauses(List<PageLine> lines, boolean pdfMode) {
         boolean hasClauseHeading = lines.stream()
                 .anyMatch(l -> CLAUSE_HEADING.matcher(l.text()).matches());
 
@@ -190,13 +276,16 @@ public final class StructuredRuleChunker {
         String partTitle = null;
         String chapterTitle = null;
         String sectionTitle = null;
+        boolean inAppendix = false;
 
         ClauseBuilder active = null;
-        for (PageLine line : lines) {
+        for (int idx = 0; idx < lines.size(); idx++) {
+            PageLine line = lines.get(idx);
             String text = line.text();
             if (PART_HEADING.matcher(text).matches()) {
                 flushClause(active, result);
                 active = null;
+                inAppendix = false;
                 partTitle = text;
                 chapterTitle = null;
                 sectionTitle = null;
@@ -205,6 +294,7 @@ public final class StructuredRuleChunker {
             if (CHAPTER_HEADING.matcher(text).matches()) {
                 flushClause(active, result);
                 active = null;
+                inAppendix = false;
                 chapterTitle = text;
                 sectionTitle = null;
                 continue;
@@ -212,19 +302,65 @@ public final class StructuredRuleChunker {
             if (SECTION_HEADING.matcher(text).matches()) {
                 flushClause(active, result);
                 active = null;
+                inAppendix = false;
                 sectionTitle = text;
+                continue;
+            }
+
+            if (pdfMode && APPENDIX_HEADING.matcher(text).matches()) {
+                // PDF 合集中附件表单独立成节边界，避免把申请表单元格内容并入上一条"附则"。
+                flushClause(active, result);
+                active = null;
+                inAppendix = true;
+                sectionTitle = text;
+                continue;
+            }
+
+            if (pdfMode && DOC_NO_LINE.matcher(text).matches()) {
+                // 发文字号（如（仲团字〔2023〕12 号））标志着新规章首部，强制切断与上一条"附则"的粘连。
+                flushClause(active, result);
+                active = null;
+                inAppendix = false;
+                chapterTitle = null;
+                sectionTitle = null;
+                continue;
+            }
+
+            if (pdfMode && isStandaloneRegulationTitle(text)) {
+                flushClause(active, result);
+                active = null;
+                inAppendix = false;
+                partTitle = text;
+                chapterTitle = null;
+                sectionTitle = null;
+                continue;
+            }
+
+            if (pdfMode && idx + 1 < lines.size()
+                    && isStandaloneRegulationTitle(text + lines.get(idx + 1).text())
+                    && !text.contains("。") && !text.contains("，") && !text.contains("；")
+                    && !ENUMERATION_ITEM.matcher(text).matches()) {
+                String mergedTitle = text + lines.get(idx + 1).text();
+                flushClause(active, result);
+                active = null;
+                inAppendix = false;
+                partTitle = mergedTitle;
+                chapterTitle = null;
+                sectionTitle = null;
+                idx++;
                 continue;
             }
 
             Matcher clauseMatcher = CLAUSE_HEADING.matcher(text);
             if (clauseMatcher.matches()) {
                 flushClause(active, result);
+                inAppendix = false;
                 String canonicalClauseNo = AcademicLexicalTokenizer.normalizeClauseNo(clauseMatcher.group(1));
                 active = new ClauseBuilder(partTitle, chapterTitle, sectionTitle, canonicalClauseNo, line.page(), text);
                 continue;
             }
 
-            if (!hasClauseHeading && NUMBERED_TOP_HEADING.matcher(text).matches()) {
+            if (NUMBERED_TOP_HEADING.matcher(text).matches() && (!hasClauseHeading || (pdfMode && active == null && !inAppendix))) {
                 flushClause(active, result);
                 sectionTitle = text;
                 active = new ClauseBuilder(partTitle, chapterTitle, sectionTitle, null, line.page(), text);
@@ -232,13 +368,23 @@ public final class StructuredRuleChunker {
             }
 
             if (active != null) {
-                active.append(line.page(), text);
+                active.append(line.page(), text, pdfMode);
             } else if (!hasClauseHeading) {
                 active = new ClauseBuilder(partTitle, chapterTitle, sectionTitle, null, line.page(), text);
             }
         }
         flushClause(active, result);
         return result;
+    }
+
+    private static boolean isStandaloneRegulationTitle(String text) {
+        if (text.contains("。") || text.contains("，") || text.contains("；")) {
+            return false;
+        }
+        if (ENUMERATION_ITEM.matcher(text).matches() || NOTE_OR_LIST_LINE.matcher(text).matches()) {
+            return false;
+        }
+        return REGULATION_TITLE_HEADING.matcher(text).matches();
     }
 
     /**
@@ -436,14 +582,57 @@ public final class StructuredRuleChunker {
             this.body.append(firstLine);
         }
 
-        void append(Integer page, String line) {
+        void append(Integer page, String line, boolean pdfMode) {
             if (page != null) {
                 this.pageEnd = page;
             }
-            if (!body.isEmpty()) {
-                body.append('\n');
+            if (body.isEmpty()) {
+                body.append(line);
+                return;
             }
-            body.append(line);
+            if (pdfMode && shouldJoinSoftWrap(body, line)) {
+                char prev = body.charAt(body.length() - 1);
+                char next = line.charAt(0);
+                if (isAsciiAlphaNum(prev) && isAsciiAlphaNum(next)) {
+                    body.append(' ');
+                }
+                body.append(line);
+                return;
+            }
+            body.append('\n').append(line);
+        }
+
+        private static boolean shouldJoinSoftWrap(StringBuilder current, String incoming) {
+            if (incoming.isEmpty()
+                    || PROVISO_OR_CONTINUATION.matcher(incoming).matches()
+                    || ENUMERATION_ITEM.matcher(incoming).matches()
+                    || NUMBERED_TOP_HEADING.matcher(incoming).matches()
+                    || NOTE_OR_LIST_LINE.matcher(incoming).matches()
+                    || DOC_NO_LINE.matcher(incoming).matches()) {
+                return false;
+            }
+            int lastNewline = current.lastIndexOf("\n");
+            String trailingLine = lastNewline >= 0 ? current.substring(lastNewline + 1) : current.toString();
+            if (trailingLine.isEmpty()
+                    || (NUMBERED_TOP_HEADING.matcher(trailingLine).matches() && trailingLine.length() <= 24)
+                    || DOC_NO_LINE.matcher(trailingLine).matches()) {
+                return false;
+            }
+            char endChar = trailingLine.charAt(trailingLine.length() - 1);
+            if ("。！？；：:…".indexOf(endChar) >= 0) {
+                return false;
+            }
+            if ((endChar == '”' || endChar == '"') && trailingLine.length() >= 2) {
+                char beforeQuote = trailingLine.charAt(trailingLine.length() - 2);
+                if ("。！？；：:".indexOf(beforeQuote) >= 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static boolean isAsciiAlphaNum(char c) {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
         }
 
         String content() {

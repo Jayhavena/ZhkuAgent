@@ -253,6 +253,30 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             String tokenUsageJson,
             String detailJson,
             Instant now) {
+        return completeExecution(
+                taskId, expectedRunId, claimedDbVersion, targetStatus, snapshot,
+                continuationToken, waitingExpiresAt, clarificationCount, totalModelAttempts,
+                failureCode, traceId, latencyMs, tokenUsageJson, detailJson, now, List.of());
+    }
+
+    @Override
+    public boolean completeExecution(
+            UUID taskId,
+            UUID expectedRunId,
+            long claimedDbVersion,
+            DbTaskStatus targetStatus,
+            TaskSnapshot snapshot,
+            UUID continuationToken,
+            Instant waitingExpiresAt,
+            int clarificationCount,
+            int totalModelAttempts,
+            String failureCode,
+            String traceId,
+            long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant now,
+            List<RuleAgentRunner.SupplementaryAudit> preCompletionAudits) {
         Objects.requireNonNull(taskId);
         Objects.requireNonNull(expectedRunId);
         Objects.requireNonNull(targetStatus);
@@ -265,6 +289,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         String snapshotJson = writeJson(snapshot);
         long safeLatency = Math.max(0L, latencyMs);
         String safeDetail = (detailJson == null || detailJson.isBlank()) ? "{}" : detailJson;
+        List<RuleAgentRunner.SupplementaryAudit> safePreAudits =
+                preCompletionAudits == null ? List.of() : preCompletionAudits;
 
         Boolean committed = writeTx.execute(status -> {
             int updated = jdbc.update("""
@@ -315,6 +341,18 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             });
 
             if (updated == 1) {
+                for (RuleAgentRunner.SupplementaryAudit audit : safePreAudits) {
+                    insertAuditEvent(
+                            taskId,
+                            resolvedTrace,
+                            audit.eventType(),
+                            audit.fromStatus(),
+                            audit.toStatus(),
+                            audit.latencyMs(),
+                            audit.tokenUsageJson(),
+                            writeJson(audit.detail()),
+                            now);
+                }
                 insertAuditEvent(
                         taskId,
                         resolvedTrace,

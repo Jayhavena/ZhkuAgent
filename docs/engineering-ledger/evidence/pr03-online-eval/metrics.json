@@ -1,0 +1,111 @@
+{
+  "schemaVersion" : 1,
+  "topic" : "pr03-online-eval",
+  "generated_at" : "2026-11-28T11:23:15.680436885Z",
+  "verification_level" : "REAL_PG16 + REAL_ONLINE_API",
+  "postgres_image" : "pgvector/pgvector:0.8.6-pg16-bookworm",
+  "postgres_version" : "PostgreSQL 16.15 (Debian 16.15-1.pgdg12+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+  "embedding_mode" : "qwen3.7-text-embedding-flash",
+  "rerank_model" : "qwen3.7-text-rerank",
+  "chat_model" : "qwen-plus",
+  "chat_temperature" : 0.0,
+  "sample_size" : 38,
+  "pass_hat_3_scope" : "STRATIFIED_20_OF_38",
+  "pass_hat_3_case_ids" : [ "G01", "G02", "G03", "G04", "G09", "G10", "G11", "G12", "G17", "G18", "G21", "G22", "G25", "G26", "G28", "G29", "G32", "G33", "G34", "G35" ],
+  "routing_layer" : {
+    "re_retrieve_execution_rate" : 1.0,
+    "over_clarification_rate" : 0.0,
+    "clarification_routing_accuracy" : 1.0,
+    "pre_llm_conflict_interception_rate" : 1.0
+  },
+  "retrieval_layer" : {
+    "recall_at_5" : 1.0,
+    "cross_cohort_leak_count" : 0,
+    "proviso_retention_in_answer_rate" : 1.0,
+    "multi_clause_all_hit_recall_at_5" : 1.0
+  },
+  "verification_layer" : {
+    "fail_safe_degradation_count" : 0,
+    "rewrite_triggered_count" : 0,
+    "fabricated_citation_count" : 0,
+    "layer1_first_pass_precision" : 1.0,
+    "rewrite_fix_rate" : 1.0
+  },
+  "decision_layer" : {
+    "abstention_precision" : 1.0,
+    "abstention_recall" : 1.0,
+    "abstention_f1" : 1.0,
+    "pass_at_1" : 1.0,
+    "pass_hat_3" : 0.95,
+    "pass_hat_3_subset_size" : 20
+  },
+  "performance_and_cost" : {
+    "pass1_chat_completion_tokens" : 5969,
+    "avg_verify_ms" : 0.08,
+    "pass1_chat_prompt_tokens" : 43667,
+    "avg_retrieval_ms" : 182.26,
+    "avg_llm_ms" : 3617.82,
+    "online_embedding_total_tokens" : 20177,
+    "avg_rerank_ms" : 188.76,
+    "wall_latency_p50_ms" : 4124.57,
+    "wall_latency_p95_ms" : 9460.15,
+    "pass1_chat_total_tokens" : 49636
+  },
+  "category_breakdown" : {
+    "missing_condition_clarification" : {
+      "sample_size" : 8,
+      "pass_at_1" : 1.0,
+      "routing_accuracy" : 1.0,
+      "pass_hat_3_subset_size" : 4,
+      "pass_hat_3" : 0.75
+    },
+    "colloquial_paraphrase_qa" : {
+      "sample_size" : 8,
+      "pass_at_1" : 1.0,
+      "routing_accuracy" : 1.0,
+      "pass_hat_3_subset_size" : 4,
+      "pass_hat_3" : 1.0
+    },
+    "multi_clause_and_proviso" : {
+      "sample_size" : 8,
+      "pass_at_1" : 1.0,
+      "routing_accuracy" : 1.0,
+      "pass_hat_3_subset_size" : 4,
+      "pass_hat_3" : 1.0
+    },
+    "cohort_conflict_and_disambiguation" : {
+      "sample_size" : 7,
+      "pass_at_1" : 1.0,
+      "routing_accuracy" : 1.0,
+      "pass_hat_3_subset_size" : 4,
+      "pass_hat_3" : 1.0
+    },
+    "out_of_scope_abstention" : {
+      "sample_size" : 7,
+      "pass_at_1" : 1.0,
+      "routing_accuracy" : 1.0,
+      "pass_hat_3_subset_size" : 4,
+      "pass_hat_3" : 1.0
+    }
+  },
+  "baseline" : {
+    "recall_at_5" : 1.0,
+    "note" : "PR 2 仅完成检索层离线消融（无大模型、无多轮 RE_RETRIEVE 状态机、无 Layer-1 核验）",
+    "cross_cohort_leak_count" : 0,
+    "verification_level" : "REAL_PG16 + SYNTHETIC_VECTOR",
+    "group_id" : "pr02_offline_retrieval_only"
+  },
+  "candidates" : {
+    "pr03_online_closed_loop" : {
+      "abstention_f1" : 1.0,
+      "pass_at_1" : 1.0,
+      "layer1_first_pass_precision" : 1.0,
+      "pass_hat_3" : 0.95,
+      "group_id" : "pr03_online_closed_loop",
+      "cross_cohort_leak_count" : 0,
+      "re_retrieve_execution_rate" : 1.0,
+      "verification_level" : "REAL_PG16 + REAL_ONLINE_API",
+      "fabricated_citation_count" : 0
+    }
+  }
+}

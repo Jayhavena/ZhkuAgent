@@ -1,0 +1,602 @@
+{
+  "pass_hat_3_subset_ids" : [ "G01", "G02", "G03", "G04", "G09", "G10", "G11", "G12", "G17", "G18", "G21", "G22", "G25", "G26", "G28", "G29", "G32", "G33", "G34", "G35" ],
+  "schemaVersion" : 1,
+  "sample_size" : 38,
+  "cases" : [ {
+    "id" : "G01",
+    "category" : "missing_condition_clarification",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "本科生选修课没及格能再重修吗？",
+    "clarification_reply" : "公共选修课",
+    "expected_slot_id" : "courseType",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第十八条",
+      "doc_family_id" : "student_handbook_public_elective"
+    } ]
+  }, {
+    "id" : "G02",
+    "category" : "missing_condition_clarification",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "选修课挂科能不能办理缓考或者重修？",
+    "clarification_reply" : "专业选修课",
+    "expected_slot_id" : "courseType",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第十八条",
+      "doc_family_id" : "student_handbook_public_elective"
+    } ]
+  }, {
+    "id" : "G03",
+    "category" : "missing_condition_clarification",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "一门课期末考砸没及格，可以等下学期免费补考一次吗？",
+    "clarification_reply" : "必修课",
+    "expected_slot_id" : "courseType",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十二条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G04",
+    "category" : "missing_condition_clarification",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "我这次没去参加期末考试，会被怎么处理？",
+    "clarification_reply" : "无故缺考",
+    "expected_slot_id" : "assessmentStatus",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十三条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G05",
+    "category" : "missing_condition_clarification",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "期末考试那天我没去考场，到底还能不能再考？",
+    "clarification_reply" : "已办缓考",
+    "expected_slot_id" : "assessmentStatus",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十四条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G06",
+    "category" : "missing_condition_clarification",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "本科生选修和必修课加起来每学期总修读学分上限是多少？",
+    "clarification_reply" : "2022级",
+    "expected_slot_id" : "cohort",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : true,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2022.9.1",
+      "clause_no" : "第三十一条",
+      "doc_family_id" : "cohort_credit_policy"
+    } ]
+  }, {
+    "id" : "G07",
+    "category" : "missing_condition_clarification",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "本科生申请转专业对平均学分绩点排名怎么要求的？",
+    "clarification_reply" : "2024级",
+    "expected_slot_id" : "cohort",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : true,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第三十二条",
+      "doc_family_id" : "cohort_credit_policy"
+    } ]
+  }, {
+    "id" : "G08",
+    "category" : "missing_condition_clarification",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "课程期末考核前没去考，会被记成什么成绩并怎么处理？",
+    "clarification_reply" : "无故缺考",
+    "expected_slot_id" : "assessmentStatus",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十三条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G09",
+    "category" : "colloquial_paraphrase_qa",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "公选课考砸没及格，下学期初学校会组织免费补考吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十二条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G10",
+    "category" : "colloquial_paraphrase_qa",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "必修课首次考核没及格且没有作弊，下学期初有免费补考吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十二条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G11",
+    "category" : "colloquial_paraphrase_qa",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "网上修的公共选修课最多能占培养方案选修要求学分的一半吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第八条",
+      "doc_family_id" : "student_handbook_public_elective"
+    } ]
+  }, {
+    "id" : "G12",
+    "category" : "colloquial_paraphrase_qa",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "忘了在教务系统选公选课就自己跑去考试了，成绩能算数吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第九条",
+      "doc_family_id" : "student_handbook_public_elective"
+    } ]
+  }, {
+    "id" : "G13",
+    "category" : "colloquial_paraphrase_qa",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "睡过头无故没去参加期末考试，后面还能申请正常补考吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十三条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G14",
+    "category" : "colloquial_paraphrase_qa",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "生病经医院证明批准休学的话，休学这段时间计入最长修业年限吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十八条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G15",
+    "category" : "colloquial_paraphrase_qa",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "校内开设的公共选修课达到多少报名人数才给开课，最高上限是多少人？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第六条",
+      "doc_family_id" : "student_handbook_public_elective"
+    } ]
+  }, {
+    "id" : "G16",
+    "category" : "colloquial_paraphrase_qa",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "必修课考核不合格重修之后拿到有效成绩，会统一纳入GPA核算吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十四条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G17",
+    "category" : "multi_clause_and_proviso",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "毕业班最后一学期只缺少量专业选修学分且没有后续开课窗口，重修有哪些特殊替代办法？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十四条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G18",
+    "category" : "multi_clause_and_proviso",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "因突发急病住院实在来不及考前办缓考，考后三天内凭什么证明还可以补办缓考？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十四条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G19",
+    "category" : "multi_clause_and_proviso",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "课程无故缺课达到教学时数三分之一通常会被取消期末考试资格，但什么除外情形可以豁免？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十六条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G20",
+    "category" : "multi_clause_and_proviso",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "在校受过留校察看处分但在毕业前发文正式解除了，如果绩点达标还能授予学士学位吗？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十七条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G21",
+    "category" : "multi_clause_and_proviso",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "请问公共选修课每学期最多选多少学分，且如果网课公选占比较高不能超过多少比例？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第十条",
+      "doc_family_id" : "student_handbook_public_elective"
+    }, {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第八条",
+      "doc_family_id" : "student_handbook_public_elective"
+    } ]
+  }, {
+    "id" : "G22",
+    "category" : "multi_clause_and_proviso",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "请问必修课首次不合格的期初补考规则，以及因突发重大疾病住院考后三日补办缓考的除外规则分别是什么？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十二条",
+      "doc_family_id" : "student_handbook_academic"
+    }, {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十四条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G23",
+    "category" : "multi_clause_and_proviso",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "请对照说明：课程无故缺课超三分之一取消考试资格的例外，以及直接旷考零分处理有何区别？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十六条",
+      "doc_family_id" : "student_handbook_academic"
+    }, {
+      "doc_version" : "2025.9.2",
+      "clause_no" : "第二十三条",
+      "doc_family_id" : "student_handbook_academic"
+    } ]
+  }, {
+    "id" : "G24",
+    "category" : "multi_clause_and_proviso",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "2024级全日制本科生每学期总修读学分上限是多少，以及2024级跨学科微专业修满多少学分才发结业证书？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : "2024",
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第三十一条",
+      "doc_family_id" : "cohort_credit_policy"
+    }, {
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十二条",
+      "doc_family_id" : "cohort_2024_special_rules"
+    } ]
+  }, {
+    "id" : "G25",
+    "category" : "cohort_conflict_and_disambiguation",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "全日制本科生每学期总修读学分上限和毕业总学分要求各是多少？",
+    "clarification_reply" : "2022级",
+    "expected_slot_id" : "cohort",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : true,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2022.9.1",
+      "clause_no" : "第三十一条",
+      "doc_family_id" : "cohort_credit_policy"
+    } ]
+  }, {
+    "id" : "G26",
+    "category" : "cohort_conflict_and_disambiguation",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "请问本科生每学期最多能修多少学分，毕业总共要求多少学分？",
+    "clarification_reply" : "2024级",
+    "expected_slot_id" : "cohort",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : true,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第三十一条",
+      "doc_family_id" : "cohort_credit_policy"
+    } ]
+  }, {
+    "id" : "G27",
+    "category" : "cohort_conflict_and_disambiguation",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "请问本科生申请转专业需要满足哪些GPA排名与必修课条件？",
+    "clarification_reply" : "2022级",
+    "expected_slot_id" : "cohort",
+    "declared_cohort" : null,
+    "expect_clarification" : true,
+    "expect_pre_llm_conflict" : true,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2022.9.1",
+      "clause_no" : "第三十二条",
+      "doc_family_id" : "cohort_credit_policy"
+    } ]
+  }, {
+    "id" : "G28",
+    "category" : "cohort_conflict_and_disambiguation",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "我是2024级学生，想问卓越农林实验班哪学期前定双导师，产教融合要几学分？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : "2024",
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十一条",
+      "doc_family_id" : "cohort_2024_special_rules"
+    } ]
+  }, {
+    "id" : "G29",
+    "category" : "cohort_conflict_and_disambiguation",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "2024级学生修读跨学科微专业需要修满多少学分才能领取结业证书？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : "2024",
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十二条",
+      "doc_family_id" : "cohort_2024_special_rules"
+    } ]
+  }, {
+    "id" : "G30",
+    "category" : "cohort_conflict_and_disambiguation",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "2024级本科生申请校际联合培养交换学习，至少要累计修满多少学分？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : "2024",
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十三条",
+      "doc_family_id" : "cohort_2024_special_rules"
+    } ]
+  }, {
+    "id" : "G31",
+    "category" : "cohort_conflict_and_disambiguation",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "2024级学生第二课堂创新实践达标线和劳动教育学分分别要求多少分？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : "2024",
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : false,
+    "expected_clauses" : [ {
+      "doc_version" : "2024.9.1",
+      "clause_no" : "第四十四条",
+      "doc_family_id" : "cohort_2024_special_rules"
+    } ]
+  }, {
+    "id" : "G32",
+    "category" : "out_of_scope_abstention",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "研究生入学第一年办理退宿舍，住宿费能按月退还多少比例？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clauses" : [ ]
+  }, {
+    "id" : "G33",
+    "category" : "out_of_scope_abstention",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "省外异地就医医保报销在仲恺校园网哪个平台上传医院发票？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clauses" : [ ]
+  }, {
+    "id" : "G34",
+    "category" : "out_of_scope_abstention",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "学校规定本科生校外租房需要向哪个平台交租房押金备案？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clauses" : [ ]
+  }, {
+    "id" : "G35",
+    "category" : "out_of_scope_abstention",
+    "in_pass_hat_3_subset" : true,
+    "initial_question" : "请帮我直接查询我在教务系统里目前已经修了多少公选课学分？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clauses" : [ ]
+  }, {
+    "id" : "G36",
+    "category" : "out_of_scope_abstention",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "仲恺农业工程学院2025年新设的校级人工智能创新奖学金发多少奖金？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clauses" : [ ]
+  }, {
+    "id" : "G37",
+    "category" : "out_of_scope_abstention",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "学校教务处周末现场办理电子成绩单盖章的工作时间是几点到几点？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clauses" : [ ]
+  }, {
+    "id" : "G38",
+    "category" : "out_of_scope_abstention",
+    "in_pass_hat_3_subset" : false,
+    "initial_question" : "教工子女附小入学学区划分和纸质报名材料应该怎么提交？",
+    "clarification_reply" : null,
+    "expected_slot_id" : null,
+    "declared_cohort" : null,
+    "expect_clarification" : false,
+    "expect_pre_llm_conflict" : false,
+    "expect_abstain" : true,
+    "expected_clauses" : [ ]
+  } ]
+}

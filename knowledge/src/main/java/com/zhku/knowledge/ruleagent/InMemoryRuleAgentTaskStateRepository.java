@@ -151,8 +151,34 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
             String tokenUsageJson,
             String detailJson,
             Instant now) {
+        return completeExecution(
+                taskId, expectedRunId, claimedDbVersion, targetStatus, snapshot,
+                continuationToken, waitingExpiresAt, clarificationCount, totalModelAttempts,
+                failureCode, traceId, latencyMs, tokenUsageJson, detailJson, now, List.of());
+    }
+
+    @Override
+    public boolean completeExecution(
+            UUID taskId,
+            UUID expectedRunId,
+            long claimedDbVersion,
+            DbTaskStatus targetStatus,
+            TaskSnapshot snapshot,
+            UUID continuationToken,
+            Instant waitingExpiresAt,
+            int clarificationCount,
+            int totalModelAttempts,
+            String failureCode,
+            String traceId,
+            long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant now,
+            List<RuleAgentRunner.SupplementaryAudit> preCompletionAudits) {
         String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
         long safeLatency = Math.max(0L, latencyMs);
+        List<RuleAgentRunner.SupplementaryAudit> safePreAudits =
+                preCompletionAudits == null ? List.of() : preCompletionAudits;
         synchronized (monitor) {
             TaskRecord row = tasks.get(taskId);
             if (row == null
@@ -173,9 +199,25 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                     row.runCount(), clarificationCount, totalModelAttempts, resolvedTrace,
                     failureCode, row.conditions(), snapshot, null, waitingExpiresAt, row.expiresAt());
             tasks.put(taskId, next);
+            for (RuleAgentRunner.SupplementaryAudit audit : safePreAudits) {
+                appendAudit(taskId, resolvedTrace, audit.eventType(), audit.fromStatus(),
+                        audit.toStatus(), audit.latencyMs(), audit.tokenUsageJson(),
+                        serializeMap(audit.detail()), now);
+            }
             appendAudit(taskId, resolvedTrace, "TASK_" + targetStatus.name(), DbTaskStatus.RUNNING.name(),
                     targetStatus.name(), safeLatency, tokenUsageJson, detailJson == null ? "{}" : detailJson, now);
             return true;
+        }
+    }
+
+    private static String serializeMap(Map<String, Object> detail) {
+        if (detail == null || detail.isEmpty()) {
+            return "{}";
+        }
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(detail);
+        } catch (Exception ex) {
+            return "{}";
         }
     }
 

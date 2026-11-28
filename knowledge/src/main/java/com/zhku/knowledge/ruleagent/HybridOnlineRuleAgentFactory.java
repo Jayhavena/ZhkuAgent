@@ -1,0 +1,62 @@
+package com.zhku.knowledge.ruleagent;
+
+import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Evidence;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ResultEnvelope;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Predicate;
+
+/**
+ * PR 3 在线混合检索查证工厂，实现 {@link RuleAgentTaskStore.Factory}，无缝接入 PR 1 异步短事务 CAS 状态机。
+ */
+public final class HybridOnlineRuleAgentFactory implements RuleAgentTaskStore.Factory {
+
+    private final HybridOnlineRuleAgentPipeline pipeline;
+    private final Predicate<Evidence> evidenceRevalidator;
+
+    public HybridOnlineRuleAgentFactory(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName
+    ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName, evidence -> true);
+    }
+
+    public HybridOnlineRuleAgentFactory(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            Predicate<Evidence> evidenceRevalidator
+    ) {
+        this.pipeline = new HybridOnlineRuleAgentPipeline(
+                retriever, chatClient, config, embeddingModelName, rerankModelName);
+        this.evidenceRevalidator = Objects.requireNonNull(evidenceRevalidator, "evidenceRevalidator 不能为空");
+    }
+
+    @Override
+    public RuleAgentTaskStore.Work open(Owner owner, UUID taskId) {
+        Objects.requireNonNull(owner, "owner 不能为空");
+        Objects.requireNonNull(taskId, "taskId 不能为空");
+        return new RuleAgentTaskStore.Work() {
+            @Override
+            public RuleAgentRunner.Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
+                return pipeline.run(context, input);
+            }
+
+            @Override
+            public boolean revalidate(ResultEnvelope previous) {
+                if (previous == null || previous.evidence() == null) {
+                    return false;
+                }
+                return previous.evidence().stream().allMatch(evidenceRevalidator);
+            }
+        };
+    }
+}

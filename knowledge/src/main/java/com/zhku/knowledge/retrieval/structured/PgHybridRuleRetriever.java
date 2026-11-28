@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *   <li>单路异常时优雅降级继续另一路并如实汇报 {@code vectorAvailable}/{@code lexicalAvailable}。</li>
  * </ul>
  */
-public final class PgHybridRuleRetriever {
+public final class PgHybridRuleRetriever implements RuleRetrievalPort {
 
     private static final Logger LOG = LoggerFactory.getLogger(PgHybridRuleRetriever.class);
     public static final int DEFAULT_RRF_K = 60;
@@ -99,22 +99,38 @@ public final class PgHybridRuleRetriever {
         this.options = Objects.requireNonNull(options, "options 不能为空");
     }
 
+    public record TimedRetrievalResult(
+            RuleRetrievalResult result,
+            long retrievalMs,
+            long rerankMs
+    ) {
+    }
+
     public RuleRetrievalResult retrieve(RuleRetrievalRequest request) {
+        return retrieveWithTelemetry(request).result();
+    }
+
+    /** Extract vector + lexical + RRF latency separated from external reranker latency for audit logs. */
+    public TimedRetrievalResult retrieveWithTelemetry(RuleRetrievalRequest request) {
         Objects.requireNonNull(request, "request 不能为空");
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("混合检索引擎严禁在外部数据库事务中运行，避免外调模型与重排拖死连接");
         }
 
         // 1. 先在事务之外计算查询向量；模型不可用或维度冲突时仅标记向量路降级，继续词法路。
+        long retrievalStartedNs = System.nanoTime();
         VectorOutcome vectorOutcome = retrieveVectorBranch(request);
         LexicalOutcome lexicalOutcome = retrieveLexicalBranch(request);
 
         List<RulePassage> fusedParents = fuseAndBacktrackParents(
                 vectorOutcome.chunkIds(), lexicalOutcome.chunkIds(), request.candidateLimit());
+        long retrievalMs = Math.max(0L, (System.nanoTime() - retrievalStartedNs) / 1_000_000L);
 
         // 2. 在无数据库事务上下文执行重排（未启用或超时自动降级回 RRF）。
+        long rerankStartedNs = System.nanoTime();
         RerankOutcome rerankOutcome = reranker.rerank(
                 request.query(), fusedParents, request.topK(), request.traceId());
+        long rerankMs = Math.max(0L, (System.nanoTime() - rerankStartedNs) / 1_000_000L);
 
         // 3. 在最终排序视图上做多版本冲突检测（topK=1 时回退融合候选，避免单条截断掩盖前二席竞争）。
         List<RulePassage> conflictCandidates = rerankOutcome.passages().size() >= 2
@@ -122,7 +138,7 @@ public final class PgHybridRuleRetriever {
                 : fusedParents;
         List<VersionConflict> conflicts = RuleVersionConflictDetector.detect(request, conflictCandidates);
 
-        return new RuleRetrievalResult(
+        RuleRetrievalResult result = new RuleRetrievalResult(
                 rerankOutcome.passages(),
                 conflicts,
                 vectorOutcome.available(),
@@ -131,6 +147,7 @@ public final class PgHybridRuleRetriever {
                 rerankOutcome.degraded(),
                 rerankOutcome.fallbackReason()
         );
+        return new TimedRetrievalResult(result, retrievalMs, rerankMs);
     }
 
     private VectorOutcome retrieveVectorBranch(RuleRetrievalRequest request) {
