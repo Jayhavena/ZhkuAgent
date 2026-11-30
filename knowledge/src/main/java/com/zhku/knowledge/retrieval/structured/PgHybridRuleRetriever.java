@@ -99,11 +99,57 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         this.options = Objects.requireNonNull(options, "options 不能为空");
     }
 
+    /** 父条款维度的原始双路分值（同一父条款命中多个子切片时保留最小余弦距离与最高词法得分）。 */
+    public record CandidateScore(Double cosineDistance, Double lexicalScore) {
+    }
+
+    /**
+     * 检索全链路细分遥测：在不修改 {@link RuleRetrievalResult} 外部契约的前提下，
+     * 透传子阶段耗时、各路候选规模、实际生效模型、Embedding/Rerank Token 与原始得分给审计落库。
+     */
+    public record RetrievalTelemetry(
+            long embeddingMs,
+            long vectorSqlMs,
+            long lexicalSqlMs,
+            long rrfParentMs,
+            long conflictDetectMs,
+            int vectorCandidateCount,
+            int lexicalCandidateCount,
+            int fusedParentCount,
+            String embeddingModel,
+            int embeddingPromptTokens,
+            int embeddingTotalTokens,
+            String rerankModel,
+            int rerankPromptTokens,
+            int rerankCompletionTokens,
+            int rerankTotalTokens,
+            Map<UUID, CandidateScore> candidateScores
+    ) {
+        public static final RetrievalTelemetry EMPTY = new RetrievalTelemetry(
+                0L, 0L, 0L, 0L, 0L,
+                0, 0, 0,
+                null, 0, 0,
+                null, 0, 0, 0,
+                Map.of());
+
+        public RetrievalTelemetry {
+            candidateScores = candidateScores == null ? Map.of() : Map.copyOf(candidateScores);
+        }
+    }
+
     public record TimedRetrievalResult(
             RuleRetrievalResult result,
             long retrievalMs,
-            long rerankMs
+            long rerankMs,
+            RetrievalTelemetry telemetry
     ) {
+        public TimedRetrievalResult(RuleRetrievalResult result, long retrievalMs, long rerankMs) {
+            this(result, retrievalMs, rerankMs, RetrievalTelemetry.EMPTY);
+        }
+
+        public TimedRetrievalResult {
+            telemetry = telemetry == null ? RetrievalTelemetry.EMPTY : telemetry;
+        }
     }
 
     public RuleRetrievalResult retrieve(RuleRetrievalRequest request) {
@@ -122,21 +168,41 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         VectorOutcome vectorOutcome = retrieveVectorBranch(request);
         LexicalOutcome lexicalOutcome = retrieveLexicalBranch(request);
 
-        List<RulePassage> fusedParents = fuseAndBacktrackParents(
-                vectorOutcome.chunkIds(), lexicalOutcome.chunkIds(), request.candidateLimit());
-        long retrievalMs = Math.max(0L, (System.nanoTime() - retrievalStartedNs) / 1_000_000L);
+        long rrfStartedNs = System.nanoTime();
+        FusionOutcome fusion = fuseAndBacktrackParents(
+                vectorOutcome.matches(), lexicalOutcome.matches(), request.candidateLimit());
+        long rrfParentMs = elapsedMs(rrfStartedNs);
+        List<RulePassage> fusedParents = fusion.passages();
+        long retrievalMs = elapsedMs(retrievalStartedNs);
 
-        // 2. 在无数据库事务上下文执行重排（未启用或超时自动降级回 RRF）。
+        // 2. 在无数据库事务上下文执行重排（未启用或超时自动降级回 RRF），并透传实际生效模型与 Token 用量。
         long rerankStartedNs = System.nanoTime();
-        RerankOutcome rerankOutcome = reranker.rerank(
-                request.query(), fusedParents, request.topK(), request.traceId());
-        long rerankMs = Math.max(0L, (System.nanoTime() - rerankStartedNs) / 1_000_000L);
+        RerankOutcome rerankOutcome;
+        String actualRerankModel = null;
+        int rerankPromptTokens = 0;
+        int rerankCompletionTokens = 0;
+        int rerankTotalTokens = 0;
+        if (reranker instanceof DashScopeHttpRulePassageReranker dashReranker) {
+            DashScopeHttpRulePassageReranker.DetailedRerankOutcome detailed = dashReranker.rerankWithUsage(
+                    request.query(), fusedParents, request.topK(), request.traceId());
+            rerankOutcome = detailed.outcome();
+            actualRerankModel = detailed.actualModel();
+            rerankPromptTokens = detailed.usage().promptTokens();
+            rerankCompletionTokens = detailed.usage().completionTokens();
+            rerankTotalTokens = detailed.usage().totalTokens();
+        } else {
+            rerankOutcome = reranker.rerank(
+                    request.query(), fusedParents, request.topK(), request.traceId());
+        }
+        long rerankMs = elapsedMs(rerankStartedNs);
 
         // 3. 在最终排序视图上做多版本冲突检测（topK=1 时回退融合候选，避免单条截断掩盖前二席竞争）。
+        long conflictStartedNs = System.nanoTime();
         List<RulePassage> conflictCandidates = rerankOutcome.passages().size() >= 2
                 ? rerankOutcome.passages()
                 : fusedParents;
         List<VersionConflict> conflicts = RuleVersionConflictDetector.detect(request, conflictCandidates);
+        long conflictDetectMs = elapsedMs(conflictStartedNs);
 
         RuleRetrievalResult result = new RuleRetrievalResult(
                 rerankOutcome.passages(),
@@ -147,33 +213,73 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 rerankOutcome.degraded(),
                 rerankOutcome.fallbackReason()
         );
-        return new TimedRetrievalResult(result, retrievalMs, rerankMs);
+        RetrievalTelemetry telemetry = new RetrievalTelemetry(
+                vectorOutcome.embeddingMs(),
+                vectorOutcome.vectorSqlMs(),
+                lexicalOutcome.lexicalSqlMs(),
+                rrfParentMs,
+                conflictDetectMs,
+                vectorOutcome.matches().size(),
+                lexicalOutcome.matches().size(),
+                fusedParents.size(),
+                vectorOutcome.embeddingModel(),
+                vectorOutcome.embeddingPromptTokens(),
+                vectorOutcome.embeddingTotalTokens(),
+                actualRerankModel,
+                rerankPromptTokens,
+                rerankCompletionTokens,
+                rerankTotalTokens,
+                fusion.scoresByParent()
+        );
+        return new TimedRetrievalResult(result, retrievalMs, rerankMs, telemetry);
     }
 
     private VectorOutcome retrieveVectorBranch(RuleRetrievalRequest request) {
         if (!options.vectorEnabled() || embeddingClient == null) {
-            return new VectorOutcome(false, List.of());
+            return VectorOutcome.unavailable(0L, null, 0, 0);
         }
-        int declaredDimensions;
+        long embeddingMs = 0L;
+        String embeddingModel = null;
+        int embeddingPromptTokens = 0;
+        int embeddingTotalTokens = 0;
         try {
-            declaredDimensions = queryActiveProfileDimensions();
+            int declaredDimensions = queryActiveProfileDimensions();
             if (embeddingClient.dimensions() != declaredDimensions) {
                 LOG.warn("向量路已降级（profile 维度={}，客户端维度={}）: trace_id={}",
                         declaredDimensions, embeddingClient.dimensions(), request.traceId());
-                return new VectorOutcome(false, List.of());
+                return VectorOutcome.unavailable(0L, null, 0, 0);
             }
-            float[] queryVector = embeddingClient.embed(request.query());
+            float[] queryVector;
+            if (embeddingClient instanceof DashScopeHttpEmbeddingClient dashEmbed) {
+                DashScopeHttpEmbeddingClient.EmbeddingVectorResult vecResult =
+                        dashEmbed.embedWithUsage(request.query());
+                queryVector = vecResult.vector();
+                embeddingModel = dashEmbed.model();
+                if (vecResult.usage() != null) {
+                    embeddingMs = Math.max(0L, vecResult.usage().latencyMs());
+                    embeddingPromptTokens = Math.max(0, vecResult.usage().promptTokens());
+                    embeddingTotalTokens = Math.max(0, vecResult.usage().totalTokens());
+                }
+            } else {
+                long embedStartedNs = System.nanoTime();
+                queryVector = embeddingClient.embed(request.query());
+                embeddingMs = elapsedMs(embedStartedNs);
+            }
             if (queryVector == null || queryVector.length != declaredDimensions) {
                 LOG.warn("向量路已降级（查询向量长度不匹配）: trace_id={}", request.traceId());
-                return new VectorOutcome(false, List.of());
+                return VectorOutcome.unavailable(embeddingMs, embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
             }
-            List<UUID> rankedIds = queryVectorMatches(
+            long vectorSqlStartedNs = System.nanoTime();
+            List<ScoredMatch> rankedMatches = queryVectorMatches(
                     request, JdbcStructuredRuleIngestor.toVectorLiteral(queryVector), declaredDimensions);
-            return new VectorOutcome(true, rankedIds);
+            long vectorSqlMs = elapsedMs(vectorSqlStartedNs);
+            return new VectorOutcome(
+                    true, rankedMatches, embeddingMs, vectorSqlMs,
+                    embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
         } catch (SQLException | RuntimeException ex) {
             LOG.warn("向量路检索失败已降级: trace_id={}, error={}",
                     request.traceId(), ex.getClass().getSimpleName());
-            return new VectorOutcome(false, List.of());
+            return VectorOutcome.unavailable(embeddingMs, embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
         }
     }
 
@@ -194,7 +300,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         }
     }
 
-    private List<UUID> queryVectorMatches(
+    private List<ScoredMatch> queryVectorMatches(
             RuleRetrievalRequest request, String vectorLiteral, int declaredDimensions) throws SQLException {
         boolean useTyped1024 = declaredDimensions == TYPED_HNSW_DIMENSIONS;
         int innerLimit = Math.max(request.candidateLimit() * 2, 24);
@@ -204,7 +310,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         String notNullCol = useTyped1024 ? "entry.embedding_1024 IS NOT NULL" : "entry.embedding IS NOT NULL";
 
         String sql = """
-                SELECT hnsw_candidates.chunk_id
+                SELECT hnsw_candidates.chunk_id, hnsw_candidates.cosine_distance
                 FROM (
                     SELECT entry.chunk_id, (%s) AS cosine_distance
                     FROM retrieval_index_entry entry
@@ -265,14 +371,17 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                     ps.setInt(8, innerLimit);
                     ps.setInt(9, request.candidateLimit());
 
-                    List<UUID> chunkIds = new ArrayList<>();
+                    List<ScoredMatch> matches = new ArrayList<>();
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
-                            chunkIds.add(rs.getObject("chunk_id", UUID.class));
+                            double dist = rs.getDouble("cosine_distance");
+                            matches.add(new ScoredMatch(
+                                    rs.getObject("chunk_id", UUID.class),
+                                    rs.wasNull() || Double.isNaN(dist) || Double.isInfinite(dist) ? null : dist));
                         }
                     }
                     connection.commit();
-                    return chunkIds;
+                    return matches;
                 }
             } catch (SQLException | RuntimeException ex) {
                 connection.rollback();
@@ -286,7 +395,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
 
     private LexicalOutcome retrieveLexicalBranch(RuleRetrievalRequest request) {
         if (!options.lexicalEnabled()) {
-            return new LexicalOutcome(false, List.of());
+            return new LexicalOutcome(false, List.of(), 0L);
         }
         String normalizedQuery = AcademicLexicalTokenizer.normalizeText(request.query());
         String clauseNo = AcademicLexicalTokenizer.extractClauseNo(normalizedQuery).orElse(null);
@@ -295,7 +404,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         String focusAndTsQuery = AcademicLexicalTokenizer.toFocusTsQueryAndExpression(normalizedQuery).orElse(null);
 
         if (clauseNo == null && broadTsQuery == null && normalizedQuery.isBlank()) {
-            return new LexicalOutcome(true, List.of());
+            return new LexicalOutcome(true, List.of(), 0L);
         }
 
         String sql = """
@@ -333,6 +442,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 LIMIT ?
                 """;
 
+        long lexicalSqlStartedNs = System.nanoTime();
         try (Connection connection = dataSource.getConnection()) {
             boolean origAutoCommit = connection.getAutoCommit();
             boolean origReadOnly = connection.isReadOnly();
@@ -363,14 +473,17 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                     ps.setString(18, normalizedQuery);
                     ps.setInt(19, request.candidateLimit());
 
-                    List<UUID> chunkIds = new ArrayList<>();
+                    List<ScoredMatch> matches = new ArrayList<>();
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
-                            chunkIds.add(rs.getObject("chunk_id", UUID.class));
+                            double score = rs.getDouble("lexical_score");
+                            matches.add(new ScoredMatch(
+                                    rs.getObject("chunk_id", UUID.class),
+                                    rs.wasNull() || Double.isNaN(score) || Double.isInfinite(score) ? null : score));
                         }
                     }
                     connection.commit();
-                    return new LexicalOutcome(true, chunkIds);
+                    return new LexicalOutcome(true, matches, elapsedMs(lexicalSqlStartedNs));
                 }
             } catch (SQLException | RuntimeException ex) {
                 connection.rollback();
@@ -381,24 +494,25 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
             }
         } catch (SQLException ex) {
             LOG.warn("词法路检索失败已降级: trace_id={}, error={}", request.traceId(), ex.getClass().getSimpleName());
-            return new LexicalOutcome(false, List.of());
+            return new LexicalOutcome(false, List.of(), elapsedMs(lexicalSqlStartedNs));
         }
     }
 
-    private List<RulePassage> fuseAndBacktrackParents(
-            List<UUID> vectorRankedIds, List<UUID> lexicalRankedIds, int maxParents) {
+    private FusionOutcome fuseAndBacktrackParents(
+            List<ScoredMatch> vectorMatches, List<ScoredMatch> lexicalMatches, int maxParents) {
         Map<UUID, FusedRank> fusedByLeaf = new LinkedHashMap<>();
-        accumulateRanks(fusedByLeaf, vectorRankedIds, true);
-        accumulateRanks(fusedByLeaf, lexicalRankedIds, false);
+        accumulateRanks(fusedByLeaf, vectorMatches, true);
+        accumulateRanks(fusedByLeaf, lexicalMatches, false);
 
         if (fusedByLeaf.isEmpty()) {
-            return List.of();
+            return new FusionOutcome(List.of(), Map.of());
         }
 
         Map<UUID, ResolvedRow> resolvedByLeaf = loadLeafAndParentRows(List.copyOf(fusedByLeaf.keySet()));
 
-        // 子切片命中的同父节点兄弟切片按最高 RRF 折叠回同一完整父条款，同时保留最优分路名次。
+        // 子切片命中的同父节点兄弟切片按最高 RRF 折叠回同一完整父条款，同时保留最优分路名次与原始得分。
         Map<UUID, RulePassage> collapsedByParent = new LinkedHashMap<>();
+        Map<UUID, CandidateScore> scoresByParent = new LinkedHashMap<>();
         for (Map.Entry<UUID, FusedRank> entry : fusedByLeaf.entrySet()) {
             UUID leafId = entry.getKey();
             ResolvedRow row = resolvedByLeaf.get(leafId);
@@ -428,27 +542,48 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
             );
 
             collapsedByParent.merge(row.parentId(), candidate, PgHybridRuleRetriever::mergeSiblingPassages);
+            scoresByParent.merge(
+                    row.parentId(),
+                    new CandidateScore(rank.cosineDistance(), rank.lexicalScore()),
+                    PgHybridRuleRetriever::mergeCandidateScores);
         }
 
         List<RulePassage> ordered = new ArrayList<>(collapsedByParent.values());
         ordered.sort(Comparator.comparingDouble(RulePassage::rrfScore).reversed()
                 .thenComparing(RulePassage::chunkId));
-        return ordered.stream().limit(maxParents).toList();
+        List<RulePassage> limited = ordered.stream().limit(maxParents).toList();
+        Map<UUID, CandidateScore> retainedScores = new LinkedHashMap<>(limited.size());
+        for (RulePassage p : limited) {
+            CandidateScore score = scoresByParent.get(p.chunkId());
+            if (score != null) {
+                retainedScores.put(p.chunkId(), score);
+            }
+        }
+        return new FusionOutcome(limited, retainedScores);
     }
 
-    private void accumulateRanks(Map<UUID, FusedRank> target, List<UUID> rankedIds, boolean vector) {
-        for (int i = 0; i < rankedIds.size(); i++) {
-            UUID id = rankedIds.get(i);
+    private void accumulateRanks(Map<UUID, FusedRank> target, List<ScoredMatch> rankedMatches, boolean vector) {
+        for (int i = 0; i < rankedMatches.size(); i++) {
+            ScoredMatch match = rankedMatches.get(i);
+            UUID id = match.chunkId();
             int rank = i + 1;
             double delta = 1.0 / (rrfK + rank);
             FusedRank current = target.computeIfAbsent(id, ignored -> new FusedRank());
             current.rrfScore += delta;
             if (vector) {
                 current.vectorRank = current.vectorRank == null ? rank : Math.min(current.vectorRank, rank);
+                current.cosineDistance = minNullableDouble(current.cosineDistance, match.score());
             } else {
                 current.lexicalRank = current.lexicalRank == null ? rank : Math.min(current.lexicalRank, rank);
+                current.lexicalScore = maxNullableDouble(current.lexicalScore, match.score());
             }
         }
+    }
+
+    private static CandidateScore mergeCandidateScores(CandidateScore first, CandidateScore second) {
+        return new CandidateScore(
+                minNullableDouble(first.cosineDistance(), second.cosineDistance()),
+                maxNullableDouble(first.lexicalScore(), second.lexicalScore()));
     }
 
     private static RulePassage mergeSiblingPassages(RulePassage first, RulePassage second) {
@@ -567,16 +702,59 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         return Math.min(a, b);
     }
 
-    private record VectorOutcome(boolean available, List<UUID> chunkIds) {
+    private static long elapsedMs(long startedNs) {
+        return Math.max(0L, (System.nanoTime() - startedNs) / 1_000_000L);
     }
 
-    private record LexicalOutcome(boolean available, List<UUID> chunkIds) {
+    private static Double minNullableDouble(Double a, Double b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return Math.min(a, b);
+    }
+
+    private static Double maxNullableDouble(Double a, Double b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return Math.max(a, b);
+    }
+
+    private record ScoredMatch(UUID chunkId, Double score) {
+    }
+
+    private record VectorOutcome(
+            boolean available,
+            List<ScoredMatch> matches,
+            long embeddingMs,
+            long vectorSqlMs,
+            String embeddingModel,
+            int embeddingPromptTokens,
+            int embeddingTotalTokens
+    ) {
+        static VectorOutcome unavailable(long embeddingMs, String model, int promptTokens, int totalTokens) {
+            return new VectorOutcome(false, List.of(), embeddingMs, 0L, model, promptTokens, totalTokens);
+        }
+    }
+
+    private record LexicalOutcome(boolean available, List<ScoredMatch> matches, long lexicalSqlMs) {
+    }
+
+    private record FusionOutcome(List<RulePassage> passages, Map<UUID, CandidateScore> scoresByParent) {
     }
 
     private static final class FusedRank {
         double rrfScore;
         Integer vectorRank;
         Integer lexicalRank;
+        Double cosineDistance;
+        Double lexicalScore;
 
         double rrfScore() {
             return rrfScore;
@@ -588,6 +766,14 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
 
         Integer lexicalRank() {
             return lexicalRank;
+        }
+
+        Double cosineDistance() {
+            return cosineDistance;
+        }
+
+        Double lexicalScore() {
+            return lexicalScore;
         }
     }
 

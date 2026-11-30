@@ -164,13 +164,17 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
                 throw new ChatClientException(ErrorKind.INVALID_RESPONSE, "对话响应 message.content 为空");
             }
             String finishReason = first.path("finish_reason").asText("");
-            String modelName = root.path("model").asText(config.model());
-            if (modelName == null || modelName.isBlank()) {
+            String modelName = root.path("model").asText("").strip();
+            if (modelName.isEmpty()) {
                 modelName = config.model();
             }
             JsonNode usageNode = root.path("usage");
-            int promptTokens = Math.max(0, usageNode.path("prompt_tokens").asInt(0));
-            int completionTokens = Math.max(0, usageNode.path("completion_tokens").asInt(0));
+            int promptTokens = usageNode.has("prompt_tokens")
+                    ? Math.max(0, usageNode.path("prompt_tokens").asInt(0))
+                    : Math.max(0, usageNode.path("input_tokens").asInt(0));
+            int completionTokens = usageNode.has("completion_tokens")
+                    ? Math.max(0, usageNode.path("completion_tokens").asInt(0))
+                    : Math.max(0, usageNode.path("output_tokens").asInt(0));
             int totalTokens = Math.max(promptTokens + completionTokens, usageNode.path("total_tokens").asInt(0));
             return new ChatResponse(
                     content,

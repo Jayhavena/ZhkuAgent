@@ -70,8 +70,41 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
                 .build();
     }
 
+    public record RerankUsage(int promptTokens, int completionTokens, int totalTokens) {
+        public static final RerankUsage ZERO = new RerankUsage(0, 0, 0);
+    }
+
+    /**
+     * 扩展重排返回：保留 {@link RerankOutcome} 兼容契约的同时，把当次实际生效模型名（主模型或冷却切换后的备选模型）
+     * 与响应 {@code usage} Token 明细透传给检索引擎与审计账本，避免改动受限接口 {@link RulePassageReranker}。
+     */
+    public record DetailedRerankOutcome(
+            RerankOutcome outcome,
+            String actualModel,
+            RerankUsage usage,
+            long latencyMs
+    ) {
+        public DetailedRerankOutcome {
+            Objects.requireNonNull(outcome, "outcome 不能为空");
+            usage = usage == null ? RerankUsage.ZERO : usage;
+            latencyMs = Math.max(0L, latencyMs);
+        }
+    }
+
+    public String configuredModel() {
+        return config.model();
+    }
+
+    public String fallbackModel() {
+        return config.fallbackModel();
+    }
+
     @Override
     public RerankOutcome rerank(String query, List<RulePassage> candidates, int topN, String traceId) {
+        return rerankWithUsage(query, candidates, topN, traceId).outcome();
+    }
+
+    public DetailedRerankOutcome rerankWithUsage(String query, List<RulePassage> candidates, int topN, String traceId) {
         Objects.requireNonNull(query, "query 不能为空");
         Objects.requireNonNull(candidates, "candidates 不能为空");
         if (topN < 1) {
@@ -81,11 +114,14 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
             throw new IllegalStateException("严禁在数据库事务内调用重排 HTTP 接口");
         }
 
+        long startedNs = System.nanoTime();
         int effectiveTopN = Math.min(topN, Math.min(config.topN(), Math.max(candidates.size(), 1)));
         List<RulePassage> fallbackTopN = candidates.stream().limit(effectiveTopN).toList();
 
         if (!config.enabled() || candidates.isEmpty()) {
-            return new RerankOutcome(fallbackTopN, false, false, null);
+            return new DetailedRerankOutcome(
+                    new RerankOutcome(fallbackTopN, false, false, null),
+                    null, RerankUsage.ZERO, elapsedMs(startedNs));
         }
 
         String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
@@ -93,7 +129,9 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
         if (apiKey == null || apiKey.isBlank()) {
             LOG.warn("百炼重排已降级回 RRF（未配置密钥环境变量 {}）: trace_id={}",
                     config.apiKeyEnvVar(), resolvedTrace);
-            return new RerankOutcome(fallbackTopN, false, true, "MISSING_API_KEY:" + config.apiKeyEnvVar());
+            return new DetailedRerankOutcome(
+                    new RerankOutcome(fallbackTopN, false, true, "MISSING_API_KEY:" + config.apiKeyEnvVar()),
+                    null, RerankUsage.ZERO, elapsedMs(startedNs));
         }
 
         String secondary = config.fallbackModel();
@@ -103,15 +141,21 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
             ModelCallResult secResult = callModel(
                     secondary, query, candidates, effectiveTopN, apiKey, resolvedTrace);
             if (secResult.success()) {
-                return new RerankOutcome(secResult.passages(), true, false, "FALLBACK_MODEL:" + secondary);
+                return new DetailedRerankOutcome(
+                        new RerankOutcome(secResult.passages(), true, false, "FALLBACK_MODEL:" + secondary),
+                        secResult.actualModel(), secResult.usage(), elapsedMs(startedNs));
             }
-            return new RerankOutcome(fallbackTopN, false, true, secResult.failureReason());
+            return new DetailedRerankOutcome(
+                    new RerankOutcome(fallbackTopN, false, true, secResult.failureReason()),
+                    null, RerankUsage.ZERO, elapsedMs(startedNs));
         }
 
         ModelCallResult primaryResult = callModel(
                 config.model(), query, candidates, effectiveTopN, apiKey, resolvedTrace);
         if (primaryResult.success()) {
-            return new RerankOutcome(primaryResult.passages(), true, false, null);
+            return new DetailedRerankOutcome(
+                    new RerankOutcome(primaryResult.passages(), true, false, null),
+                    primaryResult.actualModel(), primaryResult.usage(), elapsedMs(startedNs));
         }
 
         if (secondary != null && shouldFailoverToSecondary(primaryResult)) {
@@ -124,12 +168,18 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
             ModelCallResult secResult = callModel(
                     secondary, query, candidates, effectiveTopN, apiKey, resolvedTrace);
             if (secResult.success()) {
-                return new RerankOutcome(secResult.passages(), true, false, "FALLBACK_MODEL:" + secondary);
+                return new DetailedRerankOutcome(
+                        new RerankOutcome(secResult.passages(), true, false, "FALLBACK_MODEL:" + secondary),
+                        secResult.actualModel(), secResult.usage(), elapsedMs(startedNs));
             }
-            return new RerankOutcome(fallbackTopN, false, true, secResult.failureReason());
+            return new DetailedRerankOutcome(
+                    new RerankOutcome(fallbackTopN, false, true, secResult.failureReason()),
+                    null, RerankUsage.ZERO, elapsedMs(startedNs));
         }
 
-        return new RerankOutcome(fallbackTopN, false, true, primaryResult.failureReason());
+        return new DetailedRerankOutcome(
+                new RerankOutcome(fallbackTopN, false, true, primaryResult.failureReason()),
+                null, RerankUsage.ZERO, elapsedMs(startedNs));
     }
 
     private ModelCallResult callModel(
@@ -160,13 +210,13 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
                 return ModelCallResult.failed(response.statusCode(), "HTTP_" + response.statusCode());
             }
 
-            List<RulePassage> reranked = parseAndReorder(response.body(), candidates, effectiveTopN);
-            if (reranked.isEmpty()) {
+            ParsedRerankResponse parsed = parseResponse(response.body(), targetModel, candidates, effectiveTopN);
+            if (parsed.passages().isEmpty()) {
                 LOG.warn("百炼重排响应未包含有效结果已触发降级逻辑: trace_id={}, model={}",
                         resolvedTrace, targetModel);
                 return ModelCallResult.failed(200, "EMPTY_RESULTS");
             }
-            return ModelCallResult.succeeded(reranked);
+            return ModelCallResult.succeeded(parsed.passages(), parsed.actualModel(), parsed.usage());
         } catch (HttpTimeoutException timeout) {
             LOG.warn("百炼重排请求超时: trace_id={}, timeoutMs={}, model={}",
                     resolvedTrace, config.readTimeout().toMillis(), targetModel);
@@ -192,14 +242,24 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
                 || "EMPTY_RESULTS".equals(result.failureReason());
     }
 
-    private record ModelCallResult(boolean success, List<RulePassage> passages, int httpStatus, String failureReason) {
-        static ModelCallResult succeeded(List<RulePassage> passages) {
-            return new ModelCallResult(true, passages, 200, null);
+    private record ModelCallResult(
+            boolean success,
+            List<RulePassage> passages,
+            String actualModel,
+            RerankUsage usage,
+            int httpStatus,
+            String failureReason
+    ) {
+        static ModelCallResult succeeded(List<RulePassage> passages, String actualModel, RerankUsage usage) {
+            return new ModelCallResult(true, passages, actualModel, usage, 200, null);
         }
 
         static ModelCallResult failed(int httpStatus, String reason) {
-            return new ModelCallResult(false, List.of(), httpStatus, reason);
+            return new ModelCallResult(false, List.of(), null, RerankUsage.ZERO, httpStatus, reason);
         }
+    }
+
+    private record ParsedRerankResponse(List<RulePassage> passages, String actualModel, RerankUsage usage) {
     }
 
     private String buildRequestJson(
@@ -226,11 +286,18 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
         return JSON.writeValueAsString(payload);
     }
 
-    private List<RulePassage> parseAndReorder(String body, List<RulePassage> candidates, int topN) throws IOException {
+    private ParsedRerankResponse parseResponse(
+            String body, String requestedModel, List<RulePassage> candidates, int topN) throws IOException {
         JsonNode root = JSON.readTree(body);
+        String actualModel = root.path("model").asText("").strip();
+        if (actualModel.isEmpty()) {
+            actualModel = requestedModel;
+        }
+        RerankUsage usage = parseUsage(root.path("usage"));
+
         JsonNode resultsNode = root.has("results") ? root.path("results") : root.path("output").path("results");
         if (!resultsNode.isArray() || resultsNode.isEmpty()) {
-            return List.of();
+            return new ParsedRerankResponse(List.of(), actualModel, usage);
         }
 
         record ScoredIdx(int index, double score) {
@@ -252,7 +319,7 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
             parsed.add(new ScoredIdx(idx, score));
         }
         if (parsed.isEmpty()) {
-            return List.of();
+            return new ParsedRerankResponse(List.of(), actualModel, usage);
         }
 
         parsed.sort(Comparator.comparingDouble(ScoredIdx::score).reversed().thenComparingInt(ScoredIdx::index));
@@ -269,7 +336,36 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
                 break;
             }
         }
-        return reordered;
+        return new ParsedRerankResponse(reordered, actualModel, usage);
+    }
+
+    private static RerankUsage parseUsage(JsonNode usageNode) {
+        if (usageNode == null || !usageNode.isObject()) {
+            return RerankUsage.ZERO;
+        }
+        int prompt = firstNonNegativeInt(usageNode, "prompt_tokens", "input_tokens");
+        int completion = firstNonNegativeInt(usageNode, "completion_tokens", "output_tokens");
+        int total = firstNonNegativeInt(usageNode, "total_tokens");
+        int normalizedTotal = Math.max(prompt + completion, total);
+        // 百炼重排常仅返回 usage.total_tokens（重排无输出生成），归入 promptTokens 以保持 calls[] 口径一致。
+        if (prompt == 0 && completion == 0 && normalizedTotal > 0) {
+            prompt = normalizedTotal;
+        }
+        return new RerankUsage(prompt, completion, normalizedTotal);
+    }
+
+    private static int firstNonNegativeInt(JsonNode node, String... fieldNames) {
+        for (String name : fieldNames) {
+            JsonNode child = node.path(name);
+            if (child.isNumber()) {
+                return Math.max(0, child.asInt(0));
+            }
+        }
+        return 0;
+    }
+
+    private static long elapsedMs(long startedNs) {
+        return Math.max(0L, (System.nanoTime() - startedNs) / 1_000_000L);
     }
 
     private static String formatDocumentForRerank(RulePassage passage) {

@@ -297,6 +297,92 @@ class DashScopeHttpRulePassageRerankerTest {
         assertThat(bothFailed.passages()).containsExactlyElementsOf(rrfOrder);
     }
 
+    @Test
+    void rerankWithUsageExtractsTokensAndEffectiveModelAcrossPrimaryAndFailover() throws Exception {
+        // 1. 主模型成功（OpenAI 兼容仅返回 usage.total_tokens）
+        responseBody.set("""
+                {
+                  "id":"req-usage-1",
+                  "model":"qwen3.7-text-rerank",
+                  "usage":{"total_tokens":345},
+                  "results":[{"index":1,"relevance_score":0.95},{"index":0,"relevance_score":0.31}]
+                }
+                """);
+        var primaryConfig = new DashScopeRerankConfig(
+                true,
+                "http://127.0.0.1:" + port + "/compatible-api/v1/reranks",
+                "qwen3.7-text-rerank",
+                "DASHSCOPE_API_KEY",
+                2,
+                DashScopeRerankConfig.DEFAULT_INSTRUCT,
+                Duration.ofSeconds(1),
+                Duration.ofSeconds(1),
+                Protocol.OPENAI_COMPATIBLE,
+                "qwen3-rerank");
+        var reranker = new DashScopeHttpRulePassageReranker(
+                primaryConfig, Map.of("DASHSCOPE_API_KEY", DUMMY_KEY)::get);
+        List<RulePassage> rrfOrder = List.of(
+                passage("概述条款：选修课简介。", 0.032),
+                passage("第十八条 专业选修课可申请重修。", 0.030));
+
+        DashScopeHttpRulePassageReranker.DetailedRerankOutcome primary =
+                reranker.rerankWithUsage("专业选修课重修", rrfOrder, 2, "trace-usage-primary");
+        assertThat(primary.outcome().applied()).isTrue();
+        assertThat(primary.actualModel()).isEqualTo("qwen3.7-text-rerank");
+        assertThat(primary.usage().totalTokens()).isEqualTo(345);
+        assertThat(primary.usage().promptTokens()).isEqualTo(345);
+        assertThat(primary.usage().completionTokens()).isZero();
+
+        // 2. 主模型 403 自动切换备选模型 qwen3-rerank（返回 input_tokens / total_tokens）
+        server.stop(0);
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String model = JSON.readTree(body).path("model").asText();
+            int code = "qwen3-rerank".equals(model) ? 200 : 403;
+            String resp = code == 200
+                    ? "{\"usage\":{\"input_tokens\":210,\"output_tokens\":0,\"total_tokens\":210},"
+                            + "\"results\":[{\"index\":1,\"relevance_score\":0.92},{\"index\":0,\"relevance_score\":0.39}]}"
+                    : "{\"code\":\"AllocationQuota.FreeTierOnly\",\"message\":\"quota exhausted\"}";
+            byte[] bytes = resp.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(code, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+        port = server.getAddress().getPort();
+
+        var failoverConfig = new DashScopeRerankConfig(
+                true,
+                "http://127.0.0.1:" + port + "/compatible-api/v1/reranks",
+                "qwen3.7-text-rerank",
+                "DASHSCOPE_API_KEY",
+                2,
+                DashScopeRerankConfig.DEFAULT_INSTRUCT,
+                Duration.ofSeconds(1),
+                Duration.ofSeconds(1),
+                Protocol.OPENAI_COMPATIBLE,
+                "qwen3-rerank");
+        var failoverReranker = new DashScopeHttpRulePassageReranker(
+                failoverConfig,
+                Map.of("DASHSCOPE_API_KEY", DUMMY_KEY)::get,
+                Clock.fixed(Instant.parse("2026-11-30T09:00:00Z"), ZoneOffset.UTC));
+
+        DashScopeHttpRulePassageReranker.DetailedRerankOutcome switched =
+                failoverReranker.rerankWithUsage("专业选修课重修", rrfOrder, 2, "trace-usage-failover-1");
+        assertThat(switched.outcome().applied()).isTrue();
+        assertThat(switched.outcome().fallbackReason()).isEqualTo("FALLBACK_MODEL:qwen3-rerank");
+        assertThat(switched.actualModel()).isEqualTo("qwen3-rerank");
+        assertThat(switched.usage().promptTokens()).isEqualTo(210);
+        assertThat(switched.usage().totalTokens()).isEqualTo(210);
+
+        DashScopeHttpRulePassageReranker.DetailedRerankOutcome cooldownDirect =
+                failoverReranker.rerankWithUsage("专业选修课重修", rrfOrder, 2, "trace-usage-failover-2");
+        assertThat(cooldownDirect.actualModel()).isEqualTo("qwen3-rerank");
+        assertThat(cooldownDirect.usage().totalTokens()).isEqualTo(210);
+    }
+
     private static RulePassage passage(String content, double rrfScore) {
         UUID id = UUID.randomUUID();
         return new RulePassage(
