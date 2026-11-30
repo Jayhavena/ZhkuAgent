@@ -60,7 +60,7 @@ test('minimal student home centers one prompt and avoids a permanent evidence pa
   const html = await render(null, { role: 'USER' }, { question: '' })
   // 首页按 V3：一句话主张 + 直接提问的输入框 + 输入框内的自然语言提示 + 三条例题。
   assert.match(html, /校园规则，直接问。/)
-  assert.match(html, /自然语言提问即可/)
+  assert.doesNotMatch(html, /自然语言提问即可/)
   assert.match(html, /试试这样问/)
   assert.match(html, /class="composer composer--hero"/)
   assert.doesNotMatch(html, /original-panel/)
@@ -244,4 +244,63 @@ test('original eligibility change keeps the withdraw message without a retry but
   const html = await renderToString(app)
   assert.match(html, /原文资格或版本已变化/)
   assert.doesNotMatch(html, /重试原文/)
+})
+
+test('recent tasks render a collapsed counted header trigger only when records exist', async () => {
+  assert.doesNotMatch(await render(), /data-testid="recent-tasks"/)
+  const html = await render(null, { role: 'USER' }, {
+    busy: true,
+    recent: [{ taskId: 'a', preview: '题目摘要' }, { taskId: 'b' }],
+  })
+  assert.match(html, /data-testid="recent-trigger"[^>]*aria-expanded="false"[^>]*disabled/)
+  assert.match(html, /最近查证 <span class="recent-count">2<\/span>/)
+  assert.doesNotMatch(html, /题目摘要|仅恢复本标签页约/)
+})
+
+test('recent previews are memory-only and disappear on withdrawal, reload and identity change', async () => {
+  const { createControlledSession } = await import('../src/state/controlled-session.js')
+  const { createTaskHistory } = await import('../src/state/rule-task-history.js')
+  const { createRuleTaskWorkflow } = await import('../src/state/rule-task-workflow.js')
+  const snapshot = data.snapshots.find(row => row.name === 'complete').value
+  const { taskId, runId, turnId, version } = snapshot
+  const actor = { userId: taskId, role: 'USER' }
+  const session = createControlledSession()
+  session.state.actor = actor
+  const storage = new Map()
+  const history = createTaskHistory({ storage: () => ({
+    getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key),
+  }) })
+  let expired = false
+  const client = {
+    cancelResults() {},
+    create: async () => ({ taskId, runId, turnId, version, duplicate: false }),
+    snapshot: async () => { if (expired) throw { status: 409 }; return snapshot },
+  }
+  const makeFlow = (identity = session) => createRuleTaskWorkflow({ client, session: identity, history, schedule: () => 1, unschedule() {} })
+  const flow = makeFlow()
+  const question = '🔎abcdefghijklmnopq'
+  await flow.start(question)
+  assert.equal(flow.state.recent[0].preview, '🔎abcdefghijklmno')
+  assert.doesNotMatch([...storage.values()][0], /🔎|abcdefghij|question|preview|originalToken/)
+  flow.dispose()
+  const returned = makeFlow()
+  await returned.restoreLatest()
+  assert.equal(returned.state.recent[0].preview, '🔎abcdefghijklmno')
+  const reloadedSession = createControlledSession()
+  reloadedSession.state.actor = actor
+  const reloaded = makeFlow(reloadedSession)
+  await reloaded.restoreLatest()
+  assert.equal(reloaded.state.recent[0].preview, undefined)
+  reloaded.dispose()
+  expired = true
+  await returned.refresh()
+  assert.deepEqual(returned.state.recent, [])
+  expired = false
+  await returned.start(question)
+  session.clear('AUTH_EXPIRED')
+  session.state.actor = actor
+  await returned.restoreLatest()
+  assert.equal(returned.state.recent[0].preview, undefined)
+  returned.dispose()
 })

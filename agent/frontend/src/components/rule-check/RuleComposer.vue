@@ -9,9 +9,6 @@ const questionModel = computed({ get: () => props.question, set: value => emit('
   <form v-if="hero" class="composer composer--hero" @submit.prevent="$emit('submit')">
     <label class="visually-hidden" for="question-home">输入校园规则问题</label>
     <textarea id="question-home" v-model="questionModel" rows="2" maxlength="2048" required :disabled="disabled" placeholder="输入你的校园规则问题……" data-testid="question-home" @keydown.enter.exact.prevent="$emit('submit')"></textarea>
-    <!-- 提示文字放在输入框内部下方，和 V3 一致：让人一眼知道可以直接用自然语言提问。
-         首页底部只保留发送按钮，不再重复「校园规则查证」这句，避免与提示行挤在一起。 -->
-    <p class="input-hint">自然语言提问即可</p>
     <div class="composer-footer composer-footer--end">
       <button class="send-button" type="submit" aria-label="提交问题" data-testid="submit-question" :disabled="!question.trim() || disabled">{{ busy ? '…' : '↑' }}</button>
     </div>

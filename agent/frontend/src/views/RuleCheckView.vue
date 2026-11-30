@@ -346,22 +346,16 @@ watch(
 </script>
 
 <template>
-  <main ref="appEl" class="rule-app" :class="{ 'rule-app--conversation': hasConversation && student }">
-    <RuleHeader :actor="session.state.actor" :identity-busy="session.state.identityBusy" :can-ask-new="hasConversation && student" :new-question-disabled="authChecking || state.busy || !!state.pending || active" @logout="logout" @new-question="newQuestion" />
+  <main ref="appEl" class="rule-app za-shell" :class="{ 'rule-app--conversation': hasConversation && student }">
+    <RuleHeader :actor="session.state.actor" :identity-busy="session.state.identityBusy" :can-ask-new="hasConversation && student" :new-question-disabled="authChecking || state.busy || !!state.pending || active" :recent-tasks="student ? state.recent : []" :recent-disabled="state.busy || !!state.pending || active || session.state.identityBusy" @resume="flow.resume" @logout="logout" @new-question="newQuestion" />
 
-    <p v-if="student && state.error && !hasConversation" class="mode-notice" role="alert">{{ state.error }}</p>
-    <p v-if="student && modeError" class="mode-notice" role="status">{{ modeError }}</p>
+    <p v-if="student && state.error && !hasConversation" class="inline-status-notice" role="alert">{{ state.error }}</p>
+    <p v-if="student && modeError" class="inline-status-notice" role="status">{{ modeError }}</p>
 
-    <details v-if="student && state.recent?.length" class="mode-notice" data-testid="recent-tasks">
-      <summary>本标签页最近查证（最多 5 条）</summary>
-      <p>仅恢复本标签页约 15 分钟内的任务；退出或换账号会清除记录，不支持服务器重启或跨设备历史。</p>
-      <button v-for="(entry,index) in state.recent" :key="entry.taskId" type="button" class="text-button" :disabled="state.busy || !!state.pending || active" @click="flow.resume(entry.taskId)">恢复查证 {{ index + 1 }}</button>
-    </details>
-
-    <p v-if="httpFixture" class="mode-notice" role="note" data-testid="http-fixture-notice">
+    <p v-if="httpFixture" class="inline-status-notice" role="note" data-testid="http-fixture-notice">
       本机 HTTP FIXTURE 验收：身份、规则和答案均为合成测试数据，模型调用为零；不代表真实在线问答能力。
     </p>
-    <p v-if="simulated" class="mode-notice" role="note">
+    <p v-if="simulated" class="inline-status-notice" role="note">
       工程模拟：仅支持下方固定问题，不调用在线模型。示例：我这门选修课没过，能不能重修？可补充公共选修课或专业选修课；仅验证历史资料的查证流程。
     </p>
 

@@ -1,12 +1,24 @@
-import {reactive,watch} from 'vue'
+import {effectScope,reactive,watch} from 'vue'
 import {ruleTaskClient,validateAccepted} from '../api/rule-task.js'
 import {validateRuleAgentSnapshot} from '../api/rule-agent-contract.js'
 import {ruleCheckSession} from './rule-check-session.js'
 import {ruleTaskHistory} from './rule-task-history.js'
 
+const previewsBySession=new WeakMap()
+function sessionPreviews(session){
+  if(!previewsBySession.has(session)){
+    const previews=new Map()
+    // 账号页往返会卸载查证视图，摘要随身份而非视图存活，换代时立即清空。
+    effectScope(true).run(()=>watch(()=>session.state.epoch,()=>previews.clear(),{flush:'sync'}))
+    previewsBySession.set(session,previews)
+  }
+  return previewsBySession.get(session)
+}
+
 /** 本地只管理请求和显示；任务成功、资料缺失、取消退出均取服务端快照。 */
 export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckSession,history=ruleTaskHistory,keyFactory=()=>crypto.randomUUID(),schedule=(fn,ms)=>setTimeout(fn,ms),unschedule=id=>clearTimeout(id),now=()=>Date.now()}={}){
   const state=reactive({question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,polling:false,cancelRequested:false,error:'',original:null,originalBusy:false,originalError:'',originalToken:null,evidenceUnavailable:false,lastQuestion:'',recent:[]})
+  const previews=sessionPreviews(session)
   let generation=0,originalGeneration=0,timer=null,alive=true,deadline=0
   const usable=()=>alive&&!session.state.identityBusy&&session.state.actor?.role==='USER'
   const guard=()=>{const g=generation,e=session.state.epoch;return()=>alive&&g===generation&&e===session.state.epoch}
@@ -23,7 +35,14 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
   const stopReason=watch(()=>session.state.reason,reason=>{
     if(['LOGOUT','LOGOUT_UNCONFIRMED','IDENTITY_CHANGED','IDENTITY_CHANGED_ELSEWHERE'].includes(reason))history.clear()
   },{flush:'sync'})
-  function recent(){state.recent=usable()?history.list(session.state.actor.userId):[]}
+  function recent(){
+    if(!usable()){state.recent=[];return}
+    const entries=history.list(session.state.actor.userId)
+    // 仅对视图副本附加摘要，写入 history 的仍只有任务回执。
+    const retained=new Set(entries.map(entry=>entry.taskId))
+    for(const taskId of previews.keys())if(!retained.has(taskId))previews.delete(taskId)
+    state.recent=entries.map(entry=>({...entry,preview:previews.get(entry.taskId)}))
+  }
   function remember(ticket){if(!usable())return;history.remember(session.state.actor.userId,ticket);recent()}
   async function resume(taskId){
     if(!usable()||state.busy||state.pending||state.snapshot?.taskStatus==='ACTIVE')return
@@ -65,6 +84,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     validateAccepted(ticket)
     if(action!=='CREATE'&&state.ticket&&ticket.taskId!==state.ticket.taskId)throw new Error('BAD_RESPONSE')
     if(action==='MESSAGE'){closeOriginal();state.snapshot=null;state.cancelRequested=false}
+    if(action==='CREATE'&&state.question)previews.set(ticket.taskId,Array.from(state.question).slice(0,16).join(''))
     state.ticket=ticket;remember(ticket);state.pending=null;state.abandonedRequest=null;state.error='';state.originalError='';if(action==='CANCEL')state.cancelRequested=true
     deadline=now()+900000;queuePoll(0)
   }
@@ -99,6 +119,8 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
       }catch(error){
         if(current()&&originalRound===originalGeneration&&error.code!=='STALE_RESPONSE'){
           if([404,409].includes(error.status)){
+            previews.delete(state.ticket.taskId)
+            recent()
             closeOriginal()
             state.evidenceUnavailable=true
             state.error='依据资格或版本已变化，旧结果暂停展示；请重新查证。'
