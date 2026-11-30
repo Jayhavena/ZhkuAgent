@@ -1,3 +1,17 @@
+<script>
+const graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
+  : null
+
+// 只截断下拉菜单文案，恢复后仍能显示完整原题；按字素簇切分，避免拆断组合 emoji 或国旗序列。
+export function formatRecentPreview(preview, limit = 16) {
+  const graphemes = graphemeSegmenter
+    ? Array.from(graphemeSegmenter.segment(preview), part => part.segment)
+    : Array.from(preview)
+  return graphemes.length > limit ? graphemes.slice(0, limit).join('') + '…' : preview
+}
+</script>
+
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
@@ -12,6 +26,7 @@ const recentMenu = ref(null)
 const recentOpen = ref(false)
 const recentEntries = computed(() => (props.recentTasks || []).slice(0, 5))
 const time = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const previewLabel = preview => formatRecentPreview(preview)
 function resume(taskId) {
   recentOpen.value = false
   emit('resume', taskId)
@@ -67,8 +82,8 @@ onUnmounted(() => {
         <div v-if="recentOpen" id="recent-popover" class="recent-popover">
           <ul class="recent-list">
             <li v-for="entry in recentEntries" :key="entry.taskId">
-              <button type="button" class="recent-entry" :disabled="recentDisabled" @click="resume(entry.taskId)">
-                {{ entry.preview || '查证记录 · ' + time.format(entry.recordedAt) }}
+              <button type="button" class="recent-entry" :title="entry.preview" :disabled="recentDisabled" @click="resume(entry.taskId)">
+                {{ entry.preview ? previewLabel(entry.preview) : '查证记录 · ' + time.format(entry.recordedAt) }}
               </button>
             </li>
           </ul>
@@ -77,7 +92,7 @@ onUnmounted(() => {
       </div>
       <button v-if="canAskNew" class="header-button new-question-button" type="button" data-testid="new-question" :disabled="newQuestionDisabled" @click="$emit('new-question')">新提问</button>
       <div v-if="actor" ref="menu" class="identity-menu">
-        <button class="identity-button" type="button" data-testid="identity-button" :disabled="identityBusy" :aria-expanded="open ? 'true' : 'false'" aria-haspopup="dialog" :aria-label="'账号信息：' + roleLabel" @click="open = !open; recentOpen = false">
+        <button class="header-button identity-button" type="button" data-testid="identity-button" :disabled="identityBusy" :aria-expanded="open ? 'true' : 'false'" aria-haspopup="dialog" :aria-label="'账号信息：' + roleLabel" @click="open = !open; recentOpen = false">
           <span aria-hidden="true">{{ avatarText }}</span>
         </button>
         <div v-if="open" class="identity-popover" role="dialog" aria-label="当前身份">

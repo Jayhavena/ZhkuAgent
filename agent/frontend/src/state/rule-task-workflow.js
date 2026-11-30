@@ -8,7 +8,7 @@ const previewsBySession=new WeakMap()
 function sessionPreviews(session){
   if(!previewsBySession.has(session)){
     const previews=new Map()
-    // 账号页往返会卸载查证视图，摘要随身份而非视图存活，换代时立即清空。
+    // 账号页往返会卸载查证视图，原题只随当前身份留在内存中，换代时立即清空。
     effectScope(true).run(()=>watch(()=>session.state.epoch,()=>previews.clear(),{flush:'sync'}))
     previewsBySession.set(session,previews)
   }
@@ -38,7 +38,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
   function recent(){
     if(!usable()){state.recent=[];return}
     const entries=history.list(session.state.actor.userId)
-    // 仅对视图副本附加摘要，写入 history 的仍只有任务回执。
+    // 仅对视图副本附加原题，写入 history 的仍只有任务回执。
     const retained=new Set(entries.map(entry=>entry.taskId))
     for(const taskId of previews.keys())if(!retained.has(taskId))previews.delete(taskId)
     state.recent=entries.map(entry=>({...entry,preview:previews.get(entry.taskId)}))
@@ -84,7 +84,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     validateAccepted(ticket)
     if(action!=='CREATE'&&state.ticket&&ticket.taskId!==state.ticket.taskId)throw new Error('BAD_RESPONSE')
     if(action==='MESSAGE'){closeOriginal();state.snapshot=null;state.cancelRequested=false}
-    if(action==='CREATE'&&state.question)previews.set(ticket.taskId,Array.from(state.question).slice(0,16).join(''))
+    if(action==='CREATE'&&state.question)previews.set(ticket.taskId,state.question.trim())
     state.ticket=ticket;remember(ticket);state.pending=null;state.abandonedRequest=null;state.error='';state.originalError='';if(action==='CANCEL')state.cancelRequested=true
     deadline=now()+900000;queuePoll(0)
   }

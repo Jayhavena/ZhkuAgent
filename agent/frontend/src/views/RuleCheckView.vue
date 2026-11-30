@@ -39,6 +39,7 @@ const nextCondition = computed(() => result.value?.items.flatMap(item => item.cl
 const active = computed(() => !!state.ticket && (!state.snapshot || state.snapshot.taskStatus === 'ACTIVE'))
 const hasConversation = computed(() => !!state.question || !!state.ticket || !!state.pending)
 const waitingForClarification = computed(() => state.snapshot?.taskStatus === 'WAITING_USER')
+const hasClarificationForm = computed(() => waitingForClarification.value && !!nextCondition.value)
 const terminal = computed(() => ['RESOLVED', 'STOPPED', 'FAILED'].includes(state.snapshot?.taskStatus))
 const composerDisabled = computed(() => authChecking.value || session.state.identityBusy || state.busy || !!state.pending || active.value || waitingForClarification.value)
 
@@ -158,10 +159,8 @@ const evidenceRows = computed(() => {
   }))
 })
 const evidenceIndex = evidenceId => evidenceRows.value.find(row => row.evidence.id === evidenceId)?.index || 1
-// 选中某条依据时高亮并滚动定位；行内引用点击即定位到这里。
+// 只有点过行内引用才高亮对应依据，展开默认列表时各条依据保持同一层级。
 const selectedEvidenceId = ref('')
-const selectedEvidence = computed(() =>
-  evidenceRows.value.find(row => row.evidence.id === selectedEvidenceId.value) || evidenceRows.value[0] || null)
 // 汇总所有已发布主张（含标题主结论）的适用条件，忽略键顺序并保留首次出现顺序，
 // 避免多条主张共享相同条件时在页面中重复堆砌。
 const distinctConditions = computed(() => {
@@ -329,15 +328,18 @@ async function revealClarification() {
   if (!scroller || !panel) return
   const box = scroller.getBoundingClientRect()
   const rect = panel.getBoundingClientRect()
-  const margin = 8
-  if (rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1) return
+  // 滚动边缘有渐隐，确认操作需要进入完全可见的区域。
+  const scrollStyle = window.getComputedStyle(scroller)
+  const visibleTop = box.top + (parseFloat(scrollStyle.scrollPaddingTop) || 0)
+  const visibleBottom = box.bottom - (parseFloat(scrollStyle.scrollPaddingBottom) || 0)
+  if (rect.top >= visibleTop && rect.bottom <= visibleBottom) return
   // 只补足“操作区被裁掉”的那一段：滚太多会让问题标题和状态行一起离开视野。
-  const needed = rect.bottom - box.bottom + margin
-  const maxScroll = rect.top - box.top - margin
+  const needed = rect.bottom - visibleBottom
+  const maxScroll = rect.top - visibleTop
   scroller.scrollTop += Math.max(0, Math.min(needed, maxScroll))
 }
 watch(
-  () => waitingForClarification.value && !!nextCondition.value,
+  hasClarificationForm,
   active => { if (active) revealClarification() },
   { immediate: true, flush: 'post' }
 )
@@ -371,14 +373,14 @@ watch(
         <div class="conversation-scroll">
           <header class="question-bar" aria-label="本次提问">
             <span class="question-bar-label">查证问题</span>
-            <p class="question-bar-text" data-testid="question-heading">{{ displayQuestion }}</p>
+            <p class="question-bar-text" data-testid="question-heading" :title="displayQuestion">{{ displayQuestion }}</p>
             <span v-if="restoredTask && displayQuestion !== '已恢复的查证任务'" class="question-bar-tag">已恢复</span>
           </header>
 
-          <RuleAnswer v-model:choice="choice" :state="state" :result="result" :active="active" :identity-busy="session.state.identityBusy" :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle" :lead-claim="usesConclusionTitle ? leadClaim : null" :remaining-claims="remainingClaims" :claim-citations="claimCitations" :evidence-index="evidenceIndex" :distinct-conditions="distinctConditions" :evidence-rows="evidenceRows" :selected-evidence="selectedEvidence" :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure" :issue-labels="issueLabels" :waiting-for-clarification="waitingForClarification" :next-condition="nextCondition" :evidence-focus-token="evidenceFocusToken" @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending" @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify" @show-original="flow.openOriginal" @focus-evidence="focusEvidence" />
+          <RuleAnswer v-model:choice="choice" :state="state" :result="result" :active="active" :identity-busy="session.state.identityBusy" :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle" :lead-claim="usesConclusionTitle ? leadClaim : null" :remaining-claims="remainingClaims" :claim-citations="claimCitations" :evidence-index="evidenceIndex" :distinct-conditions="distinctConditions" :evidence-rows="evidenceRows" :selected-evidence-id="selectedEvidenceId" :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure" :issue-labels="issueLabels" :waiting-for-clarification="waitingForClarification" :next-condition="nextCondition" :evidence-focus-token="evidenceFocusToken" @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending" @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify" @show-original="flow.openOriginal" @focus-evidence="focusEvidence" />
         </div>
 
-        <RuleComposer v-model:question="question" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :terminal="terminal" @submit="submitQuestion" />
+        <RuleComposer v-if="!hasClarificationForm" v-model:question="question" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :evidence-unavailable="state.evidenceUnavailable" :terminal="terminal" @submit="submitQuestion" />
       </div>
 
       <RuleOriginal v-if="originalOpen" :state="state" :original-parts="originalParts" :original-link="originalLink" @close="flow.closeOriginal" @retry-original="retryOriginal" />

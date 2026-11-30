@@ -23,7 +23,7 @@ const props = defineProps([
   'evidenceIndex',
   'distinctConditions',
   'evidenceRows',
-  'selectedEvidence',
+  'selectedEvidenceId',
   'roleLabels',
   'evidenceFocusToken'
 ])
@@ -35,9 +35,16 @@ const gapKinds = new Set(['DATA_GAP', 'SCOPE_LIMIT', 'CONFLICT', 'CLARIFICATION'
 const issueTone = kind => gapKinds.has(kind) ? 'gap' : kind === 'PROCESSING_FAILURE' ? 'failure' : 'neutral'
 
 const hasClaims = computed(() => !!props.result?.items.some(item => item.claims.length))
+const hasClarificationForm = computed(() => props.waitingForClarification && !!props.nextCondition)
+const leadCitations = computed(() => props.leadClaim
+  ? props.claimCitations(props.leadClaim.item, props.leadClaim.claim)
+  : [])
+// 只有可操作表单实际显示时才省去重复澄清说明，恢复的旧结果仍需交代当轮限制。
 const allIssues = computed(() =>
   (props.result?.items || []).flatMap(item =>
-    item.issues.map(issue => ({ ...issue, key: item.id + ':' + issue.id }))
+    item.issues
+      .filter(issue => !hasClarificationForm.value || issue.kind !== 'CLARIFICATION')
+      .map(issue => ({ ...issue, key: item.id + ':' + issue.id }))
   )
 )
 const issuesSectionTone = computed(() => {
@@ -108,19 +115,14 @@ const hasRecoveryNotice = computed(() =>
           <span v-if="result.publishedVersion < state.snapshot.version" class="meta-tag">以下为上一轮已确认内容，本轮补充仍在处理。</span>
           <span v-if="state.snapshot.execution.mode === 'ENGINEERING_REPLAY'" class="meta-tag">{{ state.snapshot.execution.answerSource === 'SEALED_REPLAY' ? '工程回放使用已封存的响应，不代表在线模型能力。' : '当前为零模型工程验证，不代表在线模型能力。' }}</span>
         </div>
-        <h2 class="answer-title" data-testid="answer-title">{{ answerTitle }}</h2>
-        <!-- 标题承载首条结论，行内引用紧随标题呈现而不污染 answer-title 的纯结论文本。 -->
-        <p v-if="leadClaim && claimCitations(leadClaim.item, leadClaim.claim).length" class="answer-citation-row">
-          <button
-            v-for="evidence in claimCitations(leadClaim.item, leadClaim.claim)"
-            :key="evidence.id"
+        <!-- 无宽连接符与无空白拼接将角标紧贴句尾，避免单/双引用孤行掉落，且保持 answer-title 纯结论文本。 -->
+        <h2 class="answer-title"><span data-testid="answer-title">{{ answerTitle }}</span><template v-for="(evidence, idx) in leadCitations" :key="evidence.id">{{ idx === 0 || leadCitations.length === 2 ? '\u2060' : ' ' }}<button
             class="inline-ref"
             type="button"
             data-testid="inline-ref"
             :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：查看对应证据'"
             @click="$emit('focusEvidence', evidence.id)"
-          >依据 {{ evidenceIndex(evidence.id) }}</button>
-        </p>
+          >依据 {{ evidenceIndex(evidence.id) }}</button></template></h2>
       </header>
 
       <div v-if="distinctConditions.length" class="conditions-bar" data-testid="answer-conditions">
@@ -132,7 +134,7 @@ const hasRecoveryNotice = computed(() =>
 
       <!-- 需要澄清时先给选择控件：这是该状态唯一可执行的操作，放在说明之前避免用户以为无事可做。 -->
       <RuleClarification
-        v-if="waitingForClarification && nextCondition"
+        v-if="hasClarificationForm"
         :choice="choice"
         :next-condition="nextCondition"
         :busy="state.busy"
@@ -183,7 +185,7 @@ const hasRecoveryNotice = computed(() =>
       <!-- 零证据时不渲染任何空折叠面板；有依据时统一收拢至「依据与原文」。 -->
       <RuleEvidence
         v-if="evidenceRows.length"
-        :selected="selectedEvidence"
+        :selected-id="selectedEvidenceId"
         :rows="evidenceRows"
         :role-labels="roleLabels"
         :original-busy="state.originalBusy"

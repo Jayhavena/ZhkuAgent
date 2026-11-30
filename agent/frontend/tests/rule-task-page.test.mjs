@@ -28,8 +28,39 @@ test('HTTP fixture is disclosed before login and never represented as live model
   assert.doesNotMatch(await render(null,null),/本机 HTTP FIXTURE 验收/)
 })
 test('student login and navigation expose rules only',async()=>{const html=await render(null,null);assert.match(html,/登录规则查证/);assert.match(html,/href="\/rules"/);assert.doesNotMatch(html,/学分实验|通用助手实验|href="\/campus/)} )
-for(const row of data.snapshots)test(`student presents shared ${row.name}`,async()=>{const html=await render(row.value);for(const q of row.value.result?.items||[]){for(const c of q.claims)assert.ok(html.includes(c.text));for(const i of q.issues){assert.ok(html.includes(i.message));assert.ok(html.includes(i.nextStep))}}assert.doesNotMatch(html,/<details[^>]*open/);if(row.value.result?.claims?.length)assert.ok(html.indexOf('能确认')<html.indexOf('依据'))})
-test('partial answers, processing failure, missing data and replay have separate labels',async()=>{const labels={'partial-and-processing-failure':'处理未完成','honest-data-gap':'资料缺口','honest-unsupported-demand':'资料缺口','replay-not-covered':'回放未覆盖','partial-and-clarification':'需要补充条件'};for(const [name,label]of Object.entries(labels))assert.match(await render(data.snapshots.find(x=>x.name===name).value),new RegExp(label))})
+for (const { name, value } of data.snapshots) test(`student presents shared ${name}`, async () => {
+  const html = await render(value)
+  for (const item of value.result?.items || []) {
+    for (const claim of item.claims) assert.ok(html.includes(claim.text))
+    for (const issue of item.issues) {
+      // 只有活跃澄清表单接管该提示，恢复到 ACTIVE 的上一轮说明仍须可见。
+      const visible = name !== 'partial-and-clarification' || issue.kind !== 'CLARIFICATION'
+      assert.equal(html.includes(issue.message), visible, issue.message)
+      assert.equal(html.includes(issue.nextStep), visible, issue.nextStep)
+    }
+  }
+  assert.doesNotMatch(html, /<details[^>]*open/)
+  if (value.result?.claims?.length) assert.ok(html.indexOf('能确认') < html.indexOf('依据'))
+})
+test('partial answers, processing failure, missing data and replay have separate labels',async()=>{const labels={'partial-and-processing-failure':'处理未完成','honest-data-gap':'资料缺口','honest-unsupported-demand':'资料缺口','replay-not-covered':'回放未覆盖','resume-can-retain-previous-result':'需要补充条件'};for(const [name,label]of Object.entries(labels))assert.match(await render(data.snapshots.find(x=>x.name===name).value),new RegExp(label))})
+test('active clarification hides only the clarification issue in a mixed result', async () => {
+  const snapshot = structuredClone(data.snapshots.find(row => row.name === 'partial-and-clarification').value)
+  const issues = snapshot.result.items.find(item => item.issues.length).issues
+  const clarification = issues.find(issue => issue.kind === 'CLARIFICATION')
+  const otherKinds = ['DATA_GAP', 'PROCESSING_FAILURE', 'SCOPE_LIMIT', 'CONFLICT', 'REPLAY_MISS']
+  for (const kind of otherKinds) {
+    issues.push({ ...clarification, id: kind, kind, message: `合成提示 ${kind}`, nextStep: `合成下一步 ${kind}` })
+  }
+  const html = await render(snapshot)
+  assert.match(html, /data-testid="clarification-form"/)
+  assert.doesNotMatch(html, /需要补充条件/)
+  assert.ok(!html.includes(clarification.message))
+  assert.ok(!html.includes(clarification.nextStep))
+  for (const kind of otherKinds) {
+    assert.ok(html.includes(`合成提示 ${kind}`))
+    assert.ok(html.includes(`合成下一步 ${kind}`))
+  }
+})
 test('identity uncertainty and task receipt uncertainty provide explicit recovery',async()=>{assert.match(await render(null,{role:'USER'},{pending:{action:'CREATE'},error:'受理结果尚未确认'}),/查询原请求/);assert.match(await render(null,{role:'USER'},{ticket:{taskId:'x'},error:'任务查询未确认'}),/继续查询/);assert.doesNotMatch(await render(null,{role:'MAINTAINER'}),/<textarea/)} )
 test('rules are escaped and only related evidence is rendered after explanations',async()=>{const s=structuredClone(data.snapshots[0].value);s.result.items[0].claims[0].text='<script>evil()</script>';const html=await render(s);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);assert.ok(html.indexOf('能确认')<html.indexOf('依据与原文'))})
 
@@ -78,6 +109,7 @@ test('answer renders one merged collapsed evidence fold and keeps original hidde
   assert.match(html, /依据与原文（1 条）/)
   assert.match(html, /data-testid="evidence-audit"/)
   assert.match(html, /校验详情/)
+  assert.doesNotMatch(html, /evidence-panel--selected/)
   assert.doesNotMatch(html, /<details[^>]*\sopen/)
   assert.doesNotMatch(html, /class="original-panel"/)
 })
@@ -111,9 +143,17 @@ test('conversation keeps composer in a bottom dock and scrolls only the answer a
   assert.match(complete, /class="composer composer--bottom"/)
   assert.match(complete, /class="composer-note"/)
   assert.match(complete, /新问题将独立查证，不会自动沿用上一题条件。/)
-  const waiting = await render(data.snapshots.find(x => x.name === 'partial-and-clarification').value)
-  assert.match(waiting, /请先完成上方澄清，或改问其他问题。/)
-  assert.match(waiting, /<textarea[^>]*id="question-next"[^>]*disabled/)
+  const waitingSnapshot = data.snapshots.find(x => x.name === 'partial-and-clarification').value
+  const waiting = await render(waitingSnapshot)
+  assert.match(waiting, /data-testid="clarification-form"/)
+  assert.match(waiting, /改问其他问题/)
+  assert.doesNotMatch(waiting, /class="composer-bottom"|id="question-next"|class="composer-note"/)
+  assert.match(waiting, /不替代学校部门的正式认定或办理。/)
+  const withoutCondition = structuredClone(waitingSnapshot)
+  for (const item of withoutCondition.result.items) item.clarification = []
+  const fallback = await render(withoutCondition)
+  assert.match(fallback, /<textarea[^>]*id="question-next"[^>]*disabled/)
+  assert.match(fallback, /需要补充条件/)
 })
 
 test('evidence gaps carry a warm next-step accent while processing failure stays distinct', async () => {
@@ -162,6 +202,10 @@ test('conclusion-first: the published claim doubles as the answer title and is n
   const title = html.indexOf('data-testid="answer-title"')
   assert.ok(title > -1)
   assert.ok(html.indexOf(claim.text) > title, '结论句应出现在标题位置')
+  const heading = html.match(/<h2 class="answer-title">([\s\S]*?)<\/h2>/)?.[1]
+  assert.ok(heading, '缺少语义结论标题')
+  assert.equal(heading.match(/<span data-testid="answer-title">([^<]+)<\/span>/)?.[1], claim.text)
+  assert.match(heading.replace(/<!--.*?-->/g, ''), /<\/span>\u2060<button[^>]*data-testid="inline-ref"/)
   // 同一句话只出现一次：标题已承载首条结论。
   assert.equal(html.split(claim.text).length - 1, 1)
 })
@@ -295,6 +339,21 @@ test('original panel collapses unknown items by default and preserves safe link 
     original: { ...safeOriginal, safeSourceUrl: 'javascript:alert(1)' }
   })
   assert.doesNotMatch(unsafeHtml, /data-testid="original-link"/)
+
+  const longMetaHtml = await render(snapshot, { role: 'USER' }, {
+    originalToken: snapshot.result.evidence[0].originalToken,
+    original: { ...safeOriginal, sectionTitle: '超长条款标题'.repeat(12) }
+  })
+  assert.match(longMetaHtml, /data-testid="original-meta-full"/)
+  assert.doesNotMatch(longMetaHtml, /<details[^>]*\sopen/)
+})
+
+test('waiting task with withdrawn evidence avoids pointing to a missing clarification form', async () => {
+  const waiting = data.snapshots.find(row => row.name === 'partial-and-clarification').value
+  const html = await render(waiting, { role: 'USER' }, { evidenceUnavailable: true, lastQuestion: '原始问题' })
+  assert.match(html, /用原问题重新查证/)
+  assert.match(html, /旧结果已暂停展示/)
+  assert.doesNotMatch(html, /请先完成上方澄清/)
 })
 
 test('active task shows honest waiting and stop action without fake progress or confidence', async () => {
@@ -339,13 +398,23 @@ test('recent previews are memory-only and disappear on withdrawal, reload and id
   const makeFlow = (identity = session) => createRuleTaskWorkflow({ client, session: identity, history, schedule: () => 1, unschedule() {} })
   const flow = makeFlow()
   const question = '🔎abcdefghijklmnopq'
-  await flow.start(question)
-  assert.equal(flow.state.recent[0].preview, '🔎abcdefghijklmno')
+  await flow.start('  ' + question + '  ')
+  assert.equal(flow.state.recent[0].preview, question)
   assert.doesNotMatch([...storage.values()][0], /🔎|abcdefghij|question|preview|originalToken/)
   flow.dispose()
   const returned = makeFlow()
   await returned.restoreLatest()
-  assert.equal(returned.state.recent[0].preview, '🔎abcdefghijklmno')
+  assert.equal(returned.state.recent[0].preview, question)
+  const restoredHtml = await render(snapshot, actor, {
+    question: returned.state.question, ticket: returned.state.ticket, recent: returned.state.recent
+  })
+  assert.ok(restoredHtml.includes(`data-testid="question-heading" title="${question}">${question}</p>`))
+  // 下拉菜单按字素簇截断：保留组合 emoji 与国旗完整字素，超长加省略号。
+  const { formatRecentPreview } = await server.ssrLoadModule('/src/components/rule-check/RuleHeader.vue')
+  assert.equal(formatRecentPreview(question), '🔎abcdefghijklmno…')
+  assert.equal(formatRecentPreview('一二三四五六七八九十甲乙丙丁戊👩‍🎓后'), '一二三四五六七八九十甲乙丙丁戊👩‍🎓…')
+  assert.equal(formatRecentPreview('一二三四五六七八九十甲乙丙丁戊🇨🇳后'), '一二三四五六七八九十甲乙丙丁戊🇨🇳…')
+  assert.equal(formatRecentPreview('公共选修课有什么学分要求？'), '公共选修课有什么学分要求？')
   const reloadedSession = createControlledSession()
   reloadedSession.state.actor = actor
   const reloaded = makeFlow(reloadedSession)

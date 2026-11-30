@@ -1,6 +1,6 @@
 <script setup>
 import { nextTick, ref, watch } from 'vue'
-const props = defineProps(['selected', 'rows', 'originalBusy', 'roleLabels', 'focusToken'])
+const props = defineProps(['selectedId', 'rows', 'originalBusy', 'roleLabels', 'focusToken'])
 defineEmits(['showOriginal'])
 
 // 用户点击行内引用时展开「依据与原文」并平滑定位到对应依据；
@@ -32,7 +32,7 @@ watch(() => props.focusToken, async () => {
         v-for="row in rows"
         :key="row.evidence.id"
         class="evidence-panel"
-        :class="{ 'evidence-panel--selected': selected && selected.evidence.id === row.evidence.id }"
+        :class="{ 'evidence-panel--selected': selectedId === row.evidence.id }"
       >
         <div class="evidence-head">
           <p class="evidence-heading">

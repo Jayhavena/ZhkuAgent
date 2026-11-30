@@ -1,4 +1,5 @@
 /* 账号页与查证页共用令牌；布局仍限定在各自页面，避免全局样式串页。 */
+:is(.za-shell, .za-account-shell) { --rule-control-radius: 10px; }
 .za-shell {
   --page: var(--za-bg-canvas);
   --surface: var(--za-bg-surface);
@@ -40,7 +41,7 @@
   flex: 0 0 auto;
   width: 28px;
   height: 28px;
-  border-radius: var(--za-radius-sm);
+  border-radius: var(--rule-control-radius);
   color: var(--za-ink-inverse);
   background: var(--za-accent);
   font-size: 16px;
@@ -54,33 +55,30 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 8px;
-  min-height: 36px;
-  border: 1px solid var(--za-border-strong);
-  border-radius: var(--za-radius-sm);
+  padding: 0 8px;
+  height: 34px;
+  border: 1px solid var(--za-border-hairline);
+  border-radius: var(--rule-control-radius);
   background: transparent;
   color: var(--za-accent);
   white-space: nowrap;
   font-size: 13px;
+  line-height: 1.2;
+  transition: background-color var(--za-duration) var(--za-ease), border-color var(--za-duration) var(--za-ease);
 }
-:is(.za-shell, .za-account-shell) .header-button:hover:not(:disabled) { background: var(--za-bg-hover); }
-.za-shell .recent-trigger { border-color: transparent; }
+:is(.za-shell, .za-account-shell) .header-button:hover:not(:disabled) {
+  background: var(--za-bg-hover);
+  border-color: var(--za-border-strong);
+}
 .za-shell .recent-count { padding: 0 5px; border-radius: 999px; background: var(--za-accent-soft); font-size: 11px; }
 .za-shell .identity-menu { position: relative; }
-.za-shell .identity-button {
-  display: inline-grid;
-  place-items: center;
+.za-shell .header-button.identity-button {
+  justify-content: center;
   width: 34px;
-  height: 34px;
   padding: 0;
-  border: 1px solid var(--za-border-strong);
-  border-radius: 50%;
-  color: var(--za-accent);
-  background: var(--za-bg-subtle);
-  font-size: 13px;
+  border-radius: 999px;
   font-weight: 600;
 }
-.za-shell .identity-button:hover:not(:disabled) { background: var(--za-bg-hover); }
 .za-shell :is(.identity-popover, .recent-popover) {
   position: absolute;
   top: calc(100% + 8px);
@@ -88,7 +86,7 @@
   z-index: 20;
   padding: 12px;
   border: 1px solid var(--za-border-hairline);
-  border-radius: var(--za-radius-md);
+  border-radius: var(--za-radius-lg);
   background: var(--za-bg-surface);
   box-shadow: var(--za-shadow-popover);
   text-align: left;
@@ -102,7 +100,7 @@
   width: 100%;
   padding: 8px;
   border: 0;
-  border-radius: var(--za-radius-sm);
+  border-radius: var(--rule-control-radius);
   background: transparent;
   text-align: left;
   color: var(--za-ink-primary);
@@ -122,13 +120,13 @@
   outline: 2px solid var(--za-accent);
   outline-offset: 2px;
 }
-.rule-app .text-button { padding: 7px 9px; border: 0; border-radius: var(--za-radius-sm); color: var(--za-accent); background: transparent; font-size: 14px; }
+.rule-app .text-button { padding: 7px 9px; border: 0; border-radius: var(--rule-control-radius); color: var(--za-accent); background: transparent; font-size: 14px; }
 .rule-app .text-button:hover:not(:disabled) { color: var(--za-accent-hover); text-decoration: underline; }
 .rule-app .primary-button {
   min-height: 42px;
   padding: 9px 17px;
   border: 1px solid var(--za-accent);
-  border-radius: var(--za-radius-md);
+  border-radius: var(--rule-control-radius);
   color: var(--za-ink-inverse);
   background: var(--za-accent);
   font-weight: 600;
@@ -145,7 +143,7 @@
   min-height: 36px;
   padding: 6px 12px;
   border: 1px solid var(--za-border-strong);
-  border-radius: var(--za-radius-sm);
+  border-radius: var(--rule-control-radius);
   color: var(--za-accent);
   background: var(--za-bg-surface);
   font-size: 13px;
@@ -160,7 +158,7 @@
 :is(.za-shell, .za-account-shell) .inline-status-notice {
   padding: 6px 10px;
   border: 1px solid var(--za-border-hairline);
-  border-radius: var(--za-radius-sm);
+  border-radius: var(--rule-control-radius);
   color: var(--za-ink-secondary);
   background: var(--za-bg-subtle);
   font-size: 13px;
@@ -203,7 +201,7 @@
   height: 42px;
   padding: 0 12px;
   border: 1px solid var(--za-border-strong);
-  border-radius: var(--za-radius-sm);
+  border-radius: var(--rule-control-radius);
   background: var(--za-bg-surface);
   color: var(--za-ink-primary);
   font: inherit;
@@ -298,6 +296,7 @@
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
   gap: 24px;
   transition: max-width var(--za-duration) var(--za-ease);
@@ -318,7 +317,7 @@
   flex: 1 1 0%;
   min-height: 0;
   max-height: calc(100dvh - 60px);
-  padding-top: 20px;
+  padding-top: 4px;
   overflow: hidden;
 }
 .rule-app .conversation-scroll {
@@ -329,30 +328,29 @@
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 2px 4px 12px 2px;
+  gap: 24px;
+  /* 左右预留 12px 阴影缓冲并向外齐平，避免浮起澄清卡的侧边阴影被滚动容器裁切。 */
+  margin-inline: -12px;
+  padding: 16px 12px 24px;
+  /* 为渐隐及行内引用定位留出同样的边距，避免可操作内容停在遮罩中。 */
+  scroll-padding-block: 16px 24px;
+  -webkit-mask-image: linear-gradient(transparent, black 16px, black calc(100% - 24px), transparent);
+  mask-image: linear-gradient(transparent, black 16px, black calc(100% - 24px), transparent);
 }
-.rule-app--conversation .app-footer {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 8px 0 0;
-  border-top: 0;
-  color: var(--za-ink-muted);
-  font-size: 12px;
-  line-height: 1.4;
-  text-align: center;
+/* 键盘焦点进入滚动区时暂停边缘渐隐，确保聚焦控件的焦点环在任意滚动位置都完整清晰。 */
+.rule-app .conversation-scroll:has(:focus-visible) {
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 /* 顶部轻质提问标题栏（去聊天气泡） */
 .rule-app .question-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
   align-items: baseline;
   gap: 6px 10px;
-  padding: 12px 16px;
-  border: 1px solid var(--za-border-hairline);
-  border-radius: var(--za-radius-md);
-  background: var(--za-bg-subtle);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--za-border-hairline);
 }
 .rule-app .question-bar-label {
   flex: 0 0 auto;
@@ -361,36 +359,32 @@
   font-weight: 600;
 }
 .rule-app .question-bar-text {
-  flex: 1 1 200px;
+  flex: 1 1 auto;
   min-width: 0;
   color: var(--za-ink-primary);
   font-size: 15px;
   font-weight: 600;
   line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .rule-app .question-bar-tag {
   flex: 0 0 auto;
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--za-bg-surface);
+  background: var(--za-bg-subtle);
   border: 1px solid var(--za-border-hairline);
   color: var(--za-ink-muted);
   font-size: 11px;
   font-weight: 500;
 }
 
-/* 独立 L1 暖白查证报告卡：以留白和 gap 组织层次，避免密集 1px 分割线。 */
+/* 报告直接沿暖纸画布排版，将浮起的表面留给需要操作的区域。 */
 .rule-app .assistant-turn {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 24px;
-  border: 1px solid var(--za-border-hairline);
-  border-radius: var(--za-radius-lg);
-  background: var(--za-bg-surface);
-  box-shadow: var(--za-shadow-card);
+  gap: 28px;
   min-width: 0;
 }
 
@@ -407,7 +401,7 @@
   gap: 10px 14px;
   padding: 10px 14px;
   border: 1px solid var(--za-border-hairline);
-  border-radius: var(--za-radius-md);
+  border-radius: var(--rule-control-radius);
   background: var(--za-bg-subtle);
 }
 .rule-app .progress-message {
@@ -435,7 +429,7 @@
   justify-content: space-between;
   gap: 10px 14px;
   padding: 11px 14px;
-  border-radius: var(--za-radius-md);
+  border-radius: var(--rule-control-radius);
 }
 .rule-app .notice-copy {
   display: flex;
@@ -472,7 +466,7 @@
   flex: 0 0 auto;
 }
 
-/* 主查证卡片分层：状态胶囊 + 核心结论 + 行内引用 */
+/* 先读状态和结论，引用紧跟对应文字。 */
 .rule-app .answer-heading { display: flex; flex-direction: column; gap: 10px; }
 .rule-app .answer-status-row {
   display: flex;
@@ -519,16 +513,9 @@
   color: var(--za-ink-primary);
   font-size: 21px;
   font-weight: 700;
-  line-height: 1.42;
+  line-height: 1.7;
   letter-spacing: -.02em;
   overflow-wrap: anywhere;
-}
-.rule-app .answer-citation-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: -2px;
 }
 
 /* 适用条件条：保序去重后的紧凑行内标签，随内容宽度自然换行。 */
@@ -585,23 +572,24 @@
 .rule-app .claim-text {
   color: var(--za-ink-primary);
   font-size: 15.5px;
-  line-height: 1.8;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 /* 行内引用：浅林绿小角标，点击后展开并定位到「依据与原文」对应条目。 */
 .rule-app .inline-ref {
   display: inline-flex;
   align-items: center;
-  vertical-align: baseline;
-  margin: 0 2px;
-  padding: 1px 7px;
+  vertical-align: 0.12em;
+  margin-left: 4px;
+  padding: 2px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   color: var(--za-accent);
   background: var(--za-accent-soft);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.65;
+  line-height: 1.2;
+  white-space: nowrap;
   transition: background-color var(--za-duration) var(--za-ease), color var(--za-duration) var(--za-ease);
 }
 .rule-app .inline-ref:hover:not(:disabled) { color: var(--za-accent-hover); background: var(--za-bg-hover); }
@@ -617,9 +605,10 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px 18px;
-  border: 1px solid var(--za-status-warn-border);
-  border-radius: var(--za-radius-md);
-  background: var(--za-status-warn-bg);
+  border: 1px solid var(--za-border-hairline);
+  border-radius: var(--za-radius-lg);
+  background: var(--surface);
+  box-shadow: var(--za-shadow-card);
 }
 .rule-app .clarification-form h3 {
   color: var(--za-ink-primary);
@@ -629,7 +618,7 @@
 }
 .rule-app .clarification-hint {
   margin-top: -6px;
-  color: var(--za-status-warn-fg);
+  color: var(--za-ink-secondary);
   font-size: 12.5px;
 }
 .rule-app .clarification-options {
@@ -675,7 +664,7 @@
   gap: 12px;
   padding: 14px 16px;
   border-left: 3px solid var(--za-status-warn-border);
-  border-radius: 0 var(--za-radius-md) var(--za-radius-md) 0;
+  border-radius: 0 var(--rule-control-radius) var(--rule-control-radius) 0;
   background: var(--za-status-warn-bg);
   color: var(--za-ink-primary);
 }
@@ -743,18 +732,25 @@
   padding: 6px 0 4px;
 }
 .rule-app .evidence-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border-left: 3px solid transparent;
-  border-radius: 0 var(--za-radius-md) var(--za-radius-md) 0;
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--za-radius-md);
   transition: background-color var(--za-duration) var(--za-ease), border-color var(--za-duration) var(--za-ease);
 }
+/* 分割线留在条目间隙中，选中描边出现时不会叠成双边框。 */
+.rule-app .evidence-panel + .evidence-panel::before {
+  content: "";
+  position: absolute;
+  inset: -9px -1px auto;
+  border-top: 1px solid var(--za-border-hairline);
+}
 .rule-app .evidence-panel--selected {
-  border-left-color: var(--za-accent);
-  background: var(--za-accent-soft);
+  border-color: var(--za-accent);
+  background: color-mix(in srgb, var(--za-accent) 4%, transparent);
 }
 .rule-app .evidence-head {
   display: flex;
@@ -780,21 +776,18 @@
   color: var(--za-ink-secondary);
   font-size: 11.5px;
 }
-.rule-app .evidence-panel--selected .evidence-role { background: var(--za-bg-surface); }
 .rule-app .evidence-locate { min-height: 34px; padding: 5px 10px; font-size: 12.5px; }
 .rule-app .quote {
   margin: 0;
   padding: 12px 14px;
-  border-left: 2px solid var(--za-border-strong);
-  border-radius: 0 var(--za-radius-sm) var(--za-radius-sm) 0;
+  border-radius: var(--rule-control-radius);
   color: var(--za-ink-secondary);
   background: var(--za-bg-subtle);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 13.5px;
-  line-height: 1.8;
+  line-height: 1.7;
 }
-.rule-app .evidence-panel--selected .quote { background: var(--za-bg-surface); }
 .rule-app .evidence-audit { font-size: 12px; color: var(--za-ink-muted); }
 .rule-app .evidence-audit-summary {
   display: inline-flex;
@@ -828,7 +821,6 @@
   to { opacity: 1; transform: translateY(0); }
 }
 .rule-app .original-layer {
-  height: 100%;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -836,7 +828,6 @@
 }
 .rule-app .original-backdrop { display: none; }
 .rule-app .original-panel {
-  height: 100%;
   max-height: 100%;
   min-width: 0;
   min-height: 0;
@@ -890,7 +881,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 14px;
   padding: 12px 14px;
-  border-radius: var(--za-radius-md);
+  border-radius: var(--rule-control-radius);
   background: var(--za-bg-subtle);
 }
 .rule-app .original-meta-item { min-width: 0; }
@@ -899,13 +890,13 @@
 .rule-app .original-text {
   margin: 0;
   padding: 14px 16px;
-  border-radius: var(--za-radius-md);
+  border-radius: var(--rule-control-radius);
   background: var(--za-bg-subtle);
   color: var(--za-ink-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 13.5px;
-  line-height: 1.85;
+  line-height: 1.7;
 }
 .rule-app mark {
   color: var(--za-ink-primary);
@@ -914,6 +905,19 @@
   border-radius: 3px;
   box-decoration-break: clone;
 }
+.rule-app .original-meta-full {
+  display: none;
+  color: var(--za-ink-muted);
+  font-size: 12px;
+}
+.rule-app .original-meta-full-list {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+.rule-app .original-meta-full-list dt { color: var(--za-ink-muted); }
+.rule-app .original-meta-full-list dd { margin: 0; color: var(--za-ink-secondary); overflow-wrap: anywhere; }
 .rule-app .original-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .rule-app .original-link { text-decoration: none; }
 .rule-app .original-notes {
@@ -957,6 +961,16 @@
   font-size: 12px;
 }
 
+@media (min-width: 1024px) {
+  /* 短内容按自身高度停靠，长原文由面板收住并独立滚动。 */
+  .rule-app .original-layer, .rule-app .original-panel {
+    align-self: start;
+    height: auto;
+    max-height: 100%;
+  }
+  .rule-app .original-panel { width: 100%; }
+}
+
 /* < 1024px：单栏查证工作台 + 原文 Bottom Sheet 底部抽屉，避免与底部输入栏争夺纵向空间。 */
 @media (max-width: 1023px) {
   .rule-app .conversation-layout,
@@ -965,7 +979,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  .rule-app--conversation .conversation-layout { padding-top: 14px; }
   .rule-app .original-layer {
     position: fixed;
     inset: 0;
@@ -990,12 +1003,52 @@
     box-shadow: var(--za-shadow-popover);
     animation: za-sheet-up var(--za-duration) var(--za-ease);
   }
+  .rule-app .original-header { padding-block: 10px; }
+  .rule-app .original-body { gap: 8px; padding-top: 10px; }
+  /* 窄屏限制超长文档名与定位元数据行数，确保首屏大部留给高亮条文，同时提供可展开全文。 */
+  .rule-app .original-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .rule-app .original-meta-full { display: block; }
+  /* 保留定义列表的语义，窄屏只展开会影响页码含义的标签。 */
+  .rule-app .original-meta-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    padding: 0;
+    background: transparent;
+  }
+  .rule-app .original-meta-item { display: flex; align-items: baseline; gap: 4px; max-width: 100%; }
+  .rule-app .original-meta-item:not(.original-meta-item--page) dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .rule-app .original-meta-item:is(.original-meta-item--locator, .original-meta-item--page)::before {
+    content: "·";
+    color: var(--za-ink-muted);
+    flex: 0 0 auto;
+  }
+  .rule-app .original-meta-item dd { margin: 0; color: var(--za-ink-secondary); font-size: 12px; }
+  .rule-app .original-meta-item--locator dd,
+  .rule-app .original-meta-item--section dd {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .rule-app .original-meta-item--section { flex-basis: 100%; }
 }
 
 @media (max-width: 820px) {
   .rule-app { padding: 0 18px 16px; }
-  .rule-app .conversation-scroll { padding: 2px 2px 8px 0; }
-  .rule-app .composer-bottom { padding: 10px 0 4px; box-shadow: none; }
 }
 @media (max-width: 520px) {
   .rule-app { padding: 0 14px 10px; }
@@ -1005,10 +1058,9 @@
   .rule-app .welcome-view h1 { font-size: 28px; }
   .rule-app .welcome-description { font-size: 14px; }
   .rule-app .composer { padding: 14px; }
-  .rule-app .assistant-turn { padding: 18px 16px; gap: 16px; }
+  .rule-app .assistant-turn { gap: 24px; }
   .rule-app .answer-title { font-size: 19px; }
   .rule-app .original-panel { padding: 0 16px 20px; }
-  .rule-app .original-meta-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   /* 窄屏消息区更矮：压缩澄清面板纵向留白，让问题、选项和“确认并继续”尽量同屏。 */
   .rule-app .clarification-form { padding: 14px; gap: 10px; }
   .rule-app .clarification-form h3 { font-size: 15.5px; }
@@ -1034,16 +1086,32 @@ body.rule-check-page .rule-app.rule-app--conversation {
 .rule-app .clarification-option { min-height: 44px; }
 .rule-app .primary-button, .rule-app .text-button, .rule-app .example-prompts button { min-height: 44px; }
 .rule-app .composer--hero textarea { min-height: 82px; }
-.rule-app .composer-bottom { flex: 0 0 auto; padding-top: 12px; background: transparent; }
-.rule-app .composer-bottom .composer { padding: 8px 12px; box-shadow: var(--za-shadow-card); }
-.rule-app .composer-bottom .composer-footer { justify-content: flex-end; }
-.rule-app .composer-note { margin-top: 8px; color: var(--za-ink-muted); font-size: 12px; text-align: center; }
+.rule-app .composer-bottom { flex: 0 0 auto; }
+.rule-app .composer-bottom .composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 7px 7px 14px;
+  border-radius: 26px;
+}
+.rule-app .composer--bottom textarea {
+  min-width: 0;
+  min-height: 26px;
+  max-height: 122px;
+  padding: 2px 3px;
+  overflow-y: auto;
+  line-height: 1.5;
+}
+.rule-app .composer--bottom .send-button { width: 36px; height: 36px; font-size: 20px; }
+.rule-app .composer-note { margin-top: 4px; color: var(--za-ink-muted); font-size: 12px; line-height: 1.3; text-align: center; }
 .rule-app .app-footer { width: 100%; margin-top: auto; text-align: center; color: var(--za-ink-muted); }
 body.rule-check-page .rule-app.rule-app--conversation .app-footer {
+  flex: 0 0 auto;
   margin: 0;
-  padding: 6px 0 0;
+  padding: 2px 0 0;
   border-top: 0;
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 1.3;
 }
 @media (max-width: 820px) {
   /* 非对话态（首页/登录）内容超过一屏时允许文档自然增长；对话态仍锁定 100dvh 单屏内滚动。 */
@@ -1081,7 +1149,7 @@ body.rule-check-page .rule-app.rule-app--conversation .app-footer {
   width: 100%;
   min-height: 42px;
   border: 0;
-  border-radius: var(--za-radius-sm);
+  border-radius: var(--rule-control-radius);
   color: var(--za-ink-inverse);
   background: var(--za-accent);
   font-weight: 600;
@@ -1092,7 +1160,7 @@ body.rule-check-page .rule-app.rule-app--conversation .app-footer {
 .za-account-shell .account-logout {
   padding: 6px 12px;
   border: 1px solid var(--za-status-danger-border);
-  border-radius: var(--za-radius-sm);
+  border-radius: var(--rule-control-radius);
   background: var(--za-bg-surface);
   color: var(--za-status-danger-fg);
 }
