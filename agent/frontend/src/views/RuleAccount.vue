@@ -1,11 +1,12 @@
 <script setup>
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Check, Copy, LogOut } from '@lucide/vue'
+import { ArrowLeft, Check, Copy, KeyRound, LogIn, LogOut, RefreshCw, UserPlus } from '@lucide/vue'
 import { ruleTaskClient as api } from '../api/rule-task.js'
 import { ruleCheckSession as session } from '../state/rule-check-session.js'
 import { safeRuleReturn } from '../router/rule-auth.js'
 import RuleHeader from '../components/rule-check/RuleHeader.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiInput from '../components/ui/UiInput.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
@@ -110,7 +111,7 @@ async function logout() {
       <template v-if="mode === 'account'">
         <div class="account-identity">
           <dl class="account-profile">
-            <dt>账号</dt><dd class="account-name">{{ account?.loginName || '未提供' }}</dd>
+            <dt>账号</dt><dd class="account-name"><UiBadge :variant="account ? 'accent' : 'neutral'" class="text-[length:inherit] font-bold whitespace-normal">{{ account?.loginName || '未提供' }}</UiBadge></dd>
             <dt>用户 ID</dt><dd class="account-user-id">{{ session.state.actor?.userId || '未提供' }}</dd>
           </dl>
           <UiButton v-if="session.state.actor?.userId" class="account-copy" variant="ghost" size="icon-sm"
@@ -132,16 +133,19 @@ async function logout() {
         <template v-if="mode !== 'login'"><label for="confirm-password">确认密码</label><UiInput id="confirm-password" placeholder="再次输入新密码" v-model="confirmPassword" type="password" autocomplete="new-password" required :disabled="busy" /></template>
         <label v-if="mode === 'login'" class="remember"><input v-model="remember" type="checkbox" :disabled="busy" /> 保持登录</label>
         <UiNotice v-show="message" as="p" class="feedback" variant="warn" role="status" aria-live="polite">{{ message }}</UiNotice>
-        <UiButton type="submit" :disabled="busy || session.state.identityBusy || (mode === 'login' && loginUnconfirmed)">{{ busy ? '正在处理…' : mode === 'login' ? '登录' : mode === 'register' ? '注册' : '修改密码' }}</UiButton>
+        <UiButton type="submit" :disabled="busy || session.state.identityBusy || (mode === 'login' && loginUnconfirmed)">
+          <component :is="mode === 'login' ? LogIn : mode === 'register' ? UserPlus : KeyRound" :size="16" aria-hidden="true" />
+          {{ busy ? '正在处理…' : mode === 'login' ? '登录' : mode === 'register' ? '注册' : '修改密码' }}
+        </UiButton>
       </form>
-      <UiButton v-if="mode === 'login' && loginUnconfirmed" class="account-recovery" size="sm" variant="secondary" :disabled="busy" @click="checkLogin">核对登录状态</UiButton>
+      <UiButton v-if="mode === 'login' && loginUnconfirmed" class="account-recovery" size="sm" variant="secondary" :disabled="busy" @click="checkLogin"><RefreshCw :size="15" aria-hidden="true" />核对登录状态</UiButton>
       <RouterLink v-if="mode === 'login'" v-slot="{ href, navigate }"
         :to="{ path: '/register', query: { return: safeRuleReturn(route.query.return) } }" custom>
-        <UiButton as="a" size="sm" variant="link" :href="href" @click="navigate">注册新账号</UiButton>
+        <UiButton as="a" size="sm" variant="link" :href="href" @click="navigate"><UserPlus :size="15" aria-hidden="true" />注册新账号</UiButton>
       </RouterLink>
       <RouterLink v-if="mode === 'register'" v-slot="{ href, navigate }"
         :to="{ path: '/login', query: { return: safeRuleReturn(route.query.return) } }" custom>
-        <UiButton as="a" size="sm" variant="link" :href="href" @click="navigate">已有账号？登录</UiButton>
+        <UiButton as="a" size="sm" variant="link" :href="href" @click="navigate"><LogIn :size="15" aria-hidden="true" />已有账号？登录</UiButton>
       </RouterLink>
       <div v-if="mode === 'account' || session.state.reason === 'LOGOUT_UNCONFIRMED'" class="account-danger">
         <UiButton class="account-logout" size="sm" variant="danger" data-testid="logout" :disabled="busy" @click="logout">

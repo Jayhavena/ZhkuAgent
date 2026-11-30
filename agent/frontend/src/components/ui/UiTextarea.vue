@@ -15,5 +15,5 @@ const valueModel = computed({
 </script>
 
 <template>
-  <textarea ref="element" v-bind="{ ...$attrs, class: cn('min-h-[42px] w-full min-w-0 rounded-[10px] border border-solid border-strong bg-subtle px-3 py-2 text-base text-ink placeholder:text-ink-muted transition-colors duration-za ease-za focus:border-accent focus:bg-surface disabled:opacity-[.56] disabled:cursor-not-allowed', $attrs.class) }" v-model="valueModel" />
+  <textarea ref="element" v-bind="{ ...$attrs, class: cn('min-h-[42px] w-full min-w-0 rounded-[10px] border border-solid border-strong bg-subtle px-3 py-2 font-sans text-base text-ink placeholder:text-ink-muted transition-colors duration-za ease-za focus:border-accent focus:bg-surface disabled:opacity-[.56] disabled:cursor-not-allowed', $attrs.class) }" v-model="valueModel" />
 </template>

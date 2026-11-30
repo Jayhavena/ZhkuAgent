@@ -14,7 +14,7 @@ export function formatRecentPreview(preview, limit = 16) {
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ChevronDown, History, LogOut, Plus, User } from '@lucide/vue'
+import { ChevronDown, History, LogOut, Plus, User, UserRoundCog } from '@lucide/vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiPopover from '../ui/UiPopover.vue'
@@ -65,6 +65,7 @@ function logout() {
           <ul class="recent-list">
             <li v-for="entry in recentEntries" :key="entry.taskId">
               <UiButton size="sm" variant="ghost" class="recent-entry" :title="entry.preview" :disabled="recentDisabled" @click="resume(entry.taskId)">
+                <History :size="14" aria-hidden="true" />
                 {{ entry.preview ? formatRecentPreview(entry.preview) : '查证记录 · ' + time.format(entry.recordedAt) }}
               </UiButton>
             </li>
@@ -91,7 +92,7 @@ function logout() {
           <p v-if="actor.username" class="identity-id">账号：{{ actor.username }}</p>
           <p class="identity-id">用户 ID：{{ actor.userId }}</p>
           <RouterLink v-slot="{ href, navigate }" to="/account" custom>
-            <UiButton as="a" size="sm" variant="secondary" class="identity-action" :href="href" @click="event => { setMenu('identity', false); navigate(event) }">账号信息与密码</UiButton>
+            <UiButton as="a" size="sm" variant="secondary" class="identity-action" :href="href" @click="event => { setMenu('identity', false); navigate(event) }"><UserRoundCog :size="15" aria-hidden="true" />账号信息与密码</UiButton>
           </RouterLink>
           <UiButton class="identity-action" size="sm" variant="danger" data-testid="logout" :disabled="identityBusy" @click="logout">
             <LogOut :size="15" aria-hidden="true" />退出登录

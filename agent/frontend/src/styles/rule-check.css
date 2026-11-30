@@ -156,7 +156,7 @@
 .za-shell .login-description { margin-top: 8px; color: var(--za-ink-secondary); }
 .za-shell .login-form, .za-account-shell form { display: grid; gap: 8px; margin-top: 16px; }
 .za-shell .login-form label, .za-account-shell form label { font-size: 14px; font-weight: 600; }
-/* 共享显隐密码控件也供回放使用，仅在内嵌登录宿主匹配新表单外观。 */
+/* 内嵌登录把显隐按钮与密码输入放在同一边框内，样式限定在学生端宿主以隔离回放。 */
 .za-shell .login-form .password-field {
   display: flex;
   align-items: center;
@@ -182,7 +182,6 @@
 }
 .za-shell .login-form .password-field button { display: grid; place-items: center; width: 42px; flex: 0 0 42px; height: 100%; border: 0; border-radius: var(--rule-control-radius); background: transparent; color: var(--za-accent); outline-offset: -2px; }
 .za-shell .login-form .password-field button:hover:not(:disabled) { background: var(--za-bg-hover); }
-.za-shell .login-form .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 :is(.za-shell, .za-account-shell) .remember { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 :is(.za-shell, .za-account-shell) .remember input { accent-color: var(--za-accent); }
 .za-shell .field-hint, .za-shell .inline-status { color: var(--za-ink-secondary); font-size: 13px; }

@@ -25,9 +25,9 @@
     },
     {
       "id": "auth-flow",
-      "check": "注册和改密成功分别回到带提示的登录页；登录进入查证，顶栏退出显示内嵌登录，密码按钮可在 text 和 password 间切换",
+      "check": "注册和改密成功分别回到带提示的登录页；登录进入查证，会话过期后显示内嵌登录，原生密码输入在 text 和 password 间切换并可提交",
       "outcome": "PASS",
-      "tags": ["synthetic-auth", "shared-password-field"]
+      "tags": ["synthetic-auth", "native-password-field", "lucide-icons"]
     },
     {
       "id": "replay-css-and-query",

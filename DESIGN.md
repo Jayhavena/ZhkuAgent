@@ -11,10 +11,10 @@
 1. **首页空态与输入栏**：`RuleWelcome.vue`、`RuleComposer.vue`、`RuleHeader.vue`（含常规模式、模拟模式、HTTP fixture 模式、模式读取失败态）。
 2. **查证工作台全状态**：`RuleCheckView.vue`、`RuleAnswer.vue`、`RuleClarification.vue`、`RuleEvidence.vue`、`RuleLogin.vue`（含加载/轮询/停止、单选澄清、完整/部分/零依据结论、网络异常/受理未知/404-409 双通道撤回、401 会话失效与内嵌登录、最近查证与恢复）。
 3. **来源核对 / 原文面板**：`RuleOriginal.vue` 及双栏/抽屉接线（含加载中、逐字 `<mark>` 高亮、安全原件外链与缺失分支、`unknownItems` 说明、网络重试）。
-4. **独立认证与账号信息页**：`RuleAccount.vue` 的 `login` / `register` / `account` 三种模式及共用 `PasswordInput.vue`（含保持登录、改密、退出、注册/改密成功与结果未知提示、登录未知锁定态）。
+4. **独立认证与账号信息页**：`RuleAccount.vue` 的 `login` / `register` / `account` 三种模式（含保持登录、改密、退出、注册/改密成功与结果未知提示、登录未知锁定态）。
 
 ### 1.2 明确排除与隔离红线
-* **离线回放页（`RuleCheckReplayView.vue`，`VITE_ENTRY_MODE=replay`）**：本规范**不重构**其布局与业务文案，但因为共享 `base.css`、`App.vue`、`PasswordInput.vue` 和 `body.rule-check-page`，所有全局样式与 Tailwind 引入必须保证对其**零破坏**。
+* **离线回放页（`RuleCheckReplayView.vue`，`VITE_ENTRY_MODE=replay`）**：本规范**不重构**其布局与业务文案。回放保留既有 `PasswordInput.vue`，并共享 `base.css`、`App.vue` 与 `body.rule-check-page`。全局样式与 Tailwind 引入必须保证对其**零破坏**。
 * **后端独立网页（`knowledge/` 下 `/zhku/local-preview` 与 `/zhku/local-admin`）**：由 Spring 直接返回内嵌 HTML，完全不在本规范覆盖范围内。
 
 ---
@@ -112,7 +112,7 @@
 | `UiNotice` | `info / warn / danger / ok`，使用 Lucide 状态图标并支持 `role` 和 `#action`。 |
 | `UiDisclosure` | 原生 `details` 和直接子元素 `summary`，摘要放在 `#summary`；保留 `open`、`toggle` 与 `element`。 |
 | `UiPopover` | Radix Vue v1 管理定位、外部点击、Escape 和焦点恢复。用 `#trigger` 提供一个可聚焦控件，`v-model:open` 控制状态，`align` 和 `width` 调整位置与宽度；顶栏协调两块浮层的互斥。 |
-| `UiInput`、`UiTextarea` | 原生字段属性和事件透传，支持 `value`、`v-model` 与 `element`。共享 `PasswordInput` 的外观在内嵌登录宿主内适配。 |
+| `UiInput`、`UiTextarea` | 原生字段属性和事件透传，支持 `value`、`v-model` 与 `element`。内嵌登录通过 `UiInput` 与 `UiButton` 保留密码显隐。 |
 
 Radix 将内容挂到 `body`，浮层根节点用 `.za-portal` 恢复学生端的 `14px/1.6` 排版、深林绿键盘焦点和减少动态效果设置。面板使用白色表面、12px 圆角及 `--za-shadow-popover`，由 Radix 的碰撞定位限制在可用视口内。
 
