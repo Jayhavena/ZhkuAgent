@@ -163,6 +163,37 @@ test('explanation fold states explicitly when no explanation is available', asyn
   assert.match(html, /没有可展示的额外解释/)
 })
 
+test('explanation keeps first-seen distinct condition sets including the title claim', async () => {
+  const snapshot = structuredClone(data.snapshots.find(row => row.name === 'complete').value)
+  const item = snapshot.result.items[0]
+  const lead = item.claims[0]
+  lead.when = { courseType: 'PUBLIC', grade: '2025' }
+  item.claims.push(
+    { ...lead, id: 'c-duplicate', when: { grade: '2025', courseType: 'PUBLIC' } },
+    { ...lead, id: 'c-distinct', when: { courseType: 'PROFESSIONAL', grade: '2025' } }
+  )
+  const html = await render(snapshot)
+  const fold = html.match(/<details[^>]*data-testid="fold-explanation"[^>]*>[\s\S]*?<\/details>/)?.[0]
+  assert.ok(fold)
+  assert.doesNotMatch(fold, /<details[^>]*\sopen/)
+  const conditions = [...fold.matchAll(/class="explanation-condition"><span[^>]*>适用条件<\/span>([^<]+)/g)]
+  assert.deepEqual(conditions.map(match => match[1]), [
+    '课程类型：公共选修课；年级：2025',
+    '课程类型：专业选修课；年级：2025'
+  ])
+})
+
+test('original panel is mounted only while the workflow holds an original token', async () => {
+  const snapshot = data.snapshots.find(row => row.name === 'complete').value
+  const html = await render(snapshot, { role: 'USER' }, {
+    originalToken: snapshot.result.evidence[0].originalToken,
+    originalError: '原文查询未确认，请稍后重试。'
+  })
+  assert.match(html, /data-testid="original-panel"/)
+  assert.match(html, /data-testid="retry-original"/)
+  assert.doesNotMatch(await render(snapshot), /data-testid="original-panel"/)
+})
+
 test('clarification renders its confirm action inside the scrolling message area', async () => {
   // 澄清面板必须落在消息滚动区内、且未选择前确认按钮是禁用的，
   // 否则窄屏首屏只剩选项（按钮被裁到滚动区外），用户会以为流程走不下去。

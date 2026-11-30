@@ -11,8 +11,13 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
   const usable=()=>alive&&!session.state.identityBusy&&session.state.actor?.role==='USER'
   const guard=()=>{const g=generation,e=session.state.epoch;return()=>alive&&g===generation&&e===session.state.epoch}
   function stopPolling(){if(timer!==null)unschedule(timer);timer=null;state.polling=false}
+  function closeOriginal(){
+    // 撤回面板的同时使在途响应失效，避免覆盖同任务内后来选中的原文。
+    originalGeneration++
+    Object.assign(state,{original:null,originalBusy:false,originalError:'',originalToken:null})
+  }
   // P0-B：reset 撤回任务现场，但保留上一次问题文本，供依据变化后一键重查；身份边界另行清空。
-  function reset(){generation++;originalGeneration++;stopPolling();client.cancelResults();const keep=state.question;Object.assign(state,{question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,cancelRequested:false,error:'',original:null,originalBusy:false,originalError:'',originalToken:null,evidenceUnavailable:false,lastQuestion:keep||state.lastQuestion})}
+  function reset(){generation++;closeOriginal();stopPolling();client.cancelResults();const keep=state.question;Object.assign(state,{question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,cancelRequested:false,error:'',evidenceUnavailable:false,lastQuestion:keep||state.lastQuestion})}
   // clear先递增epoch，再写reason；此处只撤回内容，不能用上一轮reason误删恢复元数据。
   const stop=watch(()=>session.state.epoch,()=>{reset();state.lastQuestion='';state.recent=[]},{flush:'sync'})
   const stopReason=watch(()=>session.state.reason,reason=>{
@@ -59,7 +64,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
   function install(ticket,action){
     validateAccepted(ticket)
     if(action!=='CREATE'&&state.ticket&&ticket.taskId!==state.ticket.taskId)throw new Error('BAD_RESPONSE')
-    if(action==='MESSAGE'){state.snapshot=null;state.original=null;state.cancelRequested=false}
+    if(action==='MESSAGE'){closeOriginal();state.snapshot=null;state.cancelRequested=false}
     state.ticket=ticket;remember(ticket);state.pending=null;state.abandonedRequest=null;state.error='';state.originalError='';if(action==='CANCEL')state.cancelRequested=true
     deadline=now()+900000;queuePoll(0)
   }
@@ -75,7 +80,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     }}finally{if(current())state.busy=false}
   }
   return {
-    state,reset,refresh,resume,
+    state,reset,refresh,resume,closeOriginal,
     async restoreLatest(){recent();if(!state.ticket&&state.recent.length)await resume(state.recent[0].taskId)},
     async start(question){if(!usable()||state.busy||state.pending||state.ticket&&state.snapshot?.taskStatus==='ACTIVE')return;if(typeof question!=='string'||!question.trim()||question.length>2048)return;reset();state.question=question;await mutate('CREATE',{question,clientRequestId:keyFactory()})},
     async recover(){const request=state.pending||state.abandonedRequest;if(!usable()||state.busy||!request)return;const current=guard(),pending={...request};state.busy=true;try{const ticket=await client.lookup(pending.action,pending.clientRequestId);if(current())install(ticket,pending.action)}catch(error){if(current()&&error.code!=='STALE_RESPONSE')state.error='原请求受理情况仍未确认，请稍后按原请求查询。'}finally{if(current())state.busy=false}},
@@ -84,7 +89,23 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     async clarify(value){const s=state.snapshot,c=s?.result?.items.flatMap(q=>q.clarification)[0];if(s?.taskStatus!=='WAITING_USER'||!c||!c.allowedValues.includes(value)){state.error='请只确认本轮要求的条件。';return}await mutate('MESSAGE',{message:value,continuationToken:s.continuationToken,expectedVersion:s.version,clientRequestId:keyFactory()})},
     async cancel(){const s=state.snapshot,t=state.ticket;if(!t||s&&s.taskStatus!=='ACTIVE'||state.cancelRequested)return;await mutate('CANCEL',{runId:t.runId,expectedVersion:s?.version??t.version,clientRequestId:keyFactory()})},
     // P0-B：原文失败与任务失败分离——非资格类错误只写 originalError，避免结果区「继续查询」误导；originalToken 供面板重试。
-    async openOriginal(token){if(!usable()||!state.snapshot?.result||state.evidenceUnavailable||!state.snapshot.result.evidence.some(e=>e.originalToken===token))return;const current=guard(),originalRound=++originalGeneration;state.original=null;state.originalBusy=true;state.originalError='';state.originalToken=token;try{const value=await client.original(state.ticket.taskId,token);if(current()&&originalRound===originalGeneration)state.original=value}catch(error){if(current()&&originalRound===originalGeneration&&error.code!=='STALE_RESPONSE'){if([404,409].includes(error.status)){state.evidenceUnavailable=true;state.error='依据资格或版本已变化，旧结果暂停展示；请重新查证。'}else state.originalError='原文查询未确认，请稍后重试。'}}finally{if(current()&&originalRound===originalGeneration)state.originalBusy=false}},
+    async openOriginal(token){
+      if(!usable()||!state.ticket||!state.snapshot?.result||state.evidenceUnavailable||!state.snapshot.result.evidence.some(e=>e.originalToken===token))return
+      const current=guard(),originalRound=++originalGeneration
+      Object.assign(state,{original:null,originalBusy:true,originalError:'',originalToken:token})
+      try{
+        const value=await client.original(state.ticket.taskId,token)
+        if(current()&&originalRound===originalGeneration)state.original=value
+      }catch(error){
+        if(current()&&originalRound===originalGeneration&&error.code!=='STALE_RESPONSE'){
+          if([404,409].includes(error.status)){
+            closeOriginal()
+            state.evidenceUnavailable=true
+            state.error='依据资格或版本已变化，旧结果暂停展示；请重新查证。'
+          }else state.originalError='原文查询未确认，请稍后重试。'
+        }
+      }finally{if(current()&&originalRound===originalGeneration)state.originalBusy=false}
+    },
     dispose(){alive=false;stop();stopReason();reset()}
   }
 }

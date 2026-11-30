@@ -9,7 +9,7 @@ const sample=name=>structuredClone(data.snapshots.find(x=>x.name===name).value)
 const ID='22222222-2222-4222-8222-222222222222'
 const ticket={taskId:ID,turnId:ID,runId:ID,version:1,duplicate:false}
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{promise,resolve,reject}}
-function setup(overrides={}){const session=createControlledSession();session.state.actor={userId:ID,role:'USER',authRevision:0};const timers=[];const calls=[];const client={cancelResults(){},create:async(q,key)=>{calls.push([q,key]);return ticket},snapshot:async()=>sample('complete'),message:async()=>ticket,cancel:async()=>ticket,original:async()=>({}),lookup:async()=>ticket,...overrides};const flow=createRuleTaskWorkflow({client,session,keyFactory:()=>ID,schedule:fn=>{timers.push(fn);return timers.length},unschedule(){},now:()=>0});return{session,flow,timers,calls}}
+function setup(overrides={},history){const session=createControlledSession();session.state.actor={userId:ID,role:'USER',authRevision:0};const timers=[];const calls=[];const client={cancelResults(){},create:async(q,key)=>{calls.push([q,key]);return ticket},snapshot:async()=>sample('complete'),message:async()=>ticket,cancel:async()=>ticket,original:async()=>({}),lookup:async()=>ticket,...overrides};const flow=createRuleTaskWorkflow({client,session,history,keyFactory:()=>ID,schedule:fn=>{timers.push(fn);return timers.length},unschedule(){},now:()=>0});return{session,flow,timers,calls}}
 test('accepted contract rejects unsafe identifiers, versions and extra server authority',()=>{assert.equal(validateAccepted(ticket),ticket);for(const value of [{...ticket,actorId:ID},{...ticket,version:0},{...ticket,version:1.5},{...ticket,runId:'bad'}])assert.throws(()=>validateAccepted(value))})
 test('task transport consumes async receipt and validates snapshot',async()=>{const session=createControlledSession();session.csrf={headerName:'X-CSRF-TOKEN',token:'test'};const seen=[];const client=createRuleTaskClient({session,fetchImpl:async(url,options)=>{seen.push([url,options]);return{ok:true,status:url.endsWith('/tasks')?202:200,json:async()=>url.endsWith('/tasks')?ticket:sample('complete')}}});assert.equal((await client.create('合成问题',ID)).taskId,ID);assert.equal((await client.snapshot(ID)).taskStatus,'RESOLVED');assert.equal(seen[0][1].credentials,'same-origin');assert.equal(JSON.parse(seen[0][1].body).clientRequestId,ID)})
 test('create returns immediately then polling stops on published snapshot',async()=>{const {flow,timers}=setup();await flow.start('合成问题');assert.equal(flow.state.ticket.taskId,ID);assert.equal(flow.state.polling,true);await timers.shift()();assert.equal(flow.state.snapshot.taskStatus,'RESOLVED');assert.equal(flow.state.polling,false);flow.dispose()})
@@ -75,4 +75,89 @@ test('evidence change preserves the original question for one-click recheck',asy
   await flow.start('原始问题');await timers.shift()()
   assert.equal(flow.state.evidenceUnavailable,true);assert.equal(flow.state.question,'');assert.equal(flow.state.lastQuestion,'原始问题');assert.equal(calls.length,1)
   flow.dispose()
+})
+
+test('closing the panel, resetting or changing identity invalidates an in-flight original', async () => {
+  for (const dismiss of [
+    flow => flow.closeOriginal(),
+    flow => flow.reset(),
+    (flow, session) => session.clear('IDENTITY_CHANGED_ELSEWHERE')
+  ]) {
+    const response = deferred()
+    const { flow, session, timers } = setup({ original: () => response.promise })
+    await flow.start('第一题')
+    await timers.shift()()
+    const token = flow.state.snapshot.result.evidence[0].originalToken
+    const request = flow.openOriginal(token)
+    assert.equal(flow.state.originalToken, token)
+    assert.equal(flow.state.originalBusy, true)
+    dismiss(flow, session)
+    assert.equal(flow.state.originalToken, null)
+    assert.equal(flow.state.originalBusy, false)
+    response.resolve({ contextText: '旧原文' })
+    await request
+    assert.equal(flow.state.original, null)
+    assert.equal(flow.state.originalToken, null)
+    flow.dispose()
+  }
+})
+
+test('resuming another task closes the original before snapshot arrival and ignores a late rejection', async () => {
+  const other = '33333333-3333-4333-8333-333333333333'
+  const original = deferred()
+  const restored = deferred()
+  const history = { list: () => [{ taskId: other }], remember() {} }
+  const { flow, timers } = setup({
+    snapshot: async task => task === other ? restored.promise : sample('complete'),
+    original: () => original.promise
+  }, history)
+  await flow.start('第一题')
+  await timers.shift()()
+  const request = flow.openOriginal(flow.state.snapshot.result.evidence[0].originalToken)
+  const resume = flow.resume(other)
+  assert.equal(flow.state.originalToken, null)
+  assert.equal(flow.state.originalBusy, false)
+  restored.resolve({ ...sample('complete'), taskId: other })
+  await resume
+  original.reject({ status: 409 })
+  await request
+  assert.equal(flow.state.snapshot.taskId, other)
+  assert.equal(flow.state.original, null)
+  assert.equal(flow.state.originalToken, null)
+  assert.equal(flow.state.evidenceUnavailable, false)
+  assert.equal(flow.state.error, '')
+  flow.dispose()
+})
+
+test('snapshot or original 404/409 immediately drops the panel token', async () => {
+  for (const status of [404, 409]) {
+    for (const endpoint of ['snapshot', 'original']) {
+      let withdrawn = false
+      const pending = deferred()
+      const { flow, timers } = setup({
+        snapshot: async () => {
+          if (withdrawn) throw { status }
+          return sample('complete')
+        },
+        original: () => pending.promise
+      })
+      await flow.start('第一题')
+      await timers.shift()()
+      const request = flow.openOriginal(flow.state.snapshot.result.evidence[0].originalToken)
+      assert.ok(flow.state.originalToken)
+      if (endpoint === 'snapshot') {
+        withdrawn = true
+        await flow.refresh()
+        pending.resolve({ contextText: '旧原文' })
+      } else {
+        pending.reject({ status })
+      }
+      await request
+      assert.equal(flow.state.originalToken, null)
+      assert.equal(flow.state.original, null)
+      assert.equal(flow.state.originalBusy, false)
+      assert.equal(flow.state.evidenceUnavailable, true)
+      flow.dispose()
+    }
+  }
 })

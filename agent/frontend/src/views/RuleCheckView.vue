@@ -29,7 +29,8 @@ const choice = ref('')
 const loginError = ref('')
 const loginBusy = ref(false)
 const authChecking = ref(!runtime)
-const originalOpen = ref(false)
+// 原文请求凭据随任务一起撤回，面板也随之关闭，避免恢复任务时留下空壳。
+const originalOpen = computed(() => !!state.originalToken)
 let alive = true
 
 const student = computed(() => session.state.actor?.role === 'USER')
@@ -161,10 +162,15 @@ const selectedEvidence = computed(() =>
 const explanationLines = computed(() => {
   if (!result.value) return []
   const lines = []
+  const seenConditions = new Set()
   const boundaries = []
   for (const item of result.value.items) {
     for (const claim of item.claims) {
       if (Object.keys(claim.when).length) {
+        // 忽略键顺序，保留首次出现的展示顺序和不同条件组合，包括标题主张。
+        const key = JSON.stringify(Object.entries(claim.when).sort(([a], [b]) => a.localeCompare(b)))
+        if (seenConditions.has(key)) continue
+        seenConditions.add(key)
         lines.push({ kind: 'condition', label: '适用条件', text: conditionSummary(claim.when) })
       }
     }
@@ -201,7 +207,6 @@ watch(() => session.state.epoch, () => {
   password.value = ''
   choice.value = ''
   loginError.value = ''
-  originalOpen.value = false
 }, { flush: 'sync' })
 
 onMounted(async () => {
@@ -279,7 +284,6 @@ async function loadRuntimeInfo() {
 async function logout() {
   loginError.value = ''
   flow.reset()
-  originalOpen.value = false
   try {
     await api.logout()
   } catch (error) {
@@ -292,7 +296,6 @@ async function submitQuestion() {
   if (!value) return
   const pending = flow.start(value)
   question.value = ''
-  originalOpen.value = false
   await pending
 }
 function useExample(value) {
@@ -304,11 +307,6 @@ function newQuestion(prefill) {
   // 依据变化后的重查保留原问题：预填输入框由用户确认提交，仍走 start() 生成新 clientRequestId。
   question.value = typeof prefill === 'string' ? prefill : ''
   choice.value = ''
-  originalOpen.value = false
-}
-async function showOriginal(token) {
-  originalOpen.value = true
-  await flow.openOriginal(token)
 }
 async function retryOriginal() {
   if (state.originalToken) await flow.openOriginal(state.originalToken)
@@ -320,9 +318,6 @@ function focusEvidence(evidenceId) {
   selectedEvidenceId.value = evidenceId
   // 计数器让子组件每次都响应“用户点了引用”，即使连续点同一条也能重新展开。
   evidenceFocusToken.value += 1
-}
-function closeOriginal() {
-  originalOpen.value = false
 }
 
 const appEl = ref(null)
@@ -387,13 +382,13 @@ watch(
             <p class="user-question">{{ state.question || '校园规则问题' }}</p>
           </div>
 
-          <RuleAnswer v-model:choice="choice" :state="state" :result="result" :active="active" :identity-busy="session.state.identityBusy" :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle" :lead-claim="usesConclusionTitle ? leadClaim : null" :lead-claim-id="usesConclusionTitle ? leadClaim.claim.id : ''" :claim-citations="claimCitations" :explanation-lines="explanationLines" :evidence-rows="evidenceRows" :selected-evidence="selectedEvidence" :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure" :issue-labels="issueLabels" :condition-summary="conditionSummary" :waiting-for-clarification="waitingForClarification" :next-condition="nextCondition" :related-evidence="relatedEvidence" :evidence-focus-token="evidenceFocusToken" @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending" @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify" @show-original="showOriginal" @focus-evidence="focusEvidence" />
+          <RuleAnswer v-model:choice="choice" :state="state" :result="result" :active="active" :identity-busy="session.state.identityBusy" :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle" :lead-claim="usesConclusionTitle ? leadClaim : null" :lead-claim-id="usesConclusionTitle ? leadClaim.claim.id : ''" :claim-citations="claimCitations" :explanation-lines="explanationLines" :evidence-rows="evidenceRows" :selected-evidence="selectedEvidence" :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure" :issue-labels="issueLabels" :condition-summary="conditionSummary" :waiting-for-clarification="waitingForClarification" :next-condition="nextCondition" :related-evidence="relatedEvidence" :evidence-focus-token="evidenceFocusToken" @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending" @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify" @show-original="flow.openOriginal" @focus-evidence="focusEvidence" />
         </div>
 
         <RuleComposer v-model:question="question" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :terminal="terminal" @submit="submitQuestion" />
       </div>
 
-      <RuleOriginal v-if="originalOpen" :state="state" :original-parts="originalParts" :original-link="originalLink" @close="closeOriginal" @retry-original="retryOriginal" />
+      <RuleOriginal v-if="originalOpen" :state="state" :original-parts="originalParts" :original-link="originalLink" @close="flow.closeOriginal" @retry-original="retryOriginal" />
     </section>
 
     <footer class="app-footer">ZhkuAgent 是校园规则查证辅助工具，不替代学校部门的正式认定或办理。</footer>
