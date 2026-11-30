@@ -90,7 +90,8 @@ class RuleAgentTaskToolsRegistryTest {
         new ApplicationContextRunner().withUserConfiguration(RuleAgentOnlineHttpConfiguration.class)
             .withBean(Clock.class,()->clock).withBean(RuleAgentTaskToolsRegistry.ToolFactory.class,()->this::build)
             .withBean(RuleAgentOnlineHttpConfiguration.Options.class,()->options)
-            .withPropertyValues("zhku.rule-agent-http.enabled=true","zhku.rule-agent-http.online-enabled=true")
+            .withPropertyValues("zhku.rule-agent-http.enabled=true","zhku.rule-agent-http.online-enabled=true",
+                RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY+"="+RuleAgentOnlineHttpConfiguration.MODE_LEGACY)
             .run(context->{assertThat(context).hasNotFailed();var factory=context.getBean(RuleAgentOnlineFactory.class);factory.open(owner,task);
                 var registry=context.getBean(RuleAgentTaskToolsRegistry.class);assertThat(builds.get()).isEqualTo(1);UUID token=proof(registry.open(owner,task));assertThat(registry.read(owner,task,token)).isPresent();
                 assertThat(factory.remainingCalls()).isEqualTo(1);assertThat(factory.resourcesClosed()).isTrue();});
@@ -101,14 +102,22 @@ class RuleAgentTaskToolsRegistryTest {
     }
     @Test void onlineConfigurationIsOffByDefaultAndMissingExplicitOptionsFails(){
         var runner=new ApplicationContextRunner().withUserConfiguration(RuleAgentOnlineHttpConfiguration.class,Dependencies.class);
-        runner.run(context->assertThat(context).doesNotHaveBean(RuleAgentOnlineFactory.class));
-        runner.withPropertyValues("zhku.rule-agent-http.enabled=true","zhku.rule-agent-http.online-enabled=true").run(context->assertThat(context).hasFailed());
+        runner.run(context->{
+            assertThat(context).doesNotHaveBean(RuleAgentOnlineFactory.class);
+            assertThat(context).doesNotHaveBean(HybridOnlineRuleAgentFactory.class);
+        });
+        runner.withPropertyValues("zhku.rule-agent-http.enabled=true","zhku.rule-agent-http.online-enabled=true")
+            .run(context->assertThat(context).hasFailed());
+        runner.withPropertyValues("zhku.rule-agent-http.enabled=true","zhku.rule-agent-http.online-enabled=true",
+                RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY+"="+RuleAgentOnlineHttpConfiguration.MODE_LEGACY)
+            .run(context->assertThat(context).hasFailed());
     }
     @Test void explicitOnlineConfigurationConnectsSameRegistryWithoutOpeningProvider(){
         var options=new RuleAgentOnlineHttpConfiguration.Options(new RuleAgentProvider.Settings(RuleAgentProvider.BEIJING,RuleAgentProvider.MODEL,"T06_CONFIG_ONLY_NO_DISPATCH"),()->{throw new AssertionError("配置不得读取密钥");},t->{},1);
         new ApplicationContextRunner().withUserConfiguration(RuleAgentOnlineHttpConfiguration.class,Dependencies.class)
             .withBean(RuleAgentOnlineHttpConfiguration.Options.class,()->options)
-            .withPropertyValues("zhku.rule-agent-http.enabled=true","zhku.rule-agent-http.online-enabled=true")
+            .withPropertyValues("zhku.rule-agent-http.enabled=true","zhku.rule-agent-http.online-enabled=true",
+                RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY+"="+RuleAgentOnlineHttpConfiguration.MODE_LEGACY)
             .run(context->{assertThat(context).hasNotFailed();var registry=context.getBean(RuleAgentTaskToolsRegistry.class);assertThat(context.getBean(RuleAgentTaskController.OriginalReader.class)).isSameAs(registry);assertThat(context.getBean(RuleAgentOnlineFactory.class).remainingCalls()).isEqualTo(1);assertThat(context.getBean(RuleAgentOnlineFactory.class).resourcesClosed()).isTrue();assertThat(registry.size()).isZero();});
     }
 }

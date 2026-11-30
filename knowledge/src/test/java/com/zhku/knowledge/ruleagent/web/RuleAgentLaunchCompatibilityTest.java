@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
 import com.zhku.knowledge.ruleagent.*;
 import com.zhku.knowledge.rulecheck.*;
 import com.zhku.knowledge.security.*;
@@ -86,7 +87,25 @@ class RuleAgentLaunchCompatibilityTest {
         }
     }
 
-    /** 在线装配输入：密钥与审计一旦被调用即抛错，用来证明装配期零读取、零外发。 */
+    /** 在线默认混合管线依赖替身：构造期严禁触碰检索或外调模型，一旦被调用即失败。 */
+    @Configuration(proxyBeanMethods = false)
+    static class HybridOnlinePorts {
+        @Bean RuleRetrievalPort ruleRetrievalPort() {
+            return request -> { throw new AssertionError("装配期不得调用混合检索"); };
+        }
+        @Bean RuleChatClient ruleChatClient() {
+            return new RuleChatClient() {
+                @Override public ChatResponse complete(ChatRequest request) {
+                    throw new AssertionError("装配期不得调用对话模型");
+                }
+                @Override public String model() {
+                    return DashScopeChatConfig.DEFAULT_MODEL;
+                }
+            };
+        }
+    }
+
+    /** 在线旧版分支输入：密钥与审计一旦被调用即抛错，用来证明装配期零读取、零外发。 */
     @Configuration(proxyBeanMethods = false)
     static class OnlineOptions {
         @Bean RuleAgentOnlineHttpConfiguration.Options ruleAgentOnlineOptions() {
@@ -124,24 +143,55 @@ class RuleAgentLaunchCompatibilityTest {
             assertThat(context.getBean(RuleAgentTaskController.class)).isNotNull();
             // 未开启在线装配时，在线工厂 bean 根本不存在；autowireCandidate 标记无从生效。
             assertThat(context.getBeanNamesForType(RuleAgentOnlineFactory.class)).isEmpty();
+            assertThat(context.getBeanNamesForType(HybridOnlineRuleAgentFactory.class)).isEmpty();
         }
     }
 
-    /* ---------- 2. ONLINE 入口：装配可用、零读取、零外发 ---------- */
+    /* ---------- 2. ONLINE 默认入口（PR 3/4 Hybrid）：装配可用、零读取、零外发 ---------- */
 
-    @Test void onlineEntryAssemblesWithoutReadingKeyOrSendingAnything() {
+    @Test void onlineEntryDefaultsToHybridPipelineWithoutReadingKeyOrSendingAnything() {
         try (var context = start(props(
                         "zhku.rule-agent-http.enabled", "true",
                         "zhku.rule-agent-launch.enabled", "true",
                         RuleAgentControlledLaunchConfiguration.MODE_PROPERTY, "ONLINE",
                         "zhku.rule-agent-http.online-enabled", "true"),
+                CoreBeans.class, HybridOnlinePorts.class, RuleAgentHttpConfiguration.class,
+                RuleAgentControlledLaunchConfiguration.class)) {
+            var hybrid = context.getBean(HybridOnlineRuleAgentFactory.class);
+            assertThat(hybrid).isNotNull();
+            assertThat(context.getBean(RuleAgentTaskStore.Factory.class)).isSameAs(hybrid);
+            assertThat(context.getBeanNamesForType(RuleAgentOnlineFactory.class)).isEmpty();
+            assertThat(context.getBean(RuleAgentTaskController.OriginalReader.class)).isNotNull();
+            assertThat(context.getBean(RuleAgentTaskStore.class).activeJobs()).isZero();
+        }
+    }
+
+    @Test void onlineHybridModeFailsExplicitlyWithoutDataSourceOrRetriever() {
+        var failure = startExpectingFailure(props(
+                        "zhku.rule-agent-http.enabled", "true",
+                        "zhku.rule-agent-launch.enabled", "true",
+                        RuleAgentControlledLaunchConfiguration.MODE_PROPERTY, "ONLINE",
+                        "zhku.rule-agent-http.online-enabled", "true"),
+                CoreBeans.class, RuleAgentHttpConfiguration.class,
+                RuleAgentControlledLaunchConfiguration.class);
+        assertThat(failure).hasStackTraceContaining("DataSource");
+    }
+
+    /* ---------- 2b. ONLINE 显式回退旧版（pipeline-mode=legacy）：装配可用、零读取、零外发 ---------- */
+
+    @Test void onlineEntryLegacyFallbackAssemblesOldFactoryWithoutReadingKeyOrSendingAnything() {
+        try (var context = start(props(
+                        "zhku.rule-agent-http.enabled", "true",
+                        "zhku.rule-agent-launch.enabled", "true",
+                        RuleAgentControlledLaunchConfiguration.MODE_PROPERTY, "ONLINE",
+                        "zhku.rule-agent-http.online-enabled", "true",
+                        RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY, RuleAgentOnlineHttpConfiguration.MODE_LEGACY),
                 CoreBeans.class, ToolFactoryBean.class, OnlineOptions.class, RuleAgentHttpConfiguration.class,
                 RuleAgentControlledLaunchConfiguration.class)) {
-            // autowireCandidate=false 只取消"按类注入候选"，不取消 bean 本身的可解析性。
             var online = context.getBean(RuleAgentOnlineFactory.class);
             assertThat(online).isNotNull();
-            // TaskStore 仍然拿到 Factory，且正是受控入口显式暴露的在线工厂实例。
             assertThat(context.getBean(RuleAgentTaskStore.Factory.class)).isSameAs(online);
+            assertThat(context.getBeanNamesForType(HybridOnlineRuleAgentFactory.class)).isEmpty();
             // 零外发与零执行：额度未消耗、无运行中的作业、供应商资源未被创建。
             assertThat(online.remainingCalls()).isEqualTo(2);
             assertThat(online.resourcesClosed()).isTrue();
@@ -158,9 +208,19 @@ class RuleAgentLaunchCompatibilityTest {
                         "zhku.rule-agent-launch.enabled", "true",
                         RuleAgentControlledLaunchConfiguration.MODE_PROPERTY, "ONLINE",
                         "zhku.rule-agent-http.online-enabled", "true"),
-                CoreBeans.class, ToolFactoryBean.class, OnlineOptions.class, HostFactory.class, RuleAgentHttpConfiguration.class,
+                CoreBeans.class, HybridOnlinePorts.class, HostFactory.class, RuleAgentHttpConfiguration.class,
                 RuleAgentControlledLaunchConfiguration.class);
         assertThat(failure).hasStackTraceContaining("同时存在多个执行工厂");
+
+        var legacyFailure = startExpectingFailure(props(
+                        "zhku.rule-agent-http.enabled", "true",
+                        "zhku.rule-agent-launch.enabled", "true",
+                        RuleAgentControlledLaunchConfiguration.MODE_PROPERTY, "ONLINE",
+                        "zhku.rule-agent-http.online-enabled", "true",
+                        RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY, RuleAgentOnlineHttpConfiguration.MODE_LEGACY),
+                CoreBeans.class, ToolFactoryBean.class, OnlineOptions.class, HostFactory.class, RuleAgentHttpConfiguration.class,
+                RuleAgentControlledLaunchConfiguration.class);
+        assertThat(legacyFailure).hasStackTraceContaining("同时存在多个执行工厂");
     }
 
     /* ---------- 4. SIMULATED 入口：需要自己的开关与宿主执行器 ---------- */

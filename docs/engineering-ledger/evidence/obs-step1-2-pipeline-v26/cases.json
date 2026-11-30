@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "topic": "obs-step1-2-pipeline-v26",
+  "verification_level": "REAL_PG16 + MOCK_OR_H2 + LOOPBACK_CONTRACT + PENDING_ONLINE_EVAL",
+  "cases": [
+    {
+      "id": "OBS-C1",
+      "title": "重写重试与 Fail-Safe 场景三模型 Token 账本零重复累加",
+      "test_ref": "HybridOnlineRuleAgentPipelineTest.observabilityDetailJsonTokenDedupAndInterceptStagesArePersistedWithoutBodyLeak",
+      "before": "VERIFICATION_RETRY 与 FAIL_SAFE_DEGRADED 均重复写入累计 Chat Token，跨事件 SUM 产生 2x-3x 虚高，且缺 Embedding/Rerank Token 与实际模型名",
+      "after": "VERIFICATION_RETRY 仅落库 scope=attempt_delta（250 tokens，不含汇总键）；FAIL_SAFE_DEGRADED 不重复写 Token；TASK_COMPLETED 落库 scope=turn_summary（chat=590 + embed=19 + rerank=160 = grand_total=769），并精确记录 qwen-plus-2025-07-28 / text-embedding-v4 / qwen3-rerank 与 4 条 calls[]",
+      "tag": "TOKEN_DEDUP_AND_THREE_MODEL_LEDGER"
+    },
+    {
+      "id": "OBS-C2",
+      "title": "Top-K 候选白名单元数据落库与原文正文防泄漏",
+      "test_ref": "HybridOnlineRuleAgentPipelineTest.observabilityDetailJsonTokenDedupAndInterceptStagesArePersistedWithoutBodyLeak",
+      "before": "detail_json 仅含 top1_rerank_score，丢失 Top-K 候选排名、cosine_distance、lexical_score 与采纳标记，评测侧被迫事后重调检索",
+      "after": "detail_json.top_k_candidates 落库 chunkId/sourceId/docFamilyId/docVersion/clauseNo/hierarchyPath/vectorRank/lexicalRank/cosineDistance/lexicalScore/rrfScore/rerankScore/adopted，断言不包含正文内容、quote 或 content 键；同时记录 context_chars 与 adopted_evidence_chars",
+      "tag": "TOP_K_WHITELIST_NO_BODY_LEAK"
+    },
+    {
+      "id": "OBS-C3",
+      "title": "V26 真实排队耗时与多轮 turn_id/run_id/起止时间串联",
+      "test_ref": "RuleAgentTaskReliabilityJdbcTest.v26RecordsTurnRunCorrelationRealQueueWaitAndTaskLifecycleColumns",
+      "before": "TASK_CLAIMED 延迟硬编码 0L，task_audit_events 缺 turn_id/run_id 列，rule_agent_task 缺 started_at/finished_at/final_coverage",
+      "after": "两轮排队等待分别精确落库 2500ms 与 1200ms；全部 6 条审计事件严格绑定对应 turn_id/run_id；started_at 首次抢占写入且第二轮不覆盖，RESOLVED 后落盘 finished_at 与 final_coverage=COMPLETE",
+      "tag": "V26_TURN_RUN_AND_QUEUE_WAIT"
+    },
+    {
+      "id": "OBS-C4",
+      "title": "真实 PG16 单条 SQL 聚合覆盖度、分阶段 P50/P95、三模型 Token 与拦截阶段",
+      "test_ref": "RuleAgentTaskReliabilityTempDbTest.v26SingleSqlAggregatesCoverageStagePercentilesThreeModelTokensAndInterceptStagesOnPostgres16",
+      "before": "无法通过单条 SQL 区分 RESOLVED 下的 COMPLETE/PARTIAL/短路拒答与真实三模型 Token 成本",
+      "after": "在真实 PG16（V1-V26）上单条 SQL 一次聚合：total=3（COMPLETE=1/PARTIAL=1/NONE=1）、queue_p50=400ms/p95=760ms、chat=540/embed=55/rerank=320/grand=915（零重复计费）、intercept_stage={COMPLETED_WITH_EVIDENCE:2, FAST_ABSTAIN_LOW_RERANK:1}",
+      "tag": "REAL_PG16_SINGLE_SQL_AGGREGATION"
+    },
+    {
+      "id": "OBS-C5",
+      "title": "受控在线 HTTP 默认切换 HybridOnlineRuleAgentFactory 与 legacy 一键回退",
+      "test_ref": "RuleAgentLaunchCompatibilityTest + PersistentStudentTaskConfigurationTest + RuleAgentTaskToolsRegistryTest",
+      "before": "开启 online-enabled=true 仍装配旧版 RuleAgentOnlineFactory，与 PR 3/4 评测脱节",
+      "after": "缺省/hybrid 装配唯一 HybridOnlineRuleAgentFactory + hybrid OriginalReader（装配期零 DB/密钥/外发）；配置 zhku.rule-agent.online.pipeline-mode=legacy 时完整切回 RuleAgentOnlineFactory + Options + RuleAgentTaskToolsRegistry",
+      "tag": "ONLINE_HYBRID_DEFAULT_AND_LEGACY_FALLBACK"
+    }
+  ]
+}

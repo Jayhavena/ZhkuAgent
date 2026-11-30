@@ -1,7 +1,13 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
+import com.zhku.knowledge.ruleagent.DashScopeChatConfig;
+import com.zhku.knowledge.ruleagent.HybridOnlineRuleAgentFactory;
 import com.zhku.knowledge.ruleagent.RuleAgentOnlineFactory;
+import com.zhku.knowledge.ruleagent.RuleChatClient;
 import com.zhku.knowledge.ruleagent.demo.RuleAgentSimulatedDemoFactory;
+import com.zhku.knowledge.ruleagent.web.RuleAgentOnlineHttpConfiguration;
+import com.zhku.knowledge.ruleagent.web.RuleAgentTaskController;
 import com.zhku.knowledge.ruleagent.web.RuleAgentTaskToolsRegistry;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -35,8 +41,10 @@ class PersistentStudentTaskConfigurationTest {
             new PersistentStudentTaskConfigurationTest().runner()
                 .withUserConfiguration(com.zhku.knowledge.ruleagent.web.RuleAgentOnlineHttpConfiguration.class)
                 .withPropertyValues("zhku.persistent-student.enabled=true","zhku.rule-agent-http.enabled=true",
-                    "zhku.rule-agent-http.online-enabled=true","zhku.rule-agent-launch.enabled=true","zhku.rule-agent-launch.executor=ONLINE")
+                    "zhku.rule-agent-http.online-enabled=true","zhku.rule-agent-launch.enabled=true","zhku.rule-agent-launch.executor=ONLINE",
+                    RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY+"="+RuleAgentOnlineHttpConfiguration.MODE_LEGACY)
                 .run(c->{assertThat(c).hasNotFailed();assertThat(c).hasSingleBean(RuleAgentOnlineFactory.class);
+                    assertThat(c).doesNotHaveBean(HybridOnlineRuleAgentFactory.class);
                     assertThat(c).hasSingleBean(RuleAgentTaskToolsRegistry.class);assertThat(c).doesNotHaveBean(RuleAgentSimulatedDemoFactory.class);
                     var factory=c.getBean(RuleAgentOnlineFactory.class);assertThat(factory.remainingCalls()).isEqualTo(10);
                     assertThat(factory.resourcesClosed()).isTrue();
@@ -48,6 +56,34 @@ class PersistentStudentTaskConfigurationTest {
                 });
             System.out.println("ONLINE_ASSEMBLY_OK calls=0 tools=0");
         }
+    }
+    @Test void onlineDefaultHybridAssemblyCreatesOnlyHybridFactoryWithoutLegacyOptions() {
+        runner()
+            .withUserConfiguration(RuleAgentOnlineHttpConfiguration.class)
+            .withBean(RuleRetrievalPort.class, () -> req -> { throw new AssertionError("装配期不得调用检索"); })
+            .withBean(RuleChatClient.class, () -> new RuleChatClient() {
+                @Override public ChatResponse complete(ChatRequest request) {
+                    throw new AssertionError("装配期不得调用模型");
+                }
+                @Override public String model() {
+                    return DashScopeChatConfig.DEFAULT_MODEL;
+                }
+            })
+            .withPropertyValues(
+                "zhku.persistent-student.enabled=true",
+                "zhku.rule-agent-http.enabled=true",
+                "zhku.rule-agent-http.online-enabled=true",
+                "zhku.rule-agent-launch.enabled=true",
+                "zhku.rule-agent-launch.executor=ONLINE")
+            .run(c -> {
+                assertThat(c).hasNotFailed();
+                assertThat(c).hasSingleBean(HybridOnlineRuleAgentFactory.class);
+                assertThat(c).doesNotHaveBean(RuleAgentOnlineFactory.class);
+                assertThat(c).doesNotHaveBean(RuleAgentSimulatedDemoFactory.class);
+                assertThat(c).doesNotHaveBean(RuleAgentOnlineHttpConfiguration.Options.class);
+                assertThat(c).hasSingleBean(RuleAgentTaskController.OriginalReader.class);
+                assertThat(c.getBean(PersistentStudentRuntimeController.class).runtime().getBody().mode()).isEqualTo("ONLINE");
+            });
     }
     ApplicationContextRunner runner() {
         return new ApplicationContextRunner().withUserConfiguration(PersistentStudentTaskConfiguration.class)

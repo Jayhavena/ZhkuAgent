@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "topic": "obs-step1-2-pipeline-v26",
+  "generated_at": "2026-11-30T17:52:00+08:00",
+  "verification_level": "REAL_PG16 + MOCK_OR_H2 + LOOPBACK_CONTRACT + PENDING_ONLINE_EVAL",
+  "embedding_mode": "SYNTHETIC_VECTOR (PG16) + MOCK_PORT (H2/PG16) + PENDING_ONLINE_EVAL (DashScope live API)",
+  "postgres_image": "pgvector/pgvector:0.8.6-pg16-bookworm",
+  "schema_range_verified": "V1-V26 (all 22 versioned migrations applied cleanly on empty PG16)",
+  "sample_size": {
+    "targeted_unit_h2_assembly_contract_tests": 91,
+    "pg16_task_reliability_and_sql_agg_tests": 6,
+    "pg16_hybrid_retrieval_telemetry_tests": 4
+  },
+  "baseline": {
+    "description": "改造前受控在线 HTTP 入口仍绑定旧版 RuleAgentOnlineFactory，V24 缺 turn_id/run_id 与任务起止时间/覆盖度列，TASK_CLAIMED 耗时硬编码 0L，VERIFICATION_RETRY/FAIL_SAFE_DEGRADED 重复写入累计 Chat Token，且缺失 Embedding/Rerank Token 与原始检索分值落库",
+    "online_default_pipeline": "RuleAgentOnlineFactory (legacy)",
+    "task_claimed_queue_wait_ms": "hardcoded_0L",
+    "token_sum_double_counting_on_retry_or_failsafe": true,
+    "three_model_token_ledger_persisted": false,
+    "top_k_candidate_scores_persisted": false,
+    "single_sql_coverage_stage_token_aggregation": false
+  },
+  "candidates": {
+    "obs_step1_2_hybrid_default_and_v26": {
+      "description": "受控在线 HTTP 默认对齐 HybridOnlineRuleAgentPipeline（保留 pipeline-mode=legacy 回退）+ V26 只追加列与索引 + 全链路检索得分/子阶段耗时/intercept_stage/三模型无重复 Token 账本",
+      "verification_level": "REAL_PG16 + MOCK_OR_H2 + LOOPBACK_CONTRACT + PENDING_ONLINE_EVAL",
+      "unit_h2_assembly_contract_suite": {
+        "tests_run": 91,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "classes": {
+          "PersistentStudentTaskConfigurationTest": 6,
+          "RuleAgentLaunchCompatibilityTest": 10,
+          "RuleAgentTaskToolsRegistryTest": 9,
+          "RuleHybridFusionAndConflictTest": 8,
+          "DashScopeHttpRulePassageRerankerTest": 5,
+          "DashScopeHttpEmbeddingClientTest": 2,
+          "DashScopeHttpRuleChatClientTest": 2,
+          "RuleAgentContractTest": 7,
+          "RuleAgentP0ReliabilityHttpTest": 1,
+          "HybridOnlineRuleAgentPipelineTest": 9,
+          "RuleAgentTaskReliabilityJdbcTest": 6,
+          "RuleAgentTaskStoreTest": 26
+        }
+      },
+      "pg16_reliability_and_sql_aggregation_suite": {
+        "test_class": "RuleAgentTaskReliabilityTempDbTest",
+        "tests_run": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "elapsed_sec": 3.467,
+        "flyway_v26_applied": true,
+        "single_sql_aggregation_verified": {
+          "total_tasks": 3,
+          "complete_tasks": 1,
+          "partial_tasks": 1,
+          "abstain_or_none_tasks": 1,
+          "timed_tasks": 3,
+          "queue_p50_ms": 400.0,
+          "queue_p95_ms": 760.0,
+          "retrieval_p50_ms": 30.0,
+          "rerank_p50_ms": 60.0,
+          "llm_p50_ms": 150.0,
+          "chat_total_tokens_no_double_count": 540,
+          "embedding_tokens": 55,
+          "rerank_tokens": 320,
+          "grand_total_tokens": 915,
+          "intercept_stage_distribution": {
+            "COMPLETED_WITH_EVIDENCE": 2,
+            "FAST_ABSTAIN_LOW_RERANK": 1
+          }
+        }
+      },
+      "pg16_hybrid_retrieval_telemetry_suite": {
+        "test_class": "RuleHybridRetrievalTempDbTest",
+        "tests_run": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "elapsed_sec": 1.881,
+        "flyway_v26_applied": true,
+        "cosine_distance_and_lexical_score_captured": true,
+        "candidate_counts_and_substage_timings_captured": true
+      },
+      "online_golden_and_stress_eval_re_execution": {
+        "status": "PENDING_ONLINE_EVAL",
+        "reason": "当前会话未配置公网 DASHSCOPE_API_KEY；已将 RuleAgentOnlineGoldenEvalTempDbTest 与 RuleAgentFullHandbookStressTempDbTest 对齐至优先消费 DB 落库的 top_k_candidates 与三模型 Token 明细并通过完整编译"
+      }
+    }
+  },
+  "unverified_boundaries": [
+    "未调用真实公网百炼 API 重跑 38 题黄金集（RuleAgentOnlineGoldenEvalTempDbTest）与 32 题全量压测（RuleAgentFullHandbookStressTempDbTest），标注为 PENDING_ONLINE_EVAL；",
+    "仓库中既有的 Windows 专用路径（java.exe）与需独立环境变量/临时库的无关历史测试（如 *IntegrationTest、ControlledPreviewConfigurationTest）未在本轮范围内运行或修改。"
+  ]
+}

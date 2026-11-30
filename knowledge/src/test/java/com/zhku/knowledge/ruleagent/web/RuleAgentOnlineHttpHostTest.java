@@ -221,6 +221,7 @@ class RuleAgentOnlineHttpHostTest {
             // 高优先级启动参数固定回环与 ONLINE，防止本机注入的 SERVER__PORT 或旧模式覆盖宿主准入。
             context = (ServletWebServerApplicationContext) app.run("--server.port=0","--server.address=127.0.0.1",
                     "--zhku.rule-agent-launch.executor=ONLINE","--zhku.rule-agent-http.online-enabled=true",
+                    "--zhku.rule-agent.online.pipeline-mode=legacy",
                     "--spring.main.allow-bean-definition-overriding=false");
             port = context.getWebServer().getPort();
             executor = context.getBean("ruleAgentHttpExecutor",ExecutorService.class);
