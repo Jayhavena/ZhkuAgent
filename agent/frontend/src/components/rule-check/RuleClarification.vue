@@ -16,7 +16,9 @@ const choiceModel = computed({ get: () => props.choice, set: value => emit('upda
         <span>{{ ruleCheckConditionLabel(nextCondition.conditionId, value) }}</span>
       </label>
     </div>
-    <button class="primary-button" type="submit" data-testid="submit-clarification" :disabled="!choice || busy || !!pending">确认并继续</button>
-    <button class="text-button change-question-button" type="button" :disabled="busy || !!pending" @click="$emit('newQuestion')">改问其他问题</button>
+    <div class="clarification-actions">
+      <button class="primary-button" type="submit" data-testid="submit-clarification" :disabled="!choice || busy || !!pending">确认并继续</button>
+      <button class="text-button change-question-button" type="button" :disabled="busy || !!pending" @click="$emit('newQuestion')">改问其他问题</button>
+    </div>
   </form>
 </template>

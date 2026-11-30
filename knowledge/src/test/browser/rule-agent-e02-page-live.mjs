@@ -294,18 +294,30 @@ try {
     const body = await text();
     return terminalMarkers.some(marker => body.includes(marker)) && !body.includes('正在查证相关规则…');
   }, 'terminal answer state', 420000);
-  // 结果按 V3 组件结构读取：标题即结论句，证据改为折叠区，原文入口按钮文案改为“在原文中定位”。
-  const answer = await evaluate(`(()=>{const t=document.querySelector('[data-testid="answer-title"]');const s=document.querySelector('[data-testid="answer-status"]');const q=document.querySelector('[data-testid="evidence-quote"]');const o=document.querySelector('[data-testid="no-claim"]');const folds=[...document.querySelectorAll('[data-testid^="fold-"]')].map(e=>e.getAttribute('data-testid'));return{title:t?t.textContent.trim():null,status:s?s.textContent.trim():null,quote:q?q.textContent.trim():null,noClaim:o?o.textContent.trim():null,folds,hasOriginalButton:!!document.querySelector('[data-testid="open-original"]')};})()`);
+  // 结果按 V3 报告结构读取：标题即结论句，有依据时展示单一默认折叠的「依据与原文」（含默认折叠的「校验详情」），零依据时不渲染空折叠区。
+  const answer = await evaluate(`(()=>{const t=document.querySelector('[data-testid="answer-title"]');const s=document.querySelector('[data-testid="answer-status"]');const q=document.querySelector('[data-testid="evidence-quote"]');const o=document.querySelector('[data-testid="no-claim"]');const folds=[...document.querySelectorAll('[data-testid^="fold-"]')].map(e=>e.getAttribute('data-testid'));const evFold=document.querySelector('[data-testid="fold-evidence"]');const audit=document.querySelector('[data-testid="evidence-audit"]');return{title:t?t.textContent.trim():null,status:s?s.textContent.trim():null,quote:q?q.textContent.trim():null,noClaim:o?o.textContent.trim():null,folds,foldOpen:Boolean(evFold?.open),hasAuditFold:!!audit,auditOpen:Boolean(audit?.open),auditText:audit?audit.textContent.trim():'',hasOriginalButton:!!document.querySelector('[data-testid="open-original"]')};})()`);
   await shot('03-answer.png'); await checkpoint('answer-rendered', answer);
-  assert.deepEqual(answer.folds, ['fold-explanation', 'fold-sources', 'fold-evidence'], 'V3 requires three collapsed detail sections');
+  if (answer.hasOriginalButton) {
+    assert.deepEqual(answer.folds, ['fold-evidence'], 'Evidence responses must render the single merged fold-evidence section');
+    assert.equal(answer.foldOpen, false, 'fold-evidence must start collapsed');
+    assert.equal(answer.hasAuditFold, true, 'evidence audit details fold must exist');
+    assert.equal(answer.auditOpen, false, 'evidence audit details must start collapsed');
+    assert.match(answer.auditText, /原文位置[\s\S]*字符/, 'evidence audit details must retain UTF-16 span');
+  } else {
+    assert.deepEqual(answer.folds, [], 'Zero-evidence responses must not render an empty evidence fold');
+  }
   if (profile === 'E13') {
     await Promise.all(bodyJobs);
     assert.equal(observedTaskIds.size, 1, 'E13 must have one coherent task');
     assertE13Terminal(finalSnapshot, await text());
     await checkpoint('e13-data-gap-terminal-validated', {coverage:'NONE', productVerdict:'HUMAN_REVIEW_REQUIRED'});
   }
-  // 原文入口改成折叠区内的按钮；打开后按 mark 核对高亮是否就是已发布摘录。
+  // 原文入口位于默认折叠的「依据与原文」区内：先展开折叠区，再点击「在原文中定位」并核对高亮摘录。
   if (answer.hasOriginalButton) {
+    if (!answer.foldOpen) {
+      await click('[data-testid="fold-evidence"] > summary');
+      await wait(() => evaluate(`Boolean(document.querySelector('[data-testid="fold-evidence"]')?.open)`), 'evidence fold opened');
+    }
     await click('[data-testid="open-original"]');
     await wait(() => evaluate(`!!document.querySelector('[data-testid="original-mark"]')`), 'original panel');
     const original = await evaluate(`(()=>{const m=document.querySelector('[data-testid="original-mark"]');const p=document.querySelector('[data-testid="original-page"]');return{mark:m?m.textContent.trim():null,page:p?p.textContent.trim():null};})()`);

@@ -133,11 +133,16 @@ const sampleQuestions = computed(() => modeError.value ? [] : simulated.value
   ? [hostInfo.value?.simulatedQuestion || '我这门选修课没过，能不能重修？']
   : ['公共选修课有什么学分要求？', '课程没通过后怎么办？'])
 
-const relatedEvidence = item => result.value.evidence.filter(evidence =>
-  result.value.evidenceRelations.some(relation => relation.subquestionId === item.id && relation.evidenceId === evidence.id))
+const restoredTask = computed(() => state.question === '已恢复的查证任务')
+const displayQuestion = computed(() => {
+  if (!restoredTask.value) return state.question || '校园规则问题'
+  const entry = state.ticket?.taskId
+    ? (state.recent || []).find(item => item.taskId === state.ticket.taskId)
+    : null
+  return entry?.preview || '已恢复的查证任务'
+})
 
-// 「本次使用的资料」与「证据详情」都按用途关系列出，但用途必须如实展示：
-// CLAIM 支撑结论、SCOPE 限定范围、CONFLICT 表示冲突、CLARIFICATION 说明澄清依据。
+// 按用途关系汇总证据条目，并保留 1-based 序号供行内引用与「依据与原文」对齐。
 const roleLabels = { CLAIM: '支持本条结论', CLARIFICATION: '用于澄清条件', SCOPE: '限定适用范围', CONFLICT: '与其他依据冲突' }
 const evidenceRows = computed(() => {
   if (!result.value) return []
@@ -152,34 +157,27 @@ const evidenceRows = computed(() => {
     roles: [...(roles.get(evidence.id) || [])]
   }))
 })
-// 选中某条依据时，证据详情只展示它；行内引用点击即定位到这里。
+const evidenceIndex = evidenceId => evidenceRows.value.find(row => row.evidence.id === evidenceId)?.index || 1
+// 选中某条依据时高亮并滚动定位；行内引用点击即定位到这里。
 const selectedEvidenceId = ref('')
 const selectedEvidence = computed(() =>
   evidenceRows.value.find(row => row.evidence.id === selectedEvidenceId.value) || evidenceRows.value[0] || null)
-// 「查看具体解释」没有独立 explanation 字段，只能用已发布的真实内容：
-// claim.when（适用条件）与 issue 的种类（适用边界）。两者都没有时明确说明没有额外解释。
-// 限制说明的正文已经在上方「需要注意」里完整出现过，这里只汇总种类与条数，不复制一遍。
-const explanationLines = computed(() => {
+// 汇总所有已发布主张（含标题主结论）的适用条件，忽略键顺序并保留首次出现顺序，
+// 避免多条主张共享相同条件时在页面中重复堆砌。
+const distinctConditions = computed(() => {
   if (!result.value) return []
-  const lines = []
+  const conditions = []
   const seenConditions = new Set()
-  const boundaries = []
   for (const item of result.value.items) {
     for (const claim of item.claims) {
-      if (Object.keys(claim.when).length) {
-        // 忽略键顺序，保留首次出现的展示顺序和不同条件组合，包括标题主张。
-        const key = JSON.stringify(Object.entries(claim.when).sort(([a], [b]) => a.localeCompare(b)))
-        if (seenConditions.has(key)) continue
-        seenConditions.add(key)
-        lines.push({ kind: 'condition', label: '适用条件', text: conditionSummary(claim.when) })
-      }
+      if (!Object.keys(claim.when || {}).length) continue
+      const key = JSON.stringify(Object.entries(claim.when).sort(([a], [b]) => a.localeCompare(b)))
+      if (seenConditions.has(key)) continue
+      seenConditions.add(key)
+      conditions.push(conditionSummary(claim.when))
     }
-    for (const issue of item.issues) boundaries.push(issueLabels[issue.kind] || '限制')
   }
-  if (boundaries.length) {
-    lines.push({ kind: 'boundary', label: '适用边界', text: [...new Set(boundaries)].join('、') + '（详见上方限制与提醒）' })
-  }
-  return lines
+  return conditions
 })
 
 function conditionName(key) {
@@ -361,7 +359,7 @@ watch(
 
     <RuleLogin v-if="!session.state.actor" v-model:username="username" v-model:password="password" v-model:remember-me="rememberMe" :auth-checking="authChecking" :login-busy="loginBusy" :identity-busy="session.state.identityBusy" :reason="session.state.reason" :login-error="loginError" :identity-message="identityMessage" @login="login" @logout="logout" @check-login="checkLogin" />
 
-    <section v-else-if="!student" class="access-notice" role="status">
+    <section v-else-if="!student" class="inline-status-notice inline-status-notice--warn access-notice" role="status">
       当前账号不是学生查证身份，请退出后使用学生查证身份登录。
     </section>
 
@@ -369,14 +367,15 @@ watch(
 
     <section v-else class="conversation-layout" :class="{ 'conversation-layout--with-original': originalOpen }" aria-label="规则查证对话">
       <div class="conversation-main">
-        <!-- 只有对话内容进入滚动区，底部输入区留在滚动区之外，长回答才不会把输入框顶走。 -->
+        <!-- 只有查证报告流进入滚动区，底部输入区留在滚动区之外，避免长回答顶走输入框。 -->
         <div class="conversation-scroll">
-          <div class="user-turn">
-            <p class="turn-label">你</p>
-            <p class="user-question">{{ state.question || '校园规则问题' }}</p>
-          </div>
+          <header class="question-bar" aria-label="本次提问">
+            <span class="question-bar-label">查证问题</span>
+            <p class="question-bar-text" data-testid="question-heading">{{ displayQuestion }}</p>
+            <span v-if="restoredTask && displayQuestion !== '已恢复的查证任务'" class="question-bar-tag">已恢复</span>
+          </header>
 
-          <RuleAnswer v-model:choice="choice" :state="state" :result="result" :active="active" :identity-busy="session.state.identityBusy" :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle" :lead-claim="usesConclusionTitle ? leadClaim : null" :lead-claim-id="usesConclusionTitle ? leadClaim.claim.id : ''" :claim-citations="claimCitations" :explanation-lines="explanationLines" :evidence-rows="evidenceRows" :selected-evidence="selectedEvidence" :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure" :issue-labels="issueLabels" :condition-summary="conditionSummary" :waiting-for-clarification="waitingForClarification" :next-condition="nextCondition" :related-evidence="relatedEvidence" :evidence-focus-token="evidenceFocusToken" @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending" @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify" @show-original="flow.openOriginal" @focus-evidence="focusEvidence" />
+          <RuleAnswer v-model:choice="choice" :state="state" :result="result" :active="active" :identity-busy="session.state.identityBusy" :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle" :lead-claim="usesConclusionTitle ? leadClaim : null" :remaining-claims="remainingClaims" :claim-citations="claimCitations" :evidence-index="evidenceIndex" :distinct-conditions="distinctConditions" :evidence-rows="evidenceRows" :selected-evidence="selectedEvidence" :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure" :issue-labels="issueLabels" :waiting-for-clarification="waitingForClarification" :next-condition="nextCondition" :evidence-focus-token="evidenceFocusToken" @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending" @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify" @show-original="flow.openOriginal" @focus-evidence="focusEvidence" />
         </div>
 
         <RuleComposer v-model:question="question" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :terminal="terminal" @submit="submitQuestion" />

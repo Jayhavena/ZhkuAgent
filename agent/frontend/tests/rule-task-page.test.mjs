@@ -31,7 +31,7 @@ test('student login and navigation expose rules only',async()=>{const html=await
 for(const row of data.snapshots)test(`student presents shared ${row.name}`,async()=>{const html=await render(row.value);for(const q of row.value.result?.items||[]){for(const c of q.claims)assert.ok(html.includes(c.text));for(const i of q.issues){assert.ok(html.includes(i.message));assert.ok(html.includes(i.nextStep))}}assert.doesNotMatch(html,/<details[^>]*open/);if(row.value.result?.claims?.length)assert.ok(html.indexOf('能确认')<html.indexOf('依据'))})
 test('partial answers, processing failure, missing data and replay have separate labels',async()=>{const labels={'partial-and-processing-failure':'处理未完成','honest-data-gap':'资料缺口','honest-unsupported-demand':'资料缺口','replay-not-covered':'回放未覆盖','partial-and-clarification':'需要补充条件'};for(const [name,label]of Object.entries(labels))assert.match(await render(data.snapshots.find(x=>x.name===name).value),new RegExp(label))})
 test('identity uncertainty and task receipt uncertainty provide explicit recovery',async()=>{assert.match(await render(null,{role:'USER'},{pending:{action:'CREATE'},error:'受理结果尚未确认'}),/查询原请求/);assert.match(await render(null,{role:'USER'},{ticket:{taskId:'x'},error:'任务查询未确认'}),/继续查询/);assert.doesNotMatch(await render(null,{role:'MAINTAINER'}),/<textarea/)} )
-test('rules are escaped and only related evidence is rendered after explanations',async()=>{const s=structuredClone(data.snapshots[0].value);s.result.items[0].claims[0].text='<script>evil()</script>';const html=await render(s);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);assert.ok(html.indexOf('能确认')<html.indexOf('证据详情'))})
+test('rules are escaped and only related evidence is rendered after explanations',async()=>{const s=structuredClone(data.snapshots[0].value);s.result.items[0].claims[0].text='<script>evil()</script>';const html=await render(s);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);assert.ok(html.indexOf('能确认')<html.indexOf('依据与原文'))})
 
 test('another window changing identity is explained and restores no old result',async()=>{
   // 其他窗口退出/换身份后本窗口只剩登录态与说明，不能停留在此前的任务或已发布结论上。
@@ -67,19 +67,29 @@ test('minimal student home centers one prompt and avoids a permanent evidence pa
   assert.doesNotMatch(html, /Trace|toolStepCount|modelAttemptCount|PROCESSING_FAILURE/)
 })
 
-test('answer keeps the three detail sections collapsed and original context hidden until requested', async () => {
+test('answer renders one merged collapsed evidence fold and keeps original hidden until requested', async () => {
   const snapshot = data.snapshots.find(row => row.name === 'complete').value
   const html = await render(snapshot, { role: 'USER' })
   assert.match(html, /能确认的内容/)
-  // 三个默认收起的详情区必须同时存在，不能合并成两个。
-  assert.match(html, /data-testid="fold-explanation"/)
-  assert.match(html, /data-testid="fold-sources"/)
+  // 批次 B2：合并旧「本次使用的资料」与「证据详情」为单一「依据与原文」，移除重复解释抽屉。
+  assert.doesNotMatch(html, /data-testid="fold-explanation"/)
+  assert.doesNotMatch(html, /data-testid="fold-sources"/)
   assert.match(html, /data-testid="fold-evidence"/)
-  assert.match(html, /查看具体解释/)
-  assert.match(html, /本次使用的资料/)
-  assert.match(html, /证据详情/)
+  assert.match(html, /依据与原文（1 条）/)
+  assert.match(html, /data-testid="evidence-audit"/)
+  assert.match(html, /校验详情/)
   assert.doesNotMatch(html, /<details[^>]*\sopen/)
   assert.doesNotMatch(html, /class="original-panel"/)
+})
+
+test('zero-evidence results omit empty evidence folds while keeping no-claim and gap next-step', async () => {
+  for (const name of ['honest-data-gap', 'honest-unsupported-demand']) {
+    const html = await render(data.snapshots.find(row => row.name === name).value, { role: 'USER' })
+    assert.match(html, /data-testid="no-claim"/)
+    assert.match(html, /资料缺口/)
+    assert.match(html, /class="issue-next-step"/)
+    assert.doesNotMatch(html, /data-testid="fold-/)
+  }
 })
 
 test('header exposes new-question only in conversation and keeps the identity panel closed by default', async () => {
@@ -117,13 +127,18 @@ test('evidence gaps carry a warm next-step accent while processing failure stays
   assert.doesNotMatch(failure, /资料缺口/)
 })
 
-test('the evidence fold carries revision, span and checksum but never claims verification', async () => {
+test('the evidence fold carries revision, span and checksum inside collapsed audit details without claiming verification', async () => {
   const html = await render(data.snapshots.find(x => x.name === 'complete').value)
   const fold = html.indexOf('data-testid="fold-evidence"')
-  assert.ok(fold > -1, '缺少证据详情折叠区')
+  assert.ok(fold > -1, '缺少依据与原文折叠区')
+  const audit = html.match(/<details[^>]*data-testid="evidence-audit"[^>]*>[\s\S]*?<\/details>/)?.[0]
+  assert.ok(audit, '缺少默认折叠的校验详情')
+  assert.doesNotMatch(audit, /<details[^>]*\sopen/)
   // 位置信息由服务端字符跨度给出；不出现后端没有的“段落”“已核验”“适用范围”“原件地址”。
-  assert.match(html, /原文位置/)
-  assert.match(html, /字符/)
+  assert.match(audit, /原文位置/)
+  assert.match(audit, /字符/)
+  assert.match(audit, /校验摘要/)
+  assert.match(audit, /摘录由服务端按字符跨度校验后发布/)
   assert.doesNotMatch(html, /已核验/)
   assert.doesNotMatch(html, /第\d+段|第 \d+ 段/)
   assert.doesNotMatch(html, /适用范围[:：]/)
@@ -151,36 +166,37 @@ test('conclusion-first: the published claim doubles as the answer title and is n
   assert.equal(html.split(claim.text).length - 1, 1)
 })
 
-test('explanation fold states explicitly when no explanation is available', async () => {
-  // 造一个既无 claim.when 也无 issue 的快照：后端没有独立 explanation 字段，前端不得编造解释。
+test('no conditions or issues omits the condition strip without fabricating explanations', async () => {
+  // 造一个既无 claim.when 也无 issue 的快照：前端不编造解释，也不渲染空条件条或旧解释抽屉。
   const snapshot = structuredClone(data.snapshots.find(x => x.name === 'complete').value)
   for (const item of snapshot.result.items) {
     item.issues = []
     for (const claim of item.claims) claim.when = {}
   }
   const html = await render(snapshot, { role: 'USER' })
-  assert.match(html, /data-testid="explanation-empty"/)
-  assert.match(html, /没有可展示的额外解释/)
+  assert.doesNotMatch(html, /data-testid="answer-conditions"/)
+  assert.doesNotMatch(html, /data-testid="fold-explanation"/)
 })
 
-test('explanation keeps first-seen distinct condition sets including the title claim', async () => {
+test('condition strip keeps first-seen distinct condition sets including the title claim without repetition', async () => {
   const snapshot = structuredClone(data.snapshots.find(row => row.name === 'complete').value)
   const item = snapshot.result.items[0]
   const lead = item.claims[0]
   lead.when = { courseType: 'PUBLIC', grade: '2025' }
   item.claims.push(
-    { ...lead, id: 'c-duplicate', when: { grade: '2025', courseType: 'PUBLIC' } },
-    { ...lead, id: 'c-distinct', when: { courseType: 'PROFESSIONAL', grade: '2025' } }
+    { ...lead, id: 'c-duplicate', text: '第二条主张', when: { grade: '2025', courseType: 'PUBLIC' } },
+    { ...lead, id: 'c-distinct', text: '第三条主张', when: { courseType: 'PROFESSIONAL', grade: '2025' } }
   )
   const html = await render(snapshot)
-  const fold = html.match(/<details[^>]*data-testid="fold-explanation"[^>]*>[\s\S]*?<\/details>/)?.[0]
-  assert.ok(fold)
-  assert.doesNotMatch(fold, /<details[^>]*\sopen/)
-  const conditions = [...fold.matchAll(/class="explanation-condition"><span[^>]*>适用条件<\/span>([^<]+)/g)]
-  assert.deepEqual(conditions.map(match => match[1]), [
+  const bar = html.match(/<div[^>]*data-testid="answer-conditions"[^>]*>[\s\S]*?<\/div>/)?.[0]
+  assert.ok(bar)
+  const tags = [...bar.matchAll(/data-testid="condition-tag">([^<]+)</g)].map(match => match[1])
+  assert.deepEqual(tags, [
     '课程类型：公共选修课；年级：2025',
     '课程类型：专业选修课；年级：2025'
   ])
+  assert.equal(html.split('课程类型：公共选修课；年级：2025').length - 1, 1)
+  assert.equal(html.split('课程类型：专业选修课；年级：2025').length - 1, 1)
 })
 
 test('original panel is mounted only while the workflow holds an original token', async () => {
@@ -244,6 +260,49 @@ test('original eligibility change keeps the withdraw message without a retry but
   const html = await renderToString(app)
   assert.match(html, /原文资格或版本已变化/)
   assert.doesNotMatch(html, /重试原文/)
+})
+
+test('original panel collapses unknown items by default and preserves safe link attributes', async () => {
+  const snapshot = data.snapshots.find(row => row.name === 'complete').value
+  const safeOriginal = {
+    title: '学生手册（2025版）',
+    revision: '2025.9.2',
+    sourceLocator: '第三章 第十二条',
+    sectionTitle: '选课要求',
+    pageNumberKind: 'RECORDED_SOURCE_PAGE',
+    recordedPageNumber: 12,
+    contextText: '前文合成原文后文',
+    contextStartInclusive: 0,
+    quoteStartInclusive: 2,
+    quoteEndExclusive: 6,
+    safeSourceUrl: 'https://rules.zhku.edu.cn/manual.pdf',
+    unknownItems: ['记录页码的物理页与印刷页映射尚未核实']
+  }
+  const safeHtml = await render(snapshot, { role: 'USER' }, {
+    originalToken: snapshot.result.evidence[0].originalToken,
+    original: safeOriginal
+  })
+  assert.match(safeHtml, /data-testid="original-mark">合成原文<\/mark>/)
+  assert.match(safeHtml, /data-testid="original-page">第 12 页<\/dd>/)
+  assert.match(safeHtml, /rel="noopener noreferrer"/)
+  assert.match(safeHtml, /referrerpolicy="no-referrer"/)
+  assert.match(safeHtml, /data-testid="original-notes"/)
+  assert.match(safeHtml, /记录页码的物理页与印刷页映射尚未核实/)
+  assert.doesNotMatch(safeHtml, /<details[^>]*\sopen/)
+
+  const unsafeHtml = await render(snapshot, { role: 'USER' }, {
+    originalToken: snapshot.result.evidence[0].originalToken,
+    original: { ...safeOriginal, safeSourceUrl: 'javascript:alert(1)' }
+  })
+  assert.doesNotMatch(unsafeHtml, /data-testid="original-link"/)
+})
+
+test('active task shows honest waiting and stop action without fake progress or confidence', async () => {
+  const active = data.snapshots.find(row => row.name === 'cancel-request-is-not-termination').value
+  const html = await render(active, { role: 'USER' }, { cancelRequested: false })
+  assert.match(html, /正在查证相关规则…/)
+  assert.match(html, /停止本次查证/)
+  assert.doesNotMatch(html, /<progress|置信度|\d+%/)
 })
 
 test('recent tasks render a collapsed counted header trigger only when records exist', async () => {
