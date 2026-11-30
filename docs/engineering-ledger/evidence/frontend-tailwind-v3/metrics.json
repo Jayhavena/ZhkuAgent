@@ -1,0 +1,26 @@
+{
+  "verification_level": "LOCAL_FRONTEND_BUILD + MOCK_OR_H2 + PENDING_ONLINE_EVAL",
+  "sample_size": {
+    "unit_and_ssr_cases_per_run": 218,
+    "baseline_runs": 1,
+    "candidate_runs": 3,
+    "entry_modes_per_build_pair": 2
+  },
+  "baseline": {
+    "commit": "defc6c93",
+    "node": "24.19.0",
+    "passed": 218,
+    "failed": 0,
+    "student_build": "PASS",
+    "replay_build": "PASS"
+  },
+  "candidates": [
+    { "node": "20.20.2", "passed": 218, "failed": 0, "student_build": "PASS", "replay_build": "PASS" },
+    { "node": "22.23.5", "passed": 218, "failed": 0, "student_build": "PASS", "replay_build": "PASS" },
+    { "node": "24.19.0", "passed": 218, "failed": 0, "student_build": "PASS", "replay_build": "PASS" }
+  ],
+  "design_variables_mapped": 32,
+  "preflight_resets_in_candidate_entry_assets": 0,
+  "candidate_entry_assets_checked": 6,
+  "clean_install_with_npm_ci": "PASS"
+}

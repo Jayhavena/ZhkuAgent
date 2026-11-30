@@ -1,0 +1,4 @@
+/* 关闭 Preflight，保留工具类使用的内部变量，避免重置回放端与现有表单。 */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

@@ -30,7 +30,7 @@ npm.cmd run build
 node --test agent/frontend/tests/controlled-*.test.mjs
 ```
 
-保留现有Vue3/Vite4/Router4及依赖锁，不增加UI或状态框架。`npm run dev`仅是开发服务器；本版默认展示是构建产物＋固定Nginx镜像，不能把开发服务与Nginx验收混称。`tests/controlled-browser-fixture.mjs`是显式测试接口，不进入生产入口，不能证明可信登录、数据库或真实模型。
+保留 Vue 3、Vite 4、Vue Router 4 和依赖锁。样式构建使用 Tailwind CSS v3、PostCSS 与 Autoprefixer，关闭 Preflight，基础重置由 `base.css` 提供。学生端设计与令牌遵循根目录 [DESIGN.md](../../DESIGN.md)，离线回放继续使用现有布局。`npm run dev`仅是开发服务器；本版默认展示是构建产物＋固定Nginx镜像，不能把开发服务与Nginx验收混称。`tests/controlled-browser-fixture.mjs`是显式测试接口，不进入生产入口，不能证明可信登录、数据库或真实模型。
 
 已有受控服务可单独使用 `.\start-nginx-preview.cmd -BackendPort <实际端口>`；停止 `.\start-nginx-preview.cmd -Action Stop`。完整启动器使用每次独立ProjectName并负责自己的清理，不停止这个独立默认项目。[Nginx职责与故障定位](../../docs/manual/nginx-local-preview.md)。
 

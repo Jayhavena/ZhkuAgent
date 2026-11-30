@@ -1,0 +1,22 @@
+[
+  {
+    "case": "compiled_entry_css",
+    "profiles": ["student", "replay"],
+    "baseline": "既有全局样式规则",
+    "candidate": "原有规则保持顺序与内容，新增令牌、作用域规则和工具类",
+    "observations": ["两个入口均包含 --za-accent", "新增通配规则及 ::backdrop 只设置 --tw-*", "新增单类选择器未匹配现有静态模板类"],
+    "labels": ["NO_PREFLIGHT", "STATIC_CLASS_ISOLATION"]
+  },
+  {
+    "case": "replay_view_css",
+    "baseline": "离线回放视图 CSS",
+    "candidate": "三个 Node 版本的回放视图 CSS 与基线逐字节一致",
+    "labels": ["REPLAY_CHUNK_UNCHANGED"]
+  },
+  {
+    "case": "shared_view_css",
+    "baseline": "原查证和账号视图样式产物",
+    "candidate": "Autoprefixer 添加 Firefox 占位选择器、调整 user-select 前缀，压缩合并等价相邻规则",
+    "labels": ["BUILD_PREFIX_CHANGE", "BROWSER_VISUAL_NOT_MEASURED"]
+  }
+]

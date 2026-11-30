@@ -67,3 +67,8 @@ single-context. See `docs/agents/domain.md`.
 - **Baseline-First 与诚实纪律**：
   - 优化类任务必须先冻结旧方案基线或同库开关消融，禁止凭记忆估算收益。
   - 所有数字必须来自真实执行的测试或实测脚本输出；未调用公网在线 API 的项必须显式标注 `verification_level` 与 `PENDING_ONLINE_EVAL`；严禁在任何文档、JSON 或日志中写入密钥、口令或隐私信息。
+
+## 前端设计规范护栏
+
+- 学生端前端（`agent/frontend/`）的视觉、布局、设计令牌与交互统一遵循根目录 [DESIGN.md](DESIGN.md)。
+- 保持离线回放页兼容及后端契约完整。接入或迁移 Tailwind 时遵循 DESIGN.md 第 4 节的测试钩子与完整类名约束。
