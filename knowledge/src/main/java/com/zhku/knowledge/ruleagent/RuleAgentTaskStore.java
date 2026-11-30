@@ -741,6 +741,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         int totalAttempts = claimed.modelAttempts() + normalized.execution().modelAttemptCount();
         String failureCode = extractFailureCode(normalized);
         var detailMap = new LinkedHashMap<String, Object>();
+        detailMap.put("turnId", normalized.turnId().toString());
         detailMap.put("runId", normalized.runId().toString());
         detailMap.put("snapshotVersion", normalized.version());
         detailMap.put("taskStatus", normalized.taskStatus().name());
@@ -749,6 +750,20 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         detailMap.put("toolSteps", normalized.execution().toolStepCount());
         if (outcome.auditDetail() != null && !outcome.auditDetail().isEmpty()) {
             detailMap.putAll(outcome.auditDetail());
+        }
+        // 为非混合管线执行器（如旧在线工厂与工程模拟）兜底补齐 coverage 与 issue 归因字段，保证 SQL 聚合口径统一。
+        if (normalized.result() != null) {
+            detailMap.putIfAbsent("coverage", normalized.result().coverage().name());
+            detailMap.putIfAbsent("issue_kinds", normalized.result().items().stream()
+                    .flatMap(q -> q.issues().stream())
+                    .map(i -> i.kind().name())
+                    .distinct()
+                    .toList());
+            detailMap.putIfAbsent("issue_reason_codes", normalized.result().items().stream()
+                    .flatMap(q -> q.issues().stream())
+                    .map(i -> i.reasonCode().name())
+                    .distinct()
+                    .toList());
         }
         String detailJson = canonicalPayload(detailMap);
 
@@ -826,11 +841,17 @@ public final class RuleAgentTaskStore implements AutoCloseable {
 
         DbTaskStatus targetStatus = cancelled ? DbTaskStatus.STOPPED : DbTaskStatus.FAILED;
         int totalAttempts = claimed.modelAttempts() + snapshot.execution().modelAttemptCount();
-        String detailJson = canonicalPayload(Map.of(
-                "runId", snapshot.runId().toString(),
-                "snapshotVersion", snapshot.version(),
-                "reasonCode", reason.name(),
-                "exceptionalFailure", !cancelled));
+        var failureDetail = new LinkedHashMap<String, Object>();
+        failureDetail.put("turnId", snapshot.turnId().toString());
+        failureDetail.put("runId", snapshot.runId().toString());
+        failureDetail.put("snapshotVersion", snapshot.version());
+        failureDetail.put("reasonCode", reason.name());
+        failureDetail.put("exceptionalFailure", !cancelled);
+        failureDetail.put("intercept_stage", cancelled ? "CANCELLED" : "TASK_STORE_FAILURE");
+        failureDetail.put("coverage", Coverage.NONE.name());
+        failureDetail.put("issue_kinds", List.of(reason.kind.name()));
+        failureDetail.put("issue_reason_codes", List.of(reason.name()));
+        String detailJson = canonicalPayload(failureDetail);
 
         boolean committed = stateRepository.completeExecution(
                 ticket.taskId(),

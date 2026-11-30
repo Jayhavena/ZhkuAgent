@@ -140,13 +140,19 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
                 insertAuditEvent(
                         taskId,
+                        turnId,
+                        runId,
                         resolvedTrace,
                         "TASK_CREATED",
                         null,
                         DbTaskStatus.QUEUED.name(),
                         null,
                         null,
-                        writeJson(Map.of("runId", runId.toString(), "snapshotVersion", 1, "dbVersion", 0)),
+                        writeJson(Map.of(
+                                "turnId", turnId.toString(),
+                                "runId", runId.toString(),
+                                "snapshotVersion", 1,
+                                "dbVersion", 0)),
                         now);
 
                 TaskRecord record = new TaskRecord(
@@ -187,9 +193,29 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         Instant leaseExpiresAt = now.plus(leaseDuration);
 
         return writeTx.execute(status -> {
+            // 先读取抢占前的入队时间 updated_at，用真实排队等待时长替代硬编码 0L，同时兼容首轮入队、澄清恢复与租约回收重试。
+            List<PreClaimRow> preRows = jdbc.query("""
+                    SELECT turn_id, updated_at
+                    FROM rule_agent_task
+                    WHERE task_id = ?
+                      AND run_id = ?
+                      AND status = 'QUEUED'
+                      AND version = ?
+                    """,
+                    (rs, idx) -> new PreClaimRow(
+                            rs.getObject("turn_id", UUID.class),
+                            rs.getTimestamp("updated_at").toInstant()),
+                    taskId, expectedRunId, expectedDbVersion);
+            if (preRows.isEmpty()) {
+                return Optional.empty();
+            }
+            long queueWaitMs = Math.max(0L, Duration.between(preRows.getFirst().updatedAt(), now).toMillis());
+            Timestamp nowTs = Timestamp.from(now);
+
             int updated = jdbc.update("""
                     UPDATE rule_agent_task
                     SET status = 'RUNNING',
+                        started_at = COALESCE(started_at, ?),
                         lease_expires_at = ?,
                         trace_id = ?,
                         version = version + 1,
@@ -199,7 +225,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                       AND status = 'QUEUED'
                       AND version = ?
                     """,
-                    Timestamp.from(leaseExpiresAt), resolvedTrace, Timestamp.from(now),
+                    nowTs, Timestamp.from(leaseExpiresAt), resolvedTrace, nowTs,
                     taskId, expectedRunId, expectedDbVersion);
             if (updated != 1) {
                 return Optional.empty();
@@ -207,16 +233,20 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             TaskRecord row = loadById(taskId).orElseThrow();
             insertAuditEvent(
                     taskId,
+                    row.turnId(),
+                    row.runId(),
                     row.traceId(),
                     "TASK_CLAIMED",
                     DbTaskStatus.QUEUED.name(),
                     DbTaskStatus.RUNNING.name(),
-                    0L,
+                    queueWaitMs,
                     null,
                     writeJson(Map.of(
+                            "turnId", row.turnId().toString(),
                             "runId", row.runId().toString(),
                             "dbVersion", row.dbVersion(),
                             "retryCount", row.retryCount(),
+                            "queueWaitMs", queueWaitMs,
                             "leaseExpiresAt", leaseExpiresAt.toString())),
                     now);
             return Optional.of(new ClaimedExecution(
@@ -293,6 +323,15 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 preCompletionAudits == null ? List.of() : preCompletionAudits;
 
         Boolean committed = writeTx.execute(status -> {
+            boolean terminal = targetStatus.isTerminal();
+            Instant finishedAt = terminal ? now : null;
+            String finalCoverage = terminal
+                    && snapshot.result() != null
+                    && snapshot.result().coverage() != null
+                    ? snapshot.result().coverage().name()
+                    : null;
+            UUID auditTurnId = snapshot.turnId();
+
             int updated = jdbc.update("""
                     UPDATE rule_agent_task
                     SET status = ?,
@@ -306,6 +345,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                         snapshot_json = ?,
                         previous_result_json = NULL,
                         trace_id = ?,
+                        finished_at = ?,
+                        final_coverage = ?,
                         version = version + 1,
                         updated_at = ?
                     WHERE task_id = ?
@@ -334,27 +375,49 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 }
                 ps.setString(8, snapshotJson);
                 ps.setString(9, resolvedTrace);
-                ps.setTimestamp(10, Timestamp.from(now));
-                ps.setObject(11, taskId);
-                ps.setObject(12, expectedRunId);
-                ps.setLong(13, claimedDbVersion);
+                if (finishedAt == null) {
+                    ps.setNull(10, Types.TIMESTAMP_WITH_TIMEZONE);
+                } else {
+                    ps.setTimestamp(10, Timestamp.from(finishedAt));
+                }
+                if (finalCoverage == null) {
+                    ps.setNull(11, Types.VARCHAR);
+                } else {
+                    ps.setString(11, finalCoverage);
+                }
+                ps.setTimestamp(12, Timestamp.from(now));
+                ps.setObject(13, taskId);
+                ps.setObject(14, expectedRunId);
+                ps.setLong(15, claimedDbVersion);
             });
 
             if (updated == 1) {
                 for (RuleAgentRunner.SupplementaryAudit audit : safePreAudits) {
+                    Map<String, Object> auditDetail = new LinkedHashMap<>();
+                    if (audit.detail() != null) {
+                        auditDetail.putAll(audit.detail());
+                    }
+                    if (auditTurnId != null) {
+                        auditDetail.putIfAbsent("turnId", auditTurnId.toString());
+                    }
+                    auditDetail.putIfAbsent("runId", expectedRunId.toString());
                     insertAuditEvent(
                             taskId,
+                            auditTurnId,
+                            expectedRunId,
                             resolvedTrace,
                             audit.eventType(),
                             audit.fromStatus(),
                             audit.toStatus(),
                             audit.latencyMs(),
                             audit.tokenUsageJson(),
-                            writeJson(audit.detail()),
+                            writeJson(auditDetail),
                             now);
                 }
                 insertAuditEvent(
                         taskId,
+                        auditTurnId,
+                        expectedRunId,
                         resolvedTrace,
                         auditEventTypeForCompletion(targetStatus),
                         DbTaskStatus.RUNNING.name(),
@@ -368,20 +431,27 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
             LOG.warn("CAS 写回未命中，安全丢弃迟到结果: taskId={}, runId={}, claimedDbVersion={}, targetStatus={}",
                     taskId, expectedRunId, claimedDbVersion, targetStatus);
-            loadById(taskId).ifPresent(current -> insertAuditEvent(
-                    taskId,
-                    resolvedTrace,
-                    "TASK_STALE_WRITE_DISCARDED",
-                    current.status().name(),
-                    current.status().name(),
-                    safeLatency,
-                    tokenUsageJson,
-                    writeJson(Map.of(
-                            "discardedRunId", expectedRunId.toString(),
-                            "claimedDbVersion", claimedDbVersion,
-                            "currentDbVersion", current.dbVersion(),
-                            "intendedStatus", targetStatus.name())),
-                    now));
+            loadById(taskId).ifPresent(current -> {
+                UUID staleTurnId = auditTurnId != null ? auditTurnId : current.turnId();
+                insertAuditEvent(
+                        taskId,
+                        staleTurnId,
+                        expectedRunId,
+                        resolvedTrace,
+                        "TASK_STALE_WRITE_DISCARDED",
+                        current.status().name(),
+                        current.status().name(),
+                        safeLatency,
+                        tokenUsageJson,
+                        writeJson(Map.of(
+                                "turnId", staleTurnId.toString(),
+                                "discardedRunId", expectedRunId.toString(),
+                                "currentRunId", current.runId().toString(),
+                                "claimedDbVersion", claimedDbVersion,
+                                "currentDbVersion", current.dbVersion(),
+                                "intendedStatus", targetStatus.name())),
+                        now);
+            });
             return Boolean.FALSE;
         });
         return Boolean.TRUE.equals(committed);
@@ -506,6 +576,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                         taskId, nextTurnId, nextRunId, nextSnapshotVersion, resolvedTrace, row.expiresAt(), now);
                 insertAuditEvent(
                         taskId,
+                        nextTurnId,
+                        nextRunId,
                         resolvedTrace,
                         "TASK_CLARIFICATION_RESUMED",
                         DbTaskStatus.WAITING_USER.name(),
@@ -605,13 +677,18 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                         taskId, turnId, runId, snapshotVersion, resolvedTrace, expiresAt, now);
                 loadById(taskId).ifPresent(row -> insertAuditEvent(
                         taskId,
+                        turnId,
+                        runId,
                         resolvedTrace,
                         "TASK_CANCEL_REQUESTED",
                         row.status().name(),
                         row.status().name(),
                         null,
                         null,
-                        writeJson(Map.of("runId", runId.toString(), "snapshotVersion", snapshotVersion)),
+                        writeJson(Map.of(
+                                "turnId", turnId.toString(),
+                                "runId", runId.toString(),
+                                "snapshotVersion", snapshotVersion)),
                         now));
                 return new Accepted(taskId, turnId, runId, snapshotVersion, false);
             });
@@ -761,6 +838,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             long nextDbVersion = candidate.dbVersion() + 1;
             insertAuditEvent(
                     candidate.taskId(),
+                    candidate.turnId(),
+                    nextRunId,
                     candidate.traceId(),
                     "LEASE_REAPED_RETRY",
                     DbTaskStatus.RUNNING.name(),
@@ -768,6 +847,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                     null,
                     null,
                     writeJson(Map.of(
+                            "turnId", candidate.turnId().toString(),
                             "previousRunId", candidate.runId().toString(),
                             "newRunId", nextRunId.toString(),
                             "retryCount", nextRetry,
@@ -792,6 +872,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         long nextSnapshotVersion = candidate.snapshotVersion() + 1;
         TaskSnapshot failedSnapshot = buildLeaseExpiredSnapshot(candidate, nextSnapshotVersion);
         String snapshotJson = writeJson(failedSnapshot);
+        Timestamp nowTs = Timestamp.from(now);
         int updated = jdbc.update("""
                 UPDATE rule_agent_task
                 SET status = 'FAILED',
@@ -800,6 +881,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                     snapshot_version = ?,
                     snapshot_json = ?,
                     previous_result_json = NULL,
+                    finished_at = ?,
+                    final_coverage = 'NONE',
                     version = version + 1,
                     updated_at = ?
                 WHERE task_id = ?
@@ -807,13 +890,15 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                   AND version = ?
                   AND lease_expires_at < ?
                 """,
-                nextSnapshotVersion, snapshotJson, Timestamp.from(now),
-                candidate.taskId(), candidate.dbVersion(), Timestamp.from(now));
+                nextSnapshotVersion, snapshotJson, nowTs, nowTs,
+                candidate.taskId(), candidate.dbVersion(), nowTs);
         if (updated != 1) {
             return null;
         }
         insertAuditEvent(
                 candidate.taskId(),
+                candidate.turnId(),
+                candidate.runId(),
                 candidate.traceId(),
                 "LEASE_REAPED_FAILED",
                 DbTaskStatus.RUNNING.name(),
@@ -821,8 +906,10 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 null,
                 null,
                 writeJson(Map.of(
+                        "turnId", candidate.turnId().toString(),
                         "runId", candidate.runId().toString(),
                         "failureCode", "LEASE_EXPIRED_MAX_RETRIES",
+                        "coverage", "NONE",
                         "retryCount", candidate.retryCount(),
                         "maxRetries", candidate.maxRetries())),
                 now);
@@ -973,6 +1060,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
     private void insertAuditEvent(
             UUID taskId,
+            UUID turnId,
+            UUID runId,
             String traceId,
             String eventType,
             String fromStatus,
@@ -983,32 +1072,42 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             Instant now) {
         jdbc.update("""
                 INSERT INTO task_audit_events(
-                    id, task_id, trace_id, event_type, from_status, to_status,
+                    id, task_id, turn_id, run_id, trace_id, event_type, from_status, to_status,
                     latency_ms, token_usage_json, detail_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, ps -> {
             ps.setObject(1, UUID.randomUUID());
             ps.setObject(2, taskId);
-            ps.setString(3, traceId);
-            ps.setString(4, eventType);
-            if (fromStatus == null) {
-                ps.setNull(5, Types.VARCHAR);
+            if (turnId == null) {
+                ps.setNull(3, Types.OTHER);
             } else {
-                ps.setString(5, fromStatus);
+                ps.setObject(3, turnId);
             }
-            ps.setString(6, toStatus);
-            if (latencyMs == null) {
-                ps.setNull(7, Types.BIGINT);
+            if (runId == null) {
+                ps.setNull(4, Types.OTHER);
             } else {
-                ps.setLong(7, latencyMs);
+                ps.setObject(4, runId);
+            }
+            ps.setString(5, traceId);
+            ps.setString(6, eventType);
+            if (fromStatus == null) {
+                ps.setNull(7, Types.VARCHAR);
+            } else {
+                ps.setString(7, fromStatus);
+            }
+            ps.setString(8, toStatus);
+            if (latencyMs == null) {
+                ps.setNull(9, Types.BIGINT);
+            } else {
+                ps.setLong(9, latencyMs);
             }
             if (tokenUsageJson == null) {
-                ps.setNull(8, Types.VARCHAR);
+                ps.setNull(10, Types.VARCHAR);
             } else {
-                ps.setString(8, tokenUsageJson);
+                ps.setString(10, tokenUsageJson);
             }
-            ps.setString(9, detailJson == null ? "{}" : detailJson);
-            ps.setTimestamp(10, Timestamp.from(now));
+            ps.setString(11, detailJson == null ? "{}" : detailJson);
+            ps.setTimestamp(12, Timestamp.from(now));
         });
     }
 
@@ -1116,6 +1215,9 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         } catch (Exception invalid) {
             throw new IllegalStateException("任务持久化 Map JSON 反序列化失败", invalid);
         }
+    }
+
+    private record PreClaimRow(UUID turnId, Instant updatedAt) {
     }
 
     private record IdempotencyRow(

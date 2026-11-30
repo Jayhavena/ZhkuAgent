@@ -257,12 +257,11 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
         double wallLatencyMs = round2((System.nanoTime() - wallStartNs) / 1_000_000.0);
         List<AuditEvent> auditEvents = store.auditEvents(created.taskId());
 
-        // 从检索侧直接验证最终条件下 Top-5 召回与多条款协同 All-Hit Recall@5（基于生效条件与重写后检索口径）
+        // 直接消费落库在 task_audit_events 中的 Top-K 候选白名单元数据与三模型 Token 明细，
+        // 避免外层重复调检索造成额外开销与排序漂移。
         String evalCohort = g.declaredCohortFilter() != null ? g.declaredCohortFilter() : g.expectedCohortAfterClarify();
-        List<RulePassage> evalPassages = retriever.retrieve(
-                new RuleRetrievalRequest(g.retrievalCheckQuery(), evalCohort, null, 20, 5, traceId)).passages();
 
-        // 统计 P0 指标、审计细节与 token/分段延迟
+        // 统计 P0 指标、审计细节与三模型 token/分段延迟
         long retrievalMsSum = 0L;
         long rerankMsSum = 0L;
         long llmMsSum = 0L;
@@ -270,11 +269,15 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
         int promptTokens = 0;
         int completionTokens = 0;
         int totalTokens = 0;
+        int embeddingTokens = 0;
+        int rerankTokens = 0;
         int retryEvents = 0;
         int failSafeEvents = 0;
         int reRetrieveEvents = 0;
+        String finalInterceptStage = null;
         List<String> firstPassViolations = List.of();
         boolean firstPassVerified = true;
+        List<PersistedCandidate> persistedCandidates = List.of();
 
         for (AuditEvent ev : auditEvents) {
             if ("RE_RETRIEVE".equals(ev.eventType())) {
@@ -293,30 +296,54 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
             } else if ("FAIL_SAFE_DEGRADED".equals(ev.eventType())) {
                 failSafeEvents++;
                 firstPassVerified = false;
-            } else if ("TASK_COMPLETED".equals(ev.eventType()) || "TASK_FAILED".equals(ev.eventType())) {
+            } else if ("TASK_COMPLETED".equals(ev.eventType())
+                    || "TASK_WAITING_USER".equals(ev.eventType())
+                    || "TASK_FAILED".equals(ev.eventType())
+                    || "TASK_STOPPED".equals(ev.eventType())) {
                 if (ev.detailJson() != null) {
                     JsonNode d = JSON.readTree(ev.detailJson());
-                    retrievalMsSum += d.path("retrieval_ms").asLong(0L);
-                    rerankMsSum += d.path("rerank_ms").asLong(0L);
-                    llmMsSum += d.path("llm_ms").asLong(0L);
-                    verifyMsSum += d.path("verify_ms").asLong(0L);
+                    if ("TASK_COMPLETED".equals(ev.eventType()) || "TASK_FAILED".equals(ev.eventType())) {
+                        retrievalMsSum += d.path("retrieval_ms").asLong(0L);
+                        rerankMsSum += d.path("rerank_ms").asLong(0L);
+                        llmMsSum += d.path("llm_ms").asLong(0L);
+                        verifyMsSum += d.path("verify_ms").asLong(0L);
+                    }
+                    if (d.hasNonNull("intercept_stage")) {
+                        finalInterceptStage = d.path("intercept_stage").asText();
+                    }
+                    if (d.path("top_k_candidates").isArray()) {
+                        persistedCandidates = parsePersistedCandidates(d.path("top_k_candidates"));
+                    }
                 }
                 if (ev.tokenUsageJson() != null && !ev.tokenUsageJson().isBlank()) {
                     JsonNode tu = JSON.readTree(ev.tokenUsageJson());
-                    promptTokens += tu.path("prompt_tokens").asInt(0);
-                    completionTokens += tu.path("completion_tokens").asInt(0);
-                    totalTokens += tu.path("total_tokens").asInt(0);
+                    String scope = tu.path("scope").asText("turn_summary");
+                    if ("turn_summary".equals(scope)) {
+                        promptTokens += tu.path("chat_prompt_tokens").asInt(tu.path("prompt_tokens").asInt(0));
+                        completionTokens += tu.path("chat_completion_tokens").asInt(tu.path("completion_tokens").asInt(0));
+                        totalTokens += tu.path("chat_total_tokens").asInt(tu.path("total_tokens").asInt(0));
+                        embeddingTokens += tu.path("embedding_tokens").asInt(0);
+                        rerankTokens += tu.path("rerank_tokens").asInt(0);
+                    }
                 }
             }
         }
 
-        // 二次独立验证：对最终快照的所有 Evidence 做真实库内容+适用年级+条款归因复核，确保零捏造零串台
+        List<PersistedCandidate> top5Candidates = persistedCandidates.stream().limit(5).toList();
+        if (top5Candidates.isEmpty() && !g.expectAbstain()) {
+            // 仅当审计事件未落盘候选摘要时兼容回退检索，常规路径零重复检索调用。
+            List<RulePassage> fallbackPassages = retriever.retrieve(
+                    new RuleRetrievalRequest(g.retrievalCheckQuery(), evalCohort, null, 20, 5, traceId)).passages();
+            top5Candidates = fallbackPassages.stream().map(PersistedCandidate::fromPassage).toList();
+        }
+
+        // 二次独立验证：对最终快照的所有 Evidence 与落库候选做真实库内容+适用年级+条款归因复核，确保零捏造零串台
         int fabricatedCitations = countFabricatedCitations(finalSnap, evalCohort);
-        int cohortLeaks = countCohortLeaks(finalSnap, evalPassages, evalCohort);
+        int cohortLeaks = countCohortLeaks(finalSnap, top5Candidates, evalCohort);
 
         boolean routingPassed = evalRouting(g, firstSnap, turn1TriggeredClarification, turn1ModelAttempts, reRetrieveEvents);
-        boolean retrievalRecallHit = evalRecall(g, evalPassages);
-        boolean retrievalAllHit = evalAllHit(g, evalPassages);
+        boolean retrievalRecallHit = evalRecall(g, top5Candidates);
+        boolean retrievalAllHit = evalAllHit(g, top5Candidates);
         boolean decisionPassed = evalDecision(
                 g, finalSnap, clarifiedSlotId, reRetrieveEvents, fabricatedCitations, cohortLeaks);
         boolean provisoRetained = evalProvisoRetained(g, finalSnap);
@@ -330,7 +357,8 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
                 fabricatedCitations, cohortLeaks, retrievalRecallHit, retrievalAllHit, provisoRetained,
                 routingPassed, decisionPassed, casePassed, wallLatencyMs,
                 retrievalMsSum, rerankMsSum, llmMsSum, verifyMsSum,
-                promptTokens, completionTokens, totalTokens,
+                promptTokens, completionTokens, totalTokens, embeddingTokens, rerankTokens,
+                finalInterceptStage,
                 auditEvents.stream().map(AuditEvent::eventType).toList());
     }
 
@@ -365,14 +393,22 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
         return bad;
     }
 
-    private int countCohortLeaks(TaskSnapshot snap, List<RulePassage> passages, String expectedCohort) {
+    private int countCohortLeaks(TaskSnapshot snap, List<PersistedCandidate> candidates, String expectedCohort) {
         if (expectedCohort == null || expectedCohort.isBlank()) {
             return 0;
         }
         int leaks = 0;
-        for (RulePassage p : passages) {
-            if (!p.applicableCohorts().contains("ALL") && !p.applicableCohorts().contains(expectedCohort)) {
-                leaks++;
+        for (PersistedCandidate c : candidates) {
+            if (c.chunkId() != null) {
+                List<Map<String, Object>> rows = jdbc.queryForList(
+                        "SELECT applicable_cohorts::text AS cohorts FROM knowledge_chunk WHERE id = ?",
+                        c.chunkId());
+                if (!rows.isEmpty()) {
+                    String cohortsText = String.valueOf(rows.getFirst().get("cohorts"));
+                    if (!cohortsText.contains("ALL") && !cohortsText.contains(expectedCohort)) {
+                        leaks++;
+                    }
+                }
             }
         }
         if (snap.result() != null) {
@@ -416,28 +452,45 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
         return true;
     }
 
-    private static boolean evalRecall(GoldenCase g, List<RulePassage> passages) {
+    private static boolean evalRecall(GoldenCase g, List<PersistedCandidate> candidates) {
         if (g.expectAbstain() || g.expectedClauses().isEmpty()) {
             return true;
         }
         for (ExpectedClause target : g.expectedClauses()) {
-            if (passages.stream().anyMatch(target::matches)) {
+            if (candidates.stream().anyMatch(target::matches)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static boolean evalAllHit(GoldenCase g, List<RulePassage> passages) {
+    private static boolean evalAllHit(GoldenCase g, List<PersistedCandidate> candidates) {
         if (g.expectAbstain() || g.expectedClauses().isEmpty()) {
             return true;
         }
         for (ExpectedClause target : g.expectedClauses()) {
-            if (passages.stream().noneMatch(target::matches)) {
+            if (candidates.stream().noneMatch(target::matches)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static List<PersistedCandidate> parsePersistedCandidates(JsonNode arr) {
+        List<PersistedCandidate> out = new ArrayList<>();
+        if (arr == null || !arr.isArray()) {
+            return out;
+        }
+        for (JsonNode n : arr) {
+            String chunkText = n.path("chunkId").asText("");
+            UUID chunkId = chunkText.isBlank() ? null : UUID.fromString(chunkText);
+            out.add(new PersistedCandidate(
+                    chunkId,
+                    n.path("docFamilyId").asText(""),
+                    n.path("docVersion").asText(""),
+                    n.path("clauseNo").asText(null)));
+        }
+        return out;
     }
 
     private static boolean evalDecision(
@@ -582,6 +635,8 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
         long sumPromptTokens = 0L;
         long sumCompletionTokens = 0L;
         long sumChatTokens = 0L;
+        long sumEmbeddingTokens = 0L;
+        long sumRerankTokens = 0L;
         List<Double> wallLatencies = new ArrayList<>(n);
 
         Map<String, List<GoldenRun>> runsByCat = new LinkedHashMap<>();
@@ -597,6 +652,8 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
             sumPromptTokens += r.promptTokens();
             sumCompletionTokens += r.completionTokens();
             sumChatTokens += r.totalTokens();
+            sumEmbeddingTokens += r.embeddingTokens();
+            sumRerankTokens += r.rerankTokens();
 
             if (r.routingPassed()) {
                 routingCorrect++;
@@ -707,6 +764,8 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
             categoryStats.put(entry.getKey(), cm);
         }
 
+        int dbEmbeddingTokens = Math.toIntExact(sumEmbeddingTokens);
+        int dbRerankTokens = Math.toIntExact(sumRerankTokens);
         return new EvalSummary(
                 n,
                 indexedChunks,
@@ -714,7 +773,8 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
                 resolvedEmbedder.fallbackNote(),
                 rerankModel,
                 chatModel,
-                resolvedEmbedder.client().cumulativeTotalTokens(),
+                dbEmbeddingTokens,
+                dbRerankTokens,
                 round4((double) routingCorrect / n),
                 nonClarifyCount == 0 ? 0.0 : round4((double) overClarifiedCount / nonClarifyCount),
                 conflictExpectedCount == 0 ? 1.0 : round4((double) conflictInterceptedZeroLlmCount / conflictExpectedCount),
@@ -803,17 +863,20 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
         decisionLayer.put("pass_hat_3_subset_size", s.passHat3SampleSize());
         metrics.put("decision_layer", decisionLayer);
 
-        metrics.put("performance_and_cost", Map.of(
-                "wall_latency_p50_ms", s.wallLatencyP50Ms(),
-                "wall_latency_p95_ms", s.wallLatencyP95Ms(),
-                "avg_retrieval_ms", s.avgRetrievalMs(),
-                "avg_rerank_ms", s.avgRerankMs(),
-                "avg_llm_ms", s.avgLlmMs(),
-                "avg_verify_ms", s.avgVerifyMs(),
-                "pass1_chat_prompt_tokens", s.sumPromptTokens(),
-                "pass1_chat_completion_tokens", s.sumCompletionTokens(),
-                "pass1_chat_total_tokens", s.sumChatTokens(),
-                "online_embedding_total_tokens", s.embeddingTokens()));
+        Map<String, Object> perfCost = new LinkedHashMap<>();
+        perfCost.put("wall_latency_p50_ms", s.wallLatencyP50Ms());
+        perfCost.put("wall_latency_p95_ms", s.wallLatencyP95Ms());
+        perfCost.put("avg_retrieval_ms", s.avgRetrievalMs());
+        perfCost.put("avg_rerank_ms", s.avgRerankMs());
+        perfCost.put("avg_llm_ms", s.avgLlmMs());
+        perfCost.put("avg_verify_ms", s.avgVerifyMs());
+        perfCost.put("pass1_chat_prompt_tokens", s.sumPromptTokens());
+        perfCost.put("pass1_chat_completion_tokens", s.sumCompletionTokens());
+        perfCost.put("pass1_chat_total_tokens", s.sumChatTokens());
+        perfCost.put("online_embedding_total_tokens", s.embeddingTokens());
+        perfCost.put("online_rerank_total_tokens", s.rerankTokens());
+        perfCost.put("pass1_grand_total_tokens", s.sumChatTokens() + s.embeddingTokens() + s.rerankTokens());
+        metrics.put("performance_and_cost", perfCost);
         metrics.put("category_breakdown", s.categoryBreakdown());
 
         // 对照 PR 2 离线基线（已修正后）：展示 PR 3 真实公网闭环新增的端到端可靠性指标。
@@ -1346,11 +1409,17 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
             List<String> applicableCohorts, EffectiveStatus effectiveStatus, String rawText) {
     }
 
+    private record PersistedCandidate(UUID chunkId, String docFamilyId, String docVersion, String clauseNo) {
+        static PersistedCandidate fromPassage(RulePassage p) {
+            return new PersistedCandidate(p.chunkId(), p.docFamilyId(), p.docVersion(), p.clauseNo());
+        }
+    }
+
     private record ExpectedClause(String docFamilyId, String docVersion, String clauseNo) {
-        boolean matches(RulePassage p) {
-            return docFamilyId.equals(p.docFamilyId())
-                    && docVersion.equals(p.docVersion())
-                    && clauseNo.equals(p.clauseNo());
+        boolean matches(PersistedCandidate c) {
+            return docFamilyId.equals(c.docFamilyId())
+                    && docVersion.equals(c.docVersion())
+                    && clauseNo.equals(c.clauseNo());
         }
     }
 
@@ -1391,7 +1460,9 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
             boolean retrievalRecallHit, boolean retrievalAllHit, boolean provisoRetained,
             boolean routingPassed, boolean decisionPassed, boolean casePassed,
             double wallLatencyMs, long retrievalMs, long rerankMs, long llmMs, long verifyMs,
-            int promptTokens, int completionTokens, int totalTokens, List<String> auditEventTypes) {
+            int promptTokens, int completionTokens, int totalTokens,
+            int embeddingTokens, int rerankTokens, String interceptStage,
+            List<String> auditEventTypes) {
 
         Map<String, Object> toCaseReportMap(List<GoldenRun> stabilityTriplet) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -1407,6 +1478,7 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
             m.put("final_status", finalSnap.taskStatus().name());
             m.put("final_run_state", finalSnap.runState().name());
             m.put("answer_source", finalSnap.execution().answerSource().name());
+            m.put("intercept_stage", interceptStage);
             m.put("re_retrieve_events", reRetrieveEvents);
             m.put("retry_events", retryEvents);
             m.put("fail_safe_events", failSafeEvents);
@@ -1415,7 +1487,13 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
             m.put("fabricated_citations", fabricatedCitations);
             m.put("cohort_leaks", cohortLeaks);
             m.put("wall_latency_ms", wallLatencyMs);
-            m.put("tokens", Map.of("prompt", promptTokens, "completion", completionTokens, "total", totalTokens));
+            m.put("tokens", Map.of(
+                    "prompt", promptTokens,
+                    "completion", completionTokens,
+                    "total", totalTokens,
+                    "embedding", embeddingTokens,
+                    "rerank", rerankTokens,
+                    "grand_total", totalTokens + embeddingTokens + rerankTokens));
             m.put("audit_events", auditEventTypes);
             m.put("claims_summary", joinClaimTexts(finalSnap).strip());
             if (stabilityTriplet != null) {
@@ -1428,7 +1506,7 @@ class RuleAgentOnlineGoldenEvalTempDbTest {
     private record EvalSummary(
             int sampleSize, int indexedChunks,
             String embeddingModel, String embeddingFallbackNote, String rerankModel, String chatModel,
-            int embeddingTokens,
+            int embeddingTokens, int rerankTokens,
             double clarificationRoutingAccuracy, double overClarificationRate,
             double preLlmConflictInterceptionRate, double reRetrieveExecutionRate,
             double recallAt5, double multiClauseAllHitRecallAt5, double provisoRetentionInAnswerRate,

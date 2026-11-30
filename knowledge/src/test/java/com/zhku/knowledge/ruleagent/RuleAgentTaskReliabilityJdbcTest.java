@@ -93,7 +93,9 @@ class RuleAgentTaskReliabilityJdbcTest {
                 "jdbc:h2:mem:" + dbName + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1",
                 "sa",
                 "");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V24__create_rule_agent_task_reliability_tables.sql"))
+        new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/V24__create_rule_agent_task_reliability_tables.sql"),
+                new ClassPathResource("db/migration/V26__add_rule_agent_observability_columns.sql"))
                 .execute(dataSource);
         jdbc = new JdbcTemplate(dataSource);
         txManager = new DataSourceTransactionManager(dataSource);
@@ -426,17 +428,98 @@ class RuleAgentTaskReliabilityJdbcTest {
                     .isEqualTo(failedSnapshot);
 
             var exhaustedRow = jdbc.queryForMap(
-                    "SELECT status, failure_code, lease_expires_at, version FROM rule_agent_task WHERE task_id = ?",
+                    "SELECT status, failure_code, lease_expires_at, version, finished_at, final_coverage FROM rule_agent_task WHERE task_id = ?",
                     exhaustedTaskId);
             assertThat(exhaustedRow.get("status")).isEqualTo("FAILED");
             assertThat(exhaustedRow.get("failure_code")).isEqualTo("LEASE_EXPIRED_MAX_RETRIES");
             assertThat(exhaustedRow.get("lease_expires_at")).isNull();
             assertThat(((Number) exhaustedRow.get("version")).longValue()).isEqualTo(4L);
+            assertThat(exhaustedRow.get("finished_at")).isNotNull();
+            assertThat(exhaustedRow.get("final_coverage")).isEqualTo("NONE");
 
             List<AuditEvent> exhaustedEvents = store.auditEvents(exhaustedTaskId);
             assertThat(exhaustedEvents).extracting(AuditEvent::eventType).containsExactly("LEASE_REAPED_FAILED");
             assertThat(exhaustedEvents.getFirst().fromStatus()).isEqualTo("RUNNING");
             assertThat(exhaustedEvents.getFirst().toStatus()).isEqualTo("FAILED");
+        }
+    }
+
+    @Test
+    void v26RecordsTurnRunCorrelationRealQueueWaitAndTaskLifecycleColumns() {
+        var manualQueue = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
+        var decisions = new AtomicInteger();
+        Instant t0 = Instant.parse("2026-11-30T08:00:00Z");
+        clockNow.set(t0);
+
+        try (var store = new RuleAgentTaskStore(
+                manualQueue::add,
+                (o, t) -> deterministicWork(o, t, decisions),
+                clock,
+                RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository,
+                ReliabilityConfig.defaults())) {
+            var created = store.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                    "idem-v26-queue-wait", "trace-v26-queue-wait");
+
+            // 模拟任务在队列中等待 2,500ms 后才被工作线程抢占
+            Instant tClaim1 = t0.plusMillis(2500L);
+            clockNow.set(tClaim1);
+            manualQueue.poll().run();
+
+            TaskSnapshot waiting = store.snapshot(owner, created.taskId());
+            assertThat(waiting.taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+
+            var rowWaiting = jdbc.queryForMap(
+                    "SELECT started_at, finished_at, final_coverage FROM rule_agent_task WHERE task_id = ?",
+                    created.taskId());
+            assertThat(toInstant(rowWaiting.get("started_at"))).isEqualTo(tClaim1);
+            assertThat(rowWaiting.get("finished_at")).isNull();
+            assertThat(rowWaiting.get("final_coverage")).isNull();
+
+            // 澄清续答后模拟再次排队等待 1,200ms 再被抢占完成
+            Instant tResume = tClaim1.plusSeconds(10);
+            clockNow.set(tResume);
+            var resumed = store.message(
+                    owner,
+                    created.taskId(),
+                    new Message("A", waiting.continuationToken(), waiting.version(), UUID.randomUUID()),
+                    "idem-v26-msg-1",
+                    "trace-v26-msg");
+            Instant tClaim2 = tResume.plusMillis(1200L);
+            clockNow.set(tClaim2);
+            manualQueue.poll().run();
+
+            TaskSnapshot resolved = store.snapshot(owner, created.taskId());
+            assertThat(resolved.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+
+            var rowResolved = jdbc.queryForMap(
+                    "SELECT started_at, finished_at, final_coverage FROM rule_agent_task WHERE task_id = ?",
+                    created.taskId());
+            assertThat(toInstant(rowResolved.get("started_at")))
+                    .as("首次 started_at 在第二轮不得被覆盖")
+                    .isEqualTo(tClaim1);
+            assertThat(toInstant(rowResolved.get("finished_at"))).isEqualTo(tClaim2);
+            assertThat(rowResolved.get("final_coverage")).isEqualTo("COMPLETE");
+
+            List<Map<String, Object>> auditRows = jdbc.queryForList(
+                    "SELECT event_type, turn_id, run_id, latency_ms FROM task_audit_events WHERE task_id = ? ORDER BY seq ASC",
+                    created.taskId());
+            assertThat(auditRows).hasSize(6);
+            assertThat(auditRows).allSatisfy(r -> {
+                assertThat(r.get("turn_id")).isNotNull();
+                assertThat(r.get("run_id")).isNotNull();
+            });
+            // 首轮 3 条事件归属 created.turnId / created.runId，次轮 3 条事件归属 resumed.turnId / resumed.runId
+            assertThat(auditRows.subList(0, 3)).allSatisfy(r -> {
+                assertThat(r.get("turn_id")).isEqualTo(created.turnId());
+                assertThat(r.get("run_id")).isEqualTo(created.runId());
+            });
+            assertThat(auditRows.subList(3, 6)).allSatisfy(r -> {
+                assertThat(r.get("turn_id")).isEqualTo(resumed.turnId());
+                assertThat(r.get("run_id")).isEqualTo(resumed.runId());
+            });
+            assertThat(((Number) auditRows.get(1).get("latency_ms")).longValue()).isEqualTo(2500L);
+            assertThat(((Number) auditRows.get(4).get("latency_ms")).longValue()).isEqualTo(1200L);
         }
     }
 
@@ -492,6 +575,19 @@ class RuleAgentTaskReliabilityJdbcTest {
                     .isInstanceOf(RejectedExecutionException.class);
             release.countDown();
         }
+    }
+
+    private static Instant toInstant(Object raw) {
+        if (raw instanceof java.time.OffsetDateTime odt) {
+            return odt.toInstant();
+        }
+        if (raw instanceof Timestamp ts) {
+            return ts.toInstant();
+        }
+        if (raw instanceof Instant inst) {
+            return inst;
+        }
+        throw new AssertionError("无法将时间列转换为 Instant: " + raw);
     }
 
     private TaskSnapshot awaitStatus(

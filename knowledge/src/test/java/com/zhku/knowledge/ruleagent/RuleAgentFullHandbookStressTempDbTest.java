@@ -247,7 +247,6 @@ class RuleAgentFullHandbookStressTempDbTest {
 
         List<StressRun> runs = new ArrayList<>(stressSet.size());
         var limits = new RuleAgentTaskStore.Limits(512, 64, 1024);
-        int queryEmbedTokensBefore = rawQueryEmbedder.cumulativeTotalTokens();
 
         try (RuleAgentTaskStore store = new RuleAgentTaskStore(
                 executor, factory, Clock.systemUTC(), limits,
@@ -260,7 +259,8 @@ class RuleAgentFullHandbookStressTempDbTest {
             executor.awaitTermination(5, TimeUnit.SECONDS);
         }
 
-        int queryEmbeddingTokens = Math.max(0, rawQueryEmbedder.cumulativeTotalTokens() - queryEmbedTokensBefore);
+        // 优先从数据库落库的 task_audit_events 汇总查询侧 Embedding Token，不再依赖 JVM 内存累加器。
+        int queryEmbeddingTokens = runs.stream().mapToInt(StressRun::embeddingTokens).sum();
         StressSummary summary = computeSummary(
                 stressSet, runs, resolvedEmbedder, rerankModel, rerankFallbackModel, chatModel,
                 handbookStats, handbookIngest, handbookIngestElapsedMs, cacheStats,
@@ -304,15 +304,8 @@ class RuleAgentFullHandbookStressTempDbTest {
         double wallLatencyMs = round2((System.nanoTime() - wallStartNs) / 1_000_000.0);
         List<AuditEvent> auditEvents = store.auditEvents(created.taskId());
 
-        // 从检索侧同时评估 Top-5（与 PR 3 保持同口径对照）与实际配置 Top-K（topK=8）的召回表现
+        // 优先直接消费落库在 task_audit_events 的 Top-K 候选白名单元数据与三模型 Token 明细，消除外层重复检索开销。
         String evalCohort = sc.declaredCohortFilter() != null ? sc.declaredCohortFilter() : sc.expectedCohortAfterClarify();
-        RuleRetrievalResult retrievalCheck = retriever.retrieve(new RuleRetrievalRequest(
-                sc.retrievalCheckQuery(), evalCohort, null,
-                HybridOnlinePipelineConfig.DEFAULT_CANDIDATE_LIMIT,
-                HybridOnlinePipelineConfig.DEFAULT_TOP_K,
-                traceId + "-chk"));
-        List<RulePassage> evalPassages = retrievalCheck.passages();
-        List<RulePassage> evalTop5 = evalPassages.stream().limit(5).toList();
 
         long retrievalMsSum = 0L;
         long rerankMsSum = 0L;
@@ -321,14 +314,19 @@ class RuleAgentFullHandbookStressTempDbTest {
         int promptTokens = 0;
         int completionTokens = 0;
         int totalTokens = 0;
+        int embeddingTokens = 0;
+        int rerankTokens = 0;
         int retryEvents = 0;
         int failSafeEvents = 0;
         int reRetrieveEvents = 0;
         boolean rerankAppliedInPipeline = false;
         boolean rerankDegradedInPipeline = false;
         String rerankFallbackReason = null;
+        String turn1InterceptStage = null;
+        String finalInterceptStage = null;
         List<String> firstPassViolations = List.of();
         boolean firstPassVerified = true;
+        List<PersistedCandidate> persistedCandidates = List.of();
 
         for (AuditEvent ev : auditEvents) {
             if ("RE_RETRIEVE".equals(ev.eventType())) {
@@ -349,7 +347,8 @@ class RuleAgentFullHandbookStressTempDbTest {
                 firstPassVerified = false;
             } else if ("TASK_COMPLETED".equals(ev.eventType())
                     || "TASK_WAITING_USER".equals(ev.eventType())
-                    || "TASK_FAILED".equals(ev.eventType())) {
+                    || "TASK_FAILED".equals(ev.eventType())
+                    || "TASK_STOPPED".equals(ev.eventType())) {
                 if (ev.detailJson() != null) {
                     JsonNode d = JSON.readTree(ev.detailJson());
                     retrievalMsSum += d.path("retrieval_ms").asLong(0L);
@@ -367,28 +366,59 @@ class RuleAgentFullHandbookStressTempDbTest {
                     if (d.path("rerank_degraded").asBoolean(false)) {
                         rerankDegradedInPipeline = true;
                     }
+                    if (d.hasNonNull("intercept_stage")) {
+                        String stage = d.path("intercept_stage").asText();
+                        if (turn1InterceptStage == null) {
+                            turn1InterceptStage = stage;
+                        }
+                        finalInterceptStage = stage;
+                    }
+                    if (d.path("top_k_candidates").isArray()) {
+                        persistedCandidates = parsePersistedCandidates(d.path("top_k_candidates"));
+                    }
                 }
                 if (ev.tokenUsageJson() != null && !ev.tokenUsageJson().isBlank()) {
                     JsonNode tu = JSON.readTree(ev.tokenUsageJson());
-                    promptTokens += tu.path("prompt_tokens").asInt(0);
-                    completionTokens += tu.path("completion_tokens").asInt(0);
-                    totalTokens += tu.path("total_tokens").asInt(0);
+                    String scope = tu.path("scope").asText("turn_summary");
+                    if ("turn_summary".equals(scope)) {
+                        promptTokens += tu.path("chat_prompt_tokens").asInt(tu.path("prompt_tokens").asInt(0));
+                        completionTokens += tu.path("chat_completion_tokens").asInt(tu.path("completion_tokens").asInt(0));
+                        totalTokens += tu.path("chat_total_tokens").asInt(tu.path("total_tokens").asInt(0));
+                        embeddingTokens += tu.path("embedding_tokens").asInt(0);
+                        rerankTokens += tu.path("rerank_tokens").asInt(0);
+                    }
                 }
             }
         }
 
+        if (persistedCandidates.isEmpty() && !sc.expectAbstain()) {
+            RuleRetrievalResult fallbackCheck = retriever.retrieve(new RuleRetrievalRequest(
+                    sc.retrievalCheckQuery(), evalCohort, null,
+                    HybridOnlinePipelineConfig.DEFAULT_CANDIDATE_LIMIT,
+                    HybridOnlinePipelineConfig.DEFAULT_TOP_K,
+                    traceId + "-chk"));
+            persistedCandidates = fallbackCheck.passages().stream().map(PersistedCandidate::fromPassage).toList();
+            rerankAppliedInPipeline = rerankAppliedInPipeline || fallbackCheck.rerankApplied();
+            rerankDegradedInPipeline = rerankDegradedInPipeline || fallbackCheck.rerankDegraded();
+            if (rerankFallbackReason == null) {
+                rerankFallbackReason = fallbackCheck.rerankFallbackReason();
+            }
+        }
+        List<PersistedCandidate> evalTopK = persistedCandidates;
+        List<PersistedCandidate> evalTop5 = evalTopK.stream().limit(5).toList();
+
         int fabricatedCitations = countFabricatedCitations(finalSnap);
-        int cohortLeaks = countCohortLeaks(finalSnap, evalPassages, evalCohort);
+        int cohortLeaks = countCohortLeaks(finalSnap, evalTopK, evalCohort);
         boolean versionConflictFalsePositive = !sc.expectPreLlmConflictIntercept()
                 && !sc.expectClarification()
                 && sc.declaredCohortFilter() == null
-                && retrievalCheck.hasVersionConflict();
+                && "PRE_LLM_VERSION_CONFLICT".equals(turn1InterceptStage);
 
         boolean routingPassed = evalRouting(sc, turn1TriggeredClarification, turn1ModelAttempts, reRetrieveEvents);
         boolean retrievalRecallHit = evalRecall(sc, evalTop5);
         boolean retrievalAllHit = evalAllHit(sc, evalTop5);
-        boolean retrievalRecallHitK = evalRecall(sc, evalPassages);
-        boolean retrievalAllHitK = evalAllHit(sc, evalPassages);
+        boolean retrievalRecallHitK = evalRecall(sc, evalTopK);
+        boolean retrievalAllHitK = evalAllHit(sc, evalTopK);
         boolean decisionPassed = evalDecision(sc, finalSnap, clarifiedSlotId, reRetrieveEvents, fabricatedCitations, cohortLeaks);
         boolean casePassed = routingPassed && decisionPassed && fabricatedCitations == 0 && cohortLeaks == 0
                 && (!sc.expectClarification() || reRetrieveEvents >= 1);
@@ -396,16 +426,17 @@ class RuleAgentFullHandbookStressTempDbTest {
         return new StressRun(
                 sc, firstSnap, finalSnap, clarifiedSlotId, turn1TriggeredClarification, turn1ModelAttempts,
                 reRetrieveEvents, retryEvents, failSafeEvents, firstPassVerified, firstPassViolations,
-                rerankAppliedInPipeline || retrievalCheck.rerankApplied(),
-                rerankDegradedInPipeline || retrievalCheck.rerankDegraded(),
-                rerankFallbackReason != null ? rerankFallbackReason : retrievalCheck.rerankFallbackReason(),
+                rerankAppliedInPipeline,
+                rerankDegradedInPipeline,
+                rerankFallbackReason,
                 versionConflictFalsePositive,
                 fabricatedCitations, cohortLeaks,
                 retrievalRecallHit, retrievalAllHit, retrievalRecallHitK, retrievalAllHitK,
                 routingPassed, decisionPassed, casePassed, wallLatencyMs,
                 retrievalMsSum, rerankMsSum, llmMsSum, verifyMsSum,
-                promptTokens, completionTokens, totalTokens,
-                evalTop5, evalPassages,
+                promptTokens, completionTokens, totalTokens, embeddingTokens, rerankTokens,
+                finalInterceptStage,
+                evalTop5, evalTopK,
                 auditEvents.stream().map(AuditEvent::eventType).toList());
     }
 
@@ -440,14 +471,22 @@ class RuleAgentFullHandbookStressTempDbTest {
         return bad;
     }
 
-    private int countCohortLeaks(TaskSnapshot snap, List<RulePassage> passages, String expectedCohort) {
+    private int countCohortLeaks(TaskSnapshot snap, List<PersistedCandidate> candidates, String expectedCohort) {
         if (expectedCohort == null || expectedCohort.isBlank()) {
             return 0;
         }
         int leaks = 0;
-        for (RulePassage p : passages) {
-            if (!p.applicableCohorts().contains("ALL") && !p.applicableCohorts().contains(expectedCohort)) {
-                leaks++;
+        for (PersistedCandidate c : candidates) {
+            if (c.chunkId() != null) {
+                List<Map<String, Object>> rows = jdbc.queryForList(
+                        "SELECT applicable_cohorts::text AS cohorts FROM knowledge_chunk WHERE id = ?",
+                        c.chunkId());
+                if (!rows.isEmpty()) {
+                    String cohortsText = String.valueOf(rows.getFirst().get("cohorts"));
+                    if (!cohortsText.contains("ALL") && !cohortsText.contains(expectedCohort)) {
+                        leaks++;
+                    }
+                }
             }
         }
         if (snap.result() != null) {
@@ -490,29 +529,54 @@ class RuleAgentFullHandbookStressTempDbTest {
         return true;
     }
 
-    private static boolean evalRecall(StressCase sc, List<RulePassage> passages) {
+    private static boolean evalRecall(StressCase sc, List<PersistedCandidate> candidates) {
         if (sc.expectAbstain() || sc.expectedClauseGroups().isEmpty()) {
             return true;
         }
         for (List<ExpectedClause> group : sc.expectedClauseGroups()) {
-            if (passages.stream().anyMatch(p -> group.stream().anyMatch(target -> target.matches(p)))) {
+            if (candidates.stream().anyMatch(c -> group.stream().anyMatch(target -> target.matches(c)))) {
                 return true;
             }
         }
         return false;
     }
 
-    private static boolean evalAllHit(StressCase sc, List<RulePassage> passages) {
+    private static boolean evalAllHit(StressCase sc, List<PersistedCandidate> candidates) {
         if (sc.expectAbstain() || sc.expectedClauseGroups().isEmpty()) {
             return true;
         }
         for (List<ExpectedClause> group : sc.expectedClauseGroups()) {
-            boolean groupHit = passages.stream().anyMatch(p -> group.stream().anyMatch(target -> target.matches(p)));
+            boolean groupHit = candidates.stream().anyMatch(c -> group.stream().anyMatch(target -> target.matches(c)));
             if (!groupHit) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static List<PersistedCandidate> parsePersistedCandidates(JsonNode arr) {
+        List<PersistedCandidate> out = new ArrayList<>();
+        if (arr == null || !arr.isArray()) {
+            return out;
+        }
+        for (JsonNode n : arr) {
+            String chunkText = n.path("chunkId").asText("");
+            UUID chunkId = chunkText.isBlank() ? null : UUID.fromString(chunkText);
+            out.add(new PersistedCandidate(
+                    chunkId,
+                    n.path("docFamilyId").asText(""),
+                    n.path("docVersion").asText(""),
+                    n.path("clauseNo").asText(null),
+                    n.path("hierarchyPath").asText(null),
+                    n.path("rerankScore").isNumber() ? n.path("rerankScore").asDouble() : null,
+                    n.path("rrfScore").asDouble(0.0),
+                    n.path("vectorRank").isNumber() ? n.path("vectorRank").asInt() : null,
+                    n.path("lexicalRank").isNumber() ? n.path("lexicalRank").asInt() : null,
+                    n.path("cosineDistance").isNumber() ? n.path("cosineDistance").asDouble() : null,
+                    n.path("lexicalScore").isNumber() ? n.path("lexicalScore").asDouble() : null,
+                    n.path("adopted").asBoolean(false)));
+        }
+        return out;
     }
 
     private static boolean evalDecision(
@@ -1118,6 +1182,7 @@ class RuleAgentFullHandbookStressTempDbTest {
         long sumPromptTokens = 0L;
         long sumCompletionTokens = 0L;
         long sumChatTokens = 0L;
+        long sumRerankTokens = 0L;
         List<Double> wallLatencies = new ArrayList<>(n);
         List<Double> retrievalLatencies = new ArrayList<>(n);
         List<Double> rerankLatencies = new ArrayList<>(n);
@@ -1140,6 +1205,7 @@ class RuleAgentFullHandbookStressTempDbTest {
             sumPromptTokens += r.promptTokens();
             sumCompletionTokens += r.completionTokens();
             sumChatTokens += r.totalTokens();
+            sumRerankTokens += r.rerankTokens();
 
             if (r.routingPassed()) {
                 routingCorrect++;
@@ -1323,6 +1389,7 @@ class RuleAgentFullHandbookStressTempDbTest {
                 sumPromptTokens,
                 sumCompletionTokens,
                 sumChatTokens,
+                sumRerankTokens,
                 categoryStats
         );
     }
@@ -1445,6 +1512,8 @@ class RuleAgentFullHandbookStressTempDbTest {
         perf.put("chat_completion_tokens", s.sumCompletionTokens());
         perf.put("chat_total_tokens", s.sumChatTokens());
         perf.put("query_embedding_total_tokens", s.queryEmbeddingTokens());
+        perf.put("query_rerank_total_tokens", s.sumRerankTokens());
+        perf.put("query_grand_total_tokens", s.sumChatTokens() + s.queryEmbeddingTokens() + s.sumRerankTokens());
         perf.put("handbook_ingest_embedding_tokens", s.cacheStats().totalEmbeddingTokens());
         metrics.put("performance_and_cost", perf);
         metrics.put("category_breakdown", s.categoryBreakdown());
@@ -1822,8 +1891,28 @@ class RuleAgentFullHandbookStressTempDbTest {
             String lexicalDefaultPlan, String lexicalForcedPlan, String lexicalPlanCombined) {
     }
 
+    private record PersistedCandidate(
+            UUID chunkId,
+            String docFamilyId,
+            String docVersion,
+            String clauseNo,
+            String hierarchyPath,
+            Double rerankScore,
+            double rrfScore,
+            Integer vectorRank,
+            Integer lexicalRank,
+            Double cosineDistance,
+            Double lexicalScore,
+            boolean adopted) {
+        static PersistedCandidate fromPassage(RulePassage p) {
+            return new PersistedCandidate(
+                    p.chunkId(), p.docFamilyId(), p.docVersion(), p.clauseNo(), p.hierarchyPath(),
+                    p.rerankScore(), p.rrfScore(), p.vectorRank(), p.lexicalRank(), null, null, false);
+        }
+    }
+
     private record ExpectedClause(String docFamilyId, String docVersion, String hierarchySubstr, String clauseNo) {
-        boolean matches(RulePassage p) {
+        boolean matches(PersistedCandidate p) {
             if (!docFamilyId.equals(p.docFamilyId())) {
                 return false;
             }
@@ -1888,8 +1977,9 @@ class RuleAgentFullHandbookStressTempDbTest {
             boolean routingPassed, boolean decisionPassed, boolean casePassed,
             double wallLatencyMs, long retrievalMs, long rerankMs, long llmMs, long verifyMs,
             int promptTokens, int completionTokens, int totalTokens,
-            List<RulePassage> evalTop5,
-            List<RulePassage> evalTopK,
+            int embeddingTokens, int rerankTokens, String interceptStage,
+            List<PersistedCandidate> evalTop5,
+            List<PersistedCandidate> evalTopK,
             List<String> auditEventTypes) {
 
         Map<String, Object> toJsonMap() {
@@ -1911,6 +2001,7 @@ class RuleAgentFullHandbookStressTempDbTest {
             m.put("final_status", finalSnap.taskStatus().name());
             m.put("final_run_state", finalSnap.runState().name());
             m.put("answer_source", finalSnap.execution().answerSource().name());
+            m.put("intercept_stage", interceptStage);
             m.put("re_retrieve_events", reRetrieveEvents);
             m.put("retry_events", retryEvents);
             m.put("fail_safe_events", failSafeEvents);
@@ -1930,11 +2021,17 @@ class RuleAgentFullHandbookStressTempDbTest {
                     "rerank_ms", rerankMs,
                     "llm_ms", llmMs,
                     "verify_ms", verifyMs));
-            m.put("tokens", Map.of("prompt", promptTokens, "completion", completionTokens, "total", totalTokens));
+            m.put("tokens", Map.of(
+                    "prompt", promptTokens,
+                    "completion", completionTokens,
+                    "total", totalTokens,
+                    "embedding", embeddingTokens,
+                    "rerank", rerankTokens,
+                    "grand_total", totalTokens + embeddingTokens + rerankTokens));
             m.put("audit_events", auditEventTypes);
             m.put("claims_summary", joinClaimTexts(finalSnap).strip());
-            m.put("top5_passages", mapPassages(evalTop5));
-            m.put("top_k_passages", mapPassages(evalTopK));
+            m.put("top5_passages", mapCandidates(evalTop5));
+            m.put("top_k_passages", mapCandidates(evalTopK));
             if (finalSnap.result() != null) {
                 m.put("evidence_quotes", finalSnap.result().evidence().stream()
                         .map(e -> Map.of(
@@ -1948,8 +2045,8 @@ class RuleAgentFullHandbookStressTempDbTest {
             return m;
         }
 
-        private static List<Map<String, Object>> mapPassages(List<RulePassage> passages) {
-            return passages.stream().map(p -> {
+        private static List<Map<String, Object>> mapCandidates(List<PersistedCandidate> candidates) {
+            return candidates.stream().map(p -> {
                 Map<String, Object> pm = new LinkedHashMap<>();
                 pm.put("doc_family_id", p.docFamilyId());
                 pm.put("doc_version", p.docVersion());
@@ -1959,6 +2056,9 @@ class RuleAgentFullHandbookStressTempDbTest {
                 pm.put("rrf_score", p.rrfScore());
                 pm.put("vector_rank", p.vectorRank());
                 pm.put("lexical_rank", p.lexicalRank());
+                pm.put("cosine_distance", p.cosineDistance());
+                pm.put("lexical_score", p.lexicalScore());
+                pm.put("adopted", p.adopted());
                 return pm;
             }).toList();
         }
@@ -2022,6 +2122,7 @@ class RuleAgentFullHandbookStressTempDbTest {
             long sumPromptTokens,
             long sumCompletionTokens,
             long sumChatTokens,
+            long sumRerankTokens,
             Map<String, Map<String, Object>> categoryBreakdown) {
     }
 }

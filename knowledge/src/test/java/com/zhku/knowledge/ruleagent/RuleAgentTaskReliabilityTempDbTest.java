@@ -9,6 +9,12 @@ import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.retrieval.RetrievedChunk;
+import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.CandidateScore;
+import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.RetrievalTelemetry;
+import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.TimedRetrievalResult;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Ask;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.CreateTask;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Finish;
@@ -190,10 +196,15 @@ class RuleAgentTaskReliabilityTempDbTest {
                 Integer.class);
         assertThat(v24Applied).as("Flyway V24 必须在 PG16 上成功落盘").isEqualTo(1);
 
+        Integer v26Applied = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version = '26' AND success = TRUE",
+                Integer.class);
+        assertThat(v26Applied).as("Flyway V26 必须在 PG16 上成功落盘").isEqualTo(1);
+
         Integer versionedCount = jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE version IS NOT NULL AND success = TRUE",
                 Integer.class);
-        assertThat(versionedCount).as("完整 V1-V24 版本化迁移记录应全部成功").isGreaterThanOrEqualTo(20);
+        assertThat(versionedCount).as("完整 V1-V26 版本化迁移记录应全部成功").isGreaterThanOrEqualTo(22);
 
         List<String> tables = jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables "
@@ -202,6 +213,20 @@ class RuleAgentTaskReliabilityTempDbTest {
                 String.class);
         assertThat(tables).containsExactlyInAnyOrder(
                 "rule_agent_task", "rule_agent_task_idempotency", "task_audit_events");
+
+        List<String> taskV26Cols = jdbc.queryForList(
+                "SELECT column_name FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'rule_agent_task' "
+                        + "AND column_name IN ('started_at', 'finished_at', 'final_coverage')",
+                String.class);
+        assertThat(taskV26Cols).containsExactlyInAnyOrder("started_at", "finished_at", "final_coverage");
+
+        List<String> auditV26Cols = jdbc.queryForList(
+                "SELECT column_name FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'task_audit_events' "
+                        + "AND column_name IN ('turn_id', 'run_id')",
+                String.class);
+        assertThat(auditV26Cols).containsExactlyInAnyOrder("turn_id", "run_id");
 
         String uniqueConstraintType = jdbc.queryForObject(
                 "SELECT contype::text FROM pg_constraint WHERE conname = 'uq_rule_agent_task_idempotency'",
@@ -217,7 +242,8 @@ class RuleAgentTaskReliabilityTempDbTest {
                 "idx_rule_agent_task_owner",
                 "idx_rule_agent_task_idem_expires",
                 "idx_task_audit_events_task_created",
-                "idx_task_audit_events_trace_id"));
+                "idx_task_audit_events_trace_id",
+                "idx_task_audit_events_task_turn_seq"));
 
         String seqIsIdentity = jdbc.queryForObject(
                 "SELECT is_identity FROM information_schema.columns "
@@ -230,6 +256,204 @@ class RuleAgentTaskReliabilityTempDbTest {
                         + "WHERE table_schema = 'public' AND table_name = 'rule_agent_task' AND column_name = 'lease_expires_at'",
                 String.class);
         assertThat(leaseColumnType).isEqualTo("timestamp with time zone");
+    }
+
+    @Test
+    void v26SingleSqlAggregatesCoverageStagePercentilesThreeModelTokensAndInterceptStagesOnPostgres16() throws Exception {
+        UUID src = UUID.randomUUID();
+        UUID chunk1 = UUID.randomUUID();
+        UUID chunkWeak = UUID.randomUUID();
+        String body1 = "第二十三条 学生无故不参加期末考试按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。";
+        String hash1 = HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(body1.getBytes(StandardCharsets.UTF_8)));
+        RulePassage p1 = new RulePassage(
+                chunk1, chunk1, src, "学生手册", "student_handbook_academic", "2025.9.2",
+                List.of("ALL"), "第二十三条", "第三章 > 第二十三条", "第1页", 1,
+                body1, body1, hash1, 0.033, 0.94, 1, 1);
+        RulePassage pWeak = new RulePassage(
+                chunkWeak, chunkWeak, src, "学生手册", "student_handbook_academic", "2025.9.2",
+                List.of("ALL"), "第二条", "总则 > 第二条", "第1页", 1,
+                "第二条 本规定适用于全日制本科生。", "第二条 本规定适用于全日制本科生。", hash1, 0.015, 0.06, 5, null);
+
+        RuleRetrievalPort retriever = req -> {
+            if (req.query().contains("租房")) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(List.of(pWeak), List.of(), true, true, true, false, null),
+                        14L, 26L,
+                        new RetrievalTelemetry(10L, 2L, 2L, 0L, 0L, 1, 0, 1,
+                                "text-embedding-v4", 15, 15, "qwen3-rerank", 80, 0, 80,
+                                Map.of(chunkWeak, new CandidateScore(0.65, null))));
+            }
+            return new TimedRetrievalResult(
+                    new RuleRetrievalResult(List.of(p1), List.of(), true, true, true, false, "FALLBACK_MODEL:qwen3-rerank"),
+                    30L, 60L,
+                    new RetrievalTelemetry(18L, 6L, 4L, 2L, 1L, 8, 6, 4,
+                            "text-embedding-v4", 20, 20, "qwen3-rerank", 120, 0, 120,
+                            Map.of(chunk1, new CandidateScore(0.12, 8.5))));
+        };
+
+        AtomicInteger partialRetrySeq = new AtomicInteger();
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                if (req.userPrompt().contains("部分覆盖")) {
+                    int attempt = partialRetrySeq.incrementAndGet();
+                    if (attempt == 1) {
+                        return new ChatResponse("""
+                                {"decision":"ANSWER","claims":[{"statement":"第九十九条编造","citations":[{"passage_id":"P1","clause_no":"第九十九条","quote":"不存在片段测试"}]}],"unaddressed_gaps":[]}
+                                """, "qwen-plus", new TokenUsage(100, 20, 120), 90L, "stop");
+                    }
+                    return new ChatResponse("""
+                            {
+                              "decision":"ANSWER",
+                              "claims":[{
+                                "statement":"旷考成绩以零分记入成绩档案，不得参加正常补考。",
+                                "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。"}]
+                              }],
+                              "unaddressed_gaps":["未覆盖奖学金扣分细则"]
+                            }
+                            """, "qwen-plus", new TokenUsage(150, 30, 180), 110L, "stop");
+                }
+                return new ChatResponse("""
+                        {
+                          "decision":"ANSWER",
+                          "claims":[{
+                            "statement":"旷考成绩以零分记入成绩档案，不得参加正常补考。",
+                            "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。"}]
+                          }],
+                          "unaddressed_gaps":[]
+                        }
+                        """, "qwen-plus", new TokenUsage(200, 40, 240), 150L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var manualQueue = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        Instant t0 = Instant.parse("2026-11-30T10:00:00Z");
+        try (var store = new RuleAgentTaskStore(
+                manualQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            // Task 1: COMPLETE (queueWait = 400ms, chat = 240, embed = 20, rerank = 120)
+            clockNow.set(t0);
+            store.create(owner, new CreateTask("无故旷考怎么处理？", UUID.randomUUID()), "idem-agg-1", "trace-agg-1");
+            clockNow.set(t0.plusMillis(400L));
+            manualQueue.poll().run();
+
+            // Task 2: PARTIAL with 1 VERIFICATION_RETRY (queueWait = 800ms, chat = 120 + 180 = 300, embed = 20, rerank = 120)
+            clockNow.set(t0.plusSeconds(1));
+            store.create(owner, new CreateTask("部分覆盖旷考和奖学金扣分怎么处理？", UUID.randomUUID()), "idem-agg-2", "trace-agg-2");
+            clockNow.set(t0.plusSeconds(1).plusMillis(800L));
+            manualQueue.poll().run();
+
+            // Task 3: FAST_ABSTAIN_LOW_RERANK (queueWait = 200ms, chat = 0, embed = 15, rerank = 80)
+            clockNow.set(t0.plusSeconds(2));
+            store.create(owner, new CreateTask("校外租房押金备案平台在哪？", UUID.randomUUID()), "idem-agg-3", "trace-agg-3");
+            clockNow.set(t0.plusSeconds(2).plusMillis(200L));
+            manualQueue.poll().run();
+        }
+
+        // 单条 SQL 聚合：覆盖度占比 + 分阶段 P50/P95 + 三模型真实无重复 Token 成本 + intercept_stage 分布
+        String singleAggregationSql = """
+                WITH task_stats AS (
+                    SELECT
+                        COUNT(*) AS total_tasks,
+                        COUNT(*) FILTER (WHERE final_coverage = 'COMPLETE') AS complete_tasks,
+                        COUNT(*) FILTER (WHERE final_coverage = 'PARTIAL') AS partial_tasks,
+                        COUNT(*) FILTER (WHERE final_coverage = 'NONE') AS abstain_or_none_tasks,
+                        COUNT(*) FILTER (WHERE started_at IS NOT NULL AND finished_at IS NOT NULL) AS timed_tasks
+                    FROM rule_agent_task
+                ),
+                queue_stats AS (
+                    SELECT
+                        percentile_cont(0.50) WITHIN GROUP (ORDER BY latency_ms) AS queue_p50_ms,
+                        percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS queue_p95_ms
+                    FROM task_audit_events
+                    WHERE event_type = 'TASK_CLAIMED'
+                ),
+                turn_events AS (
+                    SELECT
+                        event_type,
+                        detail_json::jsonb AS d,
+                        CASE WHEN token_usage_json IS NOT NULL THEN token_usage_json::jsonb ELSE NULL END AS tu
+                    FROM task_audit_events
+                    WHERE turn_id IS NOT NULL AND run_id IS NOT NULL
+                ),
+                stage_and_tokens AS (
+                    SELECT
+                        percentile_cont(0.50) WITHIN GROUP (ORDER BY (d->>'retrieval_ms')::double precision)
+                            FILTER (WHERE d ? 'retrieval_ms') AS retrieval_p50_ms,
+                        percentile_cont(0.95) WITHIN GROUP (ORDER BY (d->>'retrieval_ms')::double precision)
+                            FILTER (WHERE d ? 'retrieval_ms') AS retrieval_p95_ms,
+                        percentile_cont(0.50) WITHIN GROUP (ORDER BY (d->>'rerank_ms')::double precision)
+                            FILTER (WHERE d ? 'rerank_ms') AS rerank_p50_ms,
+                        percentile_cont(0.95) WITHIN GROUP (ORDER BY (d->>'rerank_ms')::double precision)
+                            FILTER (WHERE d ? 'rerank_ms') AS rerank_p95_ms,
+                        percentile_cont(0.50) WITHIN GROUP (ORDER BY (d->>'llm_ms')::double precision)
+                            FILTER (WHERE d ? 'llm_ms') AS llm_p50_ms,
+                        percentile_cont(0.95) WITHIN GROUP (ORDER BY (d->>'llm_ms')::double precision)
+                            FILTER (WHERE d ? 'llm_ms') AS llm_p95_ms,
+                        percentile_cont(0.50) WITHIN GROUP (ORDER BY (d->>'verify_ms')::double precision)
+                            FILTER (WHERE d ? 'verify_ms') AS verify_p50_ms,
+                        percentile_cont(0.95) WITHIN GROUP (ORDER BY (d->>'verify_ms')::double precision)
+                            FILTER (WHERE d ? 'verify_ms') AS verify_p95_ms,
+                        COALESCE(SUM((tu->>'chat_total_tokens')::bigint), 0) AS chat_total_tokens,
+                        COALESCE(SUM((tu->>'embedding_tokens')::bigint), 0) AS embedding_tokens,
+                        COALESCE(SUM((tu->>'rerank_tokens')::bigint), 0) AS rerank_tokens,
+                        COALESCE(SUM((tu->>'grand_total_tokens')::bigint), 0) AS grand_total_tokens
+                    FROM turn_events
+                ),
+                stage_dist AS (
+                    SELECT jsonb_object_agg(stage, cnt) AS intercept_stage_distribution
+                    FROM (
+                        SELECT d->>'intercept_stage' AS stage, COUNT(*) AS cnt
+                        FROM turn_events
+                        WHERE d ? 'intercept_stage'
+                        GROUP BY d->>'intercept_stage'
+                    ) s
+                )
+                SELECT
+                    t.total_tasks, t.complete_tasks, t.partial_tasks, t.abstain_or_none_tasks, t.timed_tasks,
+                    q.queue_p50_ms, q.queue_p95_ms,
+                    st.retrieval_p50_ms, st.retrieval_p95_ms,
+                    st.rerank_p50_ms, st.rerank_p95_ms,
+                    st.llm_p50_ms, st.llm_p95_ms,
+                    st.verify_p50_ms, st.verify_p95_ms,
+                    st.chat_total_tokens, st.embedding_tokens, st.rerank_tokens, st.grand_total_tokens,
+                    sd.intercept_stage_distribution::text AS intercept_stage_distribution
+                FROM task_stats t
+                CROSS JOIN queue_stats q
+                CROSS JOIN stage_and_tokens st
+                CROSS JOIN stage_dist sd
+                """;
+
+        Map<String, Object> agg = jdbc.queryForMap(singleAggregationSql);
+        assertThat(((Number) agg.get("total_tasks")).longValue()).isEqualTo(3L);
+        assertThat(((Number) agg.get("complete_tasks")).longValue()).isEqualTo(1L);
+        assertThat(((Number) agg.get("partial_tasks")).longValue()).isEqualTo(1L);
+        assertThat(((Number) agg.get("abstain_or_none_tasks")).longValue()).isEqualTo(1L);
+        assertThat(((Number) agg.get("timed_tasks")).longValue()).isEqualTo(3L);
+        assertThat(((Number) agg.get("queue_p50_ms")).doubleValue()).isCloseTo(400.0, within(0.1));
+        assertThat(((Number) agg.get("queue_p95_ms")).doubleValue()).isCloseTo(760.0, within(0.1));
+        assertThat(((Number) agg.get("retrieval_p50_ms")).doubleValue()).isCloseTo(30.0, within(0.1));
+        assertThat(((Number) agg.get("rerank_p50_ms")).doubleValue()).isCloseTo(60.0, within(0.1));
+        assertThat(((Number) agg.get("llm_p50_ms")).doubleValue()).isCloseTo(150.0, within(0.1));
+        // 严格无重复计费：240 + (120 + 180) + 0 = 540 chat；20 + 20 + 15 = 55 embedding；120 + 120 + 80 = 320 rerank；合计 915
+        assertThat(((Number) agg.get("chat_total_tokens")).longValue()).isEqualTo(540L);
+        assertThat(((Number) agg.get("embedding_tokens")).longValue()).isEqualTo(55L);
+        assertThat(((Number) agg.get("rerank_tokens")).longValue()).isEqualTo(320L);
+        assertThat(((Number) agg.get("grand_total_tokens")).longValue()).isEqualTo(915L);
+
+        var distNode = new ObjectMapper().readTree(String.valueOf(agg.get("intercept_stage_distribution")));
+        assertThat(distNode.path("COMPLETED_WITH_EVIDENCE").asInt()).isEqualTo(2);
+        assertThat(distNode.path("FAST_ABSTAIN_LOW_RERANK").asInt()).isEqualTo(1);
     }
 
     @Test

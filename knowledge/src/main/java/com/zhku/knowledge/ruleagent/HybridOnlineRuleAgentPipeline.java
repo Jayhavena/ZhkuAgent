@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.knowledge.retrieval.structured.AcademicLexicalTokenizer;
+import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.CandidateScore;
+import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.RetrievalTelemetry;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.TimedRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalRequest;
@@ -134,13 +136,10 @@ public final class HybridOnlineRuleAgentPipeline {
         List<SupplementaryAudit> preAudits = new ArrayList<>();
         Map<String, Object> auditDetail = new LinkedHashMap<>();
 
-        long retrievalMs = 0L;
-        long rerankMs = 0L;
-        long llmMs = 0L;
-        long verifyMs = 0L;
+        TurnTelemetry turn = new TurnTelemetry(chatClient.model(), embeddingModelName, rerankModelName);
+        long slotAnalyzeNs = 0L;
         int modelAttempts = 0;
         boolean providerResponseReceived = false;
-        TokenUsage totalChatUsage = TokenUsage.ZERO;
         boolean reRetrieved = input.version() >= 3 && !input.userConditions().isEmpty();
         int verifierAttempts = 0;
         boolean verifierPassed = false;
@@ -151,11 +150,17 @@ public final class HybridOnlineRuleAgentPipeline {
         try {
             if (context.isStopRequested()) {
                 return terminateWithStopOrFailure(context, input, ReasonCode.CANCELLED, true,
-                        modelAttempts, 0, false, List.of(), null, auditDetail, preAudits, runnerEvents);
+                        "CANCELLED", modelAttempts, 0, false, List.of(), turn,
+                        verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
+                        auditDetail, preAudits, runnerEvents);
             }
 
             // Stage A: 合并首问提取槽位与用户澄清恢复条件（用户澄清优先级严格高于首问推测）
+            long extractStartNs = System.nanoTime();
             HybridSlotGapAnalyzer.SlotExtraction extracted = HybridSlotGapAnalyzer.extract(input.question());
+            slotAnalyzeNs += System.nanoTime() - extractStartNs;
+            turn.slotAnalyzeMs = toElapsedMs(slotAnalyzeNs);
+
             Map<String, String> mergedConditions = new LinkedHashMap<>(extracted.declaredConditions());
             if (input.userConditions() != null) {
                 mergedConditions.putAll(input.userConditions());
@@ -178,17 +183,32 @@ public final class HybridOnlineRuleAgentPipeline {
 
             TimedRetrievalResult timedRetrieval = retriever.retrieveWithTelemetry(retrievalRequest);
             retrievalResult = timedRetrieval.result();
-            retrievalMs = timedRetrieval.retrievalMs();
-            rerankMs = timedRetrieval.rerankMs();
+            RetrievalTelemetry retrievalTelemetry = timedRetrieval.telemetry();
+            turn.recordRetrieval(retrievalResult, timedRetrieval.retrievalMs(), timedRetrieval.rerankMs(), retrievalTelemetry);
 
-            auditDetail.put("retrieval_ms", retrievalMs);
-            auditDetail.put("rerank_ms", rerankMs);
+            auditDetail.put("retrieval_ms", turn.retrievalMs);
+            auditDetail.put("rerank_ms", turn.rerankMs);
+            auditDetail.put("embedding_ms", retrievalTelemetry.embeddingMs());
+            auditDetail.put("vector_sql_ms", retrievalTelemetry.vectorSqlMs());
+            auditDetail.put("lexical_sql_ms", retrievalTelemetry.lexicalSqlMs());
+            auditDetail.put("rrf_parent_ms", retrievalTelemetry.rrfParentMs());
+            auditDetail.put("conflict_detect_ms", retrievalTelemetry.conflictDetectMs());
+            auditDetail.put("vector_candidate_count", retrievalTelemetry.vectorCandidateCount());
+            auditDetail.put("lexical_candidate_count", retrievalTelemetry.lexicalCandidateCount());
+            auditDetail.put("fused_parent_count", retrievalTelemetry.fusedParentCount());
             auditDetail.put("re_retrieved", reRetrieved);
             auditDetail.put("rerank_applied", retrievalResult.rerankApplied());
             auditDetail.put("rerank_degraded", retrievalResult.rerankDegraded());
             if (retrievalResult.rerankFallbackReason() != null) {
                 auditDetail.put("rerank_fallback_reason", retrievalResult.rerankFallbackReason());
             }
+            Map<String, Object> availability = new LinkedHashMap<>();
+            availability.put("vectorAvailable", retrievalResult.vectorAvailable());
+            availability.put("lexicalAvailable", retrievalResult.lexicalAvailable());
+            availability.put("rerankApplied", retrievalResult.rerankApplied());
+            availability.put("rerankDegraded", retrievalResult.rerankDegraded());
+            availability.put("rerankFallbackReason", retrievalResult.rerankFallbackReason());
+            auditDetail.put("retrieval_availability", availability);
             auditDetail.put("declared_conditions", mergedConditions);
 
             List<RulePassage> passages = retrievalResult.passages();
@@ -211,18 +231,20 @@ public final class HybridOnlineRuleAgentPipeline {
                     reDetail.put("top1RerankScore", top1RerankScore);
                 }
                 preAudits.add(new SupplementaryAudit(
-                        "RE_RETRIEVE", "RUNNING", "RUNNING", retrievalMs + rerankMs, null, reDetail));
+                        "RE_RETRIEVE", "RUNNING", "RUNNING", turn.retrievalMs + turn.rerankMs, null, reDetail));
             }
 
             if (context.isStopRequested()) {
                 return terminateWithStopOrFailure(context, input, ReasonCode.CANCELLED, true,
-                        modelAttempts, 1, false, List.of(), null, auditDetail, preAudits, runnerEvents);
+                        "CANCELLED", modelAttempts, 1, false, passages, turn,
+                        verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
+                        auditDetail, preAudits, runnerEvents);
             }
 
             // Stage B: 跨版本/适用年级冲突前置硬拦截（0 模型调用直接转入 WAITING_USER 追问年级）
             if (declaredCohort == null && retrievalResult.hasVersionConflict()) {
                 Optional<Outcome> conflictWaiting = tryBuildConflictWaitingOutcome(
-                        context, input, retrievalResult, auditDetail, preAudits, runnerEvents);
+                        context, input, retrievalResult, turn, auditDetail, preAudits, runnerEvents);
                 if (conflictWaiting.isPresent()) {
                     return conflictWaiting.get();
                 }
@@ -238,11 +260,12 @@ public final class HybridOnlineRuleAgentPipeline {
                         : "未在已审核生效的学生手册与校规原文中检索到与该问题直接对应的规定。";
                 if (retrievalResult.fullyDegraded()) {
                     return terminateWithStopOrFailure(context, input, gapCode, false,
-                            0, 1, false, List.of(), buildTokenUsageJson(totalChatUsage), auditDetail, preAudits, runnerEvents);
+                            "RETRIEVAL_FULLY_DEGRADED", 0, 1, false, List.of(), turn,
+                            verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
+                            auditDetail, preAudits, runnerEvents);
                 }
-                return completeAbstain(context, input, gapCode, msg, 0, 1, false,
-                        totalChatUsage, retrievalMs, rerankMs, llmMs, verifyMs,
-                        verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
+                return completeAbstain(context, input, gapCode, msg, "FAST_ABSTAIN_EMPTY", 0, 1, false,
+                        turn, verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
                         auditDetail, preAudits, runnerEvents);
             }
 
@@ -250,14 +273,15 @@ public final class HybridOnlineRuleAgentPipeline {
                     && top1RerankScore != null
                     && top1RerankScore < config.abstainRerankThreshold()) {
                 String msg = "已审核校规库中未见与您所问情境高相关匹配的明确条款，当前资料暂不足以支撑肯定或否定结论。";
-                return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH, msg, 0, 1, false,
-                        totalChatUsage, retrievalMs, rerankMs, llmMs, verifyMs,
-                        verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
+                return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH, msg,
+                        "FAST_ABSTAIN_LOW_RERANK", 0, 1, false,
+                        turn, verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
                         auditDetail, preAudits, runnerEvents);
             }
 
             // Stage C2: 混合条件缺口检测（标准槽位词典 + 检索证据分叉触发，未缺关键分叉时直接跳过不误追问）
             int approxClarifications = Math.max(0, (int) ((input.version() - 2) / 2));
+            long analyzeStartNs = System.nanoTime();
             Optional<HybridSlotGapAnalyzer.SlotClarificationPrompt> slotGap = HybridSlotGapAnalyzer.analyze(
                     input.question(),
                     mergedConditions,
@@ -266,13 +290,18 @@ public final class HybridOnlineRuleAgentPipeline {
                     approxClarifications,
                     RuleAgentContract.DEFAULT_BUDGET.maxClarificationTurns()
             );
+            slotAnalyzeNs += System.nanoTime() - analyzeStartNs;
+            turn.slotAnalyzeMs = toElapsedMs(slotAnalyzeNs);
             if (slotGap.isPresent()) {
                 return completeSlotClarification(context, input, slotGap.get(),
-                        auditDetail, preAudits, runnerEvents);
+                        turn, auditDetail, preAudits, runnerEvents);
             }
 
             // Stage C3: 受控生成（temperature=0）+ 第一层确定性核验 + 最多 1 次结构化重写 + Fail-Safe 兜底
             Map<String, RulePassage> labeledPassages = labelPassages(passages, config.topK());
+            turn.contextChars = labeledPassages.values().stream()
+                    .mapToInt(p -> p.content() == null ? 0 : p.content().length())
+                    .sum();
             String userPromptAttempt1 = buildUserPrompt(input.question(), mergedConditions, labeledPassages);
 
             String currentPrompt = userPromptAttempt1;
@@ -282,40 +311,45 @@ public final class HybridOnlineRuleAgentPipeline {
             for (int round = 1; round <= totalChatRounds; round++) {
                 if (context.isStopRequested()) {
                     return terminateWithStopOrFailure(context, input, ReasonCode.CANCELLED, true,
-                            modelAttempts, 1, providerResponseReceived, passages,
-                            buildTokenUsageJson(totalChatUsage), auditDetail, preAudits, runnerEvents);
+                            "CANCELLED", modelAttempts, 1, providerResponseReceived, passages, turn,
+                            verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
+                            auditDetail, preAudits, runnerEvents);
                 }
 
                 modelAttempts++;
                 context.advanceStep();
                 ChatResponse chatResponse;
+                TokenUsage attemptUsage;
+                String attemptModel;
+                String attemptStage = round == 1 ? "chat_attempt_1" : "chat_rewrite_" + (round - 1);
                 try {
                     chatResponse = chatClient.complete(new ChatRequest(SYSTEM_PROMPT, currentPrompt, traceId));
                     providerResponseReceived = true;
-                    llmMs += chatResponse.latencyMs();
-                    totalChatUsage = totalChatUsage.plus(chatResponse.usage());
+                    attemptUsage = chatResponse.usage() == null ? TokenUsage.ZERO : chatResponse.usage();
+                    attemptModel = safeNonBlank(chatResponse.model(), chatClient.model());
+                    turn.recordChatCall(attemptStage, attemptModel, attemptUsage, chatResponse.latencyMs());
                 } catch (ChatClientException chatErr) {
                     failSafeTriggered = true;
                     ReasonCode mappedReason = mapChatErrorToReasonCode(chatErr.errorKind());
                     failSafeCode = "CHAT_" + chatErr.errorKind().name();
+                    // 诊断事件不再重复写入累计 token_usage_json，由紧随其后落库的 TASK_FAILED 汇总本轮账本，消除全表 SUM 重复计费。
                     preAudits.add(new SupplementaryAudit(
-                            "FAIL_SAFE_DEGRADED", "RUNNING", "FAILED", llmMs,
-                            buildTokenUsageJson(totalChatUsage),
+                            "FAIL_SAFE_DEGRADED", "RUNNING", "FAILED", turn.llmMs,
+                            null,
                             Map.of("failSafeCode", failSafeCode,
                                     "errorKind", chatErr.errorKind().name(),
                                     "attempt", round)));
                     return completeFailSafe(
                             context, input, mappedReason, failSafeCode,
                             "在线规则查证模型调用受限（" + chatErr.errorKind().name() + "），已启动安全降级，仅附检索原文供核对。",
-                            passages, modelAttempts, providerResponseReceived, totalChatUsage,
-                            retrievalMs, rerankMs, llmMs, verifyMs,
+                            passages, modelAttempts, providerResponseReceived, turn,
                             verifierAttempts, false, auditDetail, preAudits, runnerEvents);
                 }
 
                 verifierAttempts++;
                 VerificationResult verified = DeterministicCitationVerifier.verify(
                         chatResponse.content(), labeledPassages, declaredCohort);
-                verifyMs += verified.verifyMs();
+                turn.verifyMs += verified.verifyMs();
                 lastVerification = verified;
 
                 if (verified.passed()) {
@@ -328,8 +362,7 @@ public final class HybridOnlineRuleAgentPipeline {
                             verifierPassed = true;
                             return completeModelClarification(
                                     context, input, clar, passages,
-                                    modelAttempts, providerResponseReceived, totalChatUsage,
-                                    retrievalMs, rerankMs, llmMs, verifyMs, verifierAttempts,
+                                    modelAttempts, providerResponseReceived, turn, verifierAttempts,
                                     auditDetail, preAudits, runnerEvents);
                         }
                         // 若模型重复追问已知条件或超过澄清上限，视为核验违规触发结构化重写一次。
@@ -349,8 +382,7 @@ public final class HybridOnlineRuleAgentPipeline {
                             reasonText = "已核查现有学生手册检索片段，暂无条款直接规定您所问情境的具体处理办法。";
                         }
                         return completeAbstain(context, input, ReasonCode.UNSUPPORTED_DEMAND, reasonText,
-                                modelAttempts, 2, providerResponseReceived, totalChatUsage,
-                                retrievalMs, rerankMs, llmMs, verifyMs,
+                                "LLM_ABSTAIN", modelAttempts, 2, providerResponseReceived, turn,
                                 verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
                                 auditDetail, preAudits, runnerEvents);
                     } else {
@@ -358,13 +390,12 @@ public final class HybridOnlineRuleAgentPipeline {
                         return completeVerifiedAnswer(
                                 context, input, mergedConditions,
                                 verified.verifiedClaims(), verified.parsedOutput().unaddressedGaps(),
-                                passages, modelAttempts, providerResponseReceived, totalChatUsage,
-                                retrievalMs, rerankMs, llmMs, verifyMs, verifierAttempts,
+                                passages, modelAttempts, providerResponseReceived, turn, verifierAttempts,
                                 auditDetail, preAudits, runnerEvents);
                     }
                 }
 
-                // 第一层核验未通过：若有重写额度则追加结构化重试审计，并携带具体错误反馈重试 1 次。
+                // 第一层核验未通过：若有重写额度则追加结构化重试审计，且仅记录当次调用的增量 Token，避免跨事件重复累加。
                 List<String> violationCodes = verified.violations().stream()
                         .map(v -> v.code().name())
                         .distinct()
@@ -372,7 +403,8 @@ public final class HybridOnlineRuleAgentPipeline {
                 if (round < totalChatRounds) {
                     preAudits.add(new SupplementaryAudit(
                             "VERIFICATION_RETRY", "RUNNING", "RUNNING", verified.verifyMs(),
-                            buildTokenUsageJson(totalChatUsage),
+                            buildAttemptDeltaTokenUsageJson(
+                                    attemptStage, round, attemptModel, attemptUsage, chatResponse.latencyMs()),
                             Map.of("attempt", round, "violations", violationCodes)));
                     currentPrompt = userPromptAttempt1 + "\n\n" + verified.toFeedbackMessage();
                 }
@@ -384,16 +416,15 @@ public final class HybridOnlineRuleAgentPipeline {
                     : lastVerification.violations().stream().map(v -> v.code().name()).distinct().toList();
             failSafeCode = "VERIFIER_REJECTED:" + String.join(",", finalViolationCodes);
             preAudits.add(new SupplementaryAudit(
-                    "FAIL_SAFE_DEGRADED", "RUNNING", "FAILED", verifyMs,
-                    buildTokenUsageJson(totalChatUsage),
+                    "FAIL_SAFE_DEGRADED", "RUNNING", "FAILED", turn.verifyMs,
+                    null,
                     Map.of("failSafeCode", failSafeCode,
                             "violations", finalViolationCodes,
                             "verifierAttempts", verifierAttempts)));
             return completeFailSafe(
                     context, input, ReasonCode.INVALID_MODEL_RESPONSE, failSafeCode,
                     "自动生成的规则摘要未能通过原文忠实度与适用范围核验，已拦截潜在幻觉输出，请直接查阅下方关联校规原文。",
-                    passages, modelAttempts, providerResponseReceived, totalChatUsage,
-                    retrievalMs, rerankMs, llmMs, verifyMs,
+                    passages, modelAttempts, providerResponseReceived, turn,
                     verifierAttempts, false, auditDetail, preAudits, runnerEvents);
         } catch (RuntimeException unexpected) {
             return completeFailSafe(
@@ -401,8 +432,7 @@ public final class HybridOnlineRuleAgentPipeline {
                     "UNEXPECTED_" + unexpected.getClass().getSimpleName(),
                     "查证执行发生非预期异常，已安全收口，不输出未证实结论。",
                     retrievalResult == null ? List.of() : retrievalResult.passages(),
-                    modelAttempts, providerResponseReceived, totalChatUsage,
-                    retrievalMs, rerankMs, llmMs, verifyMs,
+                    modelAttempts, providerResponseReceived, turn,
                     verifierAttempts, false, auditDetail, preAudits, runnerEvents);
         }
     }
@@ -411,6 +441,7 @@ public final class HybridOnlineRuleAgentPipeline {
             AgentRunContext context,
             RuleAgentRunner.Input input,
             RuleRetrievalResult retrievalResult,
+            TurnTelemetry turn,
             Map<String, Object> auditDetail,
             List<SupplementaryAudit> preAudits,
             List<Event> runnerEvents
@@ -497,20 +528,16 @@ public final class HybridOnlineRuleAgentPipeline {
                 continuationToken,
                 new Execution(Mode.ONLINE, 0, 1, false, AnswerSource.VERIFIED_RULE_ONLY, ReplayCoverage.NOT_APPLICABLE));
 
-        auditDetail.put("intercept_stage", "PRE_LLM_VERSION_CONFLICT");
         auditDetail.put("conflict_family", conflict.docFamilyId());
-        auditDetail.put("llm_ms", 0L);
-        auditDetail.put("verify_ms", 0L);
-        auditDetail.put("verifier_attempts", 0);
-        auditDetail.put("verifier_passed", false);
-        auditDetail.put("fail_safe_triggered", false);
-        return Optional.of(new Outcome(snapshot, runnerEvents, null, auditDetail, preAudits));
+        finalizeAuditDetail(auditDetail, "PRE_LLM_VERSION_CONFLICT", turn, envelope, 0, false, false, null);
+        return Optional.of(new Outcome(snapshot, runnerEvents, buildTurnSummaryTokenUsageJson(turn), auditDetail, preAudits));
     }
 
     private Outcome completeSlotClarification(
             AgentRunContext context,
             RuleAgentRunner.Input input,
             HybridSlotGapAnalyzer.SlotClarificationPrompt prompt,
+            TurnTelemetry turn,
             Map<String, Object> auditDetail,
             List<SupplementaryAudit> preAudits,
             List<Event> runnerEvents
@@ -574,13 +601,9 @@ public final class HybridOnlineRuleAgentPipeline {
                         evidences.isEmpty() ? AnswerSource.NONE : AnswerSource.VERIFIED_RULE_ONLY,
                         ReplayCoverage.NOT_APPLICABLE));
 
-        auditDetail.put("intercept_stage", prompt.rationaleTag());
-        auditDetail.put("llm_ms", 0L);
-        auditDetail.put("verify_ms", 0L);
-        auditDetail.put("verifier_attempts", 0);
-        auditDetail.put("verifier_passed", false);
-        auditDetail.put("fail_safe_triggered", false);
-        return new Outcome(snapshot, runnerEvents, null, auditDetail, preAudits);
+        auditDetail.put("slot_gap_rationale", prompt.rationaleTag());
+        finalizeAuditDetail(auditDetail, "SLOT_GAP_CLARIFICATION", turn, envelope, 0, false, false, null);
+        return new Outcome(snapshot, runnerEvents, buildTurnSummaryTokenUsageJson(turn), auditDetail, preAudits);
     }
 
     private Outcome completeModelClarification(
@@ -590,11 +613,7 @@ public final class HybridOnlineRuleAgentPipeline {
             List<RulePassage> passages,
             int modelAttempts,
             boolean providerResponseReceived,
-            TokenUsage usage,
-            long retrievalMs,
-            long rerankMs,
-            long llmMs,
-            long verifyMs,
+            TurnTelemetry turn,
             int verifierAttempts,
             Map<String, Object> auditDetail,
             List<SupplementaryAudit> preAudits,
@@ -659,9 +678,8 @@ public final class HybridOnlineRuleAgentPipeline {
                         providerResponseReceived ? AnswerSource.LIVE_AGENT : AnswerSource.VERIFIED_RULE_ONLY,
                         ReplayCoverage.NOT_APPLICABLE));
 
-        populateTimingsAndFlags(auditDetail, retrievalMs, rerankMs, llmMs, verifyMs,
-                verifierAttempts, true, false, null);
-        return new Outcome(snapshot, runnerEvents, buildTokenUsageJson(usage), auditDetail, preAudits);
+        finalizeAuditDetail(auditDetail, "MODEL_CLARIFICATION", turn, envelope, verifierAttempts, true, false, null);
+        return new Outcome(snapshot, runnerEvents, buildTurnSummaryTokenUsageJson(turn), auditDetail, preAudits);
     }
 
     private Outcome completeAbstain(
@@ -669,14 +687,11 @@ public final class HybridOnlineRuleAgentPipeline {
             RuleAgentRunner.Input input,
             ReasonCode reasonCode,
             String message,
+            String interceptStage,
             int modelAttempts,
             int toolSteps,
             boolean providerResponseReceived,
-            TokenUsage usage,
-            long retrievalMs,
-            long rerankMs,
-            long llmMs,
-            long verifyMs,
+            TurnTelemetry turn,
             int verifierAttempts,
             boolean verifierPassed,
             boolean failSafeTriggered,
@@ -719,9 +734,9 @@ public final class HybridOnlineRuleAgentPipeline {
                 new Execution(Mode.ONLINE, Math.min(modelAttempts, RuleAgentContract.DEFAULT_BUDGET.maxModelAttemptsPerRun()),
                         toolSteps, providerResponseReceived, AnswerSource.NONE, ReplayCoverage.NOT_APPLICABLE));
 
-        populateTimingsAndFlags(auditDetail, retrievalMs, rerankMs, llmMs, verifyMs,
+        finalizeAuditDetail(auditDetail, interceptStage, turn, envelope,
                 verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode);
-        return new Outcome(snapshot, runnerEvents, buildTokenUsageJson(usage), auditDetail, preAudits);
+        return new Outcome(snapshot, runnerEvents, buildTurnSummaryTokenUsageJson(turn), auditDetail, preAudits);
     }
 
     private Outcome completeVerifiedAnswer(
@@ -733,11 +748,7 @@ public final class HybridOnlineRuleAgentPipeline {
             List<RulePassage> allPassages,
             int modelAttempts,
             boolean providerResponseReceived,
-            TokenUsage usage,
-            long retrievalMs,
-            long rerankMs,
-            long llmMs,
-            long verifyMs,
+            TurnTelemetry turn,
             int verifierAttempts,
             Map<String, Object> auditDetail,
             List<SupplementaryAudit> preAudits,
@@ -801,8 +812,7 @@ public final class HybridOnlineRuleAgentPipeline {
             return completeFailSafe(
                     context, input, ReasonCode.INVALID_MODEL_RESPONSE, "EVIDENCE_BUDGET_EMPTY_CLAIMS",
                     "证据片段超出单轮配额上限无法完成结构化绑定，已降级展示相关校规原文。",
-                    allPassages, modelAttempts, providerResponseReceived, usage,
-                    retrievalMs, rerankMs, llmMs, verifyMs,
+                    allPassages, modelAttempts, providerResponseReceived, turn,
                     verifierAttempts, false, auditDetail, preAudits, runnerEvents);
         }
 
@@ -855,9 +865,8 @@ public final class HybridOnlineRuleAgentPipeline {
                 new Execution(Mode.ONLINE, Math.min(modelAttempts, RuleAgentContract.DEFAULT_BUDGET.maxModelAttemptsPerRun()),
                         2, providerResponseReceived, AnswerSource.LIVE_AGENT, ReplayCoverage.NOT_APPLICABLE));
 
-        populateTimingsAndFlags(auditDetail, retrievalMs, rerankMs, llmMs, verifyMs,
-                verifierAttempts, true, false, null);
-        return new Outcome(snapshot, runnerEvents, buildTokenUsageJson(usage), auditDetail, preAudits);
+        finalizeAuditDetail(auditDetail, "COMPLETED_WITH_EVIDENCE", turn, envelope, verifierAttempts, true, false, null);
+        return new Outcome(snapshot, runnerEvents, buildTurnSummaryTokenUsageJson(turn), auditDetail, preAudits);
     }
 
     private Outcome completeFailSafe(
@@ -869,11 +878,7 @@ public final class HybridOnlineRuleAgentPipeline {
             List<RulePassage> passages,
             int modelAttempts,
             boolean providerResponseReceived,
-            TokenUsage usage,
-            long retrievalMs,
-            long rerankMs,
-            long llmMs,
-            long verifyMs,
+            TurnTelemetry turn,
             int verifierAttempts,
             boolean verifierPassed,
             Map<String, Object> auditDetail,
@@ -946,9 +951,9 @@ public final class HybridOnlineRuleAgentPipeline {
                         evidences.isEmpty() ? AnswerSource.NONE : AnswerSource.VERIFIED_RULE_ONLY,
                         ReplayCoverage.NOT_APPLICABLE));
 
-        populateTimingsAndFlags(auditDetail, retrievalMs, rerankMs, llmMs, verifyMs,
+        finalizeAuditDetail(auditDetail, "FAIL_SAFE_DEGRADED", turn, envelope,
                 verifierAttempts, verifierPassed, true, failSafeCode);
-        return new Outcome(snapshot, runnerEvents, buildTokenUsageJson(usage), auditDetail, preAudits);
+        return new Outcome(snapshot, runnerEvents, buildTurnSummaryTokenUsageJson(turn), auditDetail, preAudits);
     }
 
     private Outcome terminateWithStopOrFailure(
@@ -956,11 +961,16 @@ public final class HybridOnlineRuleAgentPipeline {
             RuleAgentRunner.Input input,
             ReasonCode reasonCode,
             boolean stopped,
+            String interceptStage,
             int modelAttempts,
             int toolSteps,
             boolean providerResponseReceived,
             List<RulePassage> passages,
-            String tokenUsageJson,
+            TurnTelemetry turn,
+            int verifierAttempts,
+            boolean verifierPassed,
+            boolean failSafeTriggered,
+            String failSafeCode,
             Map<String, Object> auditDetail,
             List<SupplementaryAudit> preAudits,
             List<Event> runnerEvents
@@ -1002,7 +1012,9 @@ public final class HybridOnlineRuleAgentPipeline {
                 new Execution(Mode.ONLINE,
                         Math.min(modelAttempts, RuleAgentContract.DEFAULT_BUDGET.maxModelAttemptsPerRun()),
                         toolSteps, providerResponseReceived, AnswerSource.NONE, ReplayCoverage.NOT_APPLICABLE));
-        return new Outcome(snapshot, runnerEvents, tokenUsageJson, auditDetail, preAudits);
+        finalizeAuditDetail(auditDetail, interceptStage, turn, envelope,
+                verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode);
+        return new Outcome(snapshot, runnerEvents, buildTurnSummaryTokenUsageJson(turn), auditDetail, preAudits);
     }
 
     private static void finalizeContext(AgentRunContext context, AgentRunState state) {
@@ -1097,41 +1109,258 @@ public final class HybridOnlineRuleAgentPipeline {
         return sb.toString();
     }
 
-    private void populateTimingsAndFlags(
+    private void finalizeAuditDetail(
             Map<String, Object> detail,
-            long retrievalMs,
-            long rerankMs,
-            long llmMs,
-            long verifyMs,
+            String interceptStage,
+            TurnTelemetry turn,
+            ResultEnvelope envelope,
             int verifierAttempts,
             boolean verifierPassed,
             boolean failSafeTriggered,
             String failSafeCode
     ) {
-        detail.put("retrieval_ms", retrievalMs);
-        detail.put("rerank_ms", rerankMs);
-        detail.put("llm_ms", llmMs);
-        detail.put("verify_ms", verifyMs);
+        detail.put("intercept_stage", interceptStage);
+        detail.put("slot_analyze_ms", turn.slotAnalyzeMs);
+        detail.put("retrieval_ms", turn.retrievalMs);
+        detail.put("rerank_ms", turn.rerankMs);
+        detail.put("llm_ms", turn.llmMs);
+        detail.put("verify_ms", turn.verifyMs);
         detail.put("verifier_attempts", verifierAttempts);
         detail.put("verifier_passed", verifierPassed);
         detail.put("fail_safe_triggered", failSafeTriggered);
         if (failSafeCode != null) {
             detail.put("fail_safe_code", failSafeCode);
         }
+
+        Set<String> adoptedEvidenceIds = new LinkedHashSet<>();
+        if (envelope != null && envelope.evidenceRelations() != null) {
+            for (EvidenceRelation rel : envelope.evidenceRelations()) {
+                adoptedEvidenceIds.add(rel.evidenceId());
+            }
+        }
+        Set<UUID> adoptedChunkIds = new LinkedHashSet<>();
+        int adoptedEvidenceChars = 0;
+        if (envelope != null && envelope.evidence() != null) {
+            for (Evidence ev : envelope.evidence()) {
+                if (adoptedEvidenceIds.contains(ev.id())) {
+                    adoptedChunkIds.add(ev.chunkId());
+                    if (ev.quote() != null) {
+                        adoptedEvidenceChars += ev.quote().length();
+                    }
+                }
+            }
+        }
+
+        detail.put("context_chars", turn.contextChars);
+        detail.put("adopted_evidence_chars", adoptedEvidenceChars);
+        detail.put("top_k_candidates", buildTopKCandidatesMetadata(turn, adoptedChunkIds));
+
+        if (envelope != null) {
+            detail.put("coverage", envelope.coverage().name());
+            detail.put("issue_kinds", envelope.items().stream()
+                    .flatMap(q -> q.issues().stream())
+                    .map(i -> i.kind().name())
+                    .distinct()
+                    .toList());
+            detail.put("issue_reason_codes", envelope.items().stream()
+                    .flatMap(q -> q.issues().stream())
+                    .map(i -> i.reasonCode().name())
+                    .distinct()
+                    .toList());
+        }
     }
 
-    private String buildTokenUsageJson(TokenUsage usage) {
+    /**
+     * 仅导出 Top-K 候选的白名单元数据，严禁写入条款原文正文（content / matchedSnippet），
+     * 控制审计 JSON 体积并守住受控原文的数据最小化边界。
+     */
+    private List<Map<String, Object>> buildTopKCandidatesMetadata(TurnTelemetry turn, Set<UUID> adoptedChunkIds) {
+        if (turn.retrievedPassages.isEmpty()) {
+            return List.of();
+        }
+        int limit = Math.min(turn.retrievedPassages.size(), config.topK());
+        Map<UUID, CandidateScore> scoreMap = turn.retrievalTelemetry.candidateScores();
+        List<Map<String, Object>> rows = new ArrayList<>(limit);
+        for (int i = 0; i < limit; i++) {
+            RulePassage p = turn.retrievedPassages.get(i);
+            CandidateScore score = scoreMap.get(p.chunkId());
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("chunkId", p.chunkId().toString());
+            item.put("sourceId", p.sourceId().toString());
+            item.put("docFamilyId", p.docFamilyId());
+            item.put("docVersion", p.docVersion());
+            item.put("clauseNo", p.clauseNo());
+            item.put("hierarchyPath", p.hierarchyPath());
+            item.put("vectorRank", p.vectorRank());
+            item.put("lexicalRank", p.lexicalRank());
+            item.put("cosineDistance", score == null ? null : score.cosineDistance());
+            item.put("lexicalScore", score == null ? null : score.lexicalScore());
+            item.put("rrfScore", p.rrfScore());
+            item.put("rerankScore", p.rerankScore());
+            item.put("adopted", adoptedChunkIds.contains(p.chunkId()));
+            rows.add(item);
+        }
+        return rows;
+    }
+
+    /** 单次核验重试事件只落库本次调用的增量 Token（scope=attempt_delta），禁止写入累计汇总字段以免 SQL SUM 重复计费。 */
+    private static String buildAttemptDeltaTokenUsageJson(
+            String stage,
+            int attempt,
+            String actualModel,
+            TokenUsage attemptUsage,
+            long latencyMs
+    ) {
         try {
             Map<String, Object> map = new LinkedHashMap<>();
-            map.put("prompt_tokens", usage.promptTokens());
-            map.put("completion_tokens", usage.completionTokens());
-            map.put("total_tokens", usage.totalTokens());
-            map.put("chat_model", chatClient.model());
-            map.put("embedding_model", embeddingModelName);
-            map.put("rerank_model", rerankModelName);
+            map.put("scope", "attempt_delta");
+            map.put("stage", stage);
+            map.put("attempt", attempt);
+            map.put("model", actualModel);
+            map.put("prompt_tokens", attemptUsage.promptTokens());
+            map.put("completion_tokens", attemptUsage.completionTokens());
+            map.put("total_tokens", attemptUsage.totalTokens());
+            map.put("latency_ms", Math.max(0L, latencyMs));
             return JSON.writeValueAsString(map);
         } catch (Exception ex) {
             return null;
+        }
+    }
+
+    /**
+     * 轮次终态/等待事件汇总账本（scope=turn_summary）：保留既有 prompt_tokens/completion_tokens/total_tokens
+     * 兼容字段的同时，补全三模型分项统计、grand_total_tokens 与按顺序排列的 calls[] 明细。
+     */
+    private static String buildTurnSummaryTokenUsageJson(TurnTelemetry turn) {
+        try {
+            int chatPrompt = turn.totalChatUsage.promptTokens();
+            int chatCompletion = turn.totalChatUsage.completionTokens();
+            int chatTotal = turn.totalChatUsage.totalTokens();
+            int embeddingTokens = turn.retrievalTelemetry.embeddingTotalTokens();
+            int rerankTokens = turn.retrievalTelemetry.rerankTotalTokens();
+            int grandTotal = chatTotal + embeddingTokens + rerankTokens;
+
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("scope", "turn_summary");
+            map.put("prompt_tokens", chatPrompt);
+            map.put("completion_tokens", chatCompletion);
+            map.put("total_tokens", chatTotal);
+            map.put("chat_prompt_tokens", chatPrompt);
+            map.put("chat_completion_tokens", chatCompletion);
+            map.put("chat_total_tokens", chatTotal);
+            map.put("embedding_tokens", embeddingTokens);
+            map.put("rerank_tokens", rerankTokens);
+            map.put("grand_total_tokens", grandTotal);
+            map.put("chat_model", turn.actualChatModel);
+            map.put("embedding_model", turn.actualEmbeddingModel);
+            map.put("rerank_model", turn.actualRerankModel);
+            map.put("calls", turn.calls);
+            return JSON.writeValueAsString(map);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static long toElapsedMs(long nanos) {
+        return Math.max(0L, nanos / 1_000_000L);
+    }
+
+    private static final class TurnTelemetry {
+        long slotAnalyzeMs;
+        long retrievalMs;
+        long rerankMs;
+        long llmMs;
+        long verifyMs;
+        int contextChars;
+        TokenUsage totalChatUsage = TokenUsage.ZERO;
+        String actualChatModel;
+        String actualEmbeddingModel;
+        String actualRerankModel;
+        RetrievalTelemetry retrievalTelemetry = RetrievalTelemetry.EMPTY;
+        List<RulePassage> retrievedPassages = List.of();
+        final List<Map<String, Object>> calls = new ArrayList<>();
+
+        TurnTelemetry(String defaultChatModel, String defaultEmbeddingModel, String defaultRerankModel) {
+            this.actualChatModel = defaultChatModel;
+            this.actualEmbeddingModel = defaultEmbeddingModel;
+            this.actualRerankModel = defaultRerankModel;
+        }
+
+        void recordRetrieval(
+                RuleRetrievalResult result,
+                long retrievalMs,
+                long rerankMs,
+                RetrievalTelemetry telemetry
+        ) {
+            this.retrievalMs = Math.max(0L, retrievalMs);
+            this.rerankMs = Math.max(0L, rerankMs);
+            this.retrievalTelemetry = telemetry == null ? RetrievalTelemetry.EMPTY : telemetry;
+            this.retrievedPassages = result == null || result.passages() == null ? List.of() : result.passages();
+
+            if (this.retrievalTelemetry.embeddingModel() != null && !this.retrievalTelemetry.embeddingModel().isBlank()) {
+                this.actualEmbeddingModel = this.retrievalTelemetry.embeddingModel().strip();
+            }
+            if (this.retrievalTelemetry.rerankModel() != null && !this.retrievalTelemetry.rerankModel().isBlank()) {
+                this.actualRerankModel = this.retrievalTelemetry.rerankModel().strip();
+            } else if (result != null && result.rerankFallbackReason() != null
+                    && result.rerankFallbackReason().startsWith("FALLBACK_MODEL:")) {
+                String fallbackName = result.rerankFallbackReason().substring("FALLBACK_MODEL:".length()).strip();
+                if (!fallbackName.isEmpty()) {
+                    this.actualRerankModel = fallbackName;
+                }
+            }
+
+            if (this.retrievalTelemetry.embeddingTotalTokens() > 0
+                    || this.retrievalTelemetry.embeddingModel() != null
+                    || (result != null && result.vectorAvailable() && this.retrievalTelemetry.embeddingMs() > 0L)) {
+                appendCall(
+                        "embedding",
+                        this.actualEmbeddingModel,
+                        this.retrievalTelemetry.embeddingPromptTokens(),
+                        0,
+                        this.retrievalTelemetry.embeddingTotalTokens(),
+                        this.retrievalTelemetry.embeddingMs());
+            }
+            if ((result != null && result.rerankApplied()) || this.retrievalTelemetry.rerankTotalTokens() > 0) {
+                appendCall(
+                        "rerank",
+                        this.actualRerankModel,
+                        this.retrievalTelemetry.rerankPromptTokens(),
+                        this.retrievalTelemetry.rerankCompletionTokens(),
+                        this.retrievalTelemetry.rerankTotalTokens(),
+                        this.rerankMs);
+            }
+        }
+
+        void recordChatCall(String stage, String model, TokenUsage usage, long latencyMs) {
+            this.actualChatModel = model;
+            this.llmMs += Math.max(0L, latencyMs);
+            this.totalChatUsage = this.totalChatUsage.plus(usage);
+            appendCall(
+                    stage,
+                    model,
+                    usage.promptTokens(),
+                    usage.completionTokens(),
+                    usage.totalTokens(),
+                    latencyMs);
+        }
+
+        private void appendCall(
+                String stage,
+                String model,
+                int promptTokens,
+                int completionTokens,
+                int totalTokens,
+                long latencyMs
+        ) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("stage", stage);
+            entry.put("model", model);
+            entry.put("prompt_tokens", Math.max(0, promptTokens));
+            entry.put("completion_tokens", Math.max(0, completionTokens));
+            entry.put("total_tokens", Math.max(0, totalTokens));
+            entry.put("latency_ms", Math.max(0L, latencyMs));
+            calls.add(entry);
         }
     }
 

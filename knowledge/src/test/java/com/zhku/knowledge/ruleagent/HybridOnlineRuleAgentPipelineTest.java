@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.zhku.agent.agent.runtime.AgentRunState;
+import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.CandidateScore;
+import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.RetrievalTelemetry;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.TimedRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RulePassageReranker;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
@@ -81,7 +83,9 @@ class HybridOnlineRuleAgentPipelineTest {
                 "jdbc:h2:mem:" + dbName + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1",
                 "sa",
                 "");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V24__create_rule_agent_task_reliability_tables.sql"))
+        new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/V24__create_rule_agent_task_reliability_tables.sql"),
+                new ClassPathResource("db/migration/V26__add_rule_agent_observability_columns.sql"))
                 .execute(dataSource);
         repository = new JdbcRuleAgentTaskStateRepository(dataSource, new DataSourceTransactionManager(dataSource));
     }
@@ -653,6 +657,207 @@ class HybridOnlineRuleAgentPipelineTest {
                             "TASK_CREATED", "TASK_CLAIMED", "TASK_WAITING_USER",
                             "TASK_CLARIFICATION_RESUMED", "TASK_CLAIMED", "RE_RETRIEVE",
                             "VERIFICATION_RETRY", "TASK_COMPLETED");
+        }
+    }
+
+    @Test
+    void observabilityDetailJsonTokenDedupAndInterceptStagesArePersistedWithoutBodyLeak() throws Exception {
+        String bodyText1 = "第二十三条 学生无故不参加期末考试按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。";
+        String bodyText2 = "第二十四条 必修课考核不合格应当参加重修。";
+        RulePassage p1 = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十三条", bodyText1, 0.94);
+        RulePassage p2 = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十四条", bodyText2, 0.52);
+        RulePassage weak = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二条",
+                "第二条 本规定适用于全日制普通本科学生。", 0.07);
+
+        RetrievalTelemetry richTelemetry = new RetrievalTelemetry(
+                42L, 11L, 7L, 5L, 2L,
+                18, 12, 9,
+                "text-embedding-v4", 19, 19,
+                "qwen3-rerank", 160, 0, 160,
+                java.util.Map.of(
+                        p1.chunkId(), new CandidateScore(0.1125, 9.45),
+                        p2.chunkId(), new CandidateScore(0.2890, 4.10)));
+
+        RuleRetrievalPort retriever = req -> {
+            String q = req.query();
+            if (q.contains("全空")) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(List.of(), List.of(), true, true, false, false, null),
+                        6L, 0L,
+                        new RetrievalTelemetry(15L, 3L, 2L, 1L, 0L, 0, 0, 0, "text-embedding-v4", 12, 12, null, 0, 0, 0, java.util.Map.of()));
+            }
+            if (q.contains("双路故障")) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(List.of(), List.of(), false, false, false, true, "TIMEOUT"),
+                        8L, 0L,
+                        new RetrievalTelemetry(5L, 0L, 0L, 0L, 0L, 0, 0, 0, null, 0, 0, null, 0, 0, 0, java.util.Map.of()));
+            }
+            if (q.contains("低分拒答")) {
+                return new TimedRetrievalResult(
+                        new RuleRetrievalResult(List.of(weak), List.of(), true, true, true, false, "FALLBACK_MODEL:qwen3-rerank"),
+                        9L, 33L,
+                        new RetrievalTelemetry(20L, 4L, 3L, 2L, 1L, 4, 2, 1, "text-embedding-v4", 14, 14, "qwen3-rerank", 90, 0, 90,
+                                java.util.Map.of(weak.chunkId(), new CandidateScore(0.61, 1.2))));
+            }
+            return new TimedRetrievalResult(
+                    new RuleRetrievalResult(List.of(p1, p2), List.of(), true, true, true, false, "FALLBACK_MODEL:qwen3-rerank"),
+                    65L, 110L, richTelemetry);
+        };
+
+        AtomicInteger retryChatSeq = new AtomicInteger();
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                if (req.userPrompt().contains("模型拒答")) {
+                    return new ChatResponse("""
+                            {"decision":"ABSTAIN","claims":[],"unaddressed_gaps":[],"abstain_reason":"未覆盖校外事项"}
+                            """, "qwen-plus-latest", new TokenUsage(180, 25, 205), 140L, "stop");
+                }
+                if (req.userPrompt().contains("持续失败")) {
+                    return new ChatResponse("""
+                            {"decision":"ANSWER","claims":[{"statement":"编造第九十九条","citations":[{"passage_id":"P1","clause_no":"第九十九条","quote":"不存在的原文片段测试"}]}],"unaddressed_gaps":[]}
+                            """, "qwen-plus-latest", new TokenUsage(100, 20, 120), 80L, "stop");
+                }
+                int seq = retryChatSeq.incrementAndGet();
+                if (seq == 1) {
+                    return new ChatResponse("""
+                            {"decision":"ANSWER","claims":[{"statement":"第九十九条编造","citations":[{"passage_id":"P1","clause_no":"第九十九条","quote":"旷考按零分处理并取消学位"}]}],"unaddressed_gaps":[]}
+                            """, "qwen-plus-2025-07-28", new TokenUsage(210, 40, 250), 130L, "stop");
+                }
+                return new ChatResponse("""
+                        {
+                          "decision":"ANSWER",
+                          "claims":[{
+                            "statement":"学生无故不参加期末考试按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。",
+                            "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。"}]
+                          }],
+                          "unaddressed_gaps":[]
+                        }
+                        """, "qwen-plus-2025-07-28", new TokenUsage(290, 50, 340), 160L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+
+            // 1. 重写后通过（COMPLETED_WITH_EVIDENCE）：验证子阶段耗时、候选得分、无正文泄露、三模型账本与增量去重
+            var retryTask = store.create(owner, new CreateTask("无故旷考怎么处理？", UUID.randomUUID()));
+            drainQueue();
+            List<AuditEvent> retryEvents = store.auditEvents(retryTask.taskId());
+            AuditEvent retryEv = retryEvents.stream().filter(e -> "VERIFICATION_RETRY".equals(e.eventType())).findFirst().orElseThrow();
+            AuditEvent doneEv = retryEvents.getLast();
+
+            // VERIFICATION_RETRY 只记第 1 次尝试增量（250），不含累计汇总字段
+            JsonNode retryTu = JSON.readTree(retryEv.tokenUsageJson());
+            assertThat(retryTu.path("scope").asText()).isEqualTo("attempt_delta");
+            assertThat(retryTu.path("stage").asText()).isEqualTo("chat_attempt_1");
+            assertThat(retryTu.path("model").asText()).isEqualTo("qwen-plus-2025-07-28");
+            assertThat(retryTu.path("total_tokens").asInt()).isEqualTo(250);
+            assertThat(retryTu.has("grand_total_tokens")).isFalse();
+            assertThat(retryTu.has("chat_total_tokens")).isFalse();
+
+            // TASK_COMPLETED 记 turn_summary（590 chat + 19 embed + 160 rerank = 769），且记录实际运行模型名
+            JsonNode doneTu = JSON.readTree(doneEv.tokenUsageJson());
+            assertThat(doneTu.path("scope").asText()).isEqualTo("turn_summary");
+            assertThat(doneTu.path("total_tokens").asInt()).isEqualTo(590);
+            assertThat(doneTu.path("chat_prompt_tokens").asInt()).isEqualTo(500);
+            assertThat(doneTu.path("chat_completion_tokens").asInt()).isEqualTo(90);
+            assertThat(doneTu.path("chat_total_tokens").asInt()).isEqualTo(590);
+            assertThat(doneTu.path("embedding_tokens").asInt()).isEqualTo(19);
+            assertThat(doneTu.path("rerank_tokens").asInt()).isEqualTo(160);
+            assertThat(doneTu.path("grand_total_tokens").asInt()).isEqualTo(769);
+            assertThat(doneTu.path("chat_model").asText()).isEqualTo("qwen-plus-2025-07-28");
+            assertThat(doneTu.path("embedding_model").asText()).isEqualTo("text-embedding-v4");
+            assertThat(doneTu.path("rerank_model").asText()).isEqualTo("qwen3-rerank");
+            assertThat(doneTu.path("calls")).hasSize(4);
+            int callsSum = 0;
+            for (JsonNode c : doneTu.path("calls")) {
+                callsSum += c.path("total_tokens").asInt();
+            }
+            assertThat(callsSum).isEqualTo(769);
+
+            // 跨全部审计事件按 grand_total_tokens / chat_total_tokens 累加绝不重复计费
+            int allEventsGrandSum = 0;
+            int allEventsChatSum = 0;
+            for (AuditEvent ev : retryEvents) {
+                if (ev.tokenUsageJson() != null) {
+                    JsonNode node = JSON.readTree(ev.tokenUsageJson());
+                    allEventsGrandSum += node.path("grand_total_tokens").asInt(0);
+                    allEventsChatSum += node.path("chat_total_tokens").asInt(0);
+                }
+            }
+            assertThat(allEventsGrandSum).isEqualTo(769);
+            assertThat(allEventsChatSum).isEqualTo(590);
+
+            JsonNode detail = JSON.readTree(doneEv.detailJson());
+            assertThat(detail.path("intercept_stage").asText()).isEqualTo("COMPLETED_WITH_EVIDENCE");
+            assertThat(detail.path("slot_analyze_ms").asLong()).isGreaterThanOrEqualTo(0L);
+            assertThat(detail.path("embedding_ms").asLong()).isEqualTo(42L);
+            assertThat(detail.path("vector_sql_ms").asLong()).isEqualTo(11L);
+            assertThat(detail.path("lexical_sql_ms").asLong()).isEqualTo(7L);
+            assertThat(detail.path("rrf_parent_ms").asLong()).isEqualTo(5L);
+            assertThat(detail.path("conflict_detect_ms").asLong()).isEqualTo(2L);
+            assertThat(detail.path("vector_candidate_count").asInt()).isEqualTo(18);
+            assertThat(detail.path("lexical_candidate_count").asInt()).isEqualTo(12);
+            assertThat(detail.path("fused_parent_count").asInt()).isEqualTo(9);
+            assertThat(detail.path("retrieval_availability").path("vectorAvailable").asBoolean()).isTrue();
+            assertThat(detail.path("retrieval_availability").path("rerankApplied").asBoolean()).isTrue();
+            assertThat(detail.path("context_chars").asInt()).isEqualTo(bodyText1.length() + bodyText2.length());
+            assertThat(detail.path("adopted_evidence_chars").asInt()).isEqualTo("按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。".length());
+            assertThat(detail.path("coverage").asText()).isEqualTo("COMPLETE");
+            assertThat(detail.path("issue_kinds")).isEmpty();
+            assertThat(detail.path("issue_reason_codes")).isEmpty();
+
+            JsonNode topK = detail.path("top_k_candidates");
+            assertThat(topK).hasSize(2);
+            assertThat(topK.get(0).path("chunkId").asText()).isEqualTo(p1.chunkId().toString());
+            assertThat(topK.get(0).path("cosineDistance").asDouble()).isCloseTo(0.1125, within(1e-6));
+            assertThat(topK.get(0).path("lexicalScore").asDouble()).isCloseTo(9.45, within(1e-6));
+            assertThat(topK.get(0).path("rerankScore").asDouble()).isCloseTo(0.94, within(1e-6));
+            assertThat(topK.get(0).path("adopted").asBoolean()).isTrue();
+            assertThat(topK.get(1).path("adopted").asBoolean()).isFalse();
+            // 严禁写入条款正文文本
+            assertThat(topK.toString()).doesNotContain("按旷考认定").doesNotContain("不得参加正常补考").doesNotContain("content").doesNotContain("quote");
+
+            // 2. 验证各个拦截分支的显式 intercept_stage 与零重复计费（Fail-Safe）
+            var emptyTask = store.create(owner, new CreateTask("全空检索问题", UUID.randomUUID()));
+            var degradedTask = store.create(owner, new CreateTask("双路故障问题", UUID.randomUUID()));
+            var lowRerankTask = store.create(owner, new CreateTask("低分拒答问题", UUID.randomUUID()));
+            var llmAbstainTask = store.create(owner, new CreateTask("模型拒答问题", UUID.randomUUID()));
+            var failSafeTask = store.create(owner, new CreateTask("持续失败问题", UUID.randomUUID()));
+            drainQueue();
+
+            assertThat(JSON.readTree(store.auditEvents(emptyTask.taskId()).getLast().detailJson())
+                    .path("intercept_stage").asText()).isEqualTo("FAST_ABSTAIN_EMPTY");
+            assertThat(JSON.readTree(store.auditEvents(degradedTask.taskId()).getLast().detailJson())
+                    .path("intercept_stage").asText()).isEqualTo("RETRIEVAL_FULLY_DEGRADED");
+            assertThat(JSON.readTree(store.auditEvents(lowRerankTask.taskId()).getLast().detailJson())
+                    .path("intercept_stage").asText()).isEqualTo("FAST_ABSTAIN_LOW_RERANK");
+            assertThat(JSON.readTree(store.auditEvents(llmAbstainTask.taskId()).getLast().detailJson())
+                    .path("intercept_stage").asText()).isEqualTo("LLM_ABSTAIN");
+
+            List<AuditEvent> failEvents = store.auditEvents(failSafeTask.taskId());
+            AuditEvent failSafeDiag = failEvents.stream().filter(e -> "FAIL_SAFE_DEGRADED".equals(e.eventType())).findFirst().orElseThrow();
+            assertThat(failSafeDiag.tokenUsageJson())
+                    .as("FAIL_SAFE_DEGRADED 诊断事件不得重复写入累计 Token，防止与 TASK_FAILED 双重计费")
+                    .isNull();
+            AuditEvent taskFailedEv = failEvents.getLast();
+            assertThat(JSON.readTree(taskFailedEv.detailJson()).path("intercept_stage").asText())
+                    .isEqualTo("FAIL_SAFE_DEGRADED");
+            assertThat(JSON.readTree(taskFailedEv.tokenUsageJson()).path("chat_total_tokens").asInt()).isEqualTo(240);
         }
     }
 

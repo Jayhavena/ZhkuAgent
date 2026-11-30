@@ -86,7 +86,9 @@ class RuleAgentP0ReliabilityHttpTest {
                 "jdbc:h2:mem:" + dbName + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1",
                 "sa",
                 "");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V24__create_rule_agent_task_reliability_tables.sql"))
+        new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/V24__create_rule_agent_task_reliability_tables.sql"),
+                new ClassPathResource("db/migration/V26__add_rule_agent_observability_columns.sql"))
                 .execute(currentDb);
     }
 
@@ -305,6 +307,16 @@ class RuleAgentP0ReliabilityHttpTest {
                 assertThat(eventTypes).containsExactly(
                         "TASK_CREATED", "TASK_CLAIMED", "TASK_WAITING_USER",
                         "TASK_CLARIFICATION_RESUMED", "TASK_CLAIMED", "TASK_COMPLETED");
+                Integer missingCorrelation = jdbc.queryForObject(
+                        "SELECT count(*) FROM task_audit_events WHERE task_id = ? AND (turn_id IS NULL OR run_id IS NULL)",
+                        Integer.class, taskId);
+                assertThat(missingCorrelation).isZero();
+                var taskObs = jdbc.queryForMap(
+                        "SELECT started_at, finished_at, final_coverage FROM rule_agent_task WHERE task_id = ?",
+                        taskId);
+                assertThat(taskObs.get("started_at")).isNotNull();
+                assertThat(taskObs.get("finished_at")).isNotNull();
+                assertThat(taskObs.get("final_coverage")).isEqualTo("COMPLETE");
 
                 // 6. 第二任务验证不同 Idempotency-Key 并发 CAS 竞争（仅 1 个 202，其余 409）与旧 clientRequestId 兼容
                 String compatKey = UUID.randomUUID().toString();

@@ -107,6 +107,10 @@ class RuleHybridRetrievalTempDbTest {
                 "SELECT count(*) FROM flyway_schema_history WHERE version = '25' AND success = TRUE",
                 Integer.class);
         assertThat(v25Applied).isEqualTo(1);
+        Integer v26Applied = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version = '26' AND success = TRUE",
+                Integer.class);
+        assertThat(v26Applied).isEqualTo(1);
 
         List<String> extensions = jdbc.queryForList(
                 "SELECT extname FROM pg_extension WHERE extname IN ('vector', 'pg_trgm')",
@@ -249,8 +253,10 @@ class RuleHybridRetrievalTempDbTest {
         var retriever = new PgHybridRuleRetriever(
                 dataSource, PROFILE_ID, academicSemantic1024(), new NoOpRulePassageReranker());
 
-        // 1. 区分 "重修" vs "补考" vs "旷考" 并验证子切片命中自动回溯完整父条款（含但书）
-        RuleRetrievalResult retake = retriever.retrieve(RuleRetrievalRequest.of("公共选修课考核不及格重修有什么规定"));
+        // 1. 区分 "重修" vs "补考" vs "旷考" 并验证子切片命中自动回溯完整父条款（含但书）及细分遥测与原始得分采集
+        PgHybridRuleRetriever.TimedRetrievalResult retakeTimed =
+                retriever.retrieveWithTelemetry(RuleRetrievalRequest.of("公共选修课考核不及格重修有什么规定"));
+        RuleRetrievalResult retake = retakeTimed.result();
         assertThat(retake.passages()).isNotEmpty();
         RulePassage topRetake = retake.passages().getFirst();
         assertThat(topRetake.clauseNo()).isEqualTo("第二十四条");
@@ -261,6 +267,20 @@ class RuleHybridRetrievalTempDbTest {
                 .contains("应当参加重修")
                 .contains("但有下列情形之一的除外")
                 .contains("（二）毕业班最后一学期仅缺公共选修学分的");
+
+        PgHybridRuleRetriever.RetrievalTelemetry telemetry = retakeTimed.telemetry();
+        assertThat(telemetry.vectorCandidateCount()).isPositive();
+        assertThat(telemetry.lexicalCandidateCount()).isPositive();
+        assertThat(telemetry.fusedParentCount()).isPositive();
+        assertThat(telemetry.embeddingMs()).isGreaterThanOrEqualTo(0L);
+        assertThat(telemetry.vectorSqlMs()).isGreaterThanOrEqualTo(0L);
+        assertThat(telemetry.lexicalSqlMs()).isGreaterThanOrEqualTo(0L);
+        assertThat(telemetry.rrfParentMs()).isGreaterThanOrEqualTo(0L);
+        assertThat(telemetry.conflictDetectMs()).isGreaterThanOrEqualTo(0L);
+        PgHybridRuleRetriever.CandidateScore topScore = telemetry.candidateScores().get(topRetake.chunkId());
+        assertThat(topScore).isNotNull();
+        assertThat(topScore.cosineDistance()).isNotNull().isGreaterThanOrEqualTo(0.0);
+        assertThat(topScore.lexicalScore()).isNotNull().isPositive();
 
         // 2. 阿拉伯数字条款号精确查询（第24条 -> 第二十四条）
         RuleRetrievalResult byClauseNo = retriever.retrieve(RuleRetrievalRequest.of("第24条规定了什么"));
