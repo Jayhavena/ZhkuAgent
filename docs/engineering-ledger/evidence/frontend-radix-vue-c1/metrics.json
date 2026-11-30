@@ -1,0 +1,37 @@
+{
+  "verification_level": ["LOCAL_FRONTEND_BUILD", "LOCAL_CHROMIUM_FIXTURE", "PENDING_ONLINE_EVAL"],
+  "sample_size": {
+    "baseline_node_runs": 1,
+    "candidate_node_runs": 3,
+    "entry_modes": 2,
+    "chromium_viewports": 2
+  },
+  "baseline": {
+    "git_sha": "f7acd38b3701cc35758c082ed5414a919903985c",
+    "node": "24.19.0",
+    "tests_passed": 225,
+    "replay_view_css_bytes": 6685,
+    "replay_view_css_sha256": "49bc675b49d3c7bb1cb178558f02f5c10e57da92531392ee859b2c7044d7127f",
+    "replay_account_route_js_bytes": 12051,
+    "replay_account_route_js_gzip_bytes": 4412,
+    "replay_shared_css_bytes": 4927
+  },
+  "candidates": {
+    "radix_vue_v1_js": {
+      "tests_passed_by_node": { "20.20.2": 230, "22.23.5": 230, "24.19.0": 230 },
+      "student_and_replay_build_by_node": { "20.20.2": true, "22.23.5": true, "24.19.0": true },
+      "replay_view_css_bytes": 6685,
+      "replay_view_css_sha256": "49bc675b49d3c7bb1cb178558f02f5c10e57da92531392ee859b2c7044d7127f",
+      "replay_view_css_byte_equal": true,
+      "replay_account_route_js_bytes": 101573,
+      "replay_account_route_js_gzip_bytes": 33766,
+      "replay_shared_css_bytes": 9941,
+      "header_buttons_per_viewport": 3,
+      "header_button_height_px": 34,
+      "header_button_font_size_px": 13,
+      "recent_hint_font_size_px": 12,
+      "popover_open_animation_ms": 280,
+      "viewports": [[1440, 900], [390, 844]]
+    }
+  }
+}

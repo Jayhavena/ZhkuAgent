@@ -32,6 +32,8 @@ node --test agent/frontend/tests/controlled-*.test.mjs
 
 保留 Vue 3、Vite 4、Vue Router 4 和依赖锁。样式构建使用 Tailwind CSS v3、PostCSS 与 Autoprefixer，关闭 Preflight，基础重置由 `base.css` 提供。学生端设计与令牌遵循根目录 [DESIGN.md](../../DESIGN.md)，离线回放继续使用现有布局。`npm run dev`仅是开发服务器；本版默认展示是构建产物＋固定Nginx镜像，不能把开发服务与Nginx验收混称。`tests/controlled-browser-fixture.mjs`是显式测试接口，不进入生产入口，不能证明可信登录、数据库或真实模型。
 
+批次 C1 锁定 Vue `3.5.14`、Vite `4.5.14` 与 Tailwind `3.4.19`。顶栏和认证页使用 `src/components/ui/` 中的 JavaScript 原语，Radix Vue `1.9.17` 处理浮层，`@lucide/vue` 提供图标，CVA、`clsx` 和 Tailwind Merge 2.x 负责变体及工具类。共用账号路由仍能在回放构建下使用。Node 20、22、24 的双入口构建与全量回归见 [ADR-011](../../docs/engineering-ledger/adr/ADR-011-radix-vue-ui-primitives.md)。
+
 已有受控服务可单独使用 `.\start-nginx-preview.cmd -BackendPort <实际端口>`；停止 `.\start-nginx-preview.cmd -Action Stop`。完整启动器使用每次独立ProjectName并负责自己的清理，不停止这个独立默认项目。[Nginx职责与故障定位](../../docs/manual/nginx-local-preview.md)。
 
 用户入口统一为 `/rules`，旧通用和校园实验页面已移除。Nginx 保留受控 v1/v2 API 代理；通用助手 API 不在本次展示范围。

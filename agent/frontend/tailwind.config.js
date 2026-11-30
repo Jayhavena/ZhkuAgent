@@ -41,6 +41,7 @@ export default {
         hairline: 'var(--za-border-hairline)',
         strong: 'var(--za-border-strong)',
       },
+      borderColor: { default: 'var(--za-border-hairline)' },
       fontFamily: {
         sans: ['var(--za-font-sans)'],
         mono: ['var(--za-font-mono)'],

@@ -1,0 +1,39 @@
+{
+  "inputs": {
+    "student": "knowledge/src/test/resources/ruleagent/contract-v3-fixtures.json 的 complete 快照",
+    "replay": "agent/frontend/tests/fixtures/rule-check-answer-http.json",
+    "identity": "同源本机 HTTP fixture 的合成账号"
+  },
+  "cases": [
+    {
+      "id": "native-primitives",
+      "check": "新增五组 SSR 用例覆盖七个原语、按钮提交类型和样式覆盖、原生输入属性与值、直接 summary、提示角色及单一浮层触发器",
+      "outcome": "PASS",
+      "tags": ["ssr", "native-dom-contract"]
+    },
+    {
+      "id": "header-popovers",
+      "check": "两个视口各测三个 SVG 按钮；身份展开前无退出按钮；单击另一触发器后只剩一个对话框；Escape 恢复触发器焦点；点击页脚关闭",
+      "outcome": "PASS",
+      "tags": ["radix-dismiss", "portal", "responsive"]
+    },
+    {
+      "id": "account-and-clipboard",
+      "check": "两个视口渲染登录、注册、账号模式；首个 dl 的用户 ID 值与 Clipboard.writeText 收到的 fixture UUID 完全相同；复制成功后切换到 Check 图标",
+      "outcome": "PASS",
+      "tags": ["fixture-identity", "native-clipboard", "auth-selectors"]
+    },
+    {
+      "id": "auth-flow",
+      "check": "注册和改密成功分别回到带提示的登录页；登录进入查证，顶栏退出显示内嵌登录，密码按钮可在 text 和 password 间切换",
+      "outcome": "PASS",
+      "tags": ["synthetic-auth", "shared-password-field"]
+    },
+    {
+      "id": "replay-css-and-query",
+      "check": "基线和候选的回放视图 CSS 比较逐字节一致；回放构建从登录进入同步查证，两个视口均展现合成返回原文",
+      "outcome": "PASS",
+      "tags": ["baseline-first", "replay-fixture", "css-isolation"]
+    }
+  ]
+}

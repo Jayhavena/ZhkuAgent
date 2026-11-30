@@ -82,13 +82,15 @@
 
 /* 统一键盘焦点：深林绿焦点环，禁用浏览器默认蓝框 */
 .za-shell :focus-visible,
-.za-account-shell :focus-visible {
+.za-account-shell :focus-visible,
+.za-portal:focus-visible,
+.za-portal :focus-visible {
   outline: 2px solid var(--za-accent);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .za-shell *, .za-account-shell * {
+  .za-shell *, .za-account-shell *, .za-portal, .za-portal * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -97,7 +99,22 @@
 ```
 
 ### 2.2 `tailwind.config.js` 令牌映射规范
-在 `theme.extend` 中将上述变量映射为语义类（如 `bg-canvas`、`bg-surface`、`bg-subtle`、`text-ink`、`text-ink-secondary`、`text-ink-muted`、`bg-accent`、`text-accent`、`border-hairline`、`shadow-card`、`max-w-za`、`ease-za`、`duration-za`），禁止在模板中使用 Tailwind 默认调色板（如 `bg-blue-600`、`text-amber-500`、`bg-slate-100`）。
+在 `theme.extend` 中将上述变量映射为语义类（如 `border-default`、`ring-accent`、`bg-canvas`、`bg-surface`、`bg-subtle`、`text-ink`、`text-ink-secondary`、`text-ink-muted`、`bg-accent`、`text-accent`、`border-hairline`、`shadow-card`、`max-w-za`、`ease-za`、`duration-za`），禁止在模板中使用 Tailwind 默认调色板（如 `bg-blue-600`、`text-amber-500`、`bg-slate-100`）。
+
+### 2.3 学生端 UI 原语与 Portal
+
+`src/components/ui/` 使用 Vue SFC 和 JavaScript。原语引用同一套设计令牌，业务组件继续管理权限、任务状态和账号状态。
+
+| 原语 | 用法 |
+| --- | --- |
+| `UiButton` | `primary / secondary / ghost / danger / link` 与 `sm / md / icon / icon-sm`。默认产生 `type="button"` 的原生按钮，表单显式传 `type="submit"`；通过 `element` 访问底层元素。 |
+| `UiBadge` | `neutral / accent / ok / warn / danger`，用于简短状态和身份标签。 |
+| `UiNotice` | `info / warn / danger / ok`，使用 Lucide 状态图标并支持 `role` 和 `#action`。 |
+| `UiDisclosure` | 原生 `details` 和直接子元素 `summary`，摘要放在 `#summary`；保留 `open`、`toggle` 与 `element`。 |
+| `UiPopover` | Radix Vue v1 管理定位、外部点击、Escape 和焦点恢复。用 `#trigger` 提供一个可聚焦控件，`v-model:open` 控制状态，`align` 和 `width` 调整位置与宽度；顶栏协调两块浮层的互斥。 |
+| `UiInput`、`UiTextarea` | 原生字段属性和事件透传，支持 `value`、`v-model` 与 `element`。共享 `PasswordInput` 的外观在内嵌登录宿主内适配。 |
+
+Radix 将内容挂到 `body`，浮层根节点用 `.za-portal` 恢复学生端的 `14px/1.6` 排版、深林绿键盘焦点和减少动态效果设置。面板使用白色表面、12px 圆角及 `--za-shadow-popover`，由 Radix 的碰撞定位限制在可用视口内。
 
 ---
 

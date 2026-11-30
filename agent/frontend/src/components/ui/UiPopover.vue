@@ -1,0 +1,34 @@
+<script setup>
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
+import { cn } from '../../lib/cn.js'
+
+defineOptions({ inheritAttrs: false })
+defineProps({
+  align: { type: String, default: 'end' },
+  width: { type: String, default: '320px' },
+})
+const panel = 'za-portal ui-popover z-30 w-[var(--za-popover-width)] max-w-[var(--radix-popover-content-available-width)] max-h-[var(--radix-popover-content-available-height)] overflow-auto rounded-za-md border border-solid border-default bg-surface p-3 shadow-popover'
+const open = defineModel('open', { type: Boolean, default: undefined })
+</script>
+
+<template>
+  <PopoverRoot v-model:open="open">
+    <!-- as-child 让 Radix 接管同一个原生按钮的 ARIA 状态与焦点，避免嵌套按钮。 -->
+    <PopoverTrigger as-child><slot name="trigger" /></PopoverTrigger>
+    <PopoverPortal>
+      <PopoverContent v-bind="{ ...$attrs, class: cn(panel, $attrs.class) }" :align="align" :side-offset="8" :collision-padding="12"
+        :style="{ '--za-popover-width': width }">
+        <slot />
+      </PopoverContent>
+    </PopoverPortal>
+  </PopoverRoot>
+</template>
+
+<style>
+/* Radix 跨组件挂载内容，使用浮层专属选择器避免 scoped 标记丢失。 */
+.za-portal.ui-popover[data-state="open"] { animation: za-popover-in var(--za-duration) var(--za-ease); }
+@keyframes za-popover-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+</style>

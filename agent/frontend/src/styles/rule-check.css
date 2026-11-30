@@ -51,67 +51,28 @@
 :is(.za-shell, .za-account-shell) .brand-copy strong { font-size: 15px; }
 :is(.za-shell, .za-account-shell) .brand-copy small { margin-top: 2px; color: var(--za-ink-secondary); font-size: 11px; white-space: nowrap; }
 :is(.za-shell, .za-account-shell) .header-actions { display: flex; align-items: center; gap: 8px; }
-:is(.za-shell, .za-account-shell) .header-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 8px;
-  height: 34px;
-  border: 1px solid var(--za-border-hairline);
-  border-radius: var(--rule-control-radius);
-  background: transparent;
-  color: var(--za-accent);
-  white-space: nowrap;
-  font-size: 13px;
-  line-height: 1.2;
-  transition: background-color var(--za-duration) var(--za-ease), border-color var(--za-duration) var(--za-ease);
-}
-:is(.za-shell, .za-account-shell) .header-button:hover:not(:disabled) {
-  background: var(--za-bg-hover);
-  border-color: var(--za-border-strong);
-}
-.za-shell .recent-count { padding: 0 5px; border-radius: 999px; background: var(--za-accent-soft); font-size: 11px; }
-.za-shell .identity-menu { position: relative; }
-.za-shell .header-button.identity-button {
-  justify-content: center;
-  width: 34px;
-  padding: 0;
-  border-radius: 999px;
-  font-weight: 600;
-}
-.za-shell :is(.identity-popover, .recent-popover) {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 20;
-  padding: 12px;
-  border: 1px solid var(--za-border-hairline);
-  border-radius: var(--za-radius-lg);
-  background: var(--za-bg-surface);
-  box-shadow: var(--za-shadow-popover);
-  text-align: left;
-}
-.za-shell .identity-popover { width: 230px; }
-/* 历史浮层锚定整条顶栏，窄屏不会被右侧按钮的位置挤出视口。 */
-.za-shell .recent-popover { width: min(320px, 100%); top: 100%; }
-.za-shell .recent-list { list-style: none; display: grid; gap: 4px; }
-.za-shell .recent-entry {
-  display: block;
+/* .rule-app 的通用表单排版使用 font 简写，顶栏在此锁定两个视口下的字号。 */
+:is(.za-shell, .za-account-shell) .header-button { height: 34px; font-size: 13px; line-height: 1.2; }
+.za-shell .recent-count { padding: 2px 5px; border-radius: 999px; background: var(--za-accent-soft); font-size: 11px; }
+.za-shell .identity-button[aria-expanded="true"] .identity-chevron { transform: rotate(180deg); }
+
+/* Portal 脱离顶栏，浮层内部样式按面板定位，避免覆盖其他浮层。 */
+.za-portal .recent-list { list-style: none; display: grid; gap: 4px; }
+.za-portal .recent-entry {
   width: 100%;
-  padding: 8px;
-  border: 0;
-  border-radius: var(--rule-control-radius);
-  background: transparent;
+  height: auto;
+  min-height: 34px;
+  justify-content: flex-start;
+  padding: 6px 8px;
+  white-space: normal;
   text-align: left;
   color: var(--za-ink-primary);
   overflow-wrap: anywhere;
 }
-.za-shell .recent-entry:hover:not(:disabled) { background: var(--za-bg-hover); }
-.za-shell .recent-hint { margin: 8px 4px 2px; color: var(--za-ink-muted); font-size: 12px; }
-.za-shell .identity-eyebrow { color: var(--za-ink-secondary); font-size: 11px; }
-.za-shell .identity-role { margin-top: 3px; font-size: 14px; font-weight: 600; }
-.za-shell .identity-id { margin-top: 2px; color: var(--za-ink-secondary); font-size: 12px; overflow-wrap: anywhere; }
-.za-shell .identity-logout { display: block; width: 100%; margin-top: 12px; text-align: center; }
+.za-portal .recent-hint { margin: 8px 4px 2px; color: var(--za-ink-muted); font-size: 12px; }
+.za-portal .identity-role { margin-top: 4px; font-size: 14px; font-weight: 600; }
+.za-portal .identity-id { margin-top: 2px; color: var(--za-ink-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.za-portal .identity-action { width: 100%; margin-top: 8px; }
 
 .rule-app button, .rule-app input, .rule-app textarea { font: inherit; }
 .rule-app button { cursor: pointer; }
@@ -195,25 +156,36 @@
 .za-shell .login-description { margin-top: 8px; color: var(--za-ink-secondary); }
 .za-shell .login-form, .za-account-shell form { display: grid; gap: 8px; margin-top: 16px; }
 .za-shell .login-form label, .za-account-shell form label { font-size: 14px; font-weight: 600; }
-.za-shell .login-form input:not([type=checkbox]), .za-shell .login-form .password-field,
-.za-account-shell form input:not([type=checkbox]) {
+/* 共享显隐密码控件也供回放使用，仅在内嵌登录宿主匹配新表单外观。 */
+.za-shell .login-form .password-field {
+  display: flex;
+  align-items: center;
   width: 100%;
   height: 42px;
-  padding: 0 12px;
   border: 1px solid var(--za-border-strong);
   border-radius: var(--rule-control-radius);
-  background: var(--za-bg-surface);
-  color: var(--za-ink-primary);
-  font: inherit;
+  background: var(--za-bg-subtle);
+  transition: background-color var(--za-duration) var(--za-ease), border-color var(--za-duration) var(--za-ease);
 }
-.za-shell .login-form .password-field { display: flex; align-items: center; padding: 0; }
-.za-shell .login-form .password-field input { min-width: 0; height: 100%; border: 0; }
-.za-shell .login-form .password-field button { display: grid; place-items: center; width: 42px; flex: 0 0 42px; height: 100%; border: 0; background: transparent; color: var(--za-accent); }
+.za-shell .login-form .password-field:focus-within { border-color: var(--za-accent); background: var(--za-bg-surface); }
+.za-shell .login-form .password-field input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: var(--rule-control-radius);
+  background: transparent;
+  color: var(--za-ink-primary);
+  font-size: 16px;
+  outline-offset: -2px;
+}
+.za-shell .login-form .password-field button { display: grid; place-items: center; width: 42px; flex: 0 0 42px; height: 100%; border: 0; border-radius: var(--rule-control-radius); background: transparent; color: var(--za-accent); outline-offset: -2px; }
+.za-shell .login-form .password-field button:hover:not(:disabled) { background: var(--za-bg-hover); }
 .za-shell .login-form .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 :is(.za-shell, .za-account-shell) .remember { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 :is(.za-shell, .za-account-shell) .remember input { accent-color: var(--za-accent); }
 .za-shell .field-hint, .za-shell .inline-status { color: var(--za-ink-secondary); font-size: 13px; }
-.za-shell .login-feedback, .za-account-shell .feedback { color: var(--za-status-warn-fg); }
 .za-shell .login-submit { width: 100%; margin-top: 4px; }
 .za-shell .recovery-button { margin-top: 8px; }
 .za-shell .access-notice { width: fit-content; max-width: 100%; margin: 28px auto; }
@@ -1137,38 +1109,18 @@ body.rule-check-page .rule-app.rule-app--conversation .app-footer {
 }
 .za-account-shell .account-card { margin: clamp(20px, 5vh, 48px) auto 0; }
 .za-account-shell .account-card h2 { margin-top: 18px; font-size: 17px; font-weight: 700; }
-.za-account-shell .account-card a, .za-shell .login-card a { color: var(--za-accent); text-decoration: underline; text-underline-offset: 3px; }
-.za-account-shell .account-card > p { margin-top: 10px; }
+.za-account-shell .account-card > :is(p, [role="status"]) { margin-top: 10px; }
 .za-account-shell .account-identity { display: flex; flex-wrap: wrap; align-items: end; gap: 2px 8px; margin-top: 14px; }
 .za-account-shell .account-profile dt { color: var(--za-ink-secondary); font-size: 13px; }
 .za-account-shell .account-name { margin-bottom: 8px; font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
 .za-account-shell .account-user-id { display: inline-block; max-width: 100%; color: var(--za-ink-muted); font: 12px/1.6 var(--za-font-mono); overflow-wrap: anywhere; }
-.za-account-shell .account-copy { padding: 4px 8px; border: 0; background: transparent; color: var(--za-accent); font-size: 12px; }
-.za-account-shell .account-copy:hover { text-decoration: underline; }
-.za-account-shell form button[type=submit] {
-  width: 100%;
-  min-height: 42px;
-  border: 0;
-  border-radius: var(--rule-control-radius);
-  color: var(--za-ink-inverse);
-  background: var(--za-accent);
-  font-weight: 600;
-}
-.za-account-shell form button[type=submit]:hover:not(:disabled) { background: var(--za-accent-hover); }
-.za-account-shell button:disabled { cursor: not-allowed; opacity: .56; }
+.za-account-shell .account-card form button[type=submit] { width: 100%; }
 .za-account-shell .account-danger { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--za-border-hairline); }
-.za-account-shell .account-logout {
-  padding: 6px 12px;
-  border: 1px solid var(--za-status-danger-border);
-  border-radius: var(--rule-control-radius);
-  background: var(--za-bg-surface);
-  color: var(--za-status-danger-fg);
-}
-.za-account-shell .account-logout:hover:not(:disabled) { background: var(--za-status-danger-bg); }
+.za-account-shell .account-recovery { margin-top: 8px; }
 @media (max-width: 520px) {
   .za-account-shell { padding-inline: 14px; }
   .za-account-shell .account-card, .za-shell .login-card { padding: 24px; border-radius: var(--za-radius-lg); }
-  .za-account-shell form input:not([type=checkbox]), .za-shell .login-form input:not([type=checkbox]) { font-size: 16px; }
+  .za-shell .login-form input:not([type=checkbox]) { font-size: 16px; }
   :is(.za-shell, .za-account-shell) .header-actions { gap: 4px; }
   :is(.za-shell, .za-account-shell) .header-button { padding-inline: 5px; }
 }

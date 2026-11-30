@@ -1,6 +1,6 @@
 import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
-import {createSSRApp} from 'vue'
+import {createSSRApp, h} from 'vue'
 import {renderToString} from '@vue/server-renderer'
 import {createRouter,createMemoryHistory} from 'vue-router'
 import {createServer} from 'vite'
@@ -431,4 +431,72 @@ test('recent previews are memory-only and disappear on withdrawal, reload and id
   await returned.restoreLatest()
   assert.equal(returned.state.recent[0].preview, undefined)
   returned.dispose()
+})
+
+async function renderPrimitive(name, props = {}, slots) {
+  const { default: Primitive } = await server.ssrLoadModule(`/src/components/ui/${name}.vue`)
+  return renderToString(createSSRApp({ render: () => h(Primitive, props, slots) }))
+}
+
+test('UI buttons default to type button, keep native attributes and honor class overrides', async () => {
+  const html = await renderPrimitive('UiButton', {
+    class: ['h-10', { 'w-full': true }], disabled: true, 'aria-label': '合成动作', variant: 'secondary', size: 'sm',
+  }, () => '操作')
+  assert.match(html, /^<button[^>]*type="button"/)
+  assert.match(html, /aria-label="合成动作"/)
+  assert.match(html, /\sdisabled(?: |>)|\sdisabled=""/)
+  assert.match(html, /border-solid border-default/)
+  assert.match(html, /h-10 w-full/)
+  assert.doesNotMatch(html, /h-\[34px\]/)
+  assert.match(await renderPrimitive('UiButton', { type: 'submit', label: '提交' }), /type="submit">提交<\/button>/)
+})
+
+test('UI form controls preserve native attributes and SSR values', async () => {
+  const input = await renderPrimitive('UiInput', {
+    id: 'synthetic-input', type: 'password', autocomplete: 'current-password', required: true, maxlength: 32, modelValue: 'fixture',
+  })
+  assert.match(input, /^<input[^>]*id="synthetic-input"/)
+  assert.match(input, /type="password"/)
+  assert.match(input, /autocomplete="current-password"/)
+  assert.match(input, /required[^>]*maxlength="32"/)
+  assert.match(input, /value="fixture"/)
+  const textarea = await renderPrimitive('UiTextarea', { id: 'synthetic-textarea', rows: 2, value: '<合成>', disabled: true })
+  assert.match(textarea, /^<textarea[^>]*id="synthetic-textarea"[^>]*rows="2"[^>]*disabled[^>]*>&lt;合成&gt;<\/textarea>/)
+})
+
+test('UI badge and notice expose variants, status semantics, icon and action slot', async () => {
+  const badge = await renderPrimitive('UiBadge', { variant: 'warn' }, () => '等待')
+  assert.match(badge, /^<span[^>]*rounded-full[^>]*bg-status-warn-bg[^>]*>.*等待/)
+  const info = await renderPrimitive('UiNotice', {}, () => '说明')
+  assert.match(info, /role="status"/)
+  const danger = await renderPrimitive('UiNotice', { variant: 'danger' }, {
+    default: () => '操作未完成',
+    action: () => h('button', { type: 'button' }, '重试'),
+  })
+  assert.match(danger, /role="alert"/)
+  assert.match(danger, /<svg[^>]*class="lucide[^>]*aria-hidden="true"/)
+  assert.match(danger, /<button type="button">重试<\/button>/)
+})
+
+test('UI disclosure renders direct native summary and honors open', async () => {
+  const html = await renderPrimitive('UiDisclosure', { open: true, id: 'details-fixture' }, {
+    summary: () => '详情', default: () => h('p', '合成内容'),
+  })
+  assert.match(html, /^<details[^>]*open[^>]*><summary/)
+  assert.match(html, /id="details-fixture"/)
+  assert.match(html, /<svg[^>]*lucide-chevron-down[^>]*aria-hidden="true"/)
+  assert.match(html, /<\/summary>.*合成内容.*<\/details>$/)
+})
+
+test('UI popover SSR uses a single native trigger with controlled ARIA state', async () => {
+  const { default: UiButton } = await server.ssrLoadModule('/src/components/ui/UiButton.vue')
+  for (const open of [false, true]) {
+    const html = await renderPrimitive('UiPopover', { open }, {
+      trigger: () => h(UiButton, { id: 'popover-trigger', label: '打开详情' }),
+      default: () => '仅在客户端挂载浮层',
+    })
+    assert.equal((html.match(/<button\b/g) || []).length, 1)
+    assert.match(html, new RegExp(`<button[^>]*id="popover-trigger"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="${open}"[^>]*>打开详情</button>`))
+    assert.doesNotMatch(html, /仅在客户端挂载浮层/)
+  }
 })
