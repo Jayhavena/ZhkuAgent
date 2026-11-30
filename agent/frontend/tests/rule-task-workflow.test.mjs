@@ -161,3 +161,29 @@ test('snapshot or original 404/409 immediately drops the panel token', async () 
     }
   }
 })
+
+test('same-task original selection uses the latest evidence even if an earlier read returns last', async () => {
+  const snapshot = sample('complete')
+  const first = snapshot.result.evidence[0]
+  const second = { ...first, id: 'e2', originalToken: '55555555-5555-4555-8555-555555555555' }
+  snapshot.result.evidence.push(second)
+  snapshot.result.evidenceRelations.push({
+    ...snapshot.result.evidenceRelations[0], evidenceId: second.id
+  })
+  const earlier = deferred()
+  const latest = { contextText: '第二条原文' }
+  const { flow, timers } = setup({
+    snapshot: async () => snapshot,
+    original: async (_task, token) => token === first.originalToken ? earlier.promise : latest
+  })
+  await flow.start('同一题的两条依据')
+  await timers.shift()()
+  const pending = flow.openOriginal(first.originalToken)
+  await flow.openOriginal(second.originalToken)
+  earlier.resolve({ contextText: '第一条迟到的原文' })
+  await pending
+  assert.equal(flow.state.originalToken, second.originalToken)
+  assert.deepEqual(flow.state.original, latest)
+  assert.equal(flow.state.originalBusy, false)
+  flow.dispose()
+})
