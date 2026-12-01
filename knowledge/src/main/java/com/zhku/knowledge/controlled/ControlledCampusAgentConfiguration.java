@@ -1,5 +1,6 @@
 package com.zhku.knowledge.controlled;
 
+import com.zaxxer.hikari.HikariDataSource;
 import com.zhku.knowledge.campusagent.CampusCreditAgentManager;
 import com.zhku.knowledge.campusagent.CampusCreditAgentService;
 import com.zhku.knowledge.campusagent.CampusAdmissionBudget;
@@ -26,6 +27,7 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.*;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** 受控入口只复用校园构造链；身份留在应用/存储边界，领域策略与两个循环保持原样。 */
 @Configuration(proxyBeanMethods = false)
@@ -82,10 +84,12 @@ public class ControlledCampusAgentConfiguration {
     }
 
     @Bean(destroyMethod = "")
-    CampusRunArchiveOwner controlledCampusArchiveOwner(DataSource controlledDataSource,
+    CampusRunArchiveOwner controlledCampusArchiveOwner(HikariDataSource controlledDataSource,
             Flyway controlledMigration, CampusRunArchive.Limits limits) {
-        // 先迁移，构造尚不取锁；Store成功创建后是唯一关闭者。
-        return new CampusRunArchiveOwner(controlledDataSource, limits);
+        // 排他锁属于物理会话，归还池连接不会释锁；owner直连同一已校验目标，由Store关闭。
+        var lockSource = new DriverManagerDataSource(controlledDataSource.getJdbcUrl(),
+                controlledDataSource.getUsername(), controlledDataSource.getPassword());
+        return new CampusRunArchiveOwner(lockSource, limits);
     }
 
     @Bean(destroyMethod = "close")

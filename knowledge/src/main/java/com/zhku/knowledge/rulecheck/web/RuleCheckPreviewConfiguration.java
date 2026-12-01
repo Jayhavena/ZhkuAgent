@@ -1,5 +1,8 @@
 package com.zhku.knowledge.rulecheck.web;
 
+import com.zaxxer.hikari.HikariDataSource;
+import com.zhku.knowledge.controlled.ControlledPreviewConfiguration;
+import com.zhku.knowledge.ruleagent.BoundedVirtualTaskExecutor;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -7,7 +10,7 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.zhku.knowledge.security.RuleCheckPreviewSecurityConfiguration;
@@ -20,7 +23,7 @@ import com.zhku.knowledge.retrieval.EmbeddingClient;
 import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
 import java.time.Clock;
 import java.util.List;
-import java.util.Properties;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -29,6 +32,7 @@ import org.flywaydb.core.Flyway;
 @Configuration(proxyBeanMethods=false)
 public class RuleCheckPreviewConfiguration {
     private static final String PREFIX="zhku.rule-check-preview.";
+    private static final String IDENTITY_PREFIX=PREFIX+"persistent-identity.";
     private static final Pattern TARGET=Pattern.compile("^jdbc:postgresql://127\\.0\\.0\\.1:([0-9]{4,5})/zhkuagent_rulecheck_e2e$");
     @Bean static BeanFactoryPostProcessor ruleCheckEarlyGuard(Environment environment) {
         validateEnvironment(environment);return factory->{};
@@ -117,29 +121,50 @@ public class RuleCheckPreviewConfiguration {
                 Integer.parseInt(environment.getProperty(PREFIX+"result-limit","")));
         } catch(RuntimeException invalid) {throw new IllegalArgumentException("查证运行边界与预算必须显式且合格");}
     }
-    @Bean public DataSource ruleCheckDataSource(Environment environment) {
+    @Bean(destroyMethod="close") public HikariDataSource ruleCheckDataSource(Environment environment) {
         validateEnvironment(environment);
         String password=System.getenv("ZHKU_DB_PASSWORD");
         if(password==null||password.isBlank())throw new IllegalArgumentException("缺少数据库环境凭据");
-        var source=new DriverManagerDataSource(environment.getProperty("zhku.db.url"),environment.getProperty("zhku.db.username"),password);
-        var limits=new Properties();limits.setProperty("connectTimeout","1");limits.setProperty("socketTimeout","2");limits.setProperty("cancelSignalTimeout","1");
-        source.setConnectionProperties(limits);return source;
+        int workers = "true".equalsIgnoreCase(environment.getProperty("zhku.rule-agent-http.enabled"))
+                ? environment.getProperty("zhku.rule-agent-http.max-concurrent-executions", Integer.class,
+                        BoundedVirtualTaskExecutor.DEFAULT_MAX_CONCURRENT)
+                : 0;
+        // 每个活动任务只持短事务，另留两个连接给前台请求和租约维护；共享身份库再留两个工作槽。
+        int defaultSize = workers + 2 + (persistentIdentity(environment) ? 0 : 2);
+        return ControlledPreviewConfiguration.newPostgresPool(environment, PREFIX+"pool", defaultSize,
+                "zhku-rule-check", environment.getProperty("zhku.db.url"),
+                environment.getProperty("zhku.db.username"), password);
     }
     @Bean(initMethod="migrate") public Flyway ruleCheckMigration(DataSource ruleCheckDataSource) {
         return Flyway.configure().dataSource(ruleCheckDataSource).locations("classpath:db/migration").outOfOrder(false).load();
     }
-    @Bean(destroyMethod="close") public PreviewIdentityRepository ruleCheckIdentityRepository(DataSource ruleCheckDataSource,Flyway ruleCheckMigration,Environment environment) {
-        if(!"true".equals(environment.getProperty(PREFIX+"persistent-identity.enabled","false")))
-            return new PreviewIdentityRepository(ruleCheckDataSource);
+    private static boolean persistentIdentity(Environment environment) {
+        return "true".equals(environment.getProperty(IDENTITY_PREFIX+"enabled","false"));
+    }
+
+    @Bean(destroyMethod="close")
+    @ConditionalOnProperty(name=IDENTITY_PREFIX+"enabled", havingValue="true")
+    PersistentIdentityPool ruleCheckPersistentIdentityPool(Environment environment) {
         validateEnvironment(environment);
-        // 身份源和Flyway不注册为Bean，防止规则库、资料安装或其他类型注入误选持久库。
-        var identitySource=new DriverManagerDataSource(environment.getProperty(PREFIX+"persistent-identity.url"),
-                System.getenv("ZHKU_RULECHECK_IDENTITY_DB_USER"),System.getenv("ZHKU_RULECHECK_IDENTITY_DB_PASSWORD"));
-        var limits=new Properties();limits.setProperty("connectTimeout","1");limits.setProperty("socketTimeout","2");limits.setProperty("cancelSignalTimeout","1");
-        identitySource.setConnectionProperties(limits);
-        // 独立位置只包含V19身份约束和V23登录表，绝不运行规则资料迁移或清库。
-        Flyway.configure().dataSource(identitySource).locations("classpath:db/rulecheck-identity-migration").outOfOrder(false).load().migrate();
-        return new PreviewIdentityRepository(identitySource);
+        // 用独立类型管理关闭，避免按DataSource注入的业务、目录和Flyway误选持久身份库。
+        var pool = ControlledPreviewConfiguration.newPostgresPool(environment, IDENTITY_PREFIX+"pool", 2,
+                "zhku-rule-check-identity", environment.getProperty(IDENTITY_PREFIX+"url"),
+                System.getenv("ZHKU_RULECHECK_IDENTITY_DB_USER"), System.getenv("ZHKU_RULECHECK_IDENTITY_DB_PASSWORD"));
+        return new PersistentIdentityPool(pool);
+    }
+
+    record PersistentIdentityPool(HikariDataSource source) implements AutoCloseable {
+        @Override public void close() { source.close(); }
+    }
+
+    @Bean(destroyMethod="close") public PreviewIdentityRepository ruleCheckIdentityRepository(
+            DataSource ruleCheckDataSource, Flyway ruleCheckMigration, Environment environment,
+            Optional<PersistentIdentityPool> persistentPool) {
+        if (!persistentIdentity(environment)) return new PreviewIdentityRepository(ruleCheckDataSource);
+        var identity = persistentPool.orElseThrow(() -> new IllegalStateException("持久身份池未装配"));
+        // 明确依赖让身份工作线程先关闭。独立迁移位置只包含身份约束与登录表。
+        Flyway.configure().dataSource(identity.source()).locations("classpath:db/rulecheck-identity-migration").outOfOrder(false).load().migrate();
+        return new PreviewIdentityRepository(identity.source());
     }
     @Bean public Clock ruleCheckClock() {return Clock.systemUTC();}
     @Bean public RuleCheckClarificationStore ruleCheckClarificationStore(Clock ruleCheckClock) {return new RuleCheckClarificationStore(ruleCheckClock);}

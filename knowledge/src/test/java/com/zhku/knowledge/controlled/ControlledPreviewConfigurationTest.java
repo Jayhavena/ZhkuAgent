@@ -1,5 +1,10 @@
 package com.zhku.knowledge.controlled;
 
+import com.zaxxer.hikari.HikariDataSource;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -104,6 +109,7 @@ class ControlledPreviewConfigurationTest {
         new ApplicationContextRunner()
                 .withUserConfiguration(com.zhku.knowledge.web.ZhkuLocalPreviewConfiguration.class)
                 .withInitializer(context -> context.getEnvironment().setActiveProfiles("zhku-controlled-preview"))
+                .withBean("controlledDataSource", HikariDataSource.class, () -> mock(HikariDataSource.class))
                 .withPropertyValues("zhku.controlled-preview.enabled=true", "zhku.local-preview.enabled=false",
                         "zhku.campus-agent.enabled=true", "zhku.campus-agent.archive.enabled=true",
                         "server.address=127.0.0.1",
@@ -115,8 +121,86 @@ class ControlledPreviewConfigurationTest {
                     assertThat(context).hasSingleBean(com.zhku.knowledge.conversation.InMemoryConversationStore.class);
                     assertThat(context).hasSingleBean(
                             com.zhku.knowledge.conversation.publicelective.CreditLimitEvidenceFinder.class);
+                    var finder = context.getBean(com.zhku.knowledge.conversation.publicelective.CreditLimitEvidenceFinder.class);
+                    assertThat(org.springframework.test.util.ReflectionTestUtils.getField(finder, "dataSource"))
+                            .isSameAs(context.getBean("controlledDataSource"));
                     assertThat(context).doesNotHaveBean(com.zhku.knowledge.web.CampusAgentPreviewController.class);
                 });
+    }
+
+    @Test void actualPoolDefaultsOverridesAndContextClosure(@org.junit.jupiter.api.io.TempDir Path temp) throws Exception {
+        var log = temp.resolve("pool-probe.log");
+        String executable = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        var processBuilder = new ProcessBuilder(executable, "-cp",
+                System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
+                PoolProbe.class.getName()).redirectErrorStream(true).redirectOutput(log.toFile());
+        // 在隔离进程验证正式工厂的System.getenv约束，不使用真实凭据。
+        var env = processBuilder.environment();
+        env.keySet().removeIf(k -> k.startsWith("ZHKU_") || k.equals("DASHSCOPE_API_KEY")
+                || k.equals("JAVA_TOOL_OPTIONS") || k.equals("JDK_JAVA_OPTIONS") || k.equals("_JAVA_OPTIONS"));
+        env.put("ZHKU_DB_PASSWORD", "synthetic-offline-only");
+        var process = processBuilder.start();
+        try {
+            assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
+            assertThat(process.exitValue()).withFailMessage("隔离池装配失败: %s", java.nio.file.Files.readString(log)).isZero();
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
+    }
+
+    public static final class PoolProbe {
+        public static void main(String[] args) throws Exception {
+            var configuration = new ControlledPreviewConfiguration();
+            try (var defaults = configuration.controlledDataSource(valid())) {
+                assertThat(defaults.getMaximumPoolSize()).isEqualTo(9);
+                assertThat(defaults.getConnectionTimeout()).isEqualTo(1000);
+                assertThat(defaults.getPoolName()).isEqualTo("zhku-controlled-preview");
+                assertThat(defaults.getHikariPoolMXBean()).isNull();
+                assertThat(defaults.getDataSourceProperties()).containsEntry("socketTimeout", "2")
+                        .containsEntry("connectTimeout", "1").containsEntry("cancelSignalTimeout", "1");
+            }
+            try (var conversations = configuration.controlledDataSource(valid()
+                    .withProperty("zhku.controlled-preview.conversations.enabled", "true"))) {
+                assertThat(conversations.getMaximumPoolSize()).isEqualTo(11);
+            }
+            var overridden = valid().withProperty("zhku.controlled-preview.pool.maximum-pool-size", "3")
+                    .withProperty("zhku.controlled-preview.pool.connection-timeout-ms", "600")
+                    .withProperty("zhku.controlled-preview.pool.pool-name", "controlled-test");
+            var pool = new AtomicReference<HikariDataSource>();
+            new ApplicationContextRunner().withUserConfiguration(ControlledPreviewConfiguration.class)
+                    .withInitializer(context -> context.setEnvironment(overridden))
+                    .withBean(org.springframework.beans.factory.config.BeanFactoryPostProcessor.class, () -> factory -> {
+                        // 保留生产Bean和销毁方法，仅将首次借用改到H2并跳过PG专用迁移。
+                        factory.getBeanDefinition("controlledMigration").setLazyInit(true);
+                        factory.getBeanDefinition("previewIdentityRepository").setLazyInit(true);
+                    })
+                    .run(context -> {
+                        assertThat(context).hasNotFailed().hasSingleBean(DataSource.class);
+                        var source = context.getBean(HikariDataSource.class);
+                        pool.set(source);
+                        assertThat(source.getMaximumPoolSize()).isEqualTo(3);
+                        assertThat(source.getConnectionTimeout()).isEqualTo(600);
+                        assertThat(source.getPoolName()).isEqualTo("controlled-test");
+                        assertThat(source.getHikariPoolMXBean()).isNull();
+                        source.setJdbcUrl("jdbc:h2:mem:controlled-pool-probe");
+                        source.setDataSourceProperties(new java.util.Properties());
+                        try (var connection = source.getConnection(); var statement = connection.createStatement();
+                                var rows = statement.executeQuery("SELECT 1")) {
+                            assertThat(rows.next()).isTrue();
+                            assertThat(rows.getInt(1)).isEqualTo(1);
+                        }
+                        assertThat(source.getHikariPoolMXBean().getActiveConnections()).isZero();
+                        assertThat(source.getHikariPoolMXBean().getTotalConnections()).isEqualTo(1);
+                    });
+            assertThat(pool.get().isClosed()).isTrue();
+            assertThatThrownBy(() -> pool.get().getConnection()).isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> configuration.controlledDataSource(valid()
+                    .withProperty("zhku.controlled-preview.pool.connection-timeout-ms", "0")))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> configuration.controlledDataSource(valid()
+                    .withProperty("zhku.controlled-preview.pool.maximum-pool-size", "1")))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("数据库迁移");
+        }
     }
 
     @Test void productionModelIsCheckedBeforeSingletonResourcesAreOpened() {

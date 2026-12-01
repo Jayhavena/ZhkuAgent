@@ -24,7 +24,7 @@ public class RuleAgentReviewedToolsConfiguration {
         }
     }
     @Bean RuleAgentTaskToolsRegistry.ToolFactory ruleAgentReviewedTools(Assets assets,Reviewed2025ControlledCatalogue catalogue,DataSource source,Clock clock){
-        assets.qualify();requireIsolated(source);
+        Reviewed2025ControlledCatalogue.requireIsolatedDataSource(source);assets.qualify();
         return (owner,task)->{
             assets.qualify();var settings=catalogue.settings();
             // 审核许可与原文资格不是启动时永久许可；每次工具取目录时重新核对。
@@ -38,14 +38,8 @@ public class RuleAgentReviewedToolsConfiguration {
     }
     @Bean @ConditionalOnMissingBean(RuleCheckOriginalEvidenceService.class)
     RuleCheckOriginalEvidenceService ruleAgentReviewedOriginals(Reviewed2025ControlledCatalogue catalogue,DataSource source){
-        requireIsolated(source);var settings=catalogue.settings();
+        Reviewed2025ControlledCatalogue.requireIsolatedDataSource(source);var settings=catalogue.settings();
         var reader=new JdbcRuleCheckEvidenceReader(source,settings.profileId(),settings.chunkingVersion(),settings.requiredScope());
         return new RuleCheckOriginalEvidenceService(reader::readLocated,settings.referenceRevision(),Set.of());
-    }
-    private static void requireIsolated(DataSource source){
-        if(!(source instanceof org.springframework.jdbc.datasource.DriverManagerDataSource db))throw new IllegalArgumentException("须使用专用直接数据源");
-        var match=java.util.regex.Pattern.compile("^jdbc:postgresql://127\\.0\\.0\\.1:([0-9]{4,5})/zhkuagent_rulecheck_e2e$").matcher(Objects.toString(db.getUrl(),""));
-        if(!match.matches())throw new IllegalArgumentException("须使用专用回环临时库");
-        int port=Integer.parseInt(match.group(1));if(port<1024||port>65535||port==54329)throw new IllegalArgumentException("拒绝原演示库或非法端口");
     }
 }
