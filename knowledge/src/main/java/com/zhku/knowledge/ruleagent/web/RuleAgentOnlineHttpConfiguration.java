@@ -291,9 +291,13 @@ public class RuleAgentOnlineHttpConfiguration {
 
         private static HybridOnlinePipelineConfig resolvePipelineConfig(Environment env) {
             double abstainThreshold = env.getProperty(
-                    "zhku.rule-agent.online.abstain-rerank-threshold",
+                    HybridOnlinePipelineConfig.ABSTAIN_THRESHOLD_PROPERTY,
                     Double.class,
                     HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_RERANK_THRESHOLD);
+            double minPassageScore = env.getProperty(
+                    HybridOnlinePipelineConfig.MIN_PASSAGE_SCORE_PROPERTY,
+                    Double.class,
+                    HybridOnlinePipelineConfig.DEFAULT_MIN_PASSAGE_RERANK_SCORE);
             int candidateLimit = env.getProperty(
                     "zhku.rule-agent.online.candidate-limit",
                     Integer.class,
@@ -313,7 +317,8 @@ public class RuleAgentOnlineHttpConfiguration {
                     "zhku.rule-agent.online.default-reference-revision",
                     HybridOnlinePipelineConfig.DEFAULT_REFERENCE_REVISION);
             return new HybridOnlinePipelineConfig(
-                    abstainThreshold, candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultRevision);
+                    abstainThreshold, minPassageScore, candidateLimit, topK, maxRewriteAttempts,
+                    catalogueVersion, defaultRevision);
         }
 
         private static Predicate<Evidence> buildJdbcEvidenceRevalidator(JdbcTemplate jdbc) {

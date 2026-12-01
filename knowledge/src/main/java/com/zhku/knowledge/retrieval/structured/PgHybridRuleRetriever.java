@@ -196,12 +196,16 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         }
         long rerankMs = elapsedMs(rerankStartedNs);
 
-        // 3. 在最终排序视图上做多版本冲突检测（topK=1 时回退融合候选，避免单条截断掩盖前二席竞争）。
+        // 3. 开启逐条过滤时由在线管线用保留证据检测冲突。RRF 路径仍使用现有候选窗口。
         long conflictStartedNs = System.nanoTime();
-        List<RulePassage> conflictCandidates = rerankOutcome.passages().size() >= 2
-                ? rerankOutcome.passages()
-                : fusedParents;
-        List<VersionConflict> conflicts = RuleVersionConflictDetector.detect(request, conflictCandidates);
+        List<VersionConflict> conflicts = List.of();
+        if (!request.deferRerankedConflicts() || !rerankOutcome.applied()) {
+            // topK=1 时回退融合候选，避免单条截断掩盖前二席竞争。
+            List<RulePassage> conflictCandidates = rerankOutcome.passages().size() >= 2
+                    ? rerankOutcome.passages()
+                    : fusedParents;
+            conflicts = RuleVersionConflictDetector.detect(request, conflictCandidates);
+        }
         long conflictDetectMs = elapsedMs(conflictStartedNs);
 
         RuleRetrievalResult result = new RuleRetrievalResult(

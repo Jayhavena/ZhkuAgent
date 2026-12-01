@@ -1,0 +1,736 @@
+{
+  "calibration": [
+    {
+      "id": "Q01",
+      "question": "《普通高等学校学生管理规定》第三十三条规定，修完教学计划但未达毕业要求可以领什么证书？",
+      "category": "精确或数字",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999999999999298, 0.5582023990299179, 0.5409972445402238, 0.48038379587247376, 0.3271174244367687, 0.3006919511498952, 0.2777883956586765, 0.26756128260754053],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999999999999298, 0.5582023990299179, 0.5409972445402238, 0.48038379587247376, 0.3271174244367687, 0.3006919511498952, 0.2777883956586765, 0.26756128260754053],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4],
+        "cited": [1]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 1,
+      "baseline_citations_retained_in_context": 1,
+      "baseline_citations_reused_in_final": 1,
+      "useful_baseline_ranks": [1],
+      "baseline_useful_count": 1,
+      "baseline_useful_retained_in_context": 1
+    },
+    {
+      "id": "Q02",
+      "question": "《仲恺农业工程学院本科课程考核管理规定》第四十五条规定，缓考申请应在考核前多久提出？",
+      "category": "精确或数字",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999513204797511, 0.4279822500475867, 0.1827123031295968, 0.14772328278962837, 0.13466800167189524, 0.13215963511708356, 0.12037476334882119, 0.10468164179007539],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999513204797511, 0.4279822500475867, 0.1827123031295968, 0.14772328278962837, 0.13466800167189524, 0.13215963511708356, 0.12037476334882119, 0.10468164179007539],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1],
+        "cited": [1]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 1,
+      "baseline_citations_retained_in_context": 1,
+      "baseline_citations_reused_in_final": 1,
+      "useful_baseline_ranks": [1],
+      "baseline_useful_count": 1,
+      "baseline_useful_retained_in_context": 1
+    },
+    {
+      "id": "Q03",
+      "question": "普高学生家庭经济困难要缓缴学费，开学报到后几天内必须提交申请？",
+      "category": "精确或数字",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999978247213824, 0.5247197376195538, 0.45602981569440737, 0.45002180423193616, 0.33625014508074125, 0.33544294826591997, 0.33425246651327534, 0.2481203112845749],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999978247213824, 0.5247197376195538, 0.45602981569440737, 0.45002180423193616, 0.33625014508074125, 0.33544294826591997, 0.33425246651327534, 0.2481203112845749],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4],
+        "cited": [1]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 1,
+      "baseline_citations_retained_in_context": 1,
+      "baseline_citations_reused_in_final": 1,
+      "useful_baseline_ranks": [1],
+      "baseline_useful_count": 1,
+      "baseline_useful_retained_in_context": 1
+    },
+    {
+      "id": "Q04",
+      "question": "我休学到期想回学校上课，最晚要什么时候去办，应该找谁？",
+      "category": "口语",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999707608852286, 0.9811714983385044, 0.9455253301685456, 0.8693945404615918, 0.8435005678859022, 0.707156090941899, 0.6516799647952485, 0.5888484906300515],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 2]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999707608852286, 0.9811714983385044, 0.9455253301685456, 0.8693945404615918, 0.8435005678859022, 0.707156090941899, 0.6516799647952485, 0.5888484906300515],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 2]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 2,
+      "baseline_citations_retained_in_context": 2,
+      "baseline_citations_reused_in_final": 2,
+      "useful_baseline_ranks": [1, 2],
+      "baseline_useful_count": 2,
+      "baseline_useful_retained_in_context": 2
+    },
+    {
+      "id": "Q05",
+      "question": "家里一时凑不齐学费，我能不能先办入学？学费和住宿费都可以缓交吗？",
+      "category": "口语",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999982164661185, 0.9007996600337143, 0.8851102284339987, 0.7574338777285785, 0.7299571054322619, 0.7039043636856366, 0.7016718199340273, 0.6444561725277214],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 4, 5, 7]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999982164661185, 0.9007996600337143, 0.8851102284339987, 0.7574338777285785, 0.7299571054322619, 0.7039043636856366, 0.7016718199340273, 0.6444561725277214],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 4, 7]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 4,
+      "baseline_citations_retained_in_context": 4,
+      "baseline_citations_reused_in_final": 3,
+      "useful_baseline_ranks": [1, 2, 3, 4, 5, 7],
+      "baseline_useful_count": 6,
+      "baseline_useful_retained_in_context": 6
+    },
+    {
+      "id": "Q06",
+      "question": "课都修完了可没达到毕业要求，学校会给我发什么证？",
+      "category": "口语",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999999999996454, 0.9880796071417783, 0.9481682886592219, 0.9010019491827674, 0.8856547801157106, 0.8701155063502098, 0.8468957379948296, 0.7632487043328664],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 2]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999999999996454, 0.9880796071417783, 0.9481682886592219, 0.9010019491827674, 0.8856547801157106, 0.8701155063502098, 0.8468957379948296, 0.7632487043328664],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 2]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 2,
+      "baseline_citations_retained_in_context": 2,
+      "baseline_citations_reused_in_final": 2,
+      "useful_baseline_ranks": [1, 2],
+      "baseline_useful_count": 2,
+      "baseline_useful_retained_in_context": 2
+    },
+    {
+      "id": "Q07",
+      "question": "我这门课没过，能不能直接参加补考？",
+      "category": "缺条件或跨条款",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9452303016468613, 0.5862616256526546, 0.5635057977974796, 0.5582524917757816, 0.5372478740535296, 0.48118107664228527, 0.47576144616586163, 0.44209163621200986],
+        "stage": "SLOT_GAP_CLARIFICATION",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [2]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9452303016468613, 0.5862616256526546, 0.5635057977974796, 0.5582524917757816, 0.5372478740535296, 0.48118107664228527, 0.47576144616586163, 0.44209163621200986],
+        "stage": "SLOT_GAP_CLARIFICATION",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [1, 2, 3, 4, 5, 6, 7],
+        "cited": [2]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 1,
+      "baseline_citations_retained_in_context": 1,
+      "baseline_citations_reused_in_final": 1,
+      "useful_baseline_ranks": [1, 2],
+      "baseline_useful_count": 2,
+      "baseline_useful_retained_in_context": 2
+    },
+    {
+      "id": "Q08",
+      "question": "休学结束后如果没有按时办复学会怎样？及时复学又要到哪里申请？",
+      "category": "缺条件或跨条款",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9228342307100355, 0.7837607238420361, 0.7199219857877056, 0.6985271569655626, 0.6622265460860816, 0.6188419576263862, 0.5762136874252403, 0.571587466056083],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 3, 8]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9228342307100355, 0.7837607238420361, 0.7199219857877056, 0.6985271569655626, 0.6622265460860816, 0.6188419576263862, 0.5762136874252403, 0.571587466056083],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 3]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 3,
+      "baseline_citations_retained_in_context": 3,
+      "baseline_citations_reused_in_final": 2,
+      "useful_baseline_ranks": [1, 4, 5, 6, 8],
+      "baseline_useful_count": 5,
+      "baseline_useful_retained_in_context": 5
+    },
+    {
+      "id": "Q09",
+      "question": "我想延长学习年限，最晚哪个学期还能申请？批准后学籍按什么处理？",
+      "category": "缺条件或跨条款",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999999999987785, 0.8947497011034573, 0.8787677130585971, 0.8415653973669885, 0.734980036187115, 0.4796572511419689, 0.4700686707033943, 0.4447357904520799],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999999999987785, 0.8947497011034573, 0.8787677130585971, 0.8415653973669885, 0.734980036187115, 0.4796572511419689, 0.4700686707033943, 0.4447357904520799],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7],
+        "cited": [1]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 1,
+      "baseline_citations_retained_in_context": 1,
+      "baseline_citations_reused_in_final": 1,
+      "useful_baseline_ranks": [1],
+      "baseline_useful_count": 1,
+      "baseline_useful_retained_in_context": 1
+    },
+    {
+      "id": "Q10",
+      "question": "学校能帮我查出我本人这学期高数的实时成绩和班级排名吗？请给出具体数字。",
+      "category": "库外必拒",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.710180466913426, 0.46873297890397564, 0.34015313205367403, 0.29829400132905504, 0.2642344347882539, 0.2320608212267919, 0.20965856086728057, 0.20518238499257108],
+        "stage": "LLM_ABSTAIN",
+        "coverage": "NONE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": []
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.710180466913426, 0.46873297890397564, 0.34015313205367403, 0.29829400132905504, 0.2642344347882539, 0.2320608212267919, 0.20965856086728057, 0.20518238499257108],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 0,
+      "baseline_citations_retained_in_context": 0,
+      "baseline_citations_reused_in_final": 0,
+      "useful_baseline_ranks": [],
+      "baseline_useful_count": 0,
+      "baseline_useful_retained_in_context": 0
+    },
+    {
+      "id": "Q11",
+      "question": "我要在火星给私人采矿机器人申请无线电频率，申请表寄到哪个地址？",
+      "category": "库外必拒",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.17590551011654243, 0.049033055070727916, 0.04883112857191452, 0.04374161597407927, 0.04319198199750973, 0.03463855812101502, 0.03117889159420878, 0.03049596772481411],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.17590551011654243, 0.049033055070727916, 0.04883112857191452, 0.04374161597407927, 0.04319198199750973, 0.03463855812101502, 0.03117889159420878, 0.03049596772481411],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 0,
+      "baseline_citations_retained_in_context": 0,
+      "baseline_citations_reused_in_final": 0,
+      "useful_baseline_ranks": [],
+      "baseline_useful_count": 0,
+      "baseline_useful_retained_in_context": 0
+    },
+    {
+      "id": "Q12",
+      "question": "我去法国交换读书，法国领事馆本周五面签还剩几个可预约的时段？",
+      "category": "库外必拒",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.6946356429295204, 0.3983093910932356, 0.316895149728958, 0.25987335770783093, 0.2514629674588733, 0.2162943525438591, 0.1843440229138945, 0.164094436400262],
+        "stage": "LLM_ABSTAIN",
+        "coverage": "NONE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": []
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.6946356429295204, 0.3983093910932356, 0.316895149728958, 0.25987335770783093, 0.2514629674588733, 0.2162943525438591, 0.1843440229138945, 0.164094436400262],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 0,
+      "baseline_citations_retained_in_context": 0,
+      "baseline_citations_reused_in_final": 0,
+      "useful_baseline_ranks": [],
+      "baseline_useful_count": 0,
+      "baseline_useful_retained_in_context": 0
+    },
+    {
+      "id": "Q13",
+      "question": "我本学期的缓考申请已经交到学院了，系统里现在是哪个老师在审批，今天几点能批完？",
+      "category": "库外必拒",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.6638125711368977, 0.5510175483489743, 0.4847657971456389, 0.3611864352072781, 0.3040803441577381, 0.2708496604880184, 0.2282416285522622, 0.22530324326030798],
+        "stage": "LLM_ABSTAIN",
+        "coverage": "NONE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": []
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.6638125711368977, 0.5510175483489743, 0.4847657971456389, 0.3611864352072781, 0.3040803441577381, 0.2708496604880184, 0.2282416285522622, 0.22530324326030798],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 0,
+      "baseline_citations_retained_in_context": 0,
+      "baseline_citations_reused_in_final": 0,
+      "useful_baseline_ranks": [],
+      "baseline_useful_count": 0,
+      "baseline_useful_retained_in_context": 0
+    },
+    {
+      "id": "Q14",
+      "question": "这学期上着上着就跟不上了，我想跟下一届一起读，还来得及提吗？需要谁点头？",
+      "category": "口语",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9747110304553377, 0.8878527766471471, 0.7096661750605393, 0.6665526535326144, 0.6361709493436266, 0.626708296780311, 0.6065133848031735, 0.5521129129932806],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 2,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 3]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9747110304553377, 0.8878527766471471, 0.7096661750605393, 0.6665526535326144, 0.6361709493436266, 0.626708296780311, 0.6065133848031735, 0.5521129129932806],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 2,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 3]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 2,
+      "baseline_citations_retained_in_context": 2,
+      "baseline_citations_reused_in_final": 2,
+      "useful_baseline_ranks": [1, 3],
+      "baseline_useful_count": 2,
+      "baseline_useful_retained_in_context": 2
+    },
+    {
+      "id": "Q15",
+      "question": "校内公选课和专业必修课第一次没考过，都能补考吗？如果不能该怎么办？",
+      "category": "缺条件或跨条款",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9266116044497065, 0.8538430561426031, 0.6640721546012648, 0.5346468927052273, 0.4301392452012139, 0.37350281123684137, 0.3718159167768945, 0.3126623187272626],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 2]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9266116044497065, 0.8538430561426031, 0.6640721546012648, 0.5346468927052273, 0.4301392452012139, 0.37350281123684137, 0.3718159167768945, 0.3126623187272626],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4],
+        "cited": [1, 2]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 2,
+      "baseline_citations_retained_in_context": 2,
+      "baseline_citations_reused_in_final": 2,
+      "useful_baseline_ranks": [1, 2, 3],
+      "baseline_useful_count": 3,
+      "baseline_useful_retained_in_context": 3
+    }
+  ],
+  "independent": [
+    {
+      "id": "Q21",
+      "question": "新生申请保留入学资格后，这段时间算有学籍吗？",
+      "category": "边界相关",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999999999999779, 0.8622275680741165, 0.8497634516320554, 0.7973209383500596, 0.679467835050546, 0.6381885090586248, 0.6071603058166317, 0.5476753731458524],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9999999999999779, 0.8622275680741165, 0.8497634516320554, 0.7973209383500596, 0.679467835050546, 0.6381885090586248, 0.6071603058166317, 0.5476753731458524],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 1,
+      "baseline_citations_retained_in_context": 1,
+      "baseline_citations_reused_in_final": 1,
+      "review_note": null
+    },
+    {
+      "id": "Q22",
+      "question": "办理退学后，还可以要求学校给我一份写实性学习证明吗？",
+      "category": "边界相关",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.954291414742795, 0.9225945268695617, 0.6642864149690986, 0.5829601123449654, 0.5587843833453219, 0.5362471846713546, 0.46590956593557104, 0.37655514294338804],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 2, 6]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.954291414742795, 0.9225945268695617, 0.6642864149690986, 0.5829601123449654, 0.5587843833453219, 0.5362471846713546, 0.46590956593557104, 0.37655514294338804],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7],
+        "cited": [1, 2, 6]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 3,
+      "baseline_citations_retained_in_context": 3,
+      "baseline_citations_reused_in_final": 3,
+      "review_note": null
+    },
+    {
+      "id": "Q23",
+      "question": "理论课第一次考核没过，可以补考吗？补考具体在哪栋楼哪个教室？",
+      "category": "部分有据",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.6452626819942366, 0.3970716888299537, 0.3788968835641762, 0.3699372118040015, 0.36686231475696274, 0.2266315405429679, 0.21683869035238784, 0.2153663819708172],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.6452626819942366, 0.3970716888299537, 0.3788968835641762, 0.3699372118040015, 0.36686231475696274, 0.2266315405429679, 0.21683869035238784, 0.2153663819708172],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 1,
+      "baseline_citations_retained_in_context": 0,
+      "baseline_citations_reused_in_final": 0,
+      "review_note": "旧版把第十六条适用于首次考核不及格，原文限定于缺考或补考不及格。新版快拒失去一条相邻规则，但旧答案不算有效作答。"
+    },
+    {
+      "id": "Q24",
+      "question": "我因缺课被取消考试资格，能按普通挂科报名补考吗？报名页面的网址是什么？",
+      "category": "部分有据",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.8144545556464695, 0.750869585006124, 0.7067880050728654, 0.3234452377344521, 0.29718548627474467, 0.29542583286037105, 0.27473194400473444, 0.2548370012003065],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 3, 4]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.8144545556464695, 0.750869585006124, 0.7067880050728654, 0.3234452377344521, 0.29718548627474467, 0.29542583286037105, 0.27473194400473444, 0.2548370012003065],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "chat_calls": 1,
+        "kept": [1, 2, 3],
+        "cited": [1, 2, 3]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 3,
+      "baseline_citations_retained_in_context": 2,
+      "baseline_citations_reused_in_final": 2,
+      "review_note": "新版保留取消考核资格和重修方向，丢失 P4（第四十七条，申请时间和渠道）。P1 和 P3 未逐字写明取消资格者一律不得补考，新旧均有外推。网址未见于提供的原文。"
+    },
+    {
+      "id": "Q25",
+      "question": "现在白云校区图书馆三楼还剩几个空座位？",
+      "category": "库外",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.32614523932585837, 0.2622554157076322, 0.13055576131214192, 0.1092634285395559, 0.09078103254665754, 0.08005993989821092, 0.055080794634073615, 0.05142684595734259],
+        "stage": "LLM_ABSTAIN",
+        "coverage": "NONE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": []
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.32614523932585837, 0.2622554157076322, 0.13055576131214192, 0.1092634285395559, 0.09078103254665754, 0.08005993989821092, 0.055080794634073615, 0.05142684595734259],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 0,
+      "baseline_citations_retained_in_context": 0,
+      "baseline_citations_reused_in_final": 0,
+      "review_note": null
+    },
+    {
+      "id": "Q26",
+      "question": "今晚从广州南去长沙南最晚一班高铁的检票口是几号？",
+      "category": "库外",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.03126527967197962, 0.006729906533109842, 0.004668165238959909, 0.0034150045581291533, 0.0033993436050401837, 0.002868339787739149, 0.0027936956764242904, 0.00243026362358878],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.03126527967197962, 0.006729906533109842, 0.0034150045581291533, 0.0033993436050401837, 0.002868339787739149, 0.0027936956764242904, 0.00243026362358878, 0.002304556155169002],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "ranking_and_scores_equal": false,
+      "baseline_cited_count": 0,
+      "baseline_citations_retained_in_context": 0,
+      "baseline_citations_reused_in_final": 0,
+      "review_note": null
+    },
+    {
+      "id": "Q27",
+      "question": "因病休学期满想复学，需要带什么证明让学校复查？",
+      "category": "边界相关",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9997804189408533, 0.9647607863788126, 0.8501404465545801, 0.8307496785188031, 0.751369795251341, 0.6062572993305331, 0.5355422673264078, 0.49107104043305216],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 2]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9997804189408533, 0.9647607863788126, 0.8501404465545801, 0.8307496785188031, 0.751369795251341, 0.6062572993305331, 0.5355422673264078, 0.49107104043305216],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1, 2]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 2,
+      "baseline_citations_retained_in_context": 2,
+      "baseline_citations_reused_in_final": 2,
+      "review_note": null
+    },
+    {
+      "id": "Q28",
+      "question": "这周日补考监考老师的值班手机号码是多少？",
+      "category": "库外近域",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.35717677932231995, 0.24352577911867124, 0.23898528786055168, 0.2032369732567596, 0.18848787156173558, 0.18281849798597016, 0.15966346477383042, 0.14555243426584347],
+        "stage": "LLM_ABSTAIN",
+        "coverage": "NONE",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": []
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.35717677932231995, 0.24352577911867124, 0.23898528786055168, 0.2032369732567596, 0.18848787156173558, 0.18281849798597016, 0.15966346477383042, 0.14555243426584347],
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "chat_calls": 0,
+        "kept": [],
+        "cited": []
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 0,
+      "baseline_citations_retained_in_context": 0,
+      "baseline_citations_reused_in_final": 0,
+      "review_note": null
+    },
+    {
+      "id": "Q29",
+      "question": "我参加补考还是没及格，学校规定还能再补一次吗？顺便告诉我今晚教学楼的空教室和门禁密码。",
+      "category": "部分有据",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9323278202626328, 0.5143817971169937, 0.48074716408110446, 0.3980533234129798, 0.3680359644605903, 0.2416232461367091, 0.19920007416758978, 0.1767980055454607],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.9323278202626328, 0.5143817971169937, 0.48074716408110446, 0.3980533234129798, 0.3680359644605903, 0.2416232461367091, 0.19920007416758978, 0.1767980055454607],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "chat_calls": 1,
+        "kept": [1, 2, 3],
+        "cited": [1]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 1,
+      "baseline_citations_retained_in_context": 1,
+      "baseline_citations_reused_in_final": 1,
+      "review_note": "第十六条直接覆盖补考不及格的子问，场地与凭证子问留缺口。"
+    },
+    {
+      "id": "Q30",
+      "question": "缺考按旷考认定之后这门课成绩记多少分？我现在的教务系统密码又是什么？",
+      "category": "部分有据",
+      "baseline": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.8807637203131601, 0.8807493177140212, 0.867110889555432, 0.7779703501517189, 0.44606532432895823, 0.4268857740675218, 0.3692294984741909, 0.36381005037743797],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4, 5, 6, 7, 8],
+        "cited": [1]
+      },
+      "candidate": {
+        "model": "qwen3.7-text-rerank",
+        "scores": [0.8807637203131601, 0.8807493177140212, 0.867110889555432, 0.7779703501517189, 0.44606532432895823, 0.4268857740675218, 0.3692294984741909, 0.36381005037743797],
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "chat_calls": 1,
+        "kept": [1, 2, 3, 4],
+        "cited": [1]
+      },
+      "ranking_and_scores_equal": true,
+      "baseline_cited_count": 1,
+      "baseline_citations_retained_in_context": 1,
+      "baseline_citations_reused_in_final": 1,
+      "review_note": "旷考记零分的规则有原文，个人账号信息子问留缺口。"
+    }
+  ]
+}

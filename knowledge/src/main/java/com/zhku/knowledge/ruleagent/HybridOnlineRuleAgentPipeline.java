@@ -12,6 +12,7 @@ import com.zhku.knowledge.retrieval.structured.RuleRetrievalRequest;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.VersionConflict;
+import com.zhku.knowledge.retrieval.structured.RuleVersionConflictDetector;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.DecisionKind;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.ParsedClarification;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.VerificationResult;
@@ -178,7 +179,8 @@ public final class HybridOnlineRuleAgentPipeline {
                     null,
                     config.candidateLimit(),
                     config.topK(),
-                    traceId
+                    traceId,
+                    config.minPassageRerankScore() > 0.0
             );
 
             TimedRetrievalResult timedRetrieval = retriever.retrieveWithTelemetry(retrievalRequest);
@@ -241,16 +243,31 @@ public final class HybridOnlineRuleAgentPipeline {
                         auditDetail, preAudits, runnerEvents);
             }
 
-            // Stage B: 跨版本/适用年级冲突前置硬拦截（0 模型调用直接转入 WAITING_USER 追问年级）
-            if (declaredCohort == null && retrievalResult.hasVersionConflict()) {
-                Optional<Outcome> conflictWaiting = tryBuildConflictWaitingOutcome(
-                        context, input, retrievalResult, turn, auditDetail, preAudits, runnerEvents);
-                if (conflictWaiting.isPresent()) {
-                    return conflictWaiting.get();
-                }
+            // RRF 降级没有可比较的语义分数，沿用原候选与冲突信号。
+            if (retrievalResult.rerankApplied()
+                    && top1RerankScore != null
+                    && top1RerankScore < config.abstainRerankThreshold()) {
+                String msg = "已审核校规库中未见与您所问情境高相关匹配的明确条款，当前资料暂不足以支撑肯定或否定结论。";
+                return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH, msg,
+                        "FAST_ABSTAIN_LOW_RERANK", 0, 1, false,
+                        turn, verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
+                        auditDetail, preAudits, runnerEvents);
             }
 
-            // Stage C1: 极低置信度或全空/双路全降级快速拒答（0 模型调用直接进入 DATA_GAP 拒答态）
+            if (retrievalResult.rerankApplied() && retrievalRequest.deferRerankedConflicts()) {
+                double minScore = config.minPassageRerankScore();
+                passages = passages.stream()
+                        .filter(p -> p.rerankScore() != null && p.rerankScore() >= minScore)
+                        .toList();
+                long conflictStartNs = System.nanoTime();
+                List<VersionConflict> conflicts = RuleVersionConflictDetector.detect(retrievalRequest, passages);
+                auditDetail.put("conflict_detect_ms", retrievalTelemetry.conflictDetectMs() + toElapsedMs(conflictStartNs));
+                retrievalResult = new RuleRetrievalResult(passages, conflicts,
+                        retrievalResult.vectorAvailable(), retrievalResult.lexicalAvailable(),
+                        true, retrievalResult.rerankDegraded(), retrievalResult.rerankFallbackReason());
+            }
+
+            // 阈值交叉配置也可能清空候选，沿用无证据拒答。
             if (passages.isEmpty() || retrievalResult.fullyDegraded()) {
                 ReasonCode gapCode = retrievalResult.fullyDegraded()
                         ? ReasonCode.RETRIEVAL_UNAVAILABLE
@@ -269,14 +286,13 @@ public final class HybridOnlineRuleAgentPipeline {
                         auditDetail, preAudits, runnerEvents);
             }
 
-            if (retrievalResult.rerankApplied()
-                    && top1RerankScore != null
-                    && top1RerankScore < config.abstainRerankThreshold()) {
-                String msg = "已审核校规库中未见与您所问情境高相关匹配的明确条款，当前资料暂不足以支撑肯定或否定结论。";
-                return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH, msg,
-                        "FAST_ABSTAIN_LOW_RERANK", 0, 1, false,
-                        turn, verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
-                        auditDetail, preAudits, runnerEvents);
+            // 只有通过整轮门槛并保留的证据可触发版本追问。
+            if (declaredCohort == null && retrievalResult.hasVersionConflict()) {
+                Optional<Outcome> conflictWaiting = tryBuildConflictWaitingOutcome(
+                        context, input, retrievalResult, turn, auditDetail, preAudits, runnerEvents);
+                if (conflictWaiting.isPresent()) {
+                    return conflictWaiting.get();
+                }
             }
 
             // Stage C2: 混合条件缺口检测（标准槽位词典 + 检索证据分叉触发，未缺关键分叉时直接跳过不误追问）

@@ -12,6 +12,7 @@ import java.util.Objects;
  * @param candidateLimit 向量路与词法路各自拉取及融合保留的候选深度
  * @param topK 最终经重排或 RRF 返回给下游的父条款上限
  * @param traceId 请求链路追踪标识，透传给重排 HTTP 适配器与日志
+ * @param deferRerankedConflicts 由应用逐条过滤后检测重排版本冲突，避免被剔除的候选触发追问
  */
 public record RuleRetrievalRequest(
         String query,
@@ -19,11 +20,16 @@ public record RuleRetrievalRequest(
         String docFamilyId,
         int candidateLimit,
         int topK,
-        String traceId
+        String traceId,
+        boolean deferRerankedConflicts
 ) {
 
     public static final int DEFAULT_CANDIDATE_LIMIT = 20;
     public static final int DEFAULT_TOP_K = 5;
+
+    public RuleRetrievalRequest(String query, String cohort, String docFamilyId, int candidateLimit, int topK, String traceId) {
+        this(query, cohort, docFamilyId, candidateLimit, topK, traceId, false);
+    }
 
     public RuleRetrievalRequest {
         Objects.requireNonNull(query, "query 不能为空");

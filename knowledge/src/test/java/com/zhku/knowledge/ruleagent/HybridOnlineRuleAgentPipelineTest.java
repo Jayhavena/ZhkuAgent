@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.CandidateScore;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.RetrievalTelemetry;
@@ -42,6 +43,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -309,7 +311,7 @@ class HybridOnlineRuleAgentPipelineTest {
     void lowRerankScoreFastAbstainsWithoutCallingLlm() {
         RulePassage weak = passage(
                 SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二条",
-                "第二条 本规定适用于仲恺农业工程学院普通全日制本科学生。", 0.08);
+                "第二条 本规定适用于仲恺农业工程学院普通全日制本科学生。", 0.74999);
         RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
                 new RuleRetrievalResult(List.of(weak), List.of(), true, true, true, false, null),
                 5L, 15L);
@@ -347,6 +349,48 @@ class HybridOnlineRuleAgentPipelineTest {
                     .satisfies(i -> assertThat(i.kind()).isEqualTo(IssueKind.DATA_GAP));
             assertThat(chatCalls.get()).isZero();
         }
+    }
+
+    @Test
+    void rerankThresholdEqualityKeepsEvidenceAndPassageFloorCanBeDisabled() {
+        String question = "无故旷考怎么处理？";
+        RulePassage top = passage(SRC_ACADEMIC, "academic", "2025.9.2", List.of("ALL"), "第二十三条",
+                "第二十三条 旷考课程成绩以零分记入成绩档案。", 0.75);
+        RulePassage atFloor = passage(SRC_ACADEMIC, "academic", "2025.9.2", List.of("ALL"), "第二十四条",
+                "第二十四条 不得参加正常补考。", 0.45);
+        RulePassage belowFloor = passage(SRC_ACADEMIC, "academic", "2025.9.2", List.of("ALL"), "第二十五条",
+                "第二十五条 登记入学后的学费。", 0.44999);
+        var request = new RuleAgentRunner.Input(owner, UUID.randomUUID(), 2, question,
+                List.of(new RuleAgentRunner.Question("q1", question)), Map.of());
+        AtomicReference<String> prompt = new AtomicReference<>();
+        RuleChatClient chat = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest request) {
+                prompt.set(request.userPrompt());
+                return new ChatResponse("""
+                        {"decision":"ANSWER","claims":[{"statement":"旷考成绩记零分。",
+                        "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"旷考课程成绩以零分记入成绩档案。"}]}],
+                        "unaddressed_gaps":[]}
+                        """, "stub", TokenUsage.ZERO, 0L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "stub";
+            }
+        };
+        RuleRetrievalPort retrieval = q -> new TimedRetrievalResult(new RuleRetrievalResult(
+                List.of(top, atFloor, belowFloor), List.of(), true, true, true, false, null), 1, 1);
+
+        var filtered = new HybridOnlineRuleAgentPipeline(
+                retrieval, chat, HybridOnlinePipelineConfig.defaults(), "stub", "stub");
+        assertThat(filtered.run(AgentRunContext.create(question), request).snapshot().runState()).isEqualTo(AgentRunState.SUCCEEDED);
+        assertThat(prompt.get()).contains(atFloor.content()).doesNotContain(belowFloor.content());
+
+        var rollback = new HybridOnlineRuleAgentPipeline(
+                retrieval, chat, HybridOnlinePipelineConfig.defaults(0.18, 0.0), "stub", "stub");
+        rollback.run(AgentRunContext.create(question), request);
+        assertThat(prompt.get()).contains(atFloor.content(), belowFloor.content());
     }
 
     @Test
@@ -809,7 +853,7 @@ class HybridOnlineRuleAgentPipelineTest {
             assertThat(detail.path("vector_sql_ms").asLong()).isEqualTo(11L);
             assertThat(detail.path("lexical_sql_ms").asLong()).isEqualTo(7L);
             assertThat(detail.path("rrf_parent_ms").asLong()).isEqualTo(5L);
-            assertThat(detail.path("conflict_detect_ms").asLong()).isEqualTo(2L);
+            assertThat(detail.path("conflict_detect_ms").asLong()).isGreaterThanOrEqualTo(2L);
             assertThat(detail.path("vector_candidate_count").asInt()).isEqualTo(18);
             assertThat(detail.path("lexical_candidate_count").asInt()).isEqualTo(12);
             assertThat(detail.path("fused_parent_count").asInt()).isEqualTo(9);

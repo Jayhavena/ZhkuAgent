@@ -1,0 +1,31 @@
+# ADR-013 在线重排整轮拒答与逐条截断
+
+## 1. Context & Constraints
+
+在 WSL2 上复用现有 PG16 手册索引与在线百炼模型。目标是在生成前拦截低相关问题并缩短生成上下文。每路粗召回 32，重排输出 8 条。控制改动范围并保留可即时配置回退的路径。验收使用只读诊断，避免污染任务与审计数据。
+
+## 2. Options Considered
+
+| 方案 | 效果与资源 | 运维与回退 |
+| --- | --- | --- |
+| 0.18 整轮门槛，关闭逐条截断 | 15 道校准题的 4 道库外题中快拒 1 道，保留 112 个候选席位 | 两项配置即可复现基线 |
+| 0.75 整轮门槛，关闭逐条截断 | 冻结回放快拒 4/4，候选减至 88。独立 Q24 仍可引用重修流程 | 可以独立关闭逐条截断 |
+| 0.75 整轮门槛，0.45 逐条截断 | 冻结回放快拒 4/4，候选减至 67。独立 Q24 丢失 1 条旧引用 | 两项独立配置，无需调整索引 |
+
+## 3. Decision
+
+实现可配置的双阈值，在混合在线管线中以 0.75 和 0.45 为默认起点。Top 1 达标后才按逐条下限筛选，分数恰好等于相应下限时保留。截断清空候选时走无证据快拒。启用逐条截断时，管线以截断后列表判定版本冲突。RRF 降级继续使用原有相对分冲突检测。
+
+配置见 [HybridOnlinePipelineConfig.java](../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/HybridOnlinePipelineConfig.java)，线上绑定见 [RuleAgentOnlineHttpConfiguration.java](../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/web/RuleAgentOnlineHttpConfiguration.java)，执行见 [HybridOnlineRuleAgentPipeline.java](../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/HybridOnlineRuleAgentPipeline.java)。
+
+## 4. Rejected Rationale
+
+仅保留旧配置会把更多无关问题交给生成模型。仅使用 0.75 整轮门槛可作为保留低分证据的回退方案，未采用为代码默认值，因为校准集上逐条截断减少了 21 个候选席位且保留了全部人工标注证据。独立 Q24 暴露了实际折损，部署配置仍需据此确认。
+
+## 5. Revisit Trigger
+
+若独立题中可直接回答的证据被丢弃，或备选模型生效时已知可答题异常快拒，复核两项门槛。Q24 已触发逐条截断复核。上线前需要补测主备模型的边界题与真实跨版本冲突，并决定是否关闭逐条截断。
+
+## 6. Evidence Links
+
+[报告与复现命令](../evidence/online-rerank-score-gates/report.md) · [统计](../evidence/online-rerank-score-gates/metrics.json) · [逐题记录](../evidence/online-rerank-score-gates/cases.json)
