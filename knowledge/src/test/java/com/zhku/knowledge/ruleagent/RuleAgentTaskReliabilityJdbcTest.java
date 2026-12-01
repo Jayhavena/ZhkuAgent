@@ -56,7 +56,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * PR 1 P0 可靠性底座集成测试（基于 H2 PostgreSQL 模式 + V24 真实 SQL 迁移 + 真实短事务管理）。
+ * PR 1 P0 可靠性底座集成测试（基于 H2 PostgreSQL 模式 + 真实 SQL 迁移 + 真实短事务管理）。
  */
 @Timeout(30)
 class RuleAgentTaskReliabilityJdbcTest {
@@ -95,7 +95,8 @@ class RuleAgentTaskReliabilityJdbcTest {
                 "");
         new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/V24__create_rule_agent_task_reliability_tables.sql"),
-                new ClassPathResource("db/migration/V26__add_rule_agent_observability_columns.sql"))
+                new ClassPathResource("db/migration/V26__add_rule_agent_observability_columns.sql"),
+                new ClassPathResource("db/migration/V27__persist_rule_agent_cancel_intent.sql"))
                 .execute(dataSource);
         jdbc = new JdbcTemplate(dataSource);
         txManager = new DataSourceTransactionManager(dataSource);
@@ -304,6 +305,106 @@ class RuleAgentTaskReliabilityJdbcTest {
             TaskSnapshot resolved = awaitStatus(store, owner, created.taskId(), TaskStatus.RESOLVED);
             assertThat(resolved.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
             assertThat(decisions.get()).isEqualTo(6);
+        }
+    }
+
+    @Test
+    void restartedStoreCancelsQueuedAndExpiredRunningTasksWithNoLocalHandles() throws Exception {
+        var pending = new ArrayList<Runnable>();
+        var config = new ReliabilityConfig(Duration.ofSeconds(30), 2, 32);
+        RuleAgentTaskStore.Factory mustNotOpen = (actor, task) -> {
+            throw new AssertionError("已取消的孤立任务不能重新执行");
+        };
+        RuleAgentTaskStore.Accepted queued;
+        RuleAgentTaskStore.Accepted running;
+        try (var original = new RuleAgentTaskStore(pending::add, mustNotOpen, clock,
+                RuleAgentTaskStore.DEFAULT_LIMITS, repository, config)) {
+            queued = original.create(owner, new CreateTask("第一项任务？", UUID.randomUUID()));
+            running = original.create(owner, new CreateTask("第二项任务？", UUID.randomUUID()));
+            assertThat(repository.claimForExecution(running.taskId(), running.runId(), 0L,
+                    config.leaseDuration(), clock.instant(), "trace-claim")).isPresent();
+        }
+
+        var restartedRepository = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+        try (var restarted = new RuleAgentTaskStore(pending::add, mustNotOpen, clock,
+                RuleAgentTaskStore.DEFAULT_LIMITS, restartedRepository, config);
+             var reaper = new RuleAgentLeaseReaper(restarted, false, 0)) {
+            for (var created : List.of(queued, running)) {
+                var request = new Cancel(created.runId(), created.version(), UUID.randomUUID());
+                assertThat(restarted.cancel(owner, created.taskId(), request).duplicate()).isFalse();
+                assertThat(restarted.cancel(owner, created.taskId(), request).duplicate()).isTrue();
+                assertThat(repository.findTask(owner, created.taskId(), clock.instant()).cancelRequestedAt())
+                        .isEqualTo(clock.instant());
+            }
+
+            clockNow.set(clock.instant().plusSeconds(31));
+            assertThat(reaper.reapOnce().total()).isEqualTo(2);
+            assertThat(reaper.reapOnce().total()).isZero();
+            for (var created : List.of(queued, running)) {
+                var row = repository.findTask(owner, created.taskId(), clock.instant());
+                var snapshot = restarted.snapshot(owner, created.taskId());
+                assertThat(row.retryCount()).isZero();
+                assertThat(row.cancelRequestedAt()).isNull();
+                assertThat(snapshot.schemaVersion()).isEqualTo(3);
+                assertThat(snapshot.taskStatus()).isEqualTo(TaskStatus.STOPPED);
+                assertThat(snapshot.runState()).isEqualTo(AgentRunState.CANCELLED);
+                assertThat(snapshot.version()).isEqualTo(created.version() + 1);
+                assertThat(RuleAgentJson.readSnapshot(new ObjectMapper().writeValueAsString(snapshot))).isEqualTo(snapshot);
+                assertThat(restarted.auditEvents(created.taskId())).extracting(AuditEvent::eventType)
+                        .filteredOn(event -> event.equals("TASK_CANCEL_REQUESTED") || event.equals("TASK_STOPPED"))
+                        .containsExactly("TASK_CANCEL_REQUESTED", "TASK_STOPPED");
+            }
+        }
+        assertThat(pending).hasSize(2);
+    }
+
+    @Test
+    void cancellationOnAnotherStoreFencesNormalTransactionBWrite() throws Exception {
+        var workFinished = new CountDownLatch(1);
+        var allowWrite = new CountDownLatch(1);
+        var provisional = new AtomicReference<TaskSnapshot>();
+        RuleAgentTaskStore.Factory factory = (actor, task) -> new RuleAgentTaskStore.Work() {
+            @Override
+            public RuleAgentRunner.Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
+                var outcome = deterministicWork(actor, task, new AtomicInteger()).run(context, input);
+                provisional.set(outcome.snapshot());
+                workFinished.countDown();
+                try {
+                    if (!allowWrite.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("未释放事务 B");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                return outcome;
+            }
+
+            @Override
+            public boolean revalidate(ResultEnvelope previous) {
+                return false;
+            }
+        };
+        var config = ReliabilityConfig.defaults();
+        try (var worker = new RuleAgentTaskStore(executor, factory, clock,
+                RuleAgentTaskStore.DEFAULT_LIMITS, repository, config);
+             var cancelNode = new RuleAgentTaskStore(executor, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                     new JdbcRuleAgentTaskStateRepository(dataSource, txManager), config)) {
+            var created = worker.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()));
+            try {
+                assertThat(workFinished.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(provisional.get().taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+                var request = new Cancel(created.runId(), created.version(), UUID.randomUUID());
+                assertThat(cancelNode.cancel(owner, created.taskId(), request).duplicate()).isFalse();
+            } finally {
+                allowWrite.countDown();
+            }
+
+            var stopped = awaitStatus(worker, owner, created.taskId(), TaskStatus.STOPPED);
+            assertThat(stopped.runState()).isEqualTo(AgentRunState.CANCELLED);
+            assertThat(stopped.continuationToken()).isNull();
+            assertThat(worker.auditEvents(created.taskId())).extracting(AuditEvent::eventType)
+                    .containsExactly("TASK_CREATED", "TASK_CLAIMED", "TASK_CANCEL_REQUESTED", "TASK_STOPPED");
         }
     }
 

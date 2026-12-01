@@ -417,33 +417,17 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         String requestSha256 = sha256(canonicalPayload(List.of(taskId, request.runId(), request.expectedVersion())));
         Instant now = clock.instant();
 
-        var prep = stateRepository.prepareCancel(
-                owner, taskId, request.runId(), request.expectedVersion(), idempotencyKey, requestSha256, now);
-        if (prep.duplicateAccepted() != null) {
-            return prep.duplicateAccepted();
-        }
+        Accepted accepted = stateRepository.recordCancelRequest(
+                owner, taskId, request.runId(), request.expectedVersion(), idempotencyKey,
+                requestSha256, limits, resolvedTrace, now);
 
-        TaskRecord active = prep.activeTask();
+        // 本地句柄加速中断。只有仓储提交成功后才通知，跨实例仍由持久化意图驱动。
         RuntimeSlot slot = runtimes.get(taskId);
         AgentRunContext context = slot == null ? null : slot.activeContext;
-        if (context == null || !active.runId().equals(context.runId())
-                || !context.requestStop(AgentStopReason.USER_REQUEST)) {
-            // runtime终止但尚未保存的窗口不能虚称取消已受理；让调用方查询最终快照。
-            throw new Failure(Code.CONFLICT);
+        if (context != null && accepted.runId().equals(context.runId())) {
+            context.requestStop(AgentStopReason.USER_REQUEST);
         }
-
-        return stateRepository.recordCancelRequest(
-                owner,
-                taskId,
-                active.runId(),
-                active.turnId(),
-                active.snapshotVersion(),
-                idempotencyKey,
-                requestSha256,
-                limits,
-                resolvedTrace,
-                active.expiresAt(),
-                clock.instant());
+        return accepted;
     }
 
     public TaskSnapshot snapshot(Owner owner, UUID taskId) {
@@ -458,7 +442,10 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         AgentRunState runState = row.status() == DbTaskStatus.RUNNING ? AgentRunState.RUNNING : AgentRunState.CREATED;
         RuntimeSlot slot = runtimes.get(taskId);
         AgentRunContext context = slot == null ? null : slot.activeContext;
-        if (context != null && row.runId().equals(context.runId())) {
+        if (row.cancelRequestedAt() != null) {
+            // 读请求落到其他实例时，仍能通过 v3 现有运行状态表达已受理的取消。
+            runState = AgentRunState.STOP_REQUESTED;
+        } else if (context != null && row.runId().equals(context.runId())) {
             runState = context.state();
         }
         return new TaskSnapshot(
@@ -520,20 +507,23 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         return stateRepository.listAuditEvents(taskId);
     }
 
-    /** 执行一次僵尸任务租约回收：未达重试上限回退重跑，达到上限转入 FAILED 终态。 */
+    /** 回收过期租约，并收尾已取消的孤立排队任务。 */
     public RuleAgentLeaseReaper.ReapSummary reapExpiredLeases() {
         if (closed) {
-            return new RuleAgentLeaseReaper.ReapSummary(0, 0);
+            return new RuleAgentLeaseReaper.ReapSummary(0, 0, 0);
         }
         List<ReapedTask> reaped = stateRepository.reapExpiredLeases(
                 clock.instant(), reliabilityConfig.reaperBatchSize());
         int retried = 0;
         int failed = 0;
+        int stopped = 0;
         for (ReapedTask item : reaped) {
             RuntimeSlot slot = runtimes.get(item.taskId());
             AgentRunContext previousContext = slot == null ? null : slot.activeContext;
             if (previousContext != null && item.previousRunId().equals(previousContext.runId())) {
-                previousContext.requestStop(AgentStopReason.RUN_TIMEOUT);
+                // 尽力通知僵死线程上的旧上下文停止，避免继续占用外部资源。
+                previousContext.requestStop(item.action() == ReapAction.STOPPED
+                        ? AgentStopReason.USER_REQUEST : AgentStopReason.RUN_TIMEOUT);
             }
             if (item.action() == ReapAction.RETRY) {
                 retried++;
@@ -558,6 +548,11 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                             nextContext);
                     schedule(retryTicket);
                 }
+            } else if (item.action() == ReapAction.STOPPED) {
+                stopped++;
+                if (slot != null) {
+                    slot.updateLastTurn(item.previousRunId(), TaskStatus.STOPPED, 0);
+                }
             } else {
                 failed++;
                 if (slot != null) {
@@ -565,7 +560,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 }
             }
         }
-        return new RuleAgentLeaseReaper.ReapSummary(retried, failed);
+        return new RuleAgentLeaseReaper.ReapSummary(retried, failed, stopped);
     }
 
     /** 轨迹随任务Slot删除而释放；只保留最近MAX_TRACES_PER_TASK条，超限淘汰最旧。 */
@@ -637,21 +632,34 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             long startedNanos = System.nanoTime();
             RuleAgentRunner.Outcome outcome = null;
             boolean workFailed = false;
+            ReasonCode preWorkForcedReason = null;
             // 在抢占提交且取得执行槽位后开始计时。排队和事务 B 有独立的生命周期。
-            try (var ignored = deadline.start()) {
-                RuleAgentRunDeadline.checkActive();
-                Work work = resolveOrOpenWork(ticket.owner(), ticket.taskId(), ticket.context());
-                RuleAgentRunDeadline.checkActive();
-                var input = new RuleAgentRunner.Input(
-                        ticket.owner(),
-                        ticket.taskId(),
-                        ticket.snapshotVersion() + 1,
-                        ticket.question(),
-                        ticket.questions(),
-                        ticket.conditions());
-                outcome = work.run(ticket.context(), input);
-                if (!ticket.context().state().isTerminal()) {
-                    RuleAgentRunDeadline.checkActive();
+            try {
+                if (shouldStopBeforeWork(ticket, claimed)) {
+                    preWorkForcedReason = ticket.context().isStopRequested() ? null : ReasonCode.CANCELLED;
+                    workFailed = true;
+                } else {
+                    try (var ignored = deadline.start()) {
+                        RuleAgentRunDeadline.checkActive();
+                        Work work = resolveOrOpenWork(ticket.owner(), ticket.taskId(), ticket.context());
+                        if (shouldStopBeforeWork(ticket, claimed)) {
+                            preWorkForcedReason = ticket.context().isStopRequested() ? null : ReasonCode.CANCELLED;
+                            workFailed = true;
+                        } else {
+                            RuleAgentRunDeadline.checkActive();
+                            var input = new RuleAgentRunner.Input(
+                                    ticket.owner(),
+                                    ticket.taskId(),
+                                    ticket.snapshotVersion() + 1,
+                                    ticket.question(),
+                                    ticket.questions(),
+                                    ticket.conditions());
+                            outcome = work.run(ticket.context(), input);
+                            if (!ticket.context().state().isTerminal()) {
+                                RuleAgentRunDeadline.checkActive();
+                            }
+                        }
+                    }
                 }
             } catch (RuntimeException failure) {
                 workFailed = true;
@@ -659,12 +667,13 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 jobs.decrementAndGet();
             }
 
-            // 客户端必须恢复中断位。事务 B 进入 JDBC 前清掉它，避免连接获取被立刻打断。
+            // 客户端必须恢复中断位。事务 B 进入 JDBC 前清掉它，避免连接获取被立刻打断；
+            // 本轮 deadline 主动发出的中断由本次收尾消费，外部中断则在事务 B 后恢复。
             boolean restoreInterrupt = Thread.interrupted() && !deadline.interruptedWorker();
             try {
                 long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
                 if (workFailed || (outcome == null && ticket.context().isStopRequested())) {
-                    completeWithFailure(ticket, claimed, elapsed);
+                    completeWithFailure(ticket, claimed, preWorkForcedReason, elapsed);
                 } else if (outcome != null) {
                     completeOutcome(ticket, claimed, outcome, elapsed);
                 }
@@ -674,6 +683,18 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 }
             }
         }
+    }
+
+    private boolean shouldStopBeforeWork(Ticket ticket, ClaimedExecution claimed) {
+        return ticket.context().isStopRequested() || isCancellationRequested(claimed);
+    }
+
+    private boolean isCancellationRequested(ClaimedExecution claimed) {
+        return stateRepository.findTaskForExecution(claimed.taskId())
+                .filter(row -> row.status() == DbTaskStatus.RUNNING
+                        && row.runId().equals(claimed.runId()) && row.dbVersion() == claimed.dbVersion())
+                .filter(row -> row.cancelRequestedAt() != null)
+                .isPresent();
     }
 
     private void completeOutcome(
@@ -810,19 +831,46 @@ public final class RuleAgentTaskStore implements AutoCloseable {
 
         if (committed) {
             updateRuntimeSlotAfterCommit(ticket, normalized, outcome.events(), false);
+        } else if (isCancellationRequested(claimed)) {
+            // 意图可能在工作结束后、事务 B 写回前落盘。以原运行身份再提交一次取消终态。
+            completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, latencyMs);
         }
     }
 
     private void completeWithFailure(Ticket ticket, ClaimedExecution claimed, long latencyMs) {
+        completeWithFailure(ticket, claimed, null, latencyMs);
+    }
+
+    private void completeWithFailure(
+            Ticket ticket,
+            ClaimedExecution claimed,
+            ReasonCode forcedReason,
+            long latencyMs) {
         var context = ticket.context();
-        context.finishUnlessStopped(AgentRunState.FAILED);
-        ReasonCode stop = context.isStopRequested() || context.state() == AgentRunState.CANCELLED
-                ? stopCode(context) : null;
-        boolean cancelled = stop != null;
-        ReasonCode reason = cancelled ? stop : ReasonCode.TASK_EXECUTION_UNAVAILABLE;
-        if (cancelled) {
-            context.finish(AgentRunState.CANCELLED);
+        ReasonCode reason = forcedReason;
+        if (reason == null) {
+            if (context.isStopRequested() || context.state() == AgentRunState.CANCELLED) {
+                reason = stopCode(context);
+            } else if (isCancellationRequested(claimed)) {
+                reason = ReasonCode.CANCELLED;
+            } else if (!context.finishUnlessStopped(AgentRunState.FAILED)
+                    && (context.isStopRequested() || context.state() == AgentRunState.CANCELLED)) {
+                // finishUnlessStopped 竞态期间收到本地停止信号，按停止原因收尾。
+                reason = stopCode(context);
+            } else {
+                reason = ReasonCode.TASK_EXECUTION_UNAVAILABLE;
+            }
         }
+        if (reason == null) {
+            reason = ReasonCode.TASK_EXECUTION_UNAVAILABLE;
+        }
+        boolean userCancelled = reason == ReasonCode.CANCELLED;
+        boolean stopped = userCancelled || reason == ReasonCode.BUDGET_EXCEEDED;
+        if (userCancelled && context.requestStop(AgentStopReason.USER_REQUEST)) {
+            // 跨实例意图由当前工作线程自行收尾；离开业务区间后再清一次中断位，保护同线程 JDBC 写回。
+            Thread.interrupted();
+        }
+        context.finish(stopped ? AgentRunState.CANCELLED : AgentRunState.FAILED);
         context.cleanupOnce(() -> { });
         context.signalTermination();
         context.publishTermination();
@@ -831,7 +879,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 "failure",
                 reason.kind,
                 reason,
-                cancelled ? "本轮已停止，未完成的部分不作结论。" : "本轮任务执行失败，不代表资料没有规定。",
+                stopped ? "本轮已停止，未完成的部分不作结论。" : "本轮任务执行失败，不代表资料没有规定。",
                 "请查询任务状态后重新查证，不自动重复提交。");
         long nextSnapshotVersion = ticket.snapshotVersion() + 1;
         var result = new ResultEnvelope(
@@ -851,8 +899,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 ticket.turnId(),
                 context.runId(),
                 nextSnapshotVersion,
-                cancelled ? TaskStatus.STOPPED : TaskStatus.FAILED,
-                context.state(),
+                stopped ? TaskStatus.STOPPED : TaskStatus.FAILED,
+                stopped ? AgentRunState.CANCELLED : context.state(),
                 true,
                 result,
                 null,
@@ -864,15 +912,15 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                         AnswerSource.NONE,
                         ReplayCoverage.NOT_APPLICABLE));
 
-        DbTaskStatus targetStatus = cancelled ? DbTaskStatus.STOPPED : DbTaskStatus.FAILED;
+        DbTaskStatus targetStatus = stopped ? DbTaskStatus.STOPPED : DbTaskStatus.FAILED;
         int totalAttempts = claimed.modelAttempts() + snapshot.execution().modelAttemptCount();
         var failureDetail = new LinkedHashMap<String, Object>();
         failureDetail.put("turnId", snapshot.turnId().toString());
         failureDetail.put("runId", snapshot.runId().toString());
         failureDetail.put("snapshotVersion", snapshot.version());
         failureDetail.put("reasonCode", reason.name());
-        failureDetail.put("exceptionalFailure", !cancelled);
-        failureDetail.put("intercept_stage", cancelled ? stop.name() : "TASK_STORE_FAILURE");
+        failureDetail.put("exceptionalFailure", !stopped);
+        failureDetail.put("intercept_stage", stopped ? reason.name() : "TASK_STORE_FAILURE");
         failureDetail.put("coverage", Coverage.NONE.name());
         failureDetail.put("issue_kinds", List.of(reason.kind.name()));
         failureDetail.put("issue_reason_codes", List.of(reason.name()));
@@ -895,7 +943,10 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 detailJson,
                 clock.instant());
         if (committed) {
-            updateRuntimeSlotAfterCommit(ticket, snapshot, List.of(), !cancelled);
+            updateRuntimeSlotAfterCommit(ticket, snapshot, List.of(), !stopped);
+        } else if (!userCancelled && isCancellationRequested(claimed)) {
+            // 超时或执行失败与持久化取消意图竞态时，以原运行身份补交用户取消终态，避免任务滞留 RUNNING。
+            completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, latencyMs);
         }
     }
 

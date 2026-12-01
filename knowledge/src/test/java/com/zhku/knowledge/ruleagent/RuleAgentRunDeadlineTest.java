@@ -159,6 +159,123 @@ class RuleAgentRunDeadlineTest {
         }
     }
 
+    @Test
+    void deadlineTimeoutConvergesToUserCancelledWhenCrossInstanceCancelPersisted() throws Exception {
+        var entered = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var allowAfterCrossCancel = new CountDownLatch(1);
+        var sharedRepo = new InMemoryRuleAgentTaskStateRepository();
+        RuleRetrievalPort retriever = request -> {
+            try {
+                blockUntilInterrupted(entered, interrupted, release);
+            } catch (CancellationException stopped) {
+                // 在超时中断已发生但事务 B 尚未写回的窗口，由另一无本地句柄实例落库取消意图。
+                Thread.interrupted();
+                try {
+                    if (!allowAfterCrossCancel.await(5, TimeUnit.SECONDS)) {
+                        throw new AssertionError("等待跨实例取消落库超时");
+                    }
+                } catch (InterruptedException unexpected) {
+                    throw new AssertionError(unexpected);
+                } finally {
+                    Thread.currentThread().interrupt();
+                }
+                throw stopped;
+            }
+            return EMPTY;
+        };
+        try (var executorA = new BoundedVirtualTaskExecutor(1, 0);
+             var executorB = new BoundedVirtualTaskExecutor(1, 0);
+             var storeA = store(executorA, retriever, Clock.systemUTC(), sharedRepo, Duration.ofMillis(300));
+             var storeB = store(executorB, retriever, Clock.systemUTC(), sharedRepo, Duration.ofSeconds(30))) {
+            try {
+                var first = create(storeA);
+                assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
+                storeB.cancel(owner, first.taskId(), new Cancel(first.runId(), first.version(), UUID.randomUUID()));
+                allowAfterCrossCancel.countDown();
+
+                await(() -> executorA.availableAdmissionSlots() == 1);
+                assertThat(executorA.activePermits()).isZero();
+                assertThat(storeA.activeJobs()).isZero();
+                assertStopped(storeA.snapshot(owner, first.taskId()), ReasonCode.CANCELLED);
+                assertStopped(storeB.snapshot(owner, first.taskId()), ReasonCode.CANCELLED);
+                assertThat(storeA.auditEvents(first.taskId())).extracting(AuditEvent::eventType)
+                        .contains("TASK_CANCEL_REQUESTED", "TASK_STOPPED")
+                        .doesNotContain("TASK_STALE_WRITE_DISCARDED");
+            } finally {
+                release.countDown();
+                allowAfterCrossCancel.countDown();
+            }
+        }
+    }
+
+    @Test
+    void rawExceptionAfterDeadlineTimeoutConvergesToUserCancelledOnDbFence() throws Exception {
+        var entered = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var allowAfterCrossCancel = new CountDownLatch(1);
+        var sharedRepo = new InMemoryRuleAgentTaskStateRepository();
+        RuleAgentTaskStore.Factory rawThrowingFactory = (actor, taskId) -> new RuleAgentTaskStore.Work() {
+            @Override
+            public RuleAgentRunner.Outcome run(com.zhku.agent.agent.runtime.AgentRunContext context,
+                                               RuleAgentRunner.Input input) {
+                context.start();
+                try {
+                    blockUntilInterrupted(entered, interrupted, release);
+                    throw new AssertionError("不应正常返回");
+                } catch (CancellationException stopped) {
+                    Thread.interrupted();
+                    try {
+                        if (!allowAfterCrossCancel.await(5, TimeUnit.SECONDS)) {
+                            throw new AssertionError("等待跨实例取消落库超时");
+                        }
+                    } catch (InterruptedException unexpected) {
+                        throw new AssertionError(unexpected);
+                    } finally {
+                        Thread.currentThread().interrupt();
+                    }
+                    throw stopped;
+                }
+            }
+
+            @Override
+            public boolean revalidate(RuleAgentContract.ResultEnvelope previous) {
+                return true;
+            }
+        };
+        try (var executorA = new BoundedVirtualTaskExecutor(1, 0);
+             var executorB = new BoundedVirtualTaskExecutor(1, 0);
+             var storeA = new RuleAgentTaskStore(executorA, rawThrowingFactory, Clock.systemUTC(),
+                     RuleAgentTaskStore.DEFAULT_LIMITS, sharedRepo,
+                     new ReliabilityConfig(Duration.ofSeconds(5), 1, 16), Duration.ofMillis(300));
+             var storeB = new RuleAgentTaskStore(executorB, rawThrowingFactory, Clock.systemUTC(),
+                     RuleAgentTaskStore.DEFAULT_LIMITS, sharedRepo,
+                     new ReliabilityConfig(Duration.ofSeconds(5), 1, 16), Duration.ofSeconds(30))) {
+            try {
+                var first = create(storeA);
+                assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
+                storeB.cancel(owner, first.taskId(), new Cancel(first.runId(), first.version(), UUID.randomUUID()));
+                allowAfterCrossCancel.countDown();
+
+                await(() -> executorA.availableAdmissionSlots() == 1);
+                assertThat(executorA.activePermits()).isZero();
+                assertThat(storeA.activeJobs()).isZero();
+                assertStopped(storeA.snapshot(owner, first.taskId()), ReasonCode.CANCELLED);
+                assertStopped(storeB.snapshot(owner, first.taskId()), ReasonCode.CANCELLED);
+                assertThat(storeA.auditEvents(first.taskId())).extracting(AuditEvent::eventType)
+                        .contains("TASK_CANCEL_REQUESTED", "TASK_STOPPED")
+                        .doesNotContain("TASK_STALE_WRITE_DISCARDED");
+            } finally {
+                release.countDown();
+                allowAfterCrossCancel.countDown();
+            }
+        }
+    }
+
     private static void blockUntilInterrupted(CountDownLatch entered, CountDownLatch interrupted,
                                               CountDownLatch release) {
         assertThat(Thread.currentThread().isVirtual()).isTrue();
@@ -175,6 +292,11 @@ class RuleAgentRunDeadlineTest {
 
     private static RuleAgentTaskStore store(BoundedVirtualTaskExecutor executor, RuleRetrievalPort retriever,
                                             Clock clock, Duration budget) {
+        return store(executor, retriever, clock, new InMemoryRuleAgentTaskStateRepository(), budget);
+    }
+
+    private static RuleAgentTaskStore store(BoundedVirtualTaskExecutor executor, RuleRetrievalPort retriever,
+                                            Clock clock, RuleAgentTaskStateRepository repository, Duration budget) {
         RuleChatClient unusedChat = new RuleChatClient() {
             @Override public ChatResponse complete(ChatRequest request) { throw new AssertionError("不应调用生成"); }
             @Override public String model() { return "offline"; }
@@ -182,7 +304,7 @@ class RuleAgentRunDeadlineTest {
         return new RuleAgentTaskStore(executor,
                 new HybridOnlineRuleAgentFactory(retriever, unusedChat, HybridOnlinePipelineConfig.defaults(),
                         "offline", "offline"),
-                clock, RuleAgentTaskStore.DEFAULT_LIMITS, new InMemoryRuleAgentTaskStateRepository(),
+                clock, RuleAgentTaskStore.DEFAULT_LIMITS, repository,
                 new ReliabilityConfig(Duration.ofSeconds(5), 1, 16), budget);
     }
 

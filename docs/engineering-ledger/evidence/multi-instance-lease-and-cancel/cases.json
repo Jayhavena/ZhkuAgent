@@ -1,0 +1,28 @@
+[
+  {
+    "test": "concurrentReapersSkipLockedOldestLeaseAndRetryEachTaskOnlyOnce",
+    "verification_level": "REAL_PG16",
+    "baseline": "TIMEOUT",
+    "candidate": "两个仓储并发巡检，锁内仅回收第二条，解锁后回收第一条。每个任务各有一条重试审计。",
+    "tags": ["LOCK_CONTENTION", "BATCH_LIMIT", "AT_MOST_ONCE_RETRY"]
+  },
+  {
+    "test": "expiredRunCanBeCancelledAfterRestartOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "CONFLICT",
+    "candidate": "没有内存句柄的实例持久化取消，巡检推进 STOPPED，原幂等键仍可重放。",
+    "tags": ["RESTART", "CANCEL_IDEMPOTENCY", "NO_RETRY"]
+  },
+  {
+    "test": "restartedStoreCancelsQueuedAndExpiredRunningTasksWithNoLocalHandles",
+    "verification_level": "MOCK_OR_H2",
+    "candidate": "排队和过期运行都由巡检收尾，终态符合 v3。",
+    "tags": ["ORPHANED_QUEUE", "EXPIRED_LEASE", "SCHEMA_V3"]
+  },
+  {
+    "test": "cancellationOnAnotherStoreFencesNormalTransactionBWrite",
+    "verification_level": "MOCK_OR_H2",
+    "candidate": "工作结果已生成，事务 B 写入前另一实例提交取消。澄清结果被拒绝，原运行写回 STOPPED。",
+    "tags": ["CROSS_INSTANCE", "COMPLETION_RACE", "STALE_RESULT_FENCE"]
+  }
+]

@@ -1,6 +1,8 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Clarification;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ReasonCode;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.RequestAction;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.ResultEnvelope;
@@ -36,7 +38,8 @@ public interface RuleAgentTaskStateRepository {
 
     enum ReapAction {
         RETRY,
-        FAILED
+        FAILED,
+        STOPPED
     }
 
     record ReliabilityConfig(Duration leaseDuration, int maxRetries, int reaperBatchSize) {
@@ -69,6 +72,7 @@ public interface RuleAgentTaskStateRepository {
             UUID runId,
             UUID continuationToken,
             Instant leaseExpiresAt,
+            Instant cancelRequestedAt,
             int retryCount,
             int maxRetries,
             int runCount,
@@ -116,11 +120,6 @@ public interface RuleAgentTaskStateRepository {
     }
 
     record ClarificationOutcome(RuleAgentTaskStore.Accepted accepted, TaskRecord resumedTask) {
-    }
-
-    record CancelPreparation(
-            RuleAgentTaskStore.Accepted duplicateAccepted,
-            TaskRecord activeTask) {
     }
 
     record ReapedTask(
@@ -241,27 +240,23 @@ public interface RuleAgentTaskStateRepository {
             String traceId,
             Instant now);
 
-    CancelPreparation prepareCancel(
-            Owner owner,
-            UUID taskId,
-            UUID expectedRunId,
-            long expectedSnapshotVersion,
-            String idempotencyKey,
-            String requestSha256,
-            Instant now);
-
+    /** 同一短事务校验当前运行、持久化取消意图并记录幂等回执。 */
     RuleAgentTaskStore.Accepted recordCancelRequest(
             Owner owner,
             UUID taskId,
             UUID runId,
-            UUID turnId,
             long snapshotVersion,
             String idempotencyKey,
             String requestSha256,
             RuleAgentTaskStore.Limits limits,
             String traceId,
-            Instant expiresAt,
             Instant now);
+
+    /** 事务 B 用相同判定区分真正的用户取消与预算耗尽等其他 STOPPED 结果。 */
+    static boolean isCancellationCompletion(DbTaskStatus targetStatus, TaskSnapshot snapshot, String failureCode) {
+        return targetStatus == DbTaskStatus.STOPPED && snapshot.runState() == AgentRunState.CANCELLED
+                && ReasonCode.CANCELLED.name().equals(failureCode);
+    }
 
     TaskRecord findTask(Owner owner, UUID taskId, Instant now);
 

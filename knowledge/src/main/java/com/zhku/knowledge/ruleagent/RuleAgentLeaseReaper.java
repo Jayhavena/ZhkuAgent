@@ -11,16 +11,15 @@ import org.slf4j.LoggerFactory;
 /**
  * 僵尸任务租约回收器（Lease Reaper）。
  *
- * <p>定期扫描 {@code status = 'RUNNING' AND lease_expires_at < NOW()} 的超时任务，
- * 通过底层仓储的乐观锁 CAS 进行安全回退重跑或转入 {@code FAILED} 终态。</p>
+ * <p>仓储在短事务内锁定一批候选并推进，提交后才重派。已取消的过期或孤立排队任务直接收敛为 {@code STOPPED}。</p>
  */
 public final class RuleAgentLeaseReaper implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(RuleAgentLeaseReaper.class);
 
-    public record ReapSummary(int retried, int failed) {
+    public record ReapSummary(int retried, int failed, int stopped) {
         public int total() {
-            return retried + failed;
+            return retried + failed + stopped;
         }
     }
 
@@ -45,7 +44,7 @@ public final class RuleAgentLeaseReaper implements AutoCloseable {
     /** 显式触发一次租约巡检与回收（供后台定时及自动化测试直接同步验证）。 */
     public ReapSummary reapOnce() {
         if (closed.get()) {
-            return new ReapSummary(0, 0);
+            return new ReapSummary(0, 0, 0);
         }
         return taskStore.reapExpiredLeases();
     }
@@ -57,7 +56,8 @@ public final class RuleAgentLeaseReaper implements AutoCloseable {
         try {
             ReapSummary summary = taskStore.reapExpiredLeases();
             if (summary.total() > 0) {
-                LOG.info("租约回收巡检完成: retried={}, failed={}", summary.retried(), summary.failed());
+                LOG.info("租约回收巡检完成: retried={}, failed={}, stopped={}",
+                        summary.retried(), summary.failed(), summary.stopped());
             }
         } catch (RuntimeException failure) {
             LOG.warn("租约回收巡检发生异常，已跳过本轮: {}", failure.getMessage());
