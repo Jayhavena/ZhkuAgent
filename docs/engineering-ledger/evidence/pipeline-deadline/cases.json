@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "id": "hard-run-timeout",
+      "fixture": "检索桩等待至多 30 秒，第一轮预算 500 毫秒，有第二任务排队",
+      "baseline": "进入阻塞后，两秒内未观察到中断",
+      "candidate": "工作线程收到中断，事务 B 保存 STOPPED / BUDGET_EXCEEDED，排队任务开始运行，随后两层许可全部归还",
+      "tags": ["RUN_TIMEOUT", "VIRTUAL_THREAD_INTERRUPT", "ADMISSION_AND_CONCURRENCY_RELEASE"]
+    },
+    {
+      "id": "stalled-response-body",
+      "fixture": "回环服务发出响应头和部分正文，余下正文等待至多 30 秒，读取预算 500 毫秒",
+      "baseline": "等待客户端结果两秒超时",
+      "candidate": "生成客户端返回 TIMEOUT，回环服务收到一次请求",
+      "tags": ["HTTP_RESPONSE_BODY", "PER_REQUEST_TIMEOUT"]
+    },
+    {
+      "id": "lease-cas-fence",
+      "fixture": "推进租约时钟，锁存器令旧轮先收到中断、再等新轮写回后退出",
+      "candidate": "审计记录 TASK_STALE_WRITE_DISCARDED，新轮快照和运行轨迹保持一致",
+      "tags": ["LEASE_REAP", "STALE_CAS", "RUN_CONTEXT_ISOLATION"]
+    },
+    {
+      "id": "user-cancel-and-http-interrupt",
+      "fixture": "取消正在阻塞的虚拟线程；对于三种 HTTP 客户端，在回环响应体阶段分别中断",
+      "candidate": "任务写回 CANCELLED，新任务取得零队列执行器的槽位；各客户端抛出带 InterruptedException 原因的异常并恢复线程中断位，各只发一次请求",
+      "tags": ["USER_REQUEST", "NO_HTTP_RETRY", "INTERRUPT_FLAG_RESTORED"]
+    },
+    {
+      "id": "shared-remaining-budget",
+      "fixture": "在同一截止点下捕获两次 HTTP 请求的超时参数",
+      "candidate": "两次均受剩余预算限制，第二次超时值小于第一次",
+      "tags": ["MONOTONIC_DEADLINE", "DYNAMIC_REQUEST_TIMEOUT"]
+    }
+  ]
+}

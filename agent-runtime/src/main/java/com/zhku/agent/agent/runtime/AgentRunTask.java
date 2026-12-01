@@ -31,12 +31,26 @@ public final class AgentRunTask {
             AgentRunContext context,
             Runnable action
     ) {
+        FutureTask<Void> task = task(context, action);
+        // 绑定必须发生在线程池 execute 之前，消除“先运行、后保存句柄”的窗口。
+        context.bindTask(task);
+        return task;
+    }
+
+    /** 宿主自行限定可中断区间，以便运行结束后在原线程完成不可跳过的写回。 */
+    public static Runnable createScoped(AgentRunContext context, Runnable action, Runnable interrupt) {
+        FutureTask<Void> task = task(context, action);
+        context.bindTaskInterrupt(interrupt);
+        return task;
+    }
+
+    private static FutureTask<Void> task(AgentRunContext context, Runnable action) {
         Objects.requireNonNull(context, "context 不能为空");
         Objects.requireNonNull(action, "action 不能为空");
 
-        FutureTask<Void> task = new FutureTask<>(() -> {
+        return new FutureTask<>(() -> {
             // 工作线程进入包装器后立即标记启动。
-            // 后续 requestStop 才能安全地对已运行任务调用 cancel(true)。
+            // 后续 requestStop 才能安全地将中断传给已启动的任务。
             if (!context.markWorkerStarted()) {
                 throw new IllegalStateException(
                         "同一个 Agent 运行任务不能启动多次"
@@ -47,9 +61,5 @@ public final class AgentRunTask {
             action.run();
             return null;
         });
-
-        // 绑定必须发生在线程池 execute 之前，消除“先运行、后保存句柄”的窗口。
-        context.bindTask(task);
-        return task;
     }
 }

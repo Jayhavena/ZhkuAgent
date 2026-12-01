@@ -17,6 +17,7 @@ import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.TaskRecord;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -31,8 +32,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import static com.zhku.knowledge.ruleagent.RuleAgentContract.*;
 
 /**
@@ -47,7 +46,6 @@ import static com.zhku.knowledge.ruleagent.RuleAgentContract.*;
  */
 public final class RuleAgentTaskStore implements AutoCloseable {
 
-    private static final Logger LOG = LoggerFactory.getLogger(RuleAgentTaskStore.class);
     private static final ObjectMapper CANONICAL_JSON = new ObjectMapper();
 
     public enum Code { NOT_AVAILABLE, CONFLICT, EXPIRED, CAPACITY, NEEDS_CONFIRMATION, NEW_TASK_REQUIRED, CLOSED }
@@ -101,7 +99,6 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         final List<Turn> history = new ArrayList<>();
         volatile List<RuleAgentRunTrace> traces = List.of();
         volatile Work work;
-        volatile UUID activeRunId;
         volatile AgentRunContext activeContext;
 
         RuntimeSlot(Owner owner, String question, List<RuleAgentRunner.Question> questions,
@@ -114,6 +111,17 @@ public final class RuleAgentTaskStore implements AutoCloseable {
 
         synchronized void recordTurn(Turn turn) {
             history.add(turn);
+        }
+
+        synchronized void activate(AgentRunContext context) {
+            activeContext = context;
+        }
+
+        synchronized void rememberWork(AgentRunContext context, Work opened) {
+            // 租约回收后，旧轮次迟到的工厂结果不能覆盖新轮次已选用的 Work。
+            if (activeContext == context && work == null) {
+                work = opened;
+            }
         }
 
         synchronized void updateLastTurn(UUID runId, TaskStatus status, int attempts) {
@@ -157,6 +165,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
     private final AgentRunObservationDispatcher dispatcher;
     private final RuleAgentTaskStateRepository stateRepository;
     private final ReliabilityConfig reliabilityConfig;
+    private final Duration runBudget;
     private final Map<UUID, RuntimeSlot> runtimes = new ConcurrentHashMap<>();
     private final AtomicInteger jobs = new AtomicInteger();
     private volatile boolean closed;
@@ -187,14 +196,18 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             Limits limits,
             RuleAgentTaskStateRepository stateRepository,
             ReliabilityConfig reliabilityConfig) {
-        this.executor = Objects.requireNonNull(executor);
-        this.factory = Objects.requireNonNull(factory);
-        this.clock = Objects.requireNonNull(clock);
-        this.limits = Objects.requireNonNull(limits);
-        this.observer = null;
-        this.dispatcher = null;
-        this.stateRepository = Objects.requireNonNull(stateRepository);
-        this.reliabilityConfig = Objects.requireNonNull(reliabilityConfig);
+        this(executor, factory, clock, limits, stateRepository, reliabilityConfig, RuleAgentRunDeadline.DEFAULT);
+    }
+
+    public RuleAgentTaskStore(
+            Executor executor,
+            Factory factory,
+            Clock clock,
+            Limits limits,
+            RuleAgentTaskStateRepository stateRepository,
+            ReliabilityConfig reliabilityConfig,
+            Duration runBudget) {
+        this(executor, factory, clock, limits, null, null, stateRepository, reliabilityConfig, runBudget);
     }
 
     public RuleAgentTaskStore(
@@ -206,14 +219,23 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             AgentRunObservationDispatcher dispatcher,
             RuleAgentTaskStateRepository stateRepository,
             ReliabilityConfig reliabilityConfig) {
+        this(executor, factory, clock, limits, Objects.requireNonNull(observer), Objects.requireNonNull(dispatcher),
+                stateRepository, reliabilityConfig, RuleAgentRunDeadline.DEFAULT);
+    }
+
+    private RuleAgentTaskStore(
+            Executor executor, Factory factory, Clock clock, Limits limits,
+            Consumer<AgentRunEvent> observer, AgentRunObservationDispatcher dispatcher,
+            RuleAgentTaskStateRepository stateRepository, ReliabilityConfig reliabilityConfig, Duration runBudget) {
         this.executor = Objects.requireNonNull(executor);
         this.factory = Objects.requireNonNull(factory);
         this.clock = Objects.requireNonNull(clock);
         this.limits = Objects.requireNonNull(limits);
-        this.observer = Objects.requireNonNull(observer);
-        this.dispatcher = Objects.requireNonNull(dispatcher);
+        this.observer = observer;
+        this.dispatcher = dispatcher;
         this.stateRepository = Objects.requireNonNull(stateRepository);
         this.reliabilityConfig = Objects.requireNonNull(reliabilityConfig);
+        this.runBudget = RuleAgentRunDeadline.validate(runBudget);
     }
 
     // subscribe只建立订阅，不调用消费者；避免在锁或事务内执行用户代码。
@@ -265,8 +287,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         TaskRecord created = outcome.createdTask();
         AgentRunContext context = newContext(created.runId(), created.question());
         RuntimeSlot slot = new RuntimeSlot(owner, created.question(), questions, declarations);
-        slot.activeRunId = created.runId();
-        slot.activeContext = context;
+        slot.activate(context);
         slot.recordTurn(new Turn(created.turnId(), created.runId(), created.question(),
                 initialConditions, TaskStatus.ACTIVE, 0));
         runtimes.put(created.taskId(), slot);
@@ -359,8 +380,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         TaskRecord resumed = outcome.resumedTask();
         RuntimeSlot slot = getOrInitRuntimeSlot(resumed);
         AgentRunContext nextContext = newContext(resumed.runId(), resumed.question());
-        slot.activeRunId = resumed.runId();
-        slot.activeContext = nextContext;
+        slot.activate(nextContext);
         slot.recordTurn(new Turn(resumed.turnId(), resumed.runId(), request.message(),
                 immutableConditions, TaskStatus.ACTIVE, 0));
 
@@ -405,8 +425,9 @@ public final class RuleAgentTaskStore implements AutoCloseable {
 
         TaskRecord active = prep.activeTask();
         RuntimeSlot slot = runtimes.get(taskId);
-        AgentRunContext context = slot != null && active.runId().equals(slot.activeRunId) ? slot.activeContext : null;
-        if (context == null || !context.requestStop(AgentStopReason.USER_REQUEST)) {
+        AgentRunContext context = slot == null ? null : slot.activeContext;
+        if (context == null || !active.runId().equals(context.runId())
+                || !context.requestStop(AgentStopReason.USER_REQUEST)) {
             // runtime终止但尚未保存的窗口不能虚称取消已受理；让调用方查询最终快照。
             throw new Failure(Code.CONFLICT);
         }
@@ -436,8 +457,9 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         }
         AgentRunState runState = row.status() == DbTaskStatus.RUNNING ? AgentRunState.RUNNING : AgentRunState.CREATED;
         RuntimeSlot slot = runtimes.get(taskId);
-        if (slot != null && row.runId().equals(slot.activeRunId) && slot.activeContext != null) {
-            runState = slot.activeContext.state();
+        AgentRunContext context = slot == null ? null : slot.activeContext;
+        if (context != null && row.runId().equals(context.runId())) {
+            runState = context.state();
         }
         return new TaskSnapshot(
                 SCHEMA_VERSION,
@@ -509,21 +531,16 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         int failed = 0;
         for (ReapedTask item : reaped) {
             RuntimeSlot slot = runtimes.get(item.taskId());
-            if (slot != null && item.previousRunId().equals(slot.activeRunId) && slot.activeContext != null) {
-                // 尽力通知僵死线程上的旧上下文停止，避免继续占用外部资源。
-                try {
-                    slot.activeContext.requestStop(AgentStopReason.RUN_TIMEOUT);
-                } catch (IllegalStateException ignored) {
-                    // 旧上下文可能已进入终态但尚未写回 DB
-                }
+            AgentRunContext previousContext = slot == null ? null : slot.activeContext;
+            if (previousContext != null && item.previousRunId().equals(previousContext.runId())) {
+                previousContext.requestStop(AgentStopReason.RUN_TIMEOUT);
             }
             if (item.action() == ReapAction.RETRY) {
                 retried++;
                 if (!closed) {
                     RuntimeSlot targetSlot = slot != null ? slot : getOrInitRuntimeSlot(item);
                     AgentRunContext nextContext = newContext(item.newRunId(), item.question());
-                    targetSlot.activeRunId = item.newRunId();
-                    targetSlot.activeContext = nextContext;
+                    targetSlot.activate(nextContext);
                     targetSlot.updateLastTurn(item.previousRunId(), TaskStatus.ACTIVE, 0);
                     targetSlot.recordTurn(new Turn(item.turnId(), item.newRunId(), item.question(),
                             item.conditions(), TaskStatus.ACTIVE, 0));
@@ -579,7 +596,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
     }
 
     private void schedule(Ticket ticket) {
-        var task = AgentRunTask.create(ticket.context(), () -> execute(ticket));
+        var deadline = new RuleAgentRunDeadline(ticket.context(), runBudget);
+        var task = AgentRunTask.createScoped(ticket.context(), () -> execute(ticket, deadline), deadline::interruptWorker);
         try {
             executor.execute(task);
         } catch (RejectedExecutionException rejected) {
@@ -591,7 +609,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                         reliabilityConfig.leaseDuration(),
                         clock.instant(),
                         ticket.traceId());
-                claimedOpt.ifPresent(claimed -> completeWithFailure(ticket, claimed, ReasonCode.TASK_EXECUTION_UNAVAILABLE, 0L));
+                claimedOpt.ifPresent(claimed -> completeWithFailure(ticket, claimed, 0L));
             }
         }
     }
@@ -602,7 +620,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
      * 2) 无事务层：执行实际 Work.run（禁止任何 DB 事务包裹）；
      * 3) 事务 B：CAS 写回状态与只追加审计事件。
      */
-    private void execute(Ticket ticket) {
+    private void execute(Ticket ticket, RuleAgentRunDeadline deadline) {
         try (var traceScope = RuleAgentTraceContext.bind(ticket.traceId())) {
             var claimedOpt = stateRepository.claimForExecution(
                     ticket.taskId(),
@@ -618,14 +636,12 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             jobs.incrementAndGet();
             long startedNanos = System.nanoTime();
             RuleAgentRunner.Outcome outcome = null;
-            boolean exceptionalFailure = false;
-            try {
-                if (ticket.context().isStopRequested()) {
-                    long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
-                    completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, elapsed);
-                    return;
-                }
-                Work work = resolveOrOpenWork(ticket.owner(), ticket.taskId());
+            boolean workFailed = false;
+            // 在抢占提交且取得执行槽位后开始计时。排队和事务 B 有独立的生命周期。
+            try (var ignored = deadline.start()) {
+                RuleAgentRunDeadline.checkActive();
+                Work work = resolveOrOpenWork(ticket.owner(), ticket.taskId(), ticket.context());
+                RuleAgentRunDeadline.checkActive();
                 var input = new RuleAgentRunner.Input(
                         ticket.owner(),
                         ticket.taskId(),
@@ -634,18 +650,28 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                         ticket.questions(),
                         ticket.conditions());
                 outcome = work.run(ticket.context(), input);
+                if (!ticket.context().state().isTerminal()) {
+                    RuleAgentRunDeadline.checkActive();
+                }
             } catch (RuntimeException failure) {
-                exceptionalFailure = true;
-                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
-                completeWithFailure(ticket, claimed, ReasonCode.TASK_EXECUTION_UNAVAILABLE, elapsed);
-                return;
+                workFailed = true;
             } finally {
                 jobs.decrementAndGet();
             }
 
-            if (outcome != null) {
+            // 客户端必须恢复中断位。事务 B 进入 JDBC 前清掉它，避免连接获取被立刻打断。
+            boolean restoreInterrupt = Thread.interrupted() && !deadline.interruptedWorker();
+            try {
                 long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
-                completeOutcome(ticket, claimed, outcome, exceptionalFailure, elapsed);
+                if (workFailed || (outcome == null && ticket.context().isStopRequested())) {
+                    completeWithFailure(ticket, claimed, elapsed);
+                } else if (outcome != null) {
+                    completeOutcome(ticket, claimed, outcome, elapsed);
+                }
+            } finally {
+                if (restoreInterrupt) {
+                    Thread.currentThread().interrupt();
+                }
             }
         }
     }
@@ -654,7 +680,6 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             Ticket ticket,
             ClaimedExecution claimed,
             RuleAgentRunner.Outcome outcome,
-            boolean exceptionalFailure,
             long latencyMs) {
         TaskSnapshot result = outcome.snapshot();
         if (!result.taskId().equals(ticket.taskId())
@@ -665,13 +690,11 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             throw new Failure(Code.CONFLICT);
         }
 
-        // 用户主动取消赢得 runtime 状态后，迟到的非 CANCELLED 产物不能覆盖任务；
-        // 租约回收触发的 RUN_TIMEOUT 允许进入事务 B 走数据库 CAS，由 version + runId 栅栏记录丢弃并审计。
-        if (ticket.context().stopReason() == AgentStopReason.USER_REQUEST
-                && (ticket.context().state() == AgentRunState.CANCELLED || ticket.context().isStopRequested())
-                && result.runState() != AgentRunState.CANCELLED) {
-            LOG.warn("用户已取消运行，忽略迟到正常产出并收敛为 STOPPED: taskId={}, runId={}", ticket.taskId(), ticket.runId());
-            completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, latencyMs);
+        // 停止先赢得运行态后，仍须走事务 B。租约已回收时由 version + runId 拒绝旧写入。
+        ReasonCode stop = stopCode(ticket.context());
+        if (stop != null && (ticket.context().isStopRequested() || ticket.context().state() == AgentRunState.CANCELLED)
+                && (result.taskStatus() != TaskStatus.STOPPED || !stop.name().equals(extractFailureCode(result)))) {
+            completeWithFailure(ticket, claimed, latencyMs);
             return;
         }
 
@@ -785,19 +808,21 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 now,
                 outcome.supplementaryAudits());
 
-        if (!committed) {
-            return;
+        if (committed) {
+            updateRuntimeSlotAfterCommit(ticket, normalized, outcome.events(), false);
         }
-        updateRuntimeSlotAfterCommit(ticket, normalized, outcome.events(), exceptionalFailure);
     }
 
-    private void completeWithFailure(Ticket ticket, ClaimedExecution claimed, ReasonCode reason, long latencyMs) {
+    private void completeWithFailure(Ticket ticket, ClaimedExecution claimed, long latencyMs) {
         var context = ticket.context();
-        if (context.isStopRequested()) {
-            reason = ReasonCode.CANCELLED;
+        context.finishUnlessStopped(AgentRunState.FAILED);
+        ReasonCode stop = context.isStopRequested() || context.state() == AgentRunState.CANCELLED
+                ? stopCode(context) : null;
+        boolean cancelled = stop != null;
+        ReasonCode reason = cancelled ? stop : ReasonCode.TASK_EXECUTION_UNAVAILABLE;
+        if (cancelled) {
+            context.finish(AgentRunState.CANCELLED);
         }
-        boolean cancelled = reason == ReasonCode.CANCELLED;
-        context.finish(cancelled ? AgentRunState.CANCELLED : AgentRunState.FAILED);
         context.cleanupOnce(() -> { });
         context.signalTermination();
         context.publishTermination();
@@ -847,7 +872,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         failureDetail.put("snapshotVersion", snapshot.version());
         failureDetail.put("reasonCode", reason.name());
         failureDetail.put("exceptionalFailure", !cancelled);
-        failureDetail.put("intercept_stage", cancelled ? "CANCELLED" : "TASK_STORE_FAILURE");
+        failureDetail.put("intercept_stage", cancelled ? stop.name() : "TASK_STORE_FAILURE");
         failureDetail.put("coverage", Coverage.NONE.name());
         failureDetail.put("issue_kinds", List.of(reason.kind.name()));
         failureDetail.put("issue_reason_codes", List.of(reason.name()));
@@ -869,10 +894,9 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 null,
                 detailJson,
                 clock.instant());
-        if (!committed) {
-            return;
+        if (committed) {
+            updateRuntimeSlotAfterCommit(ticket, snapshot, List.of(), !cancelled);
         }
-        updateRuntimeSlotAfterCommit(ticket, snapshot, List.of(), true);
     }
 
     private void updateRuntimeSlotAfterCommit(
@@ -893,13 +917,18 @@ public final class RuleAgentTaskStore implements AutoCloseable {
     }
 
     private Work resolveOrOpenWork(Owner owner, UUID taskId) {
+        return resolveOrOpenWork(owner, taskId, null);
+    }
+
+    private Work resolveOrOpenWork(Owner owner, UUID taskId, AgentRunContext context) {
         RuntimeSlot slot = runtimes.get(taskId);
+        AgentRunContext current = context != null || slot == null ? context : slot.activeContext;
         if (slot != null && slot.work != null) {
             return slot.work;
         }
         Work opened = Objects.requireNonNull(factory.open(owner, taskId));
         if (slot != null) {
-            slot.work = opened;
+            slot.rememberWork(current, opened);
         }
         return opened;
     }
@@ -941,6 +970,14 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 .map(i -> i.reasonCode().name())
                 .findFirst()
                 .orElse(null);
+    }
+
+    static ReasonCode stopCode(AgentRunContext context) {
+        return switch (context.stopReason()) {
+            case NONE -> null;
+            case RUN_TIMEOUT -> ReasonCode.BUDGET_EXCEEDED;
+            default -> ReasonCode.CANCELLED;
+        };
     }
 
     private void ensureOpen() {

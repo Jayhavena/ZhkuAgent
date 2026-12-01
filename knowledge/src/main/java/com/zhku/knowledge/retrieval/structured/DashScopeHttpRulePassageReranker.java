@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.knowledge.retrieval.structured.DashScopeRerankConfig.Protocol;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
+import com.zhku.knowledge.ruleagent.DashScopeHttpTransport;
+import com.zhku.knowledge.ruleagent.RuleAgentRunDeadline;
 import com.zhku.knowledge.ruleagent.RuleAgentTraceContext;
 import java.io.IOException;
 import java.net.URI;
@@ -21,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -192,18 +195,15 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
     ) {
         try {
             String requestBody = buildRequestJson(targetModel, query, candidates, effectiveTopN);
-            HttpRequest request = HttpRequest.newBuilder()
+            HttpRequest.Builder request = HttpRequest.newBuilder()
                     .uri(URI.create(config.endpoint()))
-                    .timeout(config.readTimeout())
                     .header("Authorization", "Bearer " + apiKey.strip())
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json")
                     .header(RuleAgentTraceContext.TRACE_HEADER, resolvedTrace)
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
-                    .build();
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8));
 
-            HttpResponse<String> response = httpClient.send(
-                    request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = DashScopeHttpTransport.send(httpClient, request, config.readTimeout());
             if (response.statusCode() != 200) {
                 LOG.warn("百炼重排请求非 200 状态已触发降级逻辑: trace_id={}, status={}, model={}",
                         resolvedTrace, response.statusCode(), targetModel);
@@ -218,13 +218,18 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
             }
             return ModelCallResult.succeeded(parsed.passages(), parsed.actualModel(), parsed.usage());
         } catch (HttpTimeoutException timeout) {
+            RuleAgentRunDeadline.checkActive();
             LOG.warn("百炼重排请求超时: trace_id={}, timeoutMs={}, model={}",
                     resolvedTrace, config.readTimeout().toMillis(), targetModel);
             return ModelCallResult.failed(-1, "TIMEOUT");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             LOG.warn("百炼重排请求被中断: trace_id={}, model={}", resolvedTrace, targetModel);
-            return ModelCallResult.failed(-1, "INTERRUPTED");
+            var cancelled = new CancellationException("百炼重排请求被中断");
+            cancelled.initCause(interrupted);
+            throw cancelled;
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (IOException | RuntimeException ex) {
             LOG.warn("百炼重排请求异常: trace_id={}, error={}, model={}",
                     resolvedTrace, ex.getClass().getSimpleName(), targetModel);
@@ -233,9 +238,6 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
     }
 
     private static boolean shouldFailoverToSecondary(ModelCallResult result) {
-        if ("INTERRUPTED".equals(result.failureReason())) {
-            return false;
-        }
         int status = result.httpStatus();
         return status == 403 || status == 404 || status == 429 || status >= 500
                 || "TIMEOUT".equals(result.failureReason())

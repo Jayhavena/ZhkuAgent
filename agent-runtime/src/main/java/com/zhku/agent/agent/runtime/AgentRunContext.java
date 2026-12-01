@@ -78,12 +78,9 @@ public final class AgentRunContext {
     private final AtomicInteger currentStep = new AtomicInteger();
 
     /**
-     * 本次后台任务对应的 Future 句柄。
-     *
-     * <p>Future 用于发出最佳努力的中断请求，但不能作为
-     * “工作线程已经退出”的判断依据。</p>
+     * 本次后台任务的中断回调。线程实际退出仍由业务清理与 termination 确认。
      */
-    private final AtomicReference<Future<?>> taskHandle = new AtomicReference<>();
+    private final AtomicReference<Runnable> taskInterrupt = new AtomicReference<>();
 
     /**
      * 标记工作线程是否已经真正进入任务包装器。
@@ -100,8 +97,7 @@ public final class AgentRunContext {
     /**
      * 只有业务结果与清理收敛后才完成该 Future。
      *
-     * <p>它与 taskHandle.isDone() 的语义不同：
-     * taskHandle 被取消，不代表底层阻塞调用已经停止。</p>
+     * <p>停止信号已发出，不代表底层阻塞调用已经停止。</p>
      */
     private final CompletableFuture<AgentRunState> termination = new CompletableFuture<>();
 
@@ -343,8 +339,8 @@ public final class AgentRunContext {
      * <p>只有第一个停止请求能够成功。后续 timeout、error 或 completion
      * 回调不会覆盖最初的停止原因。</p>
      *
-     * <p>如果工作线程已经进入任务体，则向 Future 发出最佳努力的
-     * cancel(true)；如果尚未进入，则只记录停止请求，让任务包装器
+     * <p>如果工作线程已经进入任务体，则向绑定的执行句柄发出中断信号；
+     * 如果尚未进入，则只记录停止请求，让任务包装器
      * 获得启动并执行最终清理的机会。</p>
      *
      * @param reason 停止原因，不能为 NONE
@@ -409,8 +405,11 @@ public final class AgentRunContext {
      */
     void bindTask(Future<?> future) {
         Objects.requireNonNull(future, "future 不能为空");
+        bindTaskInterrupt(() -> future.cancel(true));
+    }
 
-        if (!taskHandle.compareAndSet(null, future)) {
+    void bindTaskInterrupt(Runnable interrupt) {
+        if (!taskInterrupt.compareAndSet(null, Objects.requireNonNull(interrupt))) {
             throw new IllegalStateException(
                     "一个 AgentRunContext 只能绑定一个任务");
         }
@@ -444,6 +443,13 @@ public final class AgentRunContext {
         return finish(terminalState, reason, terminalState == AgentRunState.FAILED
                 ? AgentRuntimeError.of(AgentRuntimeError.Category.EXECUTION_FAILURE)
                 : null);
+    }
+
+    /** 宿主正在提交业务结果时，已经受理的停止优先于正常结果或执行失败。 */
+    public boolean finishUnlessStopped(AgentRunState terminalState) {
+        synchronized (eventLock) {
+            return !isStopRequested() && finish(terminalState);
+        }
     }
 
     public boolean finish(AgentRunState terminalState, EndReason endReason, AgentRuntimeError error) {
@@ -567,10 +573,10 @@ public final class AgentRunContext {
             return;
         }
 
-        Future<?> future = taskHandle.get();
+        Runnable interrupt = taskInterrupt.get();
 
-        if (future != null) {
-            future.cancel(true);
+        if (interrupt != null) {
+            interrupt.run();
         }
     }
 
