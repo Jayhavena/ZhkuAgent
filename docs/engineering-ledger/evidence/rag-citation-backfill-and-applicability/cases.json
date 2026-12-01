@@ -1,0 +1,50 @@
+[
+  {
+    "id": "span-lossless-boundary-shapes",
+    "test": "PassageSpanIndexerTest#spanIndexingCoversFullOriginalTextLosslesslyAcrossBoundaryShapes",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "空串、不足8字极短句、无句末标点长句、前导空白/CRLF/但书尾注、UTF-16代理对生僻字与Emoji、混合中英文标点",
+    "observed": "所有非空样本切分拼接后与原 UTF-16 字符串逐字符相等，区间连续无缝覆盖 [0, length)，不劈开代理对；非空白字数达标样本每段不少于 8 个非空白字符，极短条款经 spanId 回填也可通过核验。",
+    "tags": ["PASSAGE_SPAN_INDEXER", "LOSSLESS_COVERAGE", "UTF16_SURROGATE_SAFE"]
+  },
+  {
+    "id": "cross-multi-span-and-verifier-invariants",
+    "test": "PassageSpanIndexerTest#crossMultiSpanAndMultiPassageBackfillRespectsMaxQuoteCapAndFinalVerifierInvariants",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "跨3个候选的乱序/重复/相邻与非相邻多句段、双主张、单段2209+2209字符超4096上限保护、空spanIds/异年级/未归因条款号",
+    "observed": "同候选连续句段按序精确合并，跨候选与间隔句段独立保留，超过4096字符合同上限时拆分保留而非越界；空spanIds(MISSING_CITATIONS)、跨年级引用(CROSS_COHORT_PASSAGE)、未归因条款号(UNGROUNDED_CLAUSE_REFERENCE)均被确定性拦截。",
+    "tags": ["MULTI_SPAN_BACKFILL", "MAX_QUOTE_CAP_4096", "FAIL_CLOSED_VERIFIER"]
+  },
+  {
+    "id": "q14-synthetic-copy-drift-vs-span-id",
+    "test": "PassageSpanIndexerTest#q14StyleLongP3QuoteFailsWithCopyErrorButPassesUsingOnlyItsSpanId",
+    "verification_level": "MOCK_OR_H2",
+    "baseline": "冻结同一 P3 长句原文，旧引文格式出现抄写漏字（“统一报送”漏为“报送”）触发 QUOTE_NOT_IN_PASSAGE。",
+    "candidate": "改由模型仅返回 spanIds=[\"P3-S2\"]，服务端按区间精确回填原文并通过首次核验。",
+    "tags": ["Q14_SYNTHETIC_FIXTURE", "SPAN_ID_BACKFILL", "VERIFIER_FIRST_PASS"]
+  },
+  {
+    "id": "pipeline-v3-span-backfill-and-dedup",
+    "test": "HybridOnlineRuleAgentPipelineTest#spanBackfillAcrossMultipleSpansAndPassagesProducesExactV3EvidenceAndDeduplicatesSharedSpans",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "RuleAgentTaskStore + HybridOnlineRuleAgentPipeline 完整端到端状态机（复学材料与逾期处理）",
+    "observed": "Prompt 完整呈现 [P1-S1..S3] 与 [P2-S1..S2]；双主张中 c1 合并 P1[S1+S2] 并跨引 P2-S2，c2 复用 P2-S2 并引非相邻 P1-S3；输出 Evidence 精确去重为 3 条、Relation 精确为 4 条且 startInclusive/endExclusive 与 checksum 严格一致，符合 schemaVersion=3。",
+    "tags": ["PIPELINE_E2E_STUB", "EVIDENCE_DEDUP", "SCHEMA_V3"]
+  },
+  {
+    "id": "q15-q24-offline-applicability-boundaries",
+    "test": "RuleAgentApplicabilityExperimentTest#offlineApplicabilityBoundariesCoverDistinctFactConditionsAndFailClosedFallbacks",
+    "verification_level": "MOCK_OR_H2 + PENDING_ONLINE_EVAL + DEFERRED_NO_LIVE_ENV",
+    "scope": "Q15/Q24 冻结 8 候选在 0.75/0.30 门控下的过滤、基线越界桩 vs 约束缺口桩、明示禁则与流程阳性对照、ABSTAIN/有界重写/FAIL_SAFE_DEGRADED",
+    "observed": "0.75/0.30 正确保留 Q24 P1..P4 并剔除 P5..P8；基线越界桩虽通过词面核验但缺失缺口标注，约束桩在首次不及格/取消考核资格场景保留有据结论并将缺口记入 REVIEWED_FACT_COVERAGE_GAP，补考不及格/缺考保留禁则、流程阳性对照直接作答；生产 System Prompt 未被实验指令污染，非法 spanId 按一次重写或 Fail-Safe 收口。",
+    "tags": ["APPLICABILITY_FIXTURE", "GATE_0_75_0_30", "FAIL_SAFE_DEGRADED"]
+  },
+  {
+    "id": "deferred-live-and-pg16-evaluation",
+    "test": "RuleAgentApplicabilityExperimentTest#onlineFrozenReplay / RuleAgentTaskReliabilityTempDbTest",
+    "verification_level": "DEFERRED_NO_LIVE_ENV",
+    "scope": "Q14 连续3次冻结8候选在线复跑、Q15/Q24 真实候选在线对照、线上 Token/耗时对比、真实 PG16 只读前后计数及 PG16 伴随可靠性用例复验",
+    "observed": "DEFERRED_NO_LIVE_ENV：当前免密钥离线收尾环境无法获取在线凭证与真实 PG16 实例，相关在线与实库测试均保持未运行/按开关跳过状态，未填写任何估算指标。",
+    "tags": ["DEFERRED_NO_LIVE_ENV", "PENDING_ONLINE_EVAL", "NO_FABRICATED_METRICS"]
+  }
+]

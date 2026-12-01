@@ -1,0 +1,60 @@
+{
+  "verification_level": [
+    "MOCK_OR_H2",
+    "LOOPBACK_CONTRACT",
+    "PENDING_ONLINE_EVAL",
+    "DEFERRED_NO_LIVE_ENV"
+  ],
+  "embedding_mode": "OFFLINE_STUB_NO_ONLINE_EMBEDDING",
+  "sample_size": {
+    "targeted_test_classes": 7,
+    "targeted_tests_total": 43,
+    "targeted_tests_passed": 42,
+    "targeted_tests_skipped": 1,
+    "offline_applicability_unique_questions": 9,
+    "counterfactual_pairs_per_family": 3
+  },
+  "baseline": {
+    "base_commit": "e8546e28",
+    "stage1_prior_targeted_tests_passed": 32,
+    "q14_synthetic_copy_error_result": "QUOTE_NOT_IN_PASSAGE",
+    "offline_applicability_stub_overreach_examples": 4,
+    "offline_applicability_stub_note": "人工构造的离线基线测试桩样例，仅用于验证核验边界与对照接线，不代表真实模型错误率"
+  },
+  "candidates": {
+    "stage1_span_id_backfill": {
+      "implementation_commit": "c0d9b654",
+      "targeted_tests_passed_after_stage1": 37,
+      "targeted_tests_passed_after_offline_closeout": 42,
+      "targeted_tests_skipped_after_offline_closeout": 1,
+      "q14_synthetic_span_id_first_pass": true,
+      "schema_v3_compatible": true,
+      "stage2_prompt_merged_into_production": false
+    },
+    "stage2_offline_applicability_fixture": {
+      "experiment_commit": "a22ea402",
+      "stub_note": "候选正文与两臂输出均为人工构造的离线测试桩，不能估算真实模型效果",
+      "h2_task_and_audit_counts_before": {
+        "rule_agent_task": 0,
+        "task_audit_events": 0
+      },
+      "h2_task_and_audit_counts_after": {
+        "rule_agent_task": 0,
+        "task_audit_events": 0
+      },
+      "baseline_stub_first_pass": "9/9",
+      "constrained_stub_first_pass": "9/9",
+      "constrained_stub_overreach_examples": 0,
+      "positive_control_answered": true,
+      "rerank_gate_threshold_preserved": "0.75 / 0.30"
+    }
+  },
+  "deferred_live_items": {
+    "q14_three_online_replays_on_frozen_8_passages": "DEFERRED_NO_LIVE_ENV",
+    "q15_q24_real_candidate_online_ab_comparison": "DEFERRED_NO_LIVE_ENV",
+    "online_token_and_latency_comparison": "DEFERRED_NO_LIVE_ENV",
+    "real_pg16_before_after_table_counts": "DEFERRED_NO_LIVE_ENV",
+    "pg16_companion_reliability_test_recheck": "DEFERRED_NO_LIVE_ENV",
+    "deferral_reason": "免密钥离线收尾环境无法获取 Windows 凭证与系统环境变量、无法连接真实 PG16 库或调用公网 DashScope 在线模型；遵循诚实纪律，严禁伪造任何实测指标。"
+  }
+}

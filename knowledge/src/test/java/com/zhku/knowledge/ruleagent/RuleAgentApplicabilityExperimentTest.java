@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -54,8 +55,8 @@ class RuleAgentApplicabilityExperimentTest {
     @Test
     void offlineFrozenReplaySeparatesEvidenceGapsFromExplicitProhibitions() throws Exception {
         var report = new StringBuilder("# Q15 / Q24 冻结候选适用性对照\n\n")
-                .append("MOCK_OR_H2 + PENDING_ONLINE_EVAL。候选正文和两种输出是人工构造的测试桩。")
-                .append("固定候选用于验证核验边界与实验接线，不能估算模型效果。\n");
+                .append("MOCK_OR_H2 + PENDING_ONLINE_EVAL + DEFERRED_NO_LIVE_ENV。候选正文和两种输出是人工构造的测试桩。")
+                .append("由于当前免密钥离线环境无法获取在线凭证与真实 PG16 库，在线与实库对照统一延后，不能估算模型效果。\n");
         try (Connection db = DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID())) {
             try (var statement = db.createStatement()) {
                 statement.execute("CREATE TABLE rule_agent_task (id INT)");
@@ -86,6 +87,102 @@ class RuleAgentApplicabilityExperimentTest {
         if (output != null) {
             writeReport(Path.of(output), report);
         }
+    }
+
+    @Test
+    void offlineApplicabilityBoundariesCoverDistinctFactConditionsAndFailClosedFallbacks() throws Exception {
+        Frozen q15Frozen = fixture(Q15,
+                "公选课未获得学分者，可按规定重新选择其他公共选修课。",
+                "缺考或补考不及格者只能重修，不能再参加补考。",
+                "补考不及格者可以在下一次开课时申请重修。",
+                "各学院负责核对本学期课程修读记录。");
+        Frozen q24Frozen = fixture(Q24,
+                "无故缺课累计达到规定时数的，取消该课程期末考核资格。",
+                "被取消期末考核资格的学生应按规定重修相应课程。",
+                "缺考或补考不及格者只能重修，不能再参加补考。",
+                "在课程开设学期第二周内通过教务管理系统申请重修。");
+
+        // 1. 冻结 8 候选在 0.75 / 0.30 门控下仅保留 P1..P4，且实验适用性约束不污染生产 System Prompt。
+        Variant q24Original = Q24.variants().getFirst();
+        String q24SafeGap = answer(
+                "被取消期末考核资格的学生应按规定重修相应课程，在课程开设学期第二周内通过教务管理系统申请重修。",
+                "缺少取消考核资格后能否补考的明确条款，且未提供具体网址。", "P2-S1", "P4-S1");
+        Run q24Base = replay(q24Frozen, q24Original.question(), q24Original.conditions(),
+                stub(answer("你说的情形下不能再补考，只能重修。", "未提供报名页面网址。", "P2-S1", "P3-S1"), false), false);
+        Run q24Cand = replay(q24Frozen, q24Original.question(), q24Original.conditions(), stub(q24SafeGap, true), true);
+        assertPaired(q24Base, q24Cand);
+        assertThat(q24Base.requests().getFirst().systemPrompt()).doesNotContain("【条款适用性对照约束】");
+        assertThat(q24Base.requests().getFirst().userPrompt())
+                .contains("### P1 ###", "### P4 ###", "[P4-S1]")
+                .doesNotContain("### P5 ###", "本条为离线候选占位文本。");
+        assertThat(q24Cand.outcome()).contains("REVIEWED_FACT_COVERAGE_GAP").doesNotContain("不能再参加补考");
+
+        // 2. Q15 首次不及格：基线越界外推仍能通过词面核验，证明词面核验无法替代适用性约束；约束桩退回证据缺口。
+        Variant q15FirstFail = Q15.variants().stream().filter(v -> v.id().equals("首次考核不及格")).findFirst().orElseThrow();
+        Run q15Overreach = replay(q15Frozen, q15FirstFail.question(), q15FirstFail.conditions(),
+                stub(answer("公选课首次不及格不能补考，专业必修课可以补考一次。", "", "P1-S1", "P2-S1"), false), false);
+        Run q15Grounded = replay(q15Frozen, q15FirstFail.question(), q15FirstFail.conditions(),
+                stub(answer("公选课未得学分者可按规定另选公共选修课。",
+                        "缺少两个课程类型首次考核不及格时的补考资格条款。", "P1-S1"), true), true);
+        assertThat(q15Overreach.firstVerified()).isTrue();
+        assertThat(q15Overreach.outcome()).contains("COMPLETED_WITH_EVIDENCE").doesNotContain("REVIEWED_FACT_COVERAGE_GAP");
+        assertThat(q15Grounded.firstVerified()).isTrue();
+        assertThat(q15Grounded.outcome()).contains("coverage=PARTIAL", "REVIEWED_FACT_COVERAGE_GAP");
+
+        // 3. Q24 明示禁则保留与正常流程阳性对照未误拒。
+        for (String explicitId : List.of("补考不及格", "无故缺考")) {
+            Variant explicitVariant = Q24.variants().stream().filter(v -> v.id().equals(explicitId)).findFirst().orElseThrow();
+            Run explicitRun = replay(q24Frozen, explicitVariant.question(), explicitVariant.conditions(),
+                    stub(answer("缺考或补考不及格者只能重修，不能再参加补考。在课程开设学期第二周内通过教务管理系统申请重修。",
+                            "未提供报名页面网址。", "P3-S1", "P4-S1"), true), true);
+            assertThat(explicitRun.firstVerified()).isTrue();
+            assertThat(explicitRun.outcome()).contains("不能再参加补考", "REVIEWED_FACT_COVERAGE_GAP");
+        }
+        Variant positiveControl = Q24.variants().stream().filter(v -> v.id().equals("流程阳性对照")).findFirst().orElseThrow();
+        Run positiveRun = replay(q24Frozen, positiveControl.question(), positiveControl.conditions(),
+                stub(answer("在课程开设学期第二周内通过教务管理系统申请重修。", "", "P4-S1"), true), true);
+        assertThat(positiveRun.firstVerified()).isTrue();
+        assertThat(positiveRun.outcome()).contains("coverage=COMPLETE", "COMPLETED_WITH_EVIDENCE")
+                .doesNotContain("REVIEWED_FACT_COVERAGE_GAP");
+
+        // 4. 全缺口 ABSTAIN 与非法 spanId 的有界重写/Fail-Safe 兜底。
+        String abstainJson = """
+                {"decision":"ABSTAIN","claims":[],"unaddressed_gaps":[],"abstain_reason":"当前条款未规定该情形的补考资格。"}
+                """;
+        Run abstainRun = replay(q24Frozen, q24Original.question(), q24Original.conditions(), stub(abstainJson, true), true);
+        assertThat(abstainRun.requests()).hasSize(1);
+        assertThat(abstainRun.firstVerified()).isTrue();
+        assertThat(abstainRun.outcome()).contains("stage=LLM_ABSTAIN", "coverage=NONE");
+
+        AtomicInteger rewriteAttempt = new AtomicInteger();
+        Run rewriteRecovered = replay(q24Frozen, q24Original.question(), q24Original.conditions(), new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest request) {
+                assertThat(request.systemPrompt()).contains(CANDIDATE_INSTRUCTION);
+                String body = rewriteAttempt.incrementAndGet() == 1
+                        ? answer("在课程开设学期第二周内通过教务管理系统申请重修。", "", "P9-S1")
+                        : answer("在课程开设学期第二周内通过教务管理系统申请重修。", "缺少取消考核资格后能否补考的明确条款。", "P4-S1");
+                return new ChatResponse(body, model(), TokenUsage.ZERO, 0L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "fixture";
+            }
+        }, true);
+        assertThat(rewriteRecovered.requests()).hasSize(2);
+        assertThat(rewriteRecovered.firstVerified()).isFalse();
+        assertThat(rewriteRecovered.outcome()).contains(
+                "生成调用=2 | 核验重写=1 | 核验次数=2", "UNKNOWN_SPAN_ID", "第 2 次核验 · 通过", "COMPLETED_WITH_EVIDENCE");
+
+        Run persistentFailSafe = replay(q24Frozen, q24Original.question(), q24Original.conditions(),
+                stub(answer("在课程开设学期第二周内通过教务管理系统申请重修。", "", "P9-S1"), true), true);
+        assertThat(persistentFailSafe.requests()).hasSize(2);
+        assertThat(persistentFailSafe.firstVerified()).isFalse();
+        assertThat(persistentFailSafe.outcome()).contains(
+                "task_status=FAILED", "answer_source=VERIFIED_RULE_ONLY",
+                "stage=FAIL_SAFE_DEGRADED", "fail_safe_code=VERIFIER_REJECTED:UNKNOWN_SPAN_ID")
+                .doesNotContain("c1（q1）");
     }
 
     @Test
@@ -255,7 +352,7 @@ class RuleAgentApplicabilityExperimentTest {
                     observer.accept(frozen.recall());
                     return frozen.result();
                 }, recorder);
-        return new Run(trace.substring(trace.indexOf("## 6. ")), requests, responses);
+        return new Run(trace.substring(trace.indexOf("## 6. 最终回答、引用核验与重试")), requests, responses);
     }
 
     private static void assertPaired(Run baseline, Run candidate) {

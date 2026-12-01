@@ -604,6 +604,105 @@ class HybridOnlineRuleAgentPipelineTest {
     }
 
     @Test
+    void spanBackfillAcrossMultipleSpansAndPassagesProducesExactV3EvidenceAndDeduplicatesSharedSpans() {
+        String s1 = "第二十一条 因病休学期满申请复学的学生，应当在学期开学前两周内提交复学申请。";
+        String s2 = "\n因病休学者须同时提交二级甲等以上医院出具的康复诊断证明，经校医院复查合格后方可办理。";
+        String s3 = "\n逾期两周未办理复学手续且未申请继续休学者，按自动退学处理。";
+        String p2s1 = "第二十二条 复学学生原则上编入原专业下一年级学习，原专业停办的可转入相近专业。";
+        String p2s2 = "\n教务处审核批准复学后，学生应在规定期限内完成选课与报到注册手续。";
+        RulePassage p1 = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十一条",
+                s1 + s2 + s3, 0.94);
+        RulePassage p2 = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十二条",
+                p2s1 + p2s2, 0.86);
+
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(p1, p2), List.of(), true, true, true, false, null),
+                7L, 18L);
+
+        AtomicReference<String> capturedUserPrompt = new AtomicReference<>();
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                capturedUserPrompt.set(req.userPrompt());
+                // c1 乱序跨段并引用 P2-S2，c2 复用 P2-S2 并引出非相邻 P1-S3，验证合并、共享去重与 v3 偏移精确性。
+                return new ChatResponse("""
+                        {
+                          "decision":"ANSWER",
+                          "claims":[
+                            {
+                              "statement":"因病休学期满申请复学须在开学前两周内提交申请及二级甲等以上医院康复证明，经校医院复查合格并完成选课注册。",
+                              "spanIds":["P1-S2","P1-S1","P2-S2"]
+                            },
+                            {
+                              "statement":"批准复学后须按期完成选课注册，逾期两周未办理且未申请继续休学者按自动退学处理。",
+                              "spanIds":["P2-S2","P1-S3"]
+                            }
+                          ],
+                          "unaddressed_gaps":[]
+                        }
+                        """, "qwen-plus", new TokenUsage(360, 80, 440), 180L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "qwen-plus";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var created = store.create(owner, new CreateTask("休学期满申请复学需要提交哪些材料，逾期未办理会怎么处理？", UUID.randomUUID()));
+            drainQueue();
+
+            TaskSnapshot snap = store.snapshot(owner, created.taskId());
+            assertThat(capturedUserPrompt.get())
+                    .contains("[P1-S1]", "[P1-S2]", "[P1-S3]", "[P2-S1]", "[P2-S2]");
+            assertThat(snap.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(snap.runState()).isEqualTo(AgentRunState.SUCCEEDED);
+            assertThat(snap.execution().modelAttemptCount()).isEqualTo(1);
+            assertThat(snap.result().coverage()).isEqualTo(Coverage.COMPLETE);
+            assertThat(snap.result().items().getFirst().claims()).hasSize(2);
+
+            assertThat(snap.result().evidence()).satisfiesExactly(
+                    e1 -> {
+                        assertThat(e1.id()).isEqualTo("e1");
+                        assertThat(e1.chunkId()).isEqualTo(p1.chunkId());
+                        assertThat(e1.quote()).isEqualTo(s1 + s2);
+                        assertThat(e1.startInclusive()).isZero();
+                        assertThat(e1.endExclusive()).isEqualTo((s1 + s2).length());
+                        assertThat(e1.checksum()).isEqualTo(p1.contentChecksum());
+                    },
+                    e2 -> {
+                        assertThat(e2.id()).isEqualTo("e2");
+                        assertThat(e2.chunkId()).isEqualTo(p2.chunkId());
+                        assertThat(e2.quote()).isEqualTo(p2s2);
+                        assertThat(e2.startInclusive()).isEqualTo(p2.content().indexOf(p2s2));
+                        assertThat(e2.endExclusive()).isEqualTo(p2.content().length());
+                        assertThat(e2.checksum()).isEqualTo(p2.contentChecksum());
+                    },
+                    e3 -> {
+                        assertThat(e3.id()).isEqualTo("e3");
+                        assertThat(e3.chunkId()).isEqualTo(p1.chunkId());
+                        assertThat(e3.quote()).isEqualTo(s3);
+                        assertThat(e3.startInclusive()).isEqualTo(p1.content().indexOf(s3));
+                        assertThat(e3.endExclusive()).isEqualTo(p1.content().length());
+                        assertThat(e3.checksum()).isEqualTo(p1.contentChecksum());
+                    });
+
+            assertThat(snap.result().evidenceRelations()).extracting(
+                    r -> r.evidenceId() + ":" + r.role().name() + ":" + r.targetId())
+                    .containsExactly("e1:CLAIM:c1", "e2:CLAIM:c1", "e2:CLAIM:c2", "e3:CLAIM:c2");
+        }
+    }
+
+    @Test
     void missedExamWithoutLiteralKuangKaoTriggersAssessmentClarificationAndMissingCitationsRetryGuidesUnaddressedGaps() {
         RulePassage absentRule = passage(
                 SRC_ACADEMIC, "zhku_student_handbook_2025", "2025.9.2", List.of("ALL"), "第四十五条",

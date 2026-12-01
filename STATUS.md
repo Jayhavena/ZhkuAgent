@@ -2,16 +2,23 @@
 
 ## 2026-12-02 RAG 句段引文回填
 
-分支 `feat/rag-citation-backfill-and-applicability` 从 P0–P2 合流检查点 `e8546e28` 切出。阶段一实现 `c0d9b6547015421597351e7fea40ff1a840f0540`，阶段二实验 `a22ea402eb92615fa617f671d7f054a779e4b637`。
+分支 `feat/rag-citation-backfill-and-applicability` 从 P0–P2 合流检查点 `e8546e28` 切出。阶段一实现 `c0d9b6547015421597351e7fea40ff1a840f0540`，阶段二实验 `a22ea402eb92615fa617f671d7f054a779e4b637`，阶段说明交接 `1c50884265d4632a1ac8e8e38120736332477559`。本轮完成免密钥离线边界单测补齐与工程台账沉淀（见 [ADR-016](docs/engineering-ledger/adr/ADR-016-span-id-citation-backfill-and-applicability-experiment.md) 与 [实证报告](docs/engineering-ledger/evidence/rag-citation-backfill-and-applicability/report.md)）。
 
 - 混合管线在门控后用 `PassageSpanIndexer` 为原文 UTF-16 区间建立 `P<n>-S<n>`。模型只提交 `spanIds`。`DeterministicCitationVerifier` 回填并核验候选归属、条款号、年级、长度及准确原文区间，然后按原来的 v3 合同生成引文。未知 ID 和旧字段进入一次有界重写，仍失败则按原路径降级。
 - 保留整段编号会让引文扩大到全条款，继续要求逐字复制则保留抄写偏差。句段编号能覆盖所需前提和例外，并把复制责任移到服务端。待在线对照句段标签增加的输入 Token 与缩短引用产生的输出收益。
-- `MOCK_OR_H2 + LOOPBACK_CONTRACT`。改前定向 32 项通过，改后定向 37 项通过。Q14 类合成 P3 对照中，旧格式的抄写误差触发 `QUOTE_NOT_IN_PASSAGE`，使用同一原文句段 ID 后首次核验通过。既有 v3 合同和五类管线快照测试通过。PG16 伴随测试的模型桩已改为新格式，其真实数据库用例待复验。
-- `PENDING_ONLINE_EVAL`，本轮无在线 embedding 或生成。WSL 进程未继承所需变量，Windows PowerShell 和缓存 PowerShell 7 无法经当前 WSL 执行，用户及系统注册表 hive 读取被拒绝。Q14 的冻结八候选三次在线复跑、输出 Token 和耗时对照待执行。
-- 在仓库根目录运行以下命令复现阶段一验收。
+- `MOCK_OR_H2 + LOOPBACK_CONTRACT + PENDING_ONLINE_EVAL + DEFERRED_NO_LIVE_ENV`。改前定向 32 项通过，阶段一后定向 37 项通过；补齐离线边界单测后，本轮定向 7 类共运行 43 项：**42 项通过、0 失败、0 错误、1 项按在线开关跳过**（`RuleAgentApplicabilityExperimentTest#onlineFrozenReplay`）：
+  - `PassageSpanIndexerTest`（7/7）：新增无损覆盖全正文与边界形态校验（空串、极短句、无标点长句、前导空白/CRLF/但书尾注、UTF-16 代理对生僻字与 Emoji、混合中英文标点）、跨多句段/多候选乱序回填、`4096` 字符上限拆分及 `MISSING_CITATIONS` / `CROSS_COHORT_PASSAGE` / `UNGROUNDED_CLAUSE_REFERENCE` 拦截。
+  - `HybridOnlineRuleAgentPipelineTest`（11/11）：新增多句段/跨候选端到端回填、跨主张共享句段 `Evidence` 去重与 `schemaVersion=3` 精确校验；既有 `0.75 / 0.30` 门控和五态快照契约全绿。
+  - `RuleAgentTraceInspectCliTest`（8/8）、`RuleAgentContractTest`（7/7）、`RuleAgentRunDeadlineTest`（5/5）、`DashScopeHttpRuleChatClientTest`（2/2）全过。
+- **`DEFERRED_NO_LIVE_ENV`（在线实测与真实 PG16 延后说明）**：由于当前免密钥离线收尾环境无法获取 Windows 凭证/系统级环境变量、无法连接真实 PG16 库或调用公网在线模型，且未运行包含 172 项既有红灯的 `knowledge` 全量模块测试，以下项目统一标记为 `DEFERRED_NO_LIVE_ENV`（不伪造任何实测数字）：
+  1. Q14 冻结 8 条真实候选连续三次在线复跑及重写率对比；
+  2. Q15 / Q24 真实检索候选在阶段一与适用性约束下的在线对照；
+  3. 线上 Token 消耗（含句段标签输入增量与输出降幅）与生成阶段延迟对比；
+  4. 真实 PG16 只读会话 `rule_agent_task` / `task_audit_events` 前后计数及 `RuleAgentTaskReliabilityTempDbTest` 伴随实库复验。
+- 在仓库根目录运行以下命令复现本轮免密钥离线验收。
 
 ```bash
-mvn -B -pl knowledge -am -Dtest=HybridOnlineRuleAgentPipelineTest,RuleAgentTraceInspectCliTest,RuleAgentContractTest,RuleAgentRunDeadlineTest,DashScopeHttpRuleChatClientTest,PassageSpanIndexerTest -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -B -pl knowledge -am -Dtest=PassageSpanIndexerTest,HybridOnlineRuleAgentPipelineTest,RuleAgentTraceInspectCliTest,RuleAgentApplicabilityExperimentTest,RuleAgentContractTest,RuleAgentRunDeadlineTest,DashScopeHttpRuleChatClientTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 ### Q15 / Q24 条款适用性冻结合成回放
@@ -25,9 +32,9 @@ mvn -B -pl knowledge -am -Dtest=HybridOnlineRuleAgentPipelineTest,RuleAgentTrace
 | 补考不及格 / 缺考 | 合成候选存在明示禁则 | 保留只能重修、不能再补考的有据结论 |
 | 正常重修流程 | 已有明确时间和渠道 | 回答课程开设学期第 2 周内通过教务管理系统申请 |
 
-- `MOCK_OR_H2 + PENDING_ONLINE_EVAL`，两组共 9 个唯一问题。每臂首次核验均为 9/9，包括基线桩预置的 4 个越界样例。词面核验通过不能判定适用性。两臂输出均为测试输入，真实错误率、误拒率、Token 和毫秒收益待测。
-- 专用 H2 空表前后均为 `rule_agent_task=0`、`task_audit_events=0`，回放管线不持有数据源。真实 PG 只读会话的前后计数待实测。在线实验要求已有索引且任务、审计表为空的专用库，并通过 `SHOW transaction_read_only` 和前后计数验证。
-- 合并定向回归 38 项通过，1 项在线测试按开关跳过。生产 Prompt 保留阶段一版本。检索正文和分数未从真实库再取，合成候选仅用于回放与核验证明。此前真实记录见[重排实证](docs/engineering-ledger/evidence/online-rerank-score-gates/report.md)。本任务的版本化结论随 `STATUS.md` 与诊断测试提交。
+- `MOCK_OR_H2 + PENDING_ONLINE_EVAL + DEFERRED_NO_LIVE_ENV`，两组共 9 个唯一问题。每臂首次核验均为 9/9，包括基线桩预置的 4 个越界样例。新增离线边界单测（`offlineApplicabilityBoundariesCoverDistinctFactConditionsAndFailClosedFallbacks`）校验了 `0.75 / 0.30` 过滤后仅保留 `P1..P4`、生产 `System Prompt` 未被实验指令污染、基线越界可通过词面核验但约束桩退回 `REVIEWED_FACT_COVERAGE_GAP`、流程阳性对照未误拒，以及 `LLM_ABSTAIN`、一次重写（`UNKNOWN_SPAN_ID`）与 `FAIL_SAFE_DEGRADED` 收口。两臂输出均为离线测试桩，真实错误率、误拒率、Token 和毫秒收益为 `DEFERRED_NO_LIVE_ENV`。
+- 专用 H2 空表前后均为 `rule_agent_task=0`、`task_audit_events=0`，回放管线不持有数据源。真实 PG 只读会话的前后计数为 `DEFERRED_NO_LIVE_ENV`。在线实验要求已有索引且任务、审计表为空的专用库，并通过 `SHOW transaction_read_only` 和前后计数验证。
+- `RuleAgentApplicabilityExperimentTest` 离线测试 **2/2** 通过，1 项在线测试按开关跳过（合并定向回归 **42 通过 / 1 跳过**）。生产 Prompt 保留阶段一版本。检索正文和分数未从真实库再取，合成候选仅用于回放与核验证明。此前真实记录见[重排实证](docs/engineering-ledger/evidence/online-rerank-score-gates/report.md)。本任务的版本化结论随 `STATUS.md`、离线测试与[ADR-016](docs/engineering-ledger/adr/ADR-016-span-id-citation-backfill-and-applicability-experiment.md) 实证包提交。
 - 在仓库根目录运行以下命令生成离线对照表。
 
 ```bash

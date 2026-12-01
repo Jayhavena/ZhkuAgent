@@ -21,6 +21,7 @@
 | [ADR-013](adr/ADR-013-online-rerank-score-gates.md) | 在线重排整轮拒答与逐条截断 | 重排阈值校准 | 可覆盖默认值 0.75 / 0.30，逐条截断可关闭 | 仅保留 0.18 整轮门槛；仅使用 0.75 整轮门槛 | 校准库外快拒 1/4→4/4，关键候选保留 26/26；将逐条下限从 0.45 降至 0.30 后，Q24 已恢复重修流程引用 | `REAL_PG16 + REAL_ONLINE_API + FROZEN_SCORE_REPLAY` | [online-rerank-score-gates](evidence/online-rerank-score-gates/report.md) |
 | [ADR-014](adr/ADR-014-pipeline-deadline-and-interrupt.md) | 单轮执行硬预算与 HTTP 中断 | 执行可靠性 | 共享单调截止点 + 完整 HTTP 响应限时 + 事务 B 前关闭中断窗口 | 固定分段超时和租约轮询；独立的内外层 worker | 500ms 预算打断阻塞检索，两层许可归还；旧轮 CAS 拒绝，新轮轨迹有效 | `MOCK_OR_H2 + LOOPBACK_CONTRACT + PENDING_ONLINE_EVAL` | [pipeline-deadline](evidence/pipeline-deadline/report.md) |
 | [ADR-015](adr/ADR-015-multi-instance-lease-and-cancel.md) | 多实例租约回收与取消意图 | 任务可靠性 | 短事务批量跳锁，V27 保存取消意图并对事务 B 加栅栏 | 只读扫描再 CAS，审计表充当取消标志；外部消息队列 | PG16 8 项、离线 55 项全过。被锁候选可跳过，每条仅重试一次，无句柄取消收敛 STOPPED | `REAL_PG16 + MOCK_OR_H2 + PENDING_ONLINE_EVAL` | [multi-instance-lease-and-cancel](evidence/multi-instance-lease-and-cancel/report.md) |
+| [ADR-016](adr/ADR-016-span-id-citation-backfill-and-applicability-experiment.md) | 句段稳定 ID 服务端引文回填与适用性边界离线对照 | 引用可靠性与诊断实验 | `PassageSpanIndexer` 句段 `P<n>-S<n>` + 模型仅选 `spanIds` + 服务端回填并保留核验终检；阶段二约束暂留实验桩 | 维持模型逐字抄写或放宽核验匹配；按整条父条款粗引用并直接改生产 Prompt | 离线定向 43 项（42 通过、1 在线测试按开关跳过）：无损切分 7/7、混合管线 11/11、CLI 8/8、适用性离线 2/2（H2 `0→0`）；Q14 三次复跑、Q15/Q24 在线对照、Token/耗时与真实 PG 计数均标 `DEFERRED_NO_LIVE_ENV` | `MOCK_OR_H2 + LOOPBACK_CONTRACT + PENDING_ONLINE_EVAL + DEFERRED_NO_LIVE_ENV` | [rag-citation-backfill-and-applicability](evidence/rag-citation-backfill-and-applicability/report.md) |
 
 ## 2. 验证级别图例（Honesty Legend）
 
@@ -35,3 +36,4 @@
 | `REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281` | 在真实临时 PG16 容器挂载整本 339 页 2025 版学生手册全量 1,281 切片 + 9 条跨年级补充切片（1,242 索引向量）并运行真实百炼 API 压测 | PR 4 调优前后 32 题全量噪声对比压测与 PG16 HNSW/GIN 存储及索引计划实测 |
 | `REAL_PG16 + REAL_ONLINE_API + REAL_HTTP_E2E` | 在挂载全量 1,281 切片的真实临时 PG16 + Spring Boot `ONLINE` 受控启动模式下执行真实 HTTP 鉴权/CSRF/`RE_RETRIEVE`/前端 `v3` JS 契约/连接池零占用联调 | PR 4 端到端 HTTP 全链路验收 |
 | `PENDING_ONLINE_EVAL` | 尚未调用公网模型供应商 API，严禁填报估算分值（PR 2 原 `E5` 占位现已由 PR 3 `REAL_PG16 + REAL_ONLINE_API` 实测回填关闭） | 作为后续未接入在线实测模块的规范占位符 |
+| `DEFERRED_NO_LIVE_ENV` | 因当前执行环境无可用在线凭证（`DASHSCOPE_API_KEY` / `ZHKU_DB_PASSWORD`）或无真实 PG16 实例而明确延后的在线模型与实库验证项（严禁伪造或估算实测数字） | 免密钥离线收尾下的在线复跑、线上 Token/耗时对比与真实 PG 前后计数占位 |
