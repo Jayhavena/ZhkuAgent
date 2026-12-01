@@ -122,10 +122,9 @@
   "passage_floor_030_frozen_recheck": {
     "verification_level": [
       "FROZEN_SCORE_REPLAY",
-      "REAL_ONLINE_API",
-      "PENDING_ONLINE_EVAL"
+      "REAL_ONLINE_API"
     ],
-    "verification_note": "新一轮以历史重排原文与完整分数重放门控，生成与核验走真实在线 API；新一轮 PG16、向量和重排 API 全链路未运行。",
+    "verification_note": "冻结回放以历史重排原文与完整分数重放门控，生成与核验走真实在线 API；PG16 全链路另见 passage_floor_030_live。",
     "sample_size": {
       "calibration": 15,
       "independent": 10
@@ -203,6 +202,118 @@
         "candidate_retained": true,
         "candidate_cited": true,
         "application_details_in_answer": true
+      }
+    }
+  },
+  "passage_floor_030_live": {
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "source_revision": "4c68e7de + 工作区诊断 CLI",
+    "round_threshold": 0.75,
+    "passage_floor": 0.3,
+    "sample_size": {
+      "calibration": 15,
+      "independent": 10
+    },
+    "models": {
+      "query_embedding": "qwen3.7-text-embedding-flash",
+      "rerank": "qwen3.7-text-rerank",
+      "generation": "qwen-plus"
+    },
+    "groups": {
+      "calibration": {
+        "frozen": {
+          "ood_total": 4,
+          "ood_fast": 4,
+          "ood_final": 4,
+          "normal_total": 11,
+          "answers": 10,
+          "clarifications": 1,
+          "kept": 79,
+          "chat_calls": 10
+        },
+        "live": {
+          "ood_total": 4,
+          "ood_fast": 4,
+          "ood_final": 4,
+          "normal_total": 11,
+          "answers": 9,
+          "clarifications": 1,
+          "kept": 78,
+          "chat_calls": 12
+        },
+        "same_ordered_score_sequence": 14
+      },
+      "independent": {
+        "frozen": {
+          "ood_total": 3,
+          "ood_fast": 3,
+          "ood_final": 3,
+          "normal_total": 7,
+          "answers": 6,
+          "clarifications": 0,
+          "kept": 41,
+          "chat_calls": 6
+        },
+        "live": {
+          "ood_total": 3,
+          "ood_fast": 3,
+          "ood_final": 3,
+          "normal_total": 7,
+          "answers": 6,
+          "clarifications": 0,
+          "kept": 41,
+          "chat_calls": 6
+        },
+        "same_ordered_score_sequence": 9
+      }
+    },
+    "focus": {
+      "Q23": {
+        "top1": 0.6452626819942366,
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "chat_calls": 0
+      },
+      "Q24": {
+        "rank": 4,
+        "score": 0.3234452377344521,
+        "retained": true,
+        "cited": true,
+        "application_week": true,
+        "application_system": true
+      },
+      "Q14": {
+        "first_pass": {
+          "stage": "FAIL_SAFE_DEGRADED",
+          "retained": 8,
+          "verification_error": "QUOTE_NOT_IN_PASSAGE",
+          "rewrites": 1
+        },
+        "separate_retry": {
+          "stage": "COMPLETED_WITH_EVIDENCE",
+          "chat_calls": 1,
+          "rewrites": 0,
+          "included_in_groups": false
+        }
+      }
+    },
+    "read_only_counts": {
+      "before": {
+        "index_vectors": 1242,
+        "rule_agent_task": 0,
+        "task_audit_events": 0
+      },
+      "after": {
+        "index_vectors": 1242,
+        "rule_agent_task": 0,
+        "task_audit_events": 0
+      },
+      "after_confirmation": {
+        "index_vectors": 1242,
+        "rule_agent_task": 0,
+        "task_audit_events": 0
       }
     }
   }
