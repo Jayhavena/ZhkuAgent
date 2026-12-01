@@ -1,0 +1,23 @@
+{
+  "verification_level": ["REAL_PG16", "MOCK_OR_H2", "PENDING_ONLINE_EVAL"],
+  "sample_size": {
+    "pg16_targeted_tests": 8,
+    "offline_targeted_tests": 55,
+    "pg16_baseline_regressions": 2
+  },
+  "baseline": {
+    "commit": "f9bdf769",
+    "locked_oldest_with_batch_size_one": "TIMEOUT",
+    "cancel_lease_after_restart": "CONFLICT"
+  },
+  "candidates": {
+    "skip_locked_and_durable_cancel": {
+      "pg16_passed": 8,
+      "offline_passed": 55,
+      "locked_oldest_with_batch_size_one": "PROGRESSED_NEXT_ROW_BEFORE_UNLOCK",
+      "retry_count_per_expired_run_in_contention_case": 1,
+      "cancel_lease_after_restart": "STOPPED",
+      "cancelled_expired_run_retry_count": 0
+    }
+  }
+}

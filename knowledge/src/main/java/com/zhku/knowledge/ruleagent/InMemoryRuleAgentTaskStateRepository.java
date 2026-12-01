@@ -89,7 +89,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
             UUID runId = UUID.randomUUID();
             TaskRecord record = new TaskRecord(
                     taskId, owner, question, DbTaskStatus.QUEUED, 0L, 1L, turnId, runId,
-                    null, null, 0, maxRetries, 1, 0, 0, resolvedTrace, null,
+                    null, null, null, 0, maxRetries, 1, 0, 0, resolvedTrace, null,
                     initialConditions == null ? Map.of() : initialConditions, null, null, null, expiresAt);
             tasks.put(taskId, record);
             idempotency.put(key, new IdempotencyEntry(requestSha256, taskId, turnId, runId, 1L, expiresAt));
@@ -120,7 +120,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
             TaskRecord next = new TaskRecord(
                     row.taskId(), row.owner(), row.question(), DbTaskStatus.RUNNING,
                     row.dbVersion() + 1, row.snapshotVersion(), row.turnId(), row.runId(),
-                    row.continuationToken(), leaseExpiresAt, row.retryCount(), row.maxRetries(),
+                    row.continuationToken(), leaseExpiresAt, row.cancelRequestedAt(), row.retryCount(), row.maxRetries(),
                     row.runCount(), row.clarificationCount(), row.modelAttempts(), resolvedTrace,
                     row.failureCode(), row.conditions(), row.snapshot(), row.previousResult(),
                     row.waitingExpiresAt(), row.expiresAt());
@@ -192,10 +192,14 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                 }
                 return false;
             }
+            if (row.cancelRequestedAt() != null
+                    && !RuleAgentTaskStateRepository.isCancellationCompletion(targetStatus, snapshot, failureCode)) {
+                return false;
+            }
             TaskRecord next = new TaskRecord(
                     row.taskId(), row.owner(), row.question(), targetStatus,
                     row.dbVersion() + 1, snapshot.version(), row.turnId(), row.runId(),
-                    continuationToken, null, row.retryCount(), row.maxRetries(),
+                    continuationToken, null, null, row.retryCount(), row.maxRetries(),
                     row.runCount(), clarificationCount, totalModelAttempts, resolvedTrace,
                     failureCode, row.conditions(), snapshot, null, waitingExpiresAt, row.expiresAt());
             tasks.put(taskId, next);
@@ -296,7 +300,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
             TaskRecord next = new TaskRecord(
                     row.taskId(), row.owner(), row.question(), DbTaskStatus.QUEUED,
                     row.dbVersion() + 1, nextSnapshotVersion, nextTurnId, nextRunId,
-                    null, null, row.retryCount(), row.maxRetries(),
+                    null, null, null, row.retryCount(), row.maxRetries(),
                     row.runCount() + 1, row.clarificationCount(), row.modelAttempts(),
                     resolvedTrace, null, updatedConditions, null, previousResult, null, row.expiresAt());
             tasks.put(taskId, next);
@@ -309,42 +313,15 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
     }
 
     @Override
-    public CancelPreparation prepareCancel(
-            Owner owner,
-            UUID taskId,
-            UUID expectedRunId,
-            long expectedSnapshotVersion,
-            String idempotencyKey,
-            String requestSha256,
-            Instant now) {
-        synchronized (monitor) {
-            purgeExpired(now);
-            Accepted dup = findDuplicate(new IdempotencyKey(owner, RequestAction.CANCEL, idempotencyKey), requestSha256, now);
-            if (dup != null) {
-                return new CancelPreparation(dup, null);
-            }
-            TaskRecord row = requireOwned(owner, taskId, now);
-            if ((row.status() != DbTaskStatus.QUEUED && row.status() != DbTaskStatus.RUNNING)
-                    || row.snapshotVersion() != expectedSnapshotVersion
-                    || !row.runId().equals(expectedRunId)) {
-                throw new Failure(Code.CONFLICT);
-            }
-            return new CancelPreparation(null, row);
-        }
-    }
-
-    @Override
     public Accepted recordCancelRequest(
             Owner owner,
             UUID taskId,
             UUID runId,
-            UUID turnId,
             long snapshotVersion,
             String idempotencyKey,
             String requestSha256,
             Limits limits,
             String traceId,
-            Instant expiresAt,
             Instant now) {
         String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
         synchronized (monitor) {
@@ -354,16 +331,27 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
             if (dup != null) {
                 return dup;
             }
+            TaskRecord row = requireOwned(owner, taskId, now);
+            if ((row.status() != DbTaskStatus.QUEUED && row.status() != DbTaskStatus.RUNNING)
+                    || row.snapshotVersion() != snapshotVersion || !row.runId().equals(runId)) {
+                throw new Failure(Code.CONFLICT);
+            }
             if (idempotency.size() >= limits.maxRequestKeys()) {
                 throw new Failure(Code.CAPACITY);
             }
-            idempotency.put(key, new IdempotencyEntry(requestSha256, taskId, turnId, runId, snapshotVersion, expiresAt));
-            TaskRecord row = tasks.get(taskId);
-            if (row != null) {
+            idempotency.put(key, new IdempotencyEntry(
+                    requestSha256, taskId, row.turnId(), runId, snapshotVersion, row.expiresAt()));
+            if (row.cancelRequestedAt() == null) {
+                tasks.put(taskId, new TaskRecord(
+                        row.taskId(), row.owner(), row.question(), row.status(), row.dbVersion(), row.snapshotVersion(),
+                        row.turnId(), row.runId(), row.continuationToken(), row.leaseExpiresAt(), now,
+                        row.retryCount(), row.maxRetries(), row.runCount(), row.clarificationCount(), row.modelAttempts(),
+                        row.traceId(), row.failureCode(), row.conditions(), row.snapshot(), row.previousResult(),
+                        row.waitingExpiresAt(), row.expiresAt()));
                 appendAudit(taskId, resolvedTrace, "TASK_CANCEL_REQUESTED", row.status().name(), row.status().name(),
                         null, null, "{\"runId\":\"" + runId + "\"}", now);
             }
-            return new Accepted(taskId, turnId, runId, snapshotVersion, false);
+            return new Accepted(taskId, row.turnId(), runId, snapshotVersion, false);
         }
     }
 
@@ -399,19 +387,25 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
     public List<ReapedTask> reapExpiredLeases(Instant now, int batchLimit) {
         synchronized (monitor) {
             List<TaskRecord> candidates = tasks.values().stream()
-                    .filter(t -> t.status() == DbTaskStatus.RUNNING && t.leaseExpiresAt() != null && t.leaseExpiresAt().isBefore(now))
-                    .sorted(Comparator.comparing(TaskRecord::leaseExpiresAt))
+                    .filter(t -> (t.status() == DbTaskStatus.RUNNING
+                            && t.leaseExpiresAt() != null && t.leaseExpiresAt().isBefore(now))
+                            || (t.status() == DbTaskStatus.QUEUED && t.cancelRequestedAt() != null))
+                    .sorted(Comparator.comparing((TaskRecord t) -> t.status() != DbTaskStatus.QUEUED)
+                            .thenComparing(t -> t.status() == DbTaskStatus.QUEUED
+                                    ? t.cancelRequestedAt() : t.leaseExpiresAt())
+                            .thenComparing(TaskRecord::taskId))
                     .limit(batchLimit)
                     .toList();
             List<ReapedTask> reaped = new ArrayList<>();
             for (TaskRecord candidate : candidates) {
-                if (candidate.retryCount() < candidate.maxRetries()) {
+                boolean cancelled = candidate.cancelRequestedAt() != null;
+                if (!cancelled && candidate.retryCount() < candidate.maxRetries()) {
                     UUID nextRunId = UUID.randomUUID();
                     int nextRetry = candidate.retryCount() + 1;
                     TaskRecord next = new TaskRecord(
                             candidate.taskId(), candidate.owner(), candidate.question(), DbTaskStatus.QUEUED,
                             candidate.dbVersion() + 1, candidate.snapshotVersion(), candidate.turnId(), nextRunId,
-                            candidate.continuationToken(), null, nextRetry, candidate.maxRetries(),
+                            candidate.continuationToken(), null, null, nextRetry, candidate.maxRetries(),
                             candidate.runCount(), candidate.clarificationCount(), candidate.modelAttempts(),
                             candidate.traceId(), candidate.failureCode(), candidate.conditions(),
                             candidate.snapshot(), candidate.previousResult(), candidate.waitingExpiresAt(),
@@ -426,20 +420,25 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                             nextRunId, nextRetry, next.traceId(), next.conditions(), next.previousResult()));
                 } else {
                     long nextSnapshotVersion = candidate.snapshotVersion() + 1;
-                    TaskSnapshot failedSnapshot = JdbcRuleAgentTaskStateRepository.buildLeaseExpiredSnapshot(candidate, nextSnapshotVersion);
+                    DbTaskStatus target = cancelled ? DbTaskStatus.STOPPED : DbTaskStatus.FAILED;
+                    String failureCode = cancelled ? "CANCELLED" : "LEASE_EXPIRED_MAX_RETRIES";
+                    TaskSnapshot snapshot = JdbcRuleAgentTaskStateRepository.buildReapedSnapshot(
+                            candidate, nextSnapshotVersion, cancelled);
                     TaskRecord next = new TaskRecord(
-                            candidate.taskId(), candidate.owner(), candidate.question(), DbTaskStatus.FAILED,
+                            candidate.taskId(), candidate.owner(), candidate.question(), target,
                             candidate.dbVersion() + 1, nextSnapshotVersion, candidate.turnId(), candidate.runId(),
-                            null, null, candidate.retryCount(), candidate.maxRetries(),
+                            null, null, null, candidate.retryCount(), candidate.maxRetries(),
                             candidate.runCount(), candidate.clarificationCount(), candidate.modelAttempts(),
-                            candidate.traceId(), "LEASE_EXPIRED_MAX_RETRIES", candidate.conditions(),
-                            failedSnapshot, null, null, candidate.expiresAt());
+                            candidate.traceId(), failureCode, candidate.conditions(),
+                            snapshot, null, null, candidate.expiresAt());
                     tasks.put(candidate.taskId(), next);
-                    appendAudit(candidate.taskId(), candidate.traceId(), "LEASE_REAPED_FAILED",
-                            DbTaskStatus.RUNNING.name(), DbTaskStatus.FAILED.name(), null, null,
-                            "{\"failureCode\":\"LEASE_EXPIRED_MAX_RETRIES\"}", now);
+                    appendAudit(candidate.taskId(), candidate.traceId(),
+                            cancelled ? "TASK_STOPPED" : "LEASE_REAPED_FAILED",
+                            candidate.status().name(), target.name(), null, null,
+                            "{\"failureCode\":\"" + failureCode + "\"}", now);
                     reaped.add(new ReapedTask(
-                            candidate.taskId(), candidate.owner(), candidate.question(), ReapAction.FAILED,
+                            candidate.taskId(), candidate.owner(), candidate.question(),
+                            cancelled ? ReapAction.STOPPED : ReapAction.FAILED,
                             next.dbVersion(), nextSnapshotVersion, next.turnId(), candidate.runId(),
                             candidate.runId(), candidate.retryCount(), next.traceId(), next.conditions(), null));
                 }

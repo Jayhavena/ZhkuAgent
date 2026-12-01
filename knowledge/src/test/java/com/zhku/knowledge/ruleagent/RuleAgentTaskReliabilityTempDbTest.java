@@ -16,6 +16,7 @@ import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Ask;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Cancel;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.CreateTask;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Finish;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Message;
@@ -83,7 +84,7 @@ import static org.assertj.core.api.Assertions.*;
  * <ul>
  *   <li>H2 版本保留为无外部依赖的离线快速单测，确保任意开发机均可在零 Docker 条件下秒级回归；</li>
  *   <li>本类专用于真实 PG16 专用临时库（{@code 127.0.0.1:<非54329>/zhkuagent_rulecheck_e2e}），
- *       在迁移前先证明为空库，再通过 {@link ZhkuFlywayTestSupport#migrate} 执行完整 {@code V1}–{@code V24}，
+ *       在迁移前先证明为空库，再通过 {@link ZhkuFlywayTestSupport#migrate} 执行完整 {@code V1}–{@code V27}，
  *       用于实证 SQL 方言、唯一约束 {@code 23505}、连接释放与僵尸租约回收 CAS 在真实 PG16 上的行为。</li>
  * </ul>
  */
@@ -148,7 +149,7 @@ class RuleAgentTaskReliabilityTempDbTest {
         dataSource = new HikariDataSource(hikari);
         jdbc = new JdbcTemplate(dataSource);
 
-        // 先证明专用临时库为空，再执行完整 V1-V24 迁移，避免复用脏库掩盖增量 DDL/索引缺陷。
+        // 先证明专用临时库为空，再执行完整 V1-V27 迁移，避免复用脏库掩盖增量 DDL/索引缺陷。
         Integer preMigrationTables = jdbc.queryForObject(
                 "SELECT count(*) FROM information_schema.tables "
                         + "WHERE table_schema NOT IN ('pg_catalog','information_schema')",
@@ -171,7 +172,7 @@ class RuleAgentTaskReliabilityTempDbTest {
     void setUp() {
         clockNow.set(Instant.parse("2026-11-27T08:00:00Z"));
         owner = new Owner(UUID.randomUUID(), UUID.randomUUID());
-        // 仅清理 P0 三张表，保留 V1-V24 迁移结构与 flyway_schema_history 以隔离各用例数据。
+        // 仅清理 P0 三张表，保留 V1-V27 迁移结构与 flyway_schema_history 以隔离各用例数据。
         jdbc.update("DELETE FROM task_audit_events");
         jdbc.update("DELETE FROM rule_agent_task_idempotency");
         jdbc.update("DELETE FROM rule_agent_task");
@@ -190,7 +191,7 @@ class RuleAgentTaskReliabilityTempDbTest {
     }
 
     @Test
-    void fullV1ToV24FlywayMigrationCreatesReliabilitySchemaOnPostgres16() {
+    void fullV1ToV27FlywayMigrationCreatesReliabilitySchemaOnPostgres16() {
         Integer v24Applied = jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE version = '24' AND success = TRUE",
                 Integer.class);
@@ -201,10 +202,15 @@ class RuleAgentTaskReliabilityTempDbTest {
                 Integer.class);
         assertThat(v26Applied).as("Flyway V26 必须在 PG16 上成功落盘").isEqualTo(1);
 
+        Integer v27Applied = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version = '27' AND success = TRUE",
+                Integer.class);
+        assertThat(v27Applied).isEqualTo(1);
+
         Integer versionedCount = jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE version IS NOT NULL AND success = TRUE",
                 Integer.class);
-        assertThat(versionedCount).as("完整 V1-V26 版本化迁移记录应全部成功").isGreaterThanOrEqualTo(22);
+        assertThat(versionedCount).as("完整 V1-V27 版本化迁移记录应全部成功").isGreaterThanOrEqualTo(22);
 
         List<String> tables = jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables "
@@ -239,6 +245,7 @@ class RuleAgentTaskReliabilityTempDbTest {
                 String.class);
         assertThat(indexes).containsAll(List.of(
                 "idx_rule_agent_task_reaper",
+                "idx_rule_agent_task_queued_cancel",
                 "idx_rule_agent_task_owner",
                 "idx_rule_agent_task_idem_expires",
                 "idx_task_audit_events_task_created",
@@ -855,6 +862,91 @@ class RuleAgentTaskReliabilityTempDbTest {
             assertThat(exhaustedEvents.getFirst().fromStatus()).isEqualTo("RUNNING");
             assertThat(exhaustedEvents.getFirst().toStatus()).isEqualTo("FAILED");
         }
+    }
+
+    @Test
+    void expiredRunCanBeCancelledAfterRestartOnPostgres16() throws Exception {
+        Instant now = clock.instant();
+        UUID taskId = createExpiredLease(now.minusSeconds(60));
+        var original = repository.findTask(owner, taskId, now);
+        var request = new Cancel(original.runId(), original.snapshotVersion(), UUID.randomUUID());
+        var restartedRepository = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+
+        try (var restarted = new RuleAgentTaskStore(executor,
+                (actor, task) -> { throw new AssertionError("取消后不能重试"); },
+                clock, RuleAgentTaskStore.DEFAULT_LIMITS, restartedRepository, ReliabilityConfig.defaults());
+             var reaper = new RuleAgentLeaseReaper(restarted, false, 0)) {
+            assertThat(restarted.cancel(owner, taskId, request).duplicate()).isFalse();
+            assertThat(restarted.snapshot(owner, taskId).runState()).isEqualTo(AgentRunState.STOP_REQUESTED);
+            assertThat(reaper.reapOnce().total()).isEqualTo(1);
+            assertThat(reaper.reapOnce().total()).isZero();
+            assertThat(restarted.cancel(owner, taskId, request).duplicate()).isTrue();
+            assertThat(repository.findTask(owner, taskId, now).retryCount()).isZero();
+
+            var stopped = restarted.snapshot(owner, taskId);
+            assertThat(stopped.taskStatus()).isEqualTo(TaskStatus.STOPPED);
+            assertThat(stopped.runState()).isEqualTo(AgentRunState.CANCELLED);
+            assertThat(RuleAgentJson.readSnapshot(new ObjectMapper().writeValueAsString(stopped))).isEqualTo(stopped);
+            assertThat(restarted.auditEvents(taskId)).extracting(AuditEvent::eventType)
+                    .containsExactly("TASK_CREATED", "TASK_CLAIMED", "TASK_CANCEL_REQUESTED", "TASK_STOPPED");
+        }
+    }
+
+    @Test
+    void concurrentReapersSkipLockedOldestLeaseAndRetryEachTaskOnlyOnce() throws Exception {
+        Instant now = clock.instant();
+        var oldest = createExpiredLease(now.minusSeconds(60));
+        var next = createExpiredLease(now.minusSeconds(45));
+        var secondRepository = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+        try (var lockConnection = dataSource.getConnection();
+             var sweepers = Executors.newFixedThreadPool(2)) {
+            lockConnection.setAutoCommit(false);
+            try {
+                // 固定最早候选的锁状态，避免依赖线程调度概率。两个回收器必须在解锁前处理下一条。
+                try (var statement = lockConnection.prepareStatement(
+                        "SELECT task_id FROM rule_agent_task WHERE task_id = ? FOR UPDATE")) {
+                    statement.setObject(1, oldest);
+                    try (var rows = statement.executeQuery()) {
+                        assertThat(rows.next()).isTrue();
+                    }
+                }
+                var start = new CountDownLatch(1);
+                var first = sweepers.submit(() -> {
+                    start.await();
+                    return repository.reapExpiredLeases(now, 1);
+                });
+                var second = sweepers.submit(() -> {
+                    start.await();
+                    return secondRepository.reapExpiredLeases(now, 1);
+                });
+                start.countDown();
+                var claimed = new ArrayList<>(first.get(5, TimeUnit.SECONDS));
+                claimed.addAll(second.get(5, TimeUnit.SECONDS));
+                assertThat(claimed).extracting(RuleAgentTaskStateRepository.ReapedTask::taskId).containsExactly(next);
+            } finally {
+                lockConnection.rollback();
+            }
+        }
+
+        assertThat(secondRepository.reapExpiredLeases(now, 1))
+                .extracting(RuleAgentTaskStateRepository.ReapedTask::taskId).containsExactly(oldest);
+        assertThat(repository.reapExpiredLeases(now, 1)).isEmpty();
+        for (var id : List.of(oldest, next)) {
+            var task = repository.findTask(owner, id, now);
+            assertThat(task.status()).isEqualTo(DbTaskStatus.QUEUED);
+            assertThat(task.retryCount()).isEqualTo(1);
+            assertThat(repository.listAuditEvents(id)).extracting(AuditEvent::eventType)
+                    .containsExactly("TASK_CREATED", "TASK_CLAIMED", "LEASE_REAPED_RETRY");
+        }
+    }
+
+    private UUID createExpiredLease(Instant claimedAt) {
+        var created = repository.createTask(owner, "租约竞争测试？", UUID.randomUUID().toString(), "0".repeat(64),
+                Map.of(), clock.instant().plusSeconds(300), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-expired", claimedAt).createdTask();
+        assertThat(repository.claimForExecution(created.taskId(), created.runId(), created.dbVersion(),
+                Duration.ofSeconds(30), claimedAt, "trace-expired")).isPresent();
+        return created.taskId();
     }
 
     private TaskSnapshot awaitStatus(

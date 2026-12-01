@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Clarification;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.RequestAction;
@@ -59,7 +60,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
     private static final String TASK_COLUMNS = """
             task_id, owner_actor_id, owner_session_nonce, question, status, version, snapshot_version,
-            turn_id, run_id, continuation_token, lease_expires_at, retry_count, max_retries,
+            turn_id, run_id, continuation_token, lease_expires_at, cancel_requested_at, retry_count, max_retries,
             run_count, clarification_count, model_attempts, trace_id, failure_code,
             conditions_json, snapshot_json, previous_result_json, waiting_expires_at, expires_at
             """;
@@ -157,7 +158,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
                 TaskRecord record = new TaskRecord(
                         taskId, owner, question, DbTaskStatus.QUEUED, 0L, 1L, turnId, runId,
-                        null, null, 0, maxRetries, 1, 0, 0, resolvedTrace, null,
+                        null, null, null, 0, maxRetries, 1, 0, 0, resolvedTrace, null,
                         initialConditions == null ? Map.of() : initialConditions, null, null, null, expiresAt);
                 return new CreateOutcome(new Accepted(taskId, turnId, runId, 1L, false), record);
             });
@@ -344,6 +345,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                         failure_code = ?,
                         snapshot_json = ?,
                         previous_result_json = NULL,
+                        cancel_requested_at = NULL,
                         trace_id = ?,
                         finished_at = ?,
                         final_coverage = ?,
@@ -353,6 +355,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                       AND run_id = ?
                       AND status = 'RUNNING'
                       AND version = ?
+                      AND (cancel_requested_at IS NULL OR ?)
                     """, ps -> {
                 ps.setString(1, targetStatus.name());
                 ps.setLong(2, snapshot.version());
@@ -389,6 +392,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 ps.setObject(13, taskId);
                 ps.setObject(14, expectedRunId);
                 ps.setLong(15, claimedDbVersion);
+                ps.setBoolean(16, RuleAgentTaskStateRepository.isCancellationCompletion(targetStatus, snapshot, failureCode));
             });
 
             if (updated == 1) {
@@ -429,9 +433,14 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 return Boolean.TRUE;
             }
 
-            LOG.warn("CAS 写回未命中，安全丢弃迟到结果: taskId={}, runId={}, claimedDbVersion={}, targetStatus={}",
-                    taskId, expectedRunId, claimedDbVersion, targetStatus);
             loadById(taskId).ifPresent(current -> {
+                if (current.status() == DbTaskStatus.RUNNING && current.runId().equals(expectedRunId)
+                        && current.dbVersion() == claimedDbVersion && current.cancelRequestedAt() != null) {
+                    // 当前运行仍可提交取消终态。调用方按取消语义收尾，保留真实的迟到写回审计。
+                    return;
+                }
+                LOG.warn("CAS 写回未命中，安全丢弃迟到结果: taskId={}, runId={}, claimedDbVersion={}, targetStatus={}",
+                        taskId, expectedRunId, claimedDbVersion, targetStatus);
                 UUID staleTurnId = auditTurnId != null ? auditTurnId : current.turnId();
                 insertAuditEvent(
                         taskId,
@@ -478,7 +487,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             if (duplicate.isPresent()) {
                 return new ClarificationPreparation(duplicate.get(), null, null, null);
             }
-            TaskRecord row = loadOwned(owner, taskId, now);
+            TaskRecord row = loadOwned(owner, taskId, now, false);
             if (row.status() != DbTaskStatus.WAITING_USER
                     || row.snapshotVersion() != expectedSnapshotVersion
                     || !Objects.equals(row.continuationToken(), continuationToken)
@@ -611,57 +620,22 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
     }
 
     @Override
-    public CancelPreparation prepareCancel(
-            Owner owner,
-            UUID taskId,
-            UUID expectedRunId,
-            long expectedSnapshotVersion,
-            String idempotencyKey,
-            String requestSha256,
-            Instant now) {
-        Objects.requireNonNull(owner);
-        Objects.requireNonNull(taskId);
-        Objects.requireNonNull(expectedRunId);
-        Objects.requireNonNull(idempotencyKey);
-        Objects.requireNonNull(requestSha256);
-        Objects.requireNonNull(now);
-
-        return readTx.execute(status -> {
-            Optional<Accepted> duplicate = findIdempotency(owner, RequestAction.CANCEL, idempotencyKey, requestSha256, now);
-            if (duplicate.isPresent()) {
-                return new CancelPreparation(duplicate.get(), null);
-            }
-            TaskRecord row = loadOwned(owner, taskId, now);
-            if ((row.status() != DbTaskStatus.QUEUED && row.status() != DbTaskStatus.RUNNING)
-                    || row.snapshotVersion() != expectedSnapshotVersion
-                    || !row.runId().equals(expectedRunId)) {
-                throw new Failure(Code.CONFLICT);
-            }
-            return new CancelPreparation(null, row);
-        });
-    }
-
-    @Override
     public Accepted recordCancelRequest(
             Owner owner,
             UUID taskId,
             UUID runId,
-            UUID turnId,
             long snapshotVersion,
             String idempotencyKey,
             String requestSha256,
             Limits limits,
             String traceId,
-            Instant expiresAt,
             Instant now) {
         Objects.requireNonNull(owner);
         Objects.requireNonNull(taskId);
         Objects.requireNonNull(runId);
-        Objects.requireNonNull(turnId);
         Objects.requireNonNull(idempotencyKey);
         Objects.requireNonNull(requestSha256);
         Objects.requireNonNull(limits);
-        Objects.requireNonNull(expiresAt);
         Objects.requireNonNull(now);
         String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
 
@@ -672,25 +646,30 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 if (duplicate.isPresent()) {
                     return duplicate.get();
                 }
+                // 同一任务的取消、事务 B 和租约回收都在这行排序，避免先通知线程后落库失败。
+                TaskRecord row = loadOwned(owner, taskId, now, true);
+                duplicate = findIdempotency(owner, RequestAction.CANCEL, idempotencyKey, requestSha256, now);
+                if (duplicate.isPresent()) {
+                    return duplicate.get();
+                }
+                if ((row.status() != DbTaskStatus.QUEUED && row.status() != DbTaskStatus.RUNNING)
+                        || row.snapshotVersion() != snapshotVersion || !row.runId().equals(runId)) {
+                    throw new Failure(Code.CONFLICT);
+                }
                 checkIdempotencyCapacity(limits, now);
                 insertIdempotency(owner, RequestAction.CANCEL, idempotencyKey, requestSha256,
-                        taskId, turnId, runId, snapshotVersion, resolvedTrace, expiresAt, now);
-                loadById(taskId).ifPresent(row -> insertAuditEvent(
-                        taskId,
-                        turnId,
-                        runId,
-                        resolvedTrace,
-                        "TASK_CANCEL_REQUESTED",
-                        row.status().name(),
-                        row.status().name(),
-                        null,
-                        null,
-                        writeJson(Map.of(
-                                "turnId", turnId.toString(),
-                                "runId", runId.toString(),
-                                "snapshotVersion", snapshotVersion)),
-                        now));
-                return new Accepted(taskId, turnId, runId, snapshotVersion, false);
+                        taskId, row.turnId(), runId, snapshotVersion, resolvedTrace, row.expiresAt(), now);
+                if (row.cancelRequestedAt() == null) {
+                    // 意图不改变运行身份或版本，原执行者仍可用现有 CAS 提交 STOPPED。
+                    jdbc.update("UPDATE rule_agent_task SET cancel_requested_at = ? WHERE task_id = ?",
+                            Timestamp.from(now), taskId);
+                    insertAuditEvent(
+                            taskId, row.turnId(), runId, resolvedTrace, "TASK_CANCEL_REQUESTED",
+                            row.status().name(), row.status().name(), null, null,
+                            writeJson(Map.of("turnId", row.turnId().toString(),
+                                    "runId", runId.toString(), "snapshotVersion", snapshotVersion)), now);
+                }
+                return new Accepted(taskId, row.turnId(), runId, snapshotVersion, false);
             });
             if (created != null) {
                 return created;
@@ -711,7 +690,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         Objects.requireNonNull(owner);
         Objects.requireNonNull(taskId);
         Objects.requireNonNull(now);
-        return readTx.execute(status -> loadOwned(owner, taskId, now));
+        return readTx.execute(status -> loadOwned(owner, taskId, now, false));
     }
 
     @Override
@@ -760,29 +739,29 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         if (batchLimit < 1) {
             throw new IllegalArgumentException("batchLimit 必须大于 0");
         }
-        List<TaskRecord> expired = readTx.execute(status -> jdbc.query(
-                "SELECT " + TASK_COLUMNS + """
-                        FROM rule_agent_task
-                        WHERE status = 'RUNNING'
-                          AND lease_expires_at IS NOT NULL
-                          AND lease_expires_at < ?
-                        ORDER BY lease_expires_at ASC
-                        LIMIT ?
-                        """,
-                this::mapTaskRow,
-                Timestamp.from(now), batchLimit));
-        if (expired == null || expired.isEmpty()) {
-            return List.of();
-        }
-
-        List<ReapedTask> reaped = new ArrayList<>();
-        for (TaskRecord candidate : expired) {
-            ReapedTask result = writeTx.execute(status -> reapSingle(candidate, now));
-            if (result != null) {
-                reaped.add(result);
+        return writeTx.execute(status -> {
+            // PG16 与测试使用的 H2 2.3 均支持此语法。取锁和状态推进同事务，重派在提交后执行。
+            List<TaskRecord> candidates = jdbc.query(
+                    "SELECT " + TASK_COLUMNS + """
+                            FROM rule_agent_task
+                            WHERE status = 'QUEUED' AND cancel_requested_at IS NOT NULL
+                            ORDER BY cancel_requested_at, task_id
+                            LIMIT ? FOR UPDATE SKIP LOCKED
+                            """,
+                    this::mapTaskRow, batchLimit);
+            int remaining = batchLimit - candidates.size();
+            if (remaining > 0) {
+                candidates.addAll(jdbc.query(
+                        "SELECT " + TASK_COLUMNS + """
+                                FROM rule_agent_task
+                                WHERE status = 'RUNNING' AND lease_expires_at < ?
+                                ORDER BY lease_expires_at, task_id
+                                LIMIT ? FOR UPDATE SKIP LOCKED
+                                """,
+                        this::mapTaskRow, Timestamp.from(now), remaining));
             }
-        }
-        return List.copyOf(reaped);
+            return candidates.stream().map(candidate -> reapSingle(candidate, now)).toList();
+        });
     }
 
     @Override
@@ -814,10 +793,11 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
     }
 
     private ReapedTask reapSingle(TaskRecord candidate, Instant now) {
-        if (candidate.retryCount() < candidate.maxRetries()) {
+        boolean cancelled = candidate.cancelRequestedAt() != null;
+        if (!cancelled && candidate.retryCount() < candidate.maxRetries()) {
             UUID nextRunId = UUID.randomUUID();
             int nextRetry = candidate.retryCount() + 1;
-            int updated = jdbc.update("""
+            jdbc.update("""
                     UPDATE rule_agent_task
                     SET status = 'QUEUED',
                         lease_expires_at = NULL,
@@ -826,15 +806,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                         version = version + 1,
                         updated_at = ?
                     WHERE task_id = ?
-                      AND status = 'RUNNING'
-                      AND version = ?
-                      AND lease_expires_at < ?
                     """,
-                    nextRetry, nextRunId, Timestamp.from(now),
-                    candidate.taskId(), candidate.dbVersion(), Timestamp.from(now));
-            if (updated != 1) {
-                return null;
-            }
+                    nextRetry, nextRunId, Timestamp.from(now), candidate.taskId());
             long nextDbVersion = candidate.dbVersion() + 1;
             insertAuditEvent(
                     candidate.taskId(),
@@ -870,14 +843,16 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         }
 
         long nextSnapshotVersion = candidate.snapshotVersion() + 1;
-        TaskSnapshot failedSnapshot = buildLeaseExpiredSnapshot(candidate, nextSnapshotVersion);
-        String snapshotJson = writeJson(failedSnapshot);
+        DbTaskStatus terminalStatus = cancelled ? DbTaskStatus.STOPPED : DbTaskStatus.FAILED;
+        String failureCode = cancelled ? "CANCELLED" : "LEASE_EXPIRED_MAX_RETRIES";
+        TaskSnapshot snapshot = buildReapedSnapshot(candidate, nextSnapshotVersion, cancelled);
         Timestamp nowTs = Timestamp.from(now);
-        int updated = jdbc.update("""
+        jdbc.update("""
                 UPDATE rule_agent_task
-                SET status = 'FAILED',
+                SET status = ?,
                     lease_expires_at = NULL,
-                    failure_code = 'LEASE_EXPIRED_MAX_RETRIES',
+                    cancel_requested_at = NULL,
+                    failure_code = ?,
                     snapshot_version = ?,
                     snapshot_json = ?,
                     previous_result_json = NULL,
@@ -886,29 +861,23 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                     version = version + 1,
                     updated_at = ?
                 WHERE task_id = ?
-                  AND status = 'RUNNING'
-                  AND version = ?
-                  AND lease_expires_at < ?
                 """,
-                nextSnapshotVersion, snapshotJson, nowTs, nowTs,
-                candidate.taskId(), candidate.dbVersion(), nowTs);
-        if (updated != 1) {
-            return null;
-        }
+                terminalStatus.name(), failureCode, nextSnapshotVersion, writeJson(snapshot), nowTs, nowTs,
+                candidate.taskId());
         insertAuditEvent(
                 candidate.taskId(),
                 candidate.turnId(),
                 candidate.runId(),
                 candidate.traceId(),
-                "LEASE_REAPED_FAILED",
-                DbTaskStatus.RUNNING.name(),
-                DbTaskStatus.FAILED.name(),
+                cancelled ? "TASK_STOPPED" : "LEASE_REAPED_FAILED",
+                candidate.status().name(),
+                terminalStatus.name(),
                 null,
                 null,
                 writeJson(Map.of(
                         "turnId", candidate.turnId().toString(),
                         "runId", candidate.runId().toString(),
-                        "failureCode", "LEASE_EXPIRED_MAX_RETRIES",
+                        "failureCode", failureCode,
                         "coverage", "NONE",
                         "retryCount", candidate.retryCount(),
                         "maxRetries", candidate.maxRetries())),
@@ -917,7 +886,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 candidate.taskId(),
                 candidate.owner(),
                 candidate.question(),
-                ReapAction.FAILED,
+                cancelled ? ReapAction.STOPPED : ReapAction.FAILED,
                 candidate.dbVersion() + 1,
                 nextSnapshotVersion,
                 candidate.turnId(),
@@ -929,12 +898,12 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 null);
     }
 
-    static TaskSnapshot buildLeaseExpiredSnapshot(TaskRecord candidate, long snapshotVersion) {
+    static TaskSnapshot buildReapedSnapshot(TaskRecord candidate, long snapshotVersion, boolean cancelled) {
         var issue = new RuleAgentContract.Issue(
-                "lease-expired",
+                cancelled ? "cancelled" : "lease-expired",
                 RuleAgentContract.IssueKind.PROCESSING_FAILURE,
-                RuleAgentContract.ReasonCode.TASK_EXECUTION_UNAVAILABLE,
-                "任务执行租约超时且已达到最大重试次数（LEASE_EXPIRED_MAX_RETRIES）。",
+                cancelled ? RuleAgentContract.ReasonCode.CANCELLED : RuleAgentContract.ReasonCode.TASK_EXECUTION_UNAVAILABLE,
+                cancelled ? "本轮已停止，未完成的部分不作结论。" : "任务执行租约超时且已达到最大重试次数（LEASE_EXPIRED_MAX_RETRIES）。",
                 "请查询任务状态后重新发起查证。");
         var questions = RuleAgentTaskStore.splitQuestions(candidate.question());
         var items = questions.stream()
@@ -963,8 +932,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 candidate.turnId(),
                 candidate.runId(),
                 snapshotVersion,
-                RuleAgentContract.TaskStatus.FAILED,
-                com.zhku.agent.agent.runtime.AgentRunState.FAILED,
+                cancelled ? RuleAgentContract.TaskStatus.STOPPED : RuleAgentContract.TaskStatus.FAILED,
+                cancelled ? AgentRunState.CANCELLED : AgentRunState.FAILED,
                 true,
                 envelope,
                 null,
@@ -1111,11 +1080,16 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         });
     }
 
-    private TaskRecord loadOwned(Owner owner, UUID taskId, Instant now) {
-        TaskRecord row = loadById(taskId).orElseThrow(() -> new Failure(Code.NOT_AVAILABLE));
-        if (!row.owner().equals(owner)) {
+    private TaskRecord loadOwned(Owner owner, UUID taskId, Instant now, boolean lock) {
+        List<TaskRecord> owned = jdbc.query("SELECT " + TASK_COLUMNS + """
+                FROM rule_agent_task
+                WHERE task_id = ? AND owner_actor_id = ? AND owner_session_nonce = ?
+                """ + (lock ? " FOR UPDATE" : ""), this::mapTaskRow,
+                taskId, owner.actorId(), owner.sessionNonce());
+        if (owned.isEmpty()) {
             throw new Failure(Code.NOT_AVAILABLE);
         }
+        TaskRecord row = owned.getFirst();
         if (!now.isBefore(row.expiresAt())) {
             throw new Failure(Code.EXPIRED);
         }
@@ -1136,6 +1110,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 rs.getObject("owner_actor_id", UUID.class),
                 rs.getObject("owner_session_nonce", UUID.class));
         Timestamp leaseTs = rs.getTimestamp("lease_expires_at");
+        Timestamp cancelTs = rs.getTimestamp("cancel_requested_at");
         Timestamp waitingTs = rs.getTimestamp("waiting_expires_at");
         Map<String, String> conditions = readJson(rs.getString("conditions_json"), STRING_MAP_TYPE);
         TaskSnapshot snapshot = readJson(rs.getString("snapshot_json"), TaskSnapshot.class);
@@ -1151,6 +1126,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 rs.getObject("run_id", UUID.class),
                 rs.getObject("continuation_token", UUID.class),
                 leaseTs == null ? null : leaseTs.toInstant(),
+                cancelTs == null ? null : cancelTs.toInstant(),
                 rs.getInt("retry_count"),
                 rs.getInt("max_retries"),
                 rs.getInt("run_count"),
