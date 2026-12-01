@@ -20,10 +20,10 @@ watch(() => props.password, value => { if (!value) visible.value = false })
       <UiNotice v-if="authChecking" class="mt-2">正在核对登录状态…</UiNotice>
       <form class="login-form" @submit.prevent="$emit('login')">
         <label for="username">账号</label>
-        <UiInput id="username" v-model="usernameModel" name="username" autocomplete="username" required maxlength="32" placeholder="输入账号" data-testid="username" :disabled="authChecking || loginBusy || identityBusy" />
+        <UiInput id="username" v-model="usernameModel" class="text-[16px]" name="username" autocomplete="username" required maxlength="32" placeholder="输入账号" data-testid="username" :disabled="authChecking || loginBusy || identityBusy" />
         <label for="password">密码</label>
         <div class="password-field">
-          <UiInput id="password" name="password" :model-value="password" @update:model-value="$emit('update:password', $event)"
+          <UiInput id="password" name="password" class="text-[16px]" :model-value="password" @update:model-value="$emit('update:password', $event)"
             :type="visible ? 'text' : 'password'" autocomplete="current-password" minlength="16" maxlength="64" required
             :disabled="authChecking || loginBusy || identityBusy" aria-describedby="password-hint login-feedback" />
           <UiButton variant="ghost" size="icon" :disabled="authChecking || loginBusy || identityBusy"

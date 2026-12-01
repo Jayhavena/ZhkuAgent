@@ -152,7 +152,7 @@ test('conversation keeps composer in a bottom dock and scrolls only the answer a
   const withoutCondition = structuredClone(waitingSnapshot)
   for (const item of withoutCondition.result.items) item.clarification = []
   const fallback = await render(withoutCondition)
-  assert.match(fallback, /<textarea[^>]*id="question-next"[^>]*disabled/)
+  assert.match(fallback, /<textarea[^>]*id="question-next"[^>]*\sdisabled(?:=""|\s|>)/)
   assert.match(fallback, /需要补充条件/)
 })
 
@@ -234,7 +234,7 @@ test('condition strip keeps first-seen distinct condition sets including the tit
   const html = await render(snapshot)
   const bar = html.match(/<div[^>]*data-testid="answer-conditions"[^>]*>[\s\S]*?<\/div>/)?.[0]
   assert.ok(bar)
-  const tags = [...bar.matchAll(/data-testid="condition-tag">([^<]+)</g)].map(match => match[1])
+  const tags = [...bar.replace(/<!--.*?-->/g, '').matchAll(/data-testid="condition-tag">([^<]+)</g)].map(match => match[1])
   assert.deepEqual(tags, [
     '课程类型：公共选修课；年级：2025',
     '课程类型：专业选修课；年级：2025'
@@ -260,10 +260,12 @@ test('clarification renders its confirm action inside the scrolling message area
   const html = await render(data.snapshots.find(x => x.name === 'partial-and-clarification').value)
   const scroller = html.indexOf('class="conversation-scroll"')
   const form = html.indexOf('class="clarification-form"')
-  const confirm = html.search(/<button[^>]*disabled[^>]*>确认并继续<\/button>/)
+  const confirm = html.search(/<button[^>]*data-testid="submit-clarification"[^>]*\sdisabled(?:=""|(?=\s|>))[^>]*>(?:<svg[\s\S]*?<\/svg>)?\s*确认并继续\s*<\/button>/)
   assert.ok(scroller > -1, '缺少消息滚动区')
   assert.ok(form > scroller, '澄清面板应位于消息滚动区内')
   assert.ok(confirm > form, '未选择条件时确认按钮应存在且禁用，并位于澄清面板内')
+  assert.match(html, /class="clarification-radio-input"[^>]*type="radio"/)
+  assert.match(html, /class="clarification-radio-ring"/)
 })
 
 test('stuck receipt offers an explicit stop-waiting exit beside query-original', async () => {
@@ -275,7 +277,7 @@ test('stuck receipt offers an explicit stop-waiting exit beside query-original',
 test('abandoned receipt keeps a read-only query entry and no longer blocks the composer', async () => {
   const html = await render(null, { role: 'USER' }, { abandonedRequest: { action: 'CREATE', clientRequestId: 'k1' }, question: '原始问题', error: '已停止等待' })
   assert.match(html, /查询原请求/)
-  assert.doesNotMatch(html, /<textarea[^>]*disabled/)
+  assert.doesNotMatch(html, /<textarea[^>]*\sdisabled(?:=""|\s|>)/)
 })
 
 test('evidence-change recheck offers the preserved question in conversation', async () => {
@@ -288,7 +290,7 @@ test('withdraw-to-home still explains recheck and keeps the composer enabled', a
   // refresh 资格撤回（reset 后回首页）：警示保留、输入框可用；原问题文本由会话内面板路径保留。
   const html = await render(null, { role: 'USER' }, { evidenceUnavailable: true, lastQuestion: '原始问题', question: '', ticket: null, error: '任务或依据已过期或不可访问，旧结果已撤回，请重新查证。' })
   assert.match(html, /请重新查证/)
-  assert.doesNotMatch(html, /<textarea[^>]*disabled/)
+  assert.doesNotMatch(html, /<textarea[^>]*\sdisabled(?:=""|\s|>)/)
 })
 
 const { default: OriginalPanel } = await server.ssrLoadModule('/src/components/rule-check/RuleOriginal.vue')
@@ -499,4 +501,42 @@ test('UI popover SSR uses a single native trigger with controlled ARIA state', a
     assert.match(html, new RegExp(`<button[^>]*id="popover-trigger"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="${open}"[^>]*>打开详情</button>`))
     assert.doesNotMatch(html, /仅在客户端挂载浮层/)
   }
+})
+
+test('workbench, composer and original panel use Lucide SVG icons, native disclosures and unified login input sizing', async () => {
+  const loginHtml = await render(null, null)
+  assert.match(loginHtml, /<input[^>]*id="username"[^>]*text-\[16px\]/)
+  assert.match(loginHtml, /<input[^>]*id="password"[^>]*text-\[16px\]/)
+
+  const homeHtml = await render(null, { role: 'USER' }, { question: '' })
+  assert.match(homeHtml, /data-testid="submit-question"[^>]*><svg[^>]*lucide-arrow-up/)
+  assert.doesNotMatch(homeHtml, />↑</)
+
+  const snapshot = data.snapshots.find(row => row.name === 'complete').value
+  const safeOriginal = {
+    title: '学生手册（2025版）',
+    revision: '2025.9.2',
+    sourceLocator: '第三章 第十二条',
+    sectionTitle: '选课要求',
+    pageNumberKind: 'RECORDED_SOURCE_PAGE',
+    recordedPageNumber: 12,
+    contextText: '前文合成原文后文',
+    contextStartInclusive: 0,
+    quoteStartInclusive: 2,
+    quoteEndExclusive: 6,
+    safeSourceUrl: 'https://rules.zhku.edu.cn/manual.pdf',
+    unknownItems: ['页码映射待核实']
+  }
+  const fullHtml = await render(snapshot, { role: 'USER' }, {
+    originalToken: snapshot.result.evidence[0].originalToken,
+    original: safeOriginal
+  })
+  assert.match(fullHtml, /<details[^>]*data-testid="fold-evidence"[^>]*><summary/)
+  assert.match(fullHtml, /<details[^>]*data-testid="evidence-audit"[^>]*><summary/)
+  assert.match(fullHtml, /<details[^>]*data-testid="original-notes"[^>]*><summary/)
+  assert.match(fullHtml, /data-testid="open-original"[^>]*>在原文中定位<svg[^>]*lucide-arrow-up-right/)
+  assert.match(fullHtml, /data-testid="close-original"[^>]*><svg[^>]*lucide-x/)
+  assert.match(fullHtml, /data-testid="original-link"[^>]*><svg[^>]*lucide-external-link/)
+  assert.match(fullHtml, /data-testid="submit-next"[^>]*><svg[^>]*lucide-arrow-up/)
+  assert.doesNotMatch(fullHtml, /[↑↗⌄]/)
 })

@@ -6,6 +6,8 @@ import RuleWelcome from '../components/rule-check/RuleWelcome.vue'
 import RuleComposer from '../components/rule-check/RuleComposer.vue'
 import RuleAnswer from '../components/rule-check/RuleAnswer.vue'
 import RuleOriginal from '../components/rule-check/RuleOriginal.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
+import UiNotice from '../components/ui/UiNotice.vue'
 import { ruleTaskClient } from '../api/rule-task.js'
 import { ruleCheckSession } from '../state/rule-check-session.js'
 import { createRuleTaskWorkflow } from '../state/rule-task-workflow.js'
@@ -349,21 +351,21 @@ watch(
   <main ref="appEl" class="rule-app za-shell" :class="{ 'rule-app--conversation': hasConversation && student }">
     <RuleHeader :actor="session.state.actor" :identity-busy="session.state.identityBusy" :can-ask-new="hasConversation && student" :new-question-disabled="authChecking || state.busy || !!state.pending || active" :recent-tasks="student ? state.recent : []" :recent-disabled="state.busy || !!state.pending || active || session.state.identityBusy" @resume="flow.resume" @logout="logout" @new-question="newQuestion" />
 
-    <p v-if="student && state.error && !hasConversation" class="inline-status-notice" role="alert">{{ state.error }}</p>
-    <p v-if="student && modeError" class="inline-status-notice" role="status">{{ modeError }}</p>
+    <UiNotice v-if="student && state.error && !hasConversation" as="p" class="shell-notice" variant="danger" role="alert">{{ state.error }}</UiNotice>
+    <UiNotice v-if="student && modeError" as="p" class="shell-notice" variant="warn" role="status">{{ modeError }}</UiNotice>
 
-    <p v-if="httpFixture" class="inline-status-notice" role="note" data-testid="http-fixture-notice">
+    <UiNotice v-if="httpFixture" as="p" class="shell-notice" variant="info" role="status" data-testid="http-fixture-notice">
       本机 HTTP FIXTURE 验收：身份、规则和答案均为合成测试数据，模型调用为零；不代表真实在线问答能力。
-    </p>
-    <p v-if="simulated" class="inline-status-notice" role="note">
+    </UiNotice>
+    <UiNotice v-if="simulated" as="p" class="shell-notice" variant="info" role="status">
       工程模拟：仅支持下方固定问题，不调用在线模型。示例：我这门选修课没过，能不能重修？可补充公共选修课或专业选修课；仅验证历史资料的查证流程。
-    </p>
+    </UiNotice>
 
     <RuleLogin v-if="!session.state.actor" v-model:username="username" v-model:password="password" v-model:remember-me="rememberMe" :auth-checking="authChecking" :login-busy="loginBusy" :identity-busy="session.state.identityBusy" :reason="session.state.reason" :login-error="loginError" :identity-message="identityMessage" @login="login" @logout="logout" @check-login="checkLogin" />
 
-    <section v-else-if="!student" class="inline-status-notice inline-status-notice--warn access-notice" role="status">
+    <UiNotice v-else-if="!student" class="access-notice" variant="warn" role="status">
       当前账号不是学生查证身份，请退出后使用学生查证身份登录。
-    </section>
+    </UiNotice>
 
     <RuleWelcome v-else-if="!hasConversation" v-model:question="question" :composer-disabled="composerDisabled" :busy="state.busy" :sample-questions="sampleQuestions" @submit="submitQuestion" @example="useExample" />
 
@@ -374,7 +376,7 @@ watch(
           <header class="question-bar" aria-label="本次提问">
             <span class="question-bar-label">查证问题</span>
             <p class="question-bar-text" data-testid="question-heading" :title="displayQuestion">{{ displayQuestion }}</p>
-            <span v-if="restoredTask && displayQuestion !== '已恢复的查证任务'" class="question-bar-tag">已恢复</span>
+            <UiBadge v-if="restoredTask && displayQuestion !== '已恢复的查证任务'" variant="neutral" class="question-bar-tag">已恢复</UiBadge>
           </header>
 
           <RuleAnswer v-model:choice="choice" :state="state" :result="result" :active="active" :identity-busy="session.state.identityBusy" :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle" :lead-claim="usesConclusionTitle ? leadClaim : null" :remaining-claims="remainingClaims" :claim-citations="claimCitations" :evidence-index="evidenceIndex" :distinct-conditions="distinctConditions" :evidence-rows="evidenceRows" :selected-evidence-id="selectedEvidenceId" :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure" :issue-labels="issueLabels" :waiting-for-clarification="waitingForClarification" :next-condition="nextCondition" :evidence-focus-token="evidenceFocusToken" @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending" @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify" @show-original="flow.openOriginal" @focus-evidence="focusEvidence" />

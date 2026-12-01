@@ -1,19 +1,24 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { ArrowUp, Loader2 } from '@lucide/vue'
+import UiButton from '../ui/UiButton.vue'
+import UiTextarea from '../ui/UiTextarea.vue'
+
 const props = defineProps(['question', 'hero', 'disabled', 'busy', 'waitingForClarification', 'evidenceUnavailable', 'terminal'])
 const emit = defineEmits(['update:question', 'submit'])
 const questionModel = computed({ get: () => props.question, set: value => emit('update:question', value) })
 const nextQuestion = ref(null)
 
 function autoResize() {
-  const input = nextQuestion.value
+  // UiTextarea 通过 expose({ element }) 暴露底层原生 textarea，高度测量必须作用于真实 DOM 节点。
+  const input = nextQuestion.value?.element
   if (!input) return
   input.style.height = 'auto'
   input.style.height = input.scrollHeight + 'px'
 }
 
 watch(() => props.question, autoResize, { flush: 'post' })
-watch(nextQuestion, (input, _, onCleanup) => {
+watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
   if (!input) return
   autoResize()
   if (typeof ResizeObserver === 'undefined') return
@@ -32,18 +37,61 @@ watch(nextQuestion, (input, _, onCleanup) => {
 <template>
   <form v-if="hero" class="composer composer--hero" @submit.prevent="$emit('submit')">
     <label class="visually-hidden" for="question-home">输入校园规则问题</label>
-    <textarea id="question-home" v-model="questionModel" rows="2" maxlength="2048" required :disabled="disabled" placeholder="输入你的校园规则问题……" data-testid="question-home" @keydown.enter.exact.prevent="$emit('submit')"></textarea>
+    <UiTextarea
+      id="question-home"
+      v-model="questionModel"
+      rows="2"
+      maxlength="2048"
+      required
+      :disabled="disabled"
+      placeholder="输入你的校园规则问题……"
+      data-testid="question-home"
+      class="composer-input border-0 bg-transparent focus:bg-transparent"
+      @keydown.enter.exact.prevent="$emit('submit')"
+    />
     <div class="composer-footer composer-footer--end">
-      <button class="send-button" type="submit" aria-label="提交问题" data-testid="submit-question" :disabled="!question.trim() || disabled">{{ busy ? '…' : '↑' }}</button>
+      <UiButton
+        class="send-button h-[44px] w-[44px] rounded-full border-0 p-0"
+        type="submit"
+        variant="primary"
+        size="icon"
+        aria-label="提交问题"
+        data-testid="submit-question"
+        :disabled="!question.trim() || disabled"
+      >
+        <Loader2 v-if="busy" :size="18" class="composer-spinner" aria-hidden="true" />
+        <ArrowUp v-else :size="19" :stroke-width="2.2" aria-hidden="true" />
+      </UiButton>
     </div>
   </form>
   <!-- 对话态输入栏与提示留在报告滚动区之外，长内容仍能在输入栏内继续滚动。 -->
   <div v-else class="composer-bottom">
     <form class="composer composer--bottom" @submit.prevent="$emit('submit')">
       <label class="visually-hidden" for="question-next">提出新的校园规则问题</label>
-      <textarea id="question-next" ref="nextQuestion" v-model="questionModel" rows="1" maxlength="2048" :disabled="disabled" :placeholder="evidenceUnavailable ? '旧结果已暂停展示，请重新查证或点击顶栏「新提问」…' : waitingForClarification ? '当前任务待补充，请点击顶栏「新提问」重新开始…' : '提出新的校园规则问题…'" data-testid="question-next" @keydown.enter.exact.prevent="$emit('submit')"></textarea>
+      <UiTextarea
+        id="question-next"
+        ref="nextQuestion"
+        v-model="questionModel"
+        rows="1"
+        maxlength="2048"
+        :disabled="disabled"
+        :placeholder="evidenceUnavailable ? '旧结果已暂停展示，请重新查证或点击顶栏「新提问」…' : waitingForClarification ? '当前任务待补充，请点击顶栏「新提问」重新开始…' : '提出新的校园规则问题…'"
+        data-testid="question-next"
+        class="composer-input border-0 bg-transparent focus:bg-transparent"
+        @keydown.enter.exact.prevent="$emit('submit')"
+      />
       <div class="composer-footer">
-        <button class="send-button" type="submit" aria-label="提交新问题" data-testid="submit-next" :disabled="!question.trim() || disabled">↑</button>
+        <UiButton
+          class="send-button h-[36px] w-[36px] rounded-full border-0 p-0"
+          type="submit"
+          variant="primary"
+          size="icon-sm"
+          aria-label="提交新问题"
+          data-testid="submit-next"
+          :disabled="!question.trim() || disabled"
+        >
+          <ArrowUp :size="17" :stroke-width="2.2" aria-hidden="true" />
+        </UiButton>
       </div>
     </form>
     <p v-if="evidenceUnavailable" class="composer-note">旧结果已暂停展示，请点击上方按钮重新查证或点击顶栏「新提问」。</p>
