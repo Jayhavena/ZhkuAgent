@@ -1,5 +1,6 @@
 package com.zhku.knowledge.controlled;
 
+import com.zaxxer.hikari.HikariDataSource;
 import com.zhku.knowledge.security.PreviewIdentityRepository;
 import com.zhku.knowledge.web.LocalPreviewBindingGuard;
 import java.net.URI;
@@ -12,7 +13,6 @@ import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
 import org.springframework.boot.convert.DurationStyle;
@@ -116,19 +116,50 @@ public class ControlledPreviewConfiguration {
         }
     }
 
-    @Bean public DataSource controlledDataSource(Environment environment) {
+    @Bean(destroyMethod = "close") public HikariDataSource controlledDataSource(Environment environment) {
         validateApplicationEnvironment(environment);
         if (System.getProperty("ZHKU_DB_PASSWORD") != null)
             throw new IllegalArgumentException("数据库密码仅通过进程环境继承");
         String password = System.getenv("ZHKU_DB_PASSWORD");
         if (password == null || password.isBlank()) throw new IllegalArgumentException("缺少数据库环境凭据");
-        var source = new DriverManagerDataSource(environment.getProperty("zhku.db.url"),
+        // 归档一写四读、身份两路、校园任务两路；开启3B后另计两路会话操作。宿主锁使用独立物理连接。
+        int defaultSize = "true".equals(environment.getProperty("zhku.controlled-preview.conversations.enabled")) ? 11 : 9;
+        return newPostgresPool(environment, "zhku.controlled-preview.pool", defaultSize,
+                "zhku-controlled-preview", environment.getProperty("zhku.db.url"),
                 environment.getProperty("zhku.db.username"), password);
-        var settings = new Properties();
-        settings.setProperty("connectTimeout", "1"); settings.setProperty("socketTimeout", "2");
-        settings.setProperty("cancelSignalTimeout", "1");
-        source.setConnectionProperties(settings);
-        return source;
+    }
+
+    public static HikariDataSource newPostgresPool(Environment environment, String prefix, int defaultSize,
+            String defaultName, String url, String username, String password) {
+        int maximumPoolSize = environment.getProperty(prefix + ".maximum-pool-size", Integer.class, defaultSize);
+        long connectionTimeout = environment.getProperty(prefix + ".connection-timeout-ms", Long.class, 1000L);
+        String poolName = environment.getProperty(prefix + ".pool-name", defaultName);
+        // PostgreSQL的Flyway迁移同时借用主连接和迁移连接；单连接配置会在启动时耗尽池。
+        if (maximumPoolSize < 2)
+            throw new IllegalArgumentException("受控连接池至少需要两个连接以完成数据库迁移");
+        if (connectionTimeout < 250 || !poolName.matches("[A-Za-z0-9_-]{1,64}"))
+            throw new IllegalArgumentException("受控连接池容量、等待时间或名称不合法");
+        // 无参构造延迟到首次借用才启动；Flyway仍须成功，空闲连接按实际需求建立。
+        var pool = new HikariDataSource();
+        pool.setJdbcUrl(url);
+        pool.setUsername(username);
+        pool.setPassword(password);
+        pool.setPoolName(poolName);
+        pool.setMaximumPoolSize(maximumPoolSize);
+        pool.setConnectionTimeout(connectionTimeout);
+        pool.setMinimumIdle(0);
+        pool.setInitializationFailTimeout(-1);
+        pool.setDataSourceProperties(postgresDriverLimits());
+        return pool;
+    }
+
+    private static Properties postgresDriverLimits() {
+        // 池等待上限不能代替驱动的建连、读取与取消上限。
+        var limits = new Properties();
+        limits.setProperty("connectTimeout", "1");
+        limits.setProperty("socketTimeout", "2");
+        limits.setProperty("cancelSignalTimeout", "1");
+        return limits;
     }
     @Bean(initMethod = "migrate") public Flyway controlledMigration(DataSource controlledDataSource) {
         return Flyway.configure().dataSource(controlledDataSource).locations("classpath:db/migration")

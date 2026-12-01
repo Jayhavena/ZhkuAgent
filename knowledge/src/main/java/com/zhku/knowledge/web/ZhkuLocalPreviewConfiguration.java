@@ -25,10 +25,12 @@ import com.zhku.knowledge.serviceguide.ServiceGuideResolver;
 import com.zhku.knowledge.telemetry.JdbcAnonymousTelemetryRepository;
 import java.time.Clock;
 import java.time.Duration;
+import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -59,9 +61,9 @@ public class ZhkuLocalPreviewConfiguration {
     );
 
     @Bean
-    GroundedAnswerService zhkuLocalPreviewAnswerService(Environment environment) {
+    GroundedAnswerService zhkuLocalPreviewAnswerService(LocalPreviewDatabase database) {
         ReviewedKnowledgePublisher publisher = new ReviewedKnowledgePublisher(
-                localPreviewDataSource(environment)
+                database.source()
         );
         return new GroundedAnswerService(publisher::searchPublished);
     }
@@ -77,8 +79,8 @@ public class ZhkuLocalPreviewConfiguration {
     }
 
     @Bean
-    JdbcElectiveRetakeEvidenceFinder zhkuLocalPreviewElectiveRetakeEvidenceFinder(Environment environment) {
-        return new JdbcElectiveRetakeEvidenceFinder(localPreviewDataSource(environment));
+    JdbcElectiveRetakeEvidenceFinder zhkuLocalPreviewElectiveRetakeEvidenceFinder(LocalPreviewDatabase database) {
+        return new JdbcElectiveRetakeEvidenceFinder(database.source());
     }
 
     @Bean
@@ -94,8 +96,8 @@ public class ZhkuLocalPreviewConfiguration {
     }
 
     @Bean
-    CreditLimitEvidenceFinder zhkuLocalPreviewCreditLimitEvidenceFinder(Environment environment) {
-        return new JdbcCreditLimitEvidenceFinder(localPreviewDataSource(environment));
+    CreditLimitEvidenceFinder zhkuLocalPreviewCreditLimitEvidenceFinder(LocalPreviewDatabase database) {
+        return new JdbcCreditLimitEvidenceFinder(database.source());
     }
 
     @Bean
@@ -110,8 +112,8 @@ public class ZhkuLocalPreviewConfiguration {
      * <p>与学分上限主题并列装配、互不吞并：判定集中在各自服务内，顺序由路由器显式声明。</p>
      */
     @Bean
-    AdjustmentEvidenceFinder zhkuLocalPreviewAdjustmentEvidenceFinder(Environment environment) {
-        return new JdbcAdjustmentEvidenceFinder(localPreviewDataSource(environment));
+    AdjustmentEvidenceFinder zhkuLocalPreviewAdjustmentEvidenceFinder(LocalPreviewDatabase database) {
+        return new JdbcAdjustmentEvidenceFinder(database.source());
     }
 
     @Bean
@@ -121,8 +123,8 @@ public class ZhkuLocalPreviewConfiguration {
     }
 
     @Bean
-    NoticeRepository zhkuLocalPreviewNoticeRepository(Environment environment) {
-        return new JdbcNoticeRepository(localPreviewDataSource(environment));
+    NoticeRepository zhkuLocalPreviewNoticeRepository(LocalPreviewDatabase database) {
+        return new JdbcNoticeRepository(database.source());
     }
 
     @Bean
@@ -192,8 +194,8 @@ public class ZhkuLocalPreviewConfiguration {
      * 不影响作答（由 `LocalPreviewTelemetryWiringTest` 锁定）。</p>
      */
     @Bean
-    JdbcAnonymousTelemetryRepository zhkuLocalPreviewTelemetryRepository(Environment environment) {
-        return new JdbcAnonymousTelemetryRepository(localPreviewDataSource(environment));
+    JdbcAnonymousTelemetryRepository zhkuLocalPreviewTelemetryRepository(LocalPreviewDatabase database) {
+        return new JdbcAnonymousTelemetryRepository(database.source());
     }
 
     @Bean
@@ -217,7 +219,7 @@ public class ZhkuLocalPreviewConfiguration {
     /**
      * 办事清单卡片提供者（阶段 9，方案 A：配置驱动显式绑定）。
      *
-     * <p><b>为什么独立成 bean 且不碰密码装配</b>：清单链路只消费既有的 `localPreviewDataSource`，
+     * <p><b>为什么独立成 bean 且不碰密码装配</b>：清单链路只消费既有的 `LocalPreviewDatabase`，
      * 与线 B 的"密码只来自 Environment"纪律保持分离——两侧各自的改动都不需要动对方。</p>
      *
      * <p><b>可缺省性</b>：该 bean 未装配时门面拿到 null 提供者，回答卡的 `guideCard` 恒为 null，
@@ -225,10 +227,10 @@ public class ZhkuLocalPreviewConfiguration {
      */
     @Bean
     ServiceGuideCardProvider zhkuLocalPreviewServiceGuideCardProvider(
-            Environment environment,
+            LocalPreviewDatabase database,
             Clock zhkuLocalPreviewClock) {
         ServiceGuideResolver resolver = new ServiceGuideResolver(
-                new JdbcServiceGuideRepository(localPreviewDataSource(environment)),
+                new JdbcServiceGuideRepository(database.source()),
                 zhkuLocalPreviewClock);
         return new ServiceGuideCardProvider(ServiceGuideBindings.firstBatch(), resolver);
     }
@@ -237,22 +239,26 @@ public class ZhkuLocalPreviewConfiguration {
      * 预览容器从 Spring Environment 获取密码，既可读取 OS 环境变量，也能让夹具注入临时值。
      * CLI 仍使用 LocalKnowledgePublisherFactory 的环境变量 fail-fast，避免两条入口放宽密码纪律。
      */
-    private static DriverManagerDataSource localPreviewDataSource(Environment environment) {
+    @Bean
+    LocalPreviewDatabase localPreviewDatabase(Environment environment,
+            @Qualifier("controlledDataSource") ObjectProvider<DataSource> controlledPool) {
         if (java.util.Arrays.asList(environment.getActiveProfiles()).contains("zhku-controlled-preview")) {
-            // 受控只显式导入领域Bean；读取与身份/归档同一严格目标，不能回退演示库或Spring密码属性。
-            return (DriverManagerDataSource) new com.zhku.knowledge.controlled.ControlledPreviewConfiguration()
-                    .controlledDataSource(environment);
+            // 受控领域读取共用已校验的池；缺少受控装配时启动失败，避免退回演示库。
+            return new LocalPreviewDatabase(controlledPool.getObject());
         }
         String password = environment.getProperty("ZHKU_DB_PASSWORD");
         if (password == null || password.isBlank()) {
             throw new IllegalArgumentException("缺少数据库密码：请设置环境变量 ZHKU_DB_PASSWORD");
         }
-        return new DriverManagerDataSource(
+        return new LocalPreviewDatabase(new DriverManagerDataSource(
                 environment.getProperty(
                         "zhku.db.url", "jdbc:postgresql://127.0.0.1:54329/zhkuagent"
                 ),
                 environment.getProperty("zhku.db.user", "zhkuagent"),
                 password
-        );
+        ));
     }
+
+    // 本机预览的直接源不注册为DataSource，避免影响宿主的自动装配。
+    record LocalPreviewDatabase(DataSource source) {}
 }

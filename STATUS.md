@@ -218,3 +218,21 @@ Get-Content "$env:TEMP\rag-full.md" -Encoding UTF8
 - **未验证边界与下一分支待办**：
   - 本次收口未运行存在既有环境红灯的 `knowledge` 全量模块测试，也未重新调用真实 PG16 或公网模型。
   - 真实连库全链路复跑（含 Q14 单次生成稳定性与主备模型独立校准）、边界题补测（低分可答题、近域库外题、真实跨版本冲突及低排名关键证据）以及 `knowledge` 全量测试分层治理留待下一分支推进。
+
+## 2026-12-01 受控入口 Hikari 连接池
+
+在 `feat/unify-hikari-datasource` 基于 `f9bdf769` 完成业务库与身份库的连接池装配。池随 Spring 上下文关闭，持久身份仓储的工作线程先于专用身份池关闭。
+
+| 配置前缀 | 默认池名 | 默认最大连接数 |
+| --- | --- | --- |
+| `zhku.controlled-preview.pool` | `zhku-controlled-preview` | 9，开启 3B 会话后为 11 |
+| `zhku.rule-check-preview.pool` | `zhku-rule-check` | 2 + 启用时的任务并发上限（默认 8），共享身份库时再加 2 |
+| `zhku.rule-check-preview.persistent-identity.pool` | `zhku-rule-check-identity` | 2 |
+
+每个前缀支持 `.maximum-pool-size`、`.connection-timeout-ms` 和 `.pool-name`。借用超时默认 1000 ms，最小 250 ms。池容量最小为 2，供 PostgreSQL Flyway 同时借用主连接和迁移连接。PG JDBC 建连、读取、取消上限分别为 1、2、1 秒。
+
+受控只读配置复用宿主已经校验的业务池。归档读写使用业务池，归档 owner 使用同一目标的独立直连，物理关闭时释放会话锁。审核工具与资料安装仍校验实际 JDBC 目标，拒绝非专用回环库、端口 54329 及带凭据的 URL。资料安装仍要求空库，入口密码仍由进程环境提供。RAG 阈值为 0.75 / 0.30。
+
+- `MOCK_OR_H2`：同矩阵旧基线 65/65 通过。候选在独立源码及最终分支工作树各通过 68/68，零失败、零错误、零跳过。覆盖配置装配、安全门禁、任务可靠性、连接归还与上下文关闭。
+- `REAL_PG16`：同一源码补丁在专用临时 PG16.15 三库验证 4A、查证独立身份双库和审核目录启动。短事务读写提交、连接归还、池关闭均通过。独立会话在归档 owner 关闭后、业务池关闭前重新取得锁。审核目录安装 10 条并在池关闭前清理。临时库已清理。
+- `PENDING_ONLINE_EVAL`：本轮未调用公网供应商，未跑模块全量回归或负载基准。最终分支复跑范围为定向离线矩阵。验收复现、PG16 探针与日志位于本机 `/tmp/zhku-hikari.Q6EDQb/`。

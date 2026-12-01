@@ -2,6 +2,7 @@ package com.zhku.knowledge.retrieval;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zaxxer.hikari.HikariDataSource;
 import com.zhku.knowledge.publication.*;
 import com.zhku.knowledge.rulecheck.*;
 import javax.sql.DataSource;
@@ -18,6 +19,8 @@ public class Reviewed2025ControlledCatalogue implements AutoCloseable {
     private final Map<String,String> assetHashes=new LinkedHashMap<>();
     static final String REVISION="2025.9.2", SCOPE="RULE_CHECK_PUBLIC_ELECTIVE_2025";
     static final String CUT="handbook-2025-clause-verbatim-v1";
+    private static final java.util.regex.Pattern ISOLATED_TARGET =
+            java.util.regex.Pattern.compile("^jdbc:postgresql://127\\.0\\.0\\.1:([0-9]{4,5})/zhkuagent_rulecheck_e2e$");
     final UUID source=UUID.randomUUID(), run=UUID.randomUUID();
     final String profile="b04-lexical-"+UUID.randomUUID();
     final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules();
@@ -224,13 +227,28 @@ public class Reviewed2025ControlledCatalogue implements AutoCloseable {
     public List<RuleCheckApplicationService.CatalogEntry> reviewedCatalogue(Path root) throws Exception {
         return Reviewed2025TopicCatalogue.loadWithReviewedLimits(root,this);
     }
-    public void installOnIsolatedDatabase(DataSource target) throws Exception {
-        // URL与空库双重约束：不能归档已有来源，受控入口不承担资料发布管理职责。
-        require(target instanceof org.springframework.jdbc.datasource.DriverManagerDataSource,"只接受专用直接数据源");
-        String url=((org.springframework.jdbc.datasource.DriverManagerDataSource)target).getUrl();
-        var matcher=java.util.regex.Pattern.compile("^jdbc:postgresql://127\\.0\\.0\\.1:([0-9]{4,5})/zhkuagent_rulecheck_e2e$").matcher(url==null?"":url);
+    public static void requireIsolatedDataSource(DataSource target) {
+        String url;
+        if (target instanceof HikariDataSource pool) {
+            // 只有JDBC URL直接驱动模式下，getJdbcUrl才描述实际连接；检查不能借用连接或信任装饰性URL。
+            require(pool.getDataSource() == null && pool.getDataSourceClassName() == null && pool.getDataSourceJNDI() == null
+                    && (pool.getDriverClassName() == null || "org.postgresql.Driver".equals(pool.getDriverClassName()))
+                    && Set.of("connectTimeout", "socketTimeout", "cancelSignalTimeout").containsAll(pool.getDataSourceProperties().keySet()),
+                    "连接池必须使用专用JDBC目标");
+            url = pool.getJdbcUrl();
+        } else if (target instanceof org.springframework.jdbc.datasource.DriverManagerDataSource direct) {
+            url = direct.getUrl();
+        } else {
+            throw new IllegalArgumentException("须使用可校验目标的数据源");
+        }
+        var matcher=ISOLATED_TARGET.matcher(Objects.toString(url,""));
         require(matcher.matches(),"只允许专用回环临时库");int port=Integer.parseInt(matcher.group(1));
         require(port>=1024&&port<=65535&&port!=54329,"拒绝原库或非法端口");
+    }
+
+    public void installOnIsolatedDatabase(DataSource target) throws Exception {
+        // URL与空库双重约束：不能归档已有来源，受控入口不承担资料发布管理职责。
+        requireIsolatedDataSource(target);
         runtimeAssetManifest();
         try(var connection=target.getConnection();var statement=connection.createStatement();
                 var rows=statement.executeQuery("SELECT (SELECT count(*) FROM knowledge_source)+(SELECT count(*) FROM embedding_profile)")) {

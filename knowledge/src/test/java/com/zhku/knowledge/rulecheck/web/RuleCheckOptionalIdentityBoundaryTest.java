@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,8 @@ class RuleCheckOptionalIdentityBoundaryTest {
             assertThatCode(() -> RuleCheckPreviewConfiguration.validateEnvironment(env)).doesNotThrowAnyException();
             DataSource ruleSource = mock(DataSource.class);
             when(ruleSource.getConnection()).thenThrow(new SQLException("offline"));
-            try (var repository = new RuleCheckPreviewConfiguration().ruleCheckIdentityRepository(ruleSource, null, env)) {
+            try (var repository = new RuleCheckPreviewConfiguration()
+                    .ruleCheckIdentityRepository(ruleSource, null, env, Optional.empty())) {
                 assertThatThrownBy(() -> repository.authenticate("user-test", "test-password-123".toCharArray()))
                         .isInstanceOf(PreviewIdentityRepository.Failure.class);
                 verify(ruleSource, timeout(3000)).getConnection();
@@ -39,6 +41,9 @@ class RuleCheckOptionalIdentityBoundaryTest {
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         ProcessBuilder builder = new ProcessBuilder(java, "-cp", classpath, ValidationProbe.class.getName());
         builder.redirectErrorStream(true);
+        builder.environment().keySet().removeIf(k -> k.startsWith("ZHKU_") || k.equals("DASHSCOPE_API_KEY")
+                || k.equals("JAVA_TOOL_OPTIONS") || k.equals("JDK_JAVA_OPTIONS") || k.equals("_JAVA_OPTIONS"));
+        builder.environment().put("ZHKU_DB_PASSWORD", "synthetic-rule-db-only");
         builder.environment().put("ZHKU_RULECHECK_IDENTITY_DB_USER", "identity_test_user");
         builder.environment().put("ZHKU_RULECHECK_IDENTITY_DB_PASSWORD", "synthetic-probe-password");
         Process process = builder.start();
@@ -54,6 +59,7 @@ class RuleCheckOptionalIdentityBoundaryTest {
         public static void main(String[] args) {
             MockEnvironment valid = environment(IDENTITY_URL);
             RuleCheckPreviewConfiguration.validateEnvironment(valid);
+            verifyPoolSettings(valid);
             for (String url : List.of(
                     "", "jdbc:postgresql://localhost:55463/zhkuagent_rulecheck_identity",
                     "jdbc:postgresql://127.0.0.1:54329/zhkuagent_rulecheck_identity",
@@ -68,6 +74,35 @@ class RuleCheckOptionalIdentityBoundaryTest {
             MockEnvironment invalidSwitch = environment(IDENTITY_URL);
             invalidSwitch.setProperty(PREFIX + "enabled", "TRUE");
             reject(invalidSwitch);
+        }
+
+        private static void verifyPoolSettings(MockEnvironment identityEnvironment) {
+            var configuration = new RuleCheckPreviewConfiguration();
+            var taskEnvironment = RuleCheckPreviewConfigurationTest.valid().withProperty("zhku.rule-agent-http.enabled", "true");
+            try (var business = configuration.ruleCheckDataSource(taskEnvironment);
+                    var identity = configuration.ruleCheckPersistentIdentityPool(identityEnvironment)) {
+                assertThat(business.getMaximumPoolSize()).isEqualTo(12);
+                assertThat(business.getPoolName()).isEqualTo("zhku-rule-check");
+                assertThat(business.getConnectionTimeout()).isEqualTo(1000);
+                assertThat(business.getHikariPoolMXBean()).isNull();
+                assertThat(identity.source().getMaximumPoolSize()).isEqualTo(2);
+                assertThat(identity.source().getPoolName()).isEqualTo("zhku-rule-check-identity");
+                assertThat(identity.source().getJdbcUrl()).isEqualTo(IDENTITY_URL);
+                assertThat(identity.source().getConnectionTimeout()).isEqualTo(1000);
+                assertThat(identity.source().getHikariPoolMXBean()).isNull();
+            }
+            identityEnvironment.withProperty("zhku.rule-agent-http.enabled", "true")
+                    .withProperty("zhku.rule-agent-http.max-concurrent-executions", "3")
+                    .withProperty(PREFIX + "pool.maximum-pool-size", "4")
+                    .withProperty(PREFIX + "pool.connection-timeout-ms", "750")
+                    .withProperty(PREFIX + "pool.pool-name", "identity-probe");
+            try (var business = configuration.ruleCheckDataSource(identityEnvironment);
+                    var identity = configuration.ruleCheckPersistentIdentityPool(identityEnvironment)) {
+                assertThat(business.getMaximumPoolSize()).isEqualTo(5);
+                assertThat(identity.source().getMaximumPoolSize()).isEqualTo(4);
+                assertThat(identity.source().getConnectionTimeout()).isEqualTo(750);
+                assertThat(identity.source().getPoolName()).isEqualTo("identity-probe");
+            }
         }
 
         private static MockEnvironment environment(String url) {
