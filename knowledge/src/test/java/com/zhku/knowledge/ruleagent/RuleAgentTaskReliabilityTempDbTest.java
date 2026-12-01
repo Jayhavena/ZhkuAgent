@@ -307,7 +307,7 @@ class RuleAgentTaskReliabilityTempDbTest {
                     int attempt = partialRetrySeq.incrementAndGet();
                     if (attempt == 1) {
                         return new ChatResponse("""
-                                {"decision":"ANSWER","claims":[{"statement":"第九十九条编造","citations":[{"passage_id":"P1","clause_no":"第九十九条","quote":"不存在片段测试"}]}],"unaddressed_gaps":[]}
+                                {"decision":"ANSWER","claims":[{"statement":"第九十九条编造","spanIds":["P1-S99"]}],"unaddressed_gaps":[]}
                                 """, "qwen-plus", new TokenUsage(100, 20, 120), 90L, "stop");
                     }
                     return new ChatResponse("""
@@ -315,7 +315,7 @@ class RuleAgentTaskReliabilityTempDbTest {
                               "decision":"ANSWER",
                               "claims":[{
                                 "statement":"旷考成绩以零分记入成绩档案，不得参加正常补考。",
-                                "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。"}]
+                                "spanIds":["P1-S1"]
                               }],
                               "unaddressed_gaps":["未覆盖奖学金扣分细则"]
                             }
@@ -326,7 +326,7 @@ class RuleAgentTaskReliabilityTempDbTest {
                           "decision":"ANSWER",
                           "claims":[{
                             "statement":"旷考成绩以零分记入成绩档案，不得参加正常补考。",
-                            "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。"}]
+                            "spanIds":["P1-S1"]
                           }],
                           "unaddressed_gaps":[]
                         }

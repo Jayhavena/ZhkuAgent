@@ -79,13 +79,7 @@ public final class HybridOnlineRuleAgentPipeline {
               "claims": [
                 {
                   "statement": "准确简洁的中文规则结论，完整保留适用前提、数字阈值与'但……除外/有下列情形之一的除外'例外，不得夹带未引片段的条款号或异年级规定。",
-                  "citations": [
-                    {
-                      "passage_id": "P1",
-                      "clause_no": "第二十二条",
-                      "quote": "从该片段正文逐字复制的连续原句或关键子句（不少于8个汉字，禁止改写、删字或拼凑）"
-                    }
-                  ]
+                  "spanIds": ["P1-S1", "P1-S2"]
                 }
               ],
               "unaddressed_gaps": ["若问题中有未被提供片段覆盖的方面请列出，否则为空数组[]"],
@@ -100,7 +94,7 @@ public final class HybridOnlineRuleAgentPipeline {
             严格三态判定准则：
             1. ABSTAIN：当提供片段无法真正支撑用户核心诉求（如校外租房备案、跨省医保报销、研究生规则、个人实时成绩/学籍状态查询，或明显超出本科生手册覆盖范围）时，必须输出 decision="ABSTAIN" 与 claims=[]，严禁牵强套用无关条款或编造规则。
             2. NEED_CLARIFICATION：当提供片段明确针对不同未声明条件给出相反结论且用户尚未声明时，输出 decision="NEED_CLARIFICATION" 发起必要澄清；不得追问已确认条件。
-            3. ANSWER：每条结论都必须至少绑定 1 条逐字引用的 citation（quote 必须可直接在对应片段中逐字匹配），涉及多条规章共同约束或包含'但……除外'时须分别列出并完整引用，绝不遗漏但书例外。严禁在 claims 中输出 citations 为空（[]）的条目；若复合问题中有部分子问未被所给片段覆盖，请勿写入 claims，而是简明写入 unaddressed_gaps。每条 statement 保持精炼直白（1–2 句完整保留数字阈值、前提与但书）；quote 必须从对应片段正文逐字复制完整连续原文（不少于 8 字，严禁删字、改字、跨项拼接或使用省略号）。
+            3. ANSWER：每条结论的 spanIds 必须至少包含 1 个正文中标出的句段 ID，只输出 ID，不要输出引文、条款号字段或候选编号。涉及多条规章共同约束或包含'但……除外'时，必须选择覆盖完整前提与例外的全部必要句段。若复合问题中有部分子问未被所给片段覆盖，请勿写入 claims，而是简明写入 unaddressed_gaps。每条 statement 保持精炼直白（1–2 句完整保留数字阈值、前提与但书）。
             """;
 
     private final RuleRetrievalPort retriever;
@@ -131,8 +125,9 @@ public final class HybridOnlineRuleAgentPipeline {
         Outcome outcome = run(context, input, trace);
         // 门控提前结束时仍可复用同一构造器预览上下文，但不能把预览记录成已外发的请求。
         if (trace.needsPromptPreview()) {
-            trace.preview(SYSTEM_PROMPT, buildUserPrompt(input.question(), trace.conditions(),
-                    labelPassages(trace.effectivePassages(), config.topK())));
+            var labeled = labelPassages(trace.effectivePassages(), config.topK());
+            trace.preview(SYSTEM_PROMPT, buildUserPrompt(input.question(), trace.conditions(), labeled,
+                    PassageSpanIndexer.index(labeled)));
         }
         return Optional.ofNullable(outcome);
     }
@@ -348,7 +343,9 @@ public final class HybridOnlineRuleAgentPipeline {
             turn.contextChars = labeledPassages.values().stream()
                     .mapToInt(p -> p.content() == null ? 0 : p.content().length())
                     .sum();
-            String userPromptAttempt1 = buildUserPrompt(input.question(), mergedConditions, labeledPassages);
+            // 重写沿用同一批候选和句段 ID，避免反馈里的引用在下一次调用指向不同原文。
+            var spans = PassageSpanIndexer.index(labeledPassages);
+            String userPromptAttempt1 = buildUserPrompt(input.question(), mergedConditions, labeledPassages, spans);
             if (trace != null && trace.retrievalOnly()) {
                 trace.preview(SYSTEM_PROMPT, userPromptAttempt1);
                 finalizeContext(context, AgentRunState.SUCCEEDED);
@@ -400,8 +397,8 @@ public final class HybridOnlineRuleAgentPipeline {
 
                 RuleAgentRunDeadline.checkActive();
                 verifierAttempts++;
-                VerificationResult verified = DeterministicCitationVerifier.verify(
-                        chatResponse.content(), labeledPassages, declaredCohort);
+                VerificationResult verified = DeterministicCitationVerifier.verifyWithSpans(
+                        chatResponse.content(), labeledPassages, spans, declaredCohort);
                 turn.verifyMs += verified.verifyMs();
                 lastVerification = verified;
 
@@ -471,7 +468,7 @@ public final class HybridOnlineRuleAgentPipeline {
                             buildAttemptDeltaTokenUsageJson(
                                     attemptStage, round, attemptModel, attemptUsage, chatResponse.latencyMs()),
                             Map.of("attempt", round, "violations", violationCodes)));
-                    currentPrompt = userPromptAttempt1 + "\n\n" + verified.toFeedbackMessage();
+                    currentPrompt = userPromptAttempt1 + "\n\n" + verified.toSpanFeedbackMessage();
                 }
             }
 
@@ -1154,7 +1151,8 @@ public final class HybridOnlineRuleAgentPipeline {
     private static String buildUserPrompt(
             String question,
             Map<String, String> conditions,
-            Map<String, RulePassage> labeledPassages
+            Map<String, RulePassage> labeledPassages,
+            Map<String, PassageSpanIndexer.Span> spans
     ) {
         StringBuilder sb = new StringBuilder();
         sb.append("【用户问题】\n").append(question).append("\n\n");
@@ -1184,7 +1182,13 @@ public final class HybridOnlineRuleAgentPipeline {
             if (p.rerankScore() != null) {
                 sb.append(" | rerank_score=").append(String.format(java.util.Locale.ROOT, "%.4f", p.rerankScore()));
             }
-            sb.append("\n正文原文：\n").append(p.content()).append("\n\n");
+            sb.append("\n正文原文：\n");
+            spans.forEach((id, span) -> {
+                if (span.passageLabel().equals(label)) {
+                    sb.append('[').append(id).append("] ").append(span.text(p.content())).append('\n');
+                }
+            });
+            sb.append('\n');
         });
         return sb.toString();
     }

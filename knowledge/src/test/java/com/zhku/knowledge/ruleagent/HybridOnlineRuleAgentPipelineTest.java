@@ -128,7 +128,7 @@ class HybridOnlineRuleAgentPipelineTest {
                           "decision":"ANSWER",
                           "claims":[{
                             "statement":"2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。",
-                            "citations":[{"passage_id":"P1","clause_no":"第三十一条","quote":"2024级全日制本科生每学期总修读学分上限为24学分，毕业总学分要求155学分。"}]
+                            "spanIds":["P1-S1"]
                           }],
                           "unaddressed_gaps":[]
                         }
@@ -238,7 +238,7 @@ class HybridOnlineRuleAgentPipelineTest {
                           "decision":"ANSWER",
                           "claims":[{
                             "statement":"公共选修课不组织期初补考，考核不合格需重新选课或按规定重修。",
-                            "citations":[{"passage_id":"P1","clause_no":"第十八条","quote":"公共选修课原则上不组织期初补考，考核不合格且未取得学分者需重新选课或按规定重修。"}]
+                            "spanIds":["P1-S1"]
                           }],
                           "unaddressed_gaps":[]
                         }
@@ -370,7 +370,7 @@ class HybridOnlineRuleAgentPipelineTest {
                 prompt.set(request.userPrompt());
                 return new ChatResponse("""
                         {"decision":"ANSWER","claims":[{"statement":"旷考成绩记零分。",
-                        "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"旷考课程成绩以零分记入成绩档案。"}]}],
+                        "spanIds":["P1-S1"]}],
                         "unaddressed_gaps":[]}
                         """, "stub", TokenUsage.ZERO, 0L, "stop");
             }
@@ -410,13 +410,13 @@ class HybridOnlineRuleAgentPipelineTest {
             public ChatResponse complete(ChatRequest req) {
                 int round = attemptCounter.incrementAndGet();
                 if (round == 1) {
-                    // 第一轮故意编造错误条款号 + 篡改原文数字
+                    // 第一轮编造句段 ID，必须触发同轮重写
                     return new ChatResponse("""
                             {
                               "decision":"ANSWER",
                               "claims":[{
                                 "statement":"按第九十九条规定，旷考直接扣10学分。",
-                                "citations":[{"passage_id":"P1","clause_no":"第九十九条","quote":"旷考直接扣10学分并且取消学位资格。"}]
+                                "spanIds":["P1-S99"]
                               }],
                               "unaddressed_gaps":[]
                             }
@@ -428,7 +428,7 @@ class HybridOnlineRuleAgentPipelineTest {
                           "decision":"ANSWER",
                           "claims":[{
                             "statement":"学生无故不参加期末考试按旷考认定，成绩以零分记入档案且不得参加正常补考。",
-                            "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"按旷考认定；旷考课程成绩以零分记入成绩档案，不得参加正常补考。"}]
+                            "spanIds":["P1-S1","P1-S2"]
                           }],
                           "unaddressed_gaps":[]
                         }
@@ -456,7 +456,7 @@ class HybridOnlineRuleAgentPipelineTest {
             assertThat(snap.execution().modelAttemptCount()).isEqualTo(2);
             assertThat(snap.result().items().getFirst().claims()).singleElement()
                     .satisfies(c -> assertThat(c.text()).contains("零分").doesNotContain("第九十九条"));
-            assertThat(secondPrompt.get()).contains("CLAUSE_NO_MISMATCH");
+            assertThat(secondPrompt.get()).contains("UNKNOWN_SPAN_ID");
 
             List<AuditEvent> events = store.auditEvents(created.taskId());
             assertThat(events).extracting(AuditEvent::eventType)
@@ -478,7 +478,7 @@ class HybridOnlineRuleAgentPipelineTest {
                 new RuleRetrievalResult(List.of(p1, p2022), List.of(), true, true, true, false, null),
                 7L, 19L);
 
-        // Case 1: 两次均尝试跨年级混引 + 编造引文 -> Fail-Safe 降级，仅展示原文，禁止输出未核实结论
+        // Case 1: 两次均尝试跨年级混引 -> Fail-Safe 降级，仅展示原文，禁止输出未核实结论
         RuleChatClient persistentlyHallucinating = new RuleChatClient() {
             @Override
             public ChatResponse complete(ChatRequest req) {
@@ -487,7 +487,7 @@ class HybridOnlineRuleAgentPipelineTest {
                           "decision":"ANSWER",
                           "claims":[{
                             "statement":"2024级每学期最多修20学分。",
-                            "citations":[{"passage_id":"P2","clause_no":"第三十一条","quote":"2022级全日制本科生每学期总修读学分上限为20学分"}]
+                            "spanIds":["P2-S1"]
                           }],
                           "unaddressed_gaps":[]
                         }
@@ -634,11 +634,11 @@ class HybridOnlineRuleAgentPipelineTest {
                               "claims":[
                                 {
                                   "statement":"未在规定时间内办理缓考手续按缺考处理，成绩记为“0”分。",
-                                  "citations":[{"passage_id":"P1","clause_no":"第四十五条","quote":"未在规定时间内办理缓考手续或缓考申请未获批准而参加考核的，按缺考处理，该课程考核成绩记为“0”分。"}]
+                                  "spanIds":["P1-S1"]
                                 },
                                 {
                                   "statement":"缺考后续奖学金扣分细则以学院通知为准。",
-                                  "citations":[]
+                                  "spanIds":[]
                                 }
                               ],
                               "unaddressed_gaps":[]
@@ -652,10 +652,7 @@ class HybridOnlineRuleAgentPipelineTest {
                           "claims":[
                             {
                               "statement":"未办理缓考手续直接缺考按0分记，且只能重修不能参加补考。",
-                              "citations":[
-                                {"passage_id":"P1","clause_no":"第四十五条","quote":"按缺考处理，该课程考核成绩记为“0”分。"},
-                                {"passage_id":"P2","clause_no":"第十六条","quote":"缺考或补考不及格者只能重修，不能再参加补考。"}
-                              ]
+                              "spanIds":["P1-S1","P2-S1"]
                             }
                           ],
                           "unaddressed_gaps":["未提供奖学金扣分条款"]
@@ -763,13 +760,13 @@ class HybridOnlineRuleAgentPipelineTest {
                 }
                 if (req.userPrompt().contains("持续失败")) {
                     return new ChatResponse("""
-                            {"decision":"ANSWER","claims":[{"statement":"编造第九十九条","citations":[{"passage_id":"P1","clause_no":"第九十九条","quote":"不存在的原文片段测试"}]}],"unaddressed_gaps":[]}
+                            {"decision":"ANSWER","claims":[{"statement":"编造第九十九条","spanIds":["P1-S99"]}],"unaddressed_gaps":[]}
                             """, "qwen-plus-latest", new TokenUsage(100, 20, 120), 80L, "stop");
                 }
                 int seq = retryChatSeq.incrementAndGet();
                 if (seq == 1) {
                     return new ChatResponse("""
-                            {"decision":"ANSWER","claims":[{"statement":"第九十九条编造","citations":[{"passage_id":"P1","clause_no":"第九十九条","quote":"旷考按零分处理并取消学位"}]}],"unaddressed_gaps":[]}
+                            {"decision":"ANSWER","claims":[{"statement":"第九十九条编造","spanIds":["P1-S99"]}],"unaddressed_gaps":[]}
                             """, "qwen-plus-2025-07-28", new TokenUsage(210, 40, 250), 130L, "stop");
                 }
                 return new ChatResponse("""
@@ -777,7 +774,7 @@ class HybridOnlineRuleAgentPipelineTest {
                           "decision":"ANSWER",
                           "claims":[{
                             "statement":"学生无故不参加期末考试按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。",
-                            "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。"}]
+                            "spanIds":["P1-S1"]
                           }],
                           "unaddressed_gaps":[]
                         }
@@ -861,7 +858,7 @@ class HybridOnlineRuleAgentPipelineTest {
             assertThat(detail.path("retrieval_availability").path("vectorAvailable").asBoolean()).isTrue();
             assertThat(detail.path("retrieval_availability").path("rerankApplied").asBoolean()).isTrue();
             assertThat(detail.path("context_chars").asInt()).isEqualTo(bodyText1.length() + bodyText2.length());
-            assertThat(detail.path("adopted_evidence_chars").asInt()).isEqualTo("按旷考认定，成绩以零分记入成绩档案，不得参加正常补考。".length());
+            assertThat(detail.path("adopted_evidence_chars").asInt()).isEqualTo(bodyText1.length());
             assertThat(detail.path("coverage").asText()).isEqualTo("COMPLETE");
             assertThat(detail.path("issue_kinds")).isEmpty();
             assertThat(detail.path("issue_reason_codes")).isEmpty();
@@ -969,11 +966,11 @@ class HybridOnlineRuleAgentPipelineTest {
                           "claims":[
                             {
                               "statement":"2024级全日制本科生每学期总修读学分上限为24学分。",
-                              "citations":[{"passage_id":"P1","clause_no":"第三十一条","quote":"2024级全日制本科生每学期总修读学分上限为24学分"}]
+                              "spanIds":["P1-S1"]
                             },
                             {
                               "statement":"必修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。",
-                              "citations":[{"passage_id":"P2","clause_no":"第二十二条","quote":"必修课与专业选修课首次考核不合格且未违纪者，可参加下学期初组织的一次免费补考。"}]
+                              "spanIds":["P2-S1"]
                             }
                           ],
                           "unaddressed_gaps":[]

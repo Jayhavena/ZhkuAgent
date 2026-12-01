@@ -1,5 +1,19 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-02 RAG 句段引文回填
+
+分支 `feat/rag-citation-backfill-and-applicability` 从 P0–P2 合流检查点 `e8546e28` 切出。
+
+- 混合管线在门控后用 `PassageSpanIndexer` 为原文 UTF-16 区间建立 `P<n>-S<n>`。模型只提交 `spanIds`。`DeterministicCitationVerifier` 回填并核验候选归属、条款号、年级、长度及准确原文区间，然后按原来的 v3 合同生成引文。未知 ID 和旧字段进入一次有界重写，仍失败则按原路径降级。
+- 保留整段编号会让引文扩大到全条款，继续要求逐字复制则保留抄写偏差。句段编号能覆盖所需前提和例外，并把复制责任移到服务端。待在线对照句段标签增加的输入 Token 与缩短引用产生的输出收益。
+- `MOCK_OR_H2 + LOOPBACK_CONTRACT`。改前定向 32 项通过，改后定向 37 项通过。Q14 类合成 P3 对照中，旧格式的抄写误差触发 `QUOTE_NOT_IN_PASSAGE`，使用同一原文句段 ID 后首次核验通过。既有 v3 合同和五类管线快照测试通过。PG16 伴随测试的模型桩已改为新格式，其真实数据库用例待复验。
+- `PENDING_ONLINE_EVAL`，本轮无在线 embedding 或生成。WSL 进程未继承所需变量，Windows PowerShell 和缓存 PowerShell 7 无法经当前 WSL 执行，用户及系统注册表 hive 读取被拒绝。Q14 的冻结八候选三次在线复跑、输出 Token 和耗时对照待执行。
+- 阶段一复现命令：
+
+```bash
+mvn -B -pl knowledge -am -Dtest=HybridOnlineRuleAgentPipelineTest,RuleAgentTraceInspectCliTest,RuleAgentContractTest,RuleAgentRunDeadlineTest,DashScopeHttpRuleChatClientTest,PassageSpanIndexerTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
 ## 2026-12-01 并发与可靠性加固主控合流（P0 + P1 + P2）
 
 分支 `feat/concurrency-hardening-integration`，基于 `frontend/batch-a-tailwind`（`f9bdf769`），按 `P0 → P1 → P2` 顺序合流并完成语义整合（P0 `62dc5655` → P1 `d4dc2068` → P2 `d225565c` / `7d6908e0`）。受保护红线（RAG 重排阈值 `0.75 / 0.30`、Prompt、切片逻辑、`RuleAgentContract` `schemaVersion=3`、`agent/frontend/`、`agent/` 与启动期 Fail-Closed 安全校验）均零破坏。

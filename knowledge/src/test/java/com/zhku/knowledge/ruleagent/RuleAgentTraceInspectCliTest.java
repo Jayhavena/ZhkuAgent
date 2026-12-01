@@ -43,7 +43,7 @@ class RuleAgentTraceInspectCliTest {
             @Override
             public ChatResponse complete(ChatRequest request) {
                 calls.add(request);
-                String citation = calls.size() == 1 ? "这句人为拼造且无法在原文找到。" : QUOTE;
+                String citation = calls.size() == 1 ? "P1-S9999" : "P1-S1";
                 return new ChatResponse(answer(citation), "stub", TokenUsage.ZERO, 1L, "stop");
             }
 
@@ -69,11 +69,11 @@ class RuleAgentTraceInspectCliTest {
         assertThat(report).contains("每路 Top 32 → 最终 Top 8", "qwen3.7-text-rerank", "qwen3-rerank",
                 fused.matchedChunkId().toString(), "score=0.33", "score=5.5", LEAF_TEXT, PARENT_BODY,
                 "rerank_score=0.92", "拒答线 < 0.75", "min_passage_rerank_score=0.3", "下限 0.20", "version_conflict=false",
-                "实际提交生成客户端 · 核验重写 1", "QUOTE_NOT_IN_PASSAGE", "第 2 次核验 · 通过",
+                "实际提交生成客户端 · 核验重写 1", "UNKNOWN_SPAN_ID", "第 2 次核验 · 通过",
                 "生成调用=2 | 核验重写=1 | 核验次数=2", "COMPLETED_WITH_EVIDENCE", "可在考后三日内补办缓考", "c1 → e1 (CLAIM)");
         for (ChatRequest call : calls) {
             assertThat(report).contains(call.systemPrompt(), call.userPrompt());
-            assertThat(call.userPrompt()).contains(PARENT_BODY);
+            assertThat(call.userPrompt()).contains("[P1-S1] 第二十三条 " + QUOTE, "【父条款原文末尾】");
         }
         assertThat(calls.getLast().userPrompt()).contains("上一次 JSON 输出未通过确定性核验");
         assertThat(report).doesNotContain("诊断预览");
@@ -92,7 +92,7 @@ class RuleAgentTraceInspectCliTest {
                 }, chat);
         verify(chat, never()).complete(any());
         assertThat(report).contains("retrieval-only", "通过生成前门控，已在 Prompt 边界停止",
-                "诊断预览（未提交生成客户端）", "System Prompt", "User Prompt", PARENT_BODY,
+                "诊断预览（未提交生成客户端）", "System Prompt", "User Prompt", "[P1-S1] 第二十三条 " + QUOTE,
                 "仅检索模式已构建 Prompt，本次未生成最终回答。", "生成调用=0 | 核验重写=0 | 核验次数=0");
     }
 
@@ -180,7 +180,7 @@ class RuleAgentTraceInspectCliTest {
                 (request, observer) -> new TimedRetrievalResult(new RuleRetrievalResult(
                         List.of(candidate), List.of(), true, true, false, true, "TIMEOUT"), 1, 1), chat);
         assertThat(report).contains("低分拒答条件满足=不适用", "通过门控后保留候选数=1",
-                "通过生成前门控", PARENT_BODY);
+                "通过生成前门控", "[P1-S1] 第二十三条 " + QUOTE, "【父条款原文末尾】");
         verify(chat, never()).complete(any());
     }
 
@@ -259,10 +259,10 @@ class RuleAgentTraceInspectCliTest {
         return new TimedRetrievalResult(new RuleRetrievalResult(List.of(reranked), conflicts, true, true, true, false, null), 1, 1);
     }
 
-    private static String answer(String quote) {
+    private static String answer(String spanId) {
         return """
                 {"decision":"ANSWER","claims":[{"statement":"可在考后三日内补办缓考。",
-                 "citations":[{"passage_id":"P1","clause_no":"第二十三条","quote":"%s"}]}],"unaddressed_gaps":[]}
-                """.formatted(quote);
+                 "spanIds":["%s"]}],"unaddressed_gaps":[]}
+                """.formatted(spanId);
     }
 }

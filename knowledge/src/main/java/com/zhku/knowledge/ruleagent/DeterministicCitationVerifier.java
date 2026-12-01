@@ -29,6 +29,8 @@ import java.util.regex.Pattern;
  */
 public final class DeterministicCitationVerifier {
 
+    static final int MIN_QUOTE_CHARS = 8;
+    static final int MAX_QUOTE_CHARS = 4096;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern CLAUSE_REF_PATTERN =
             Pattern.compile("第([0-9]{1,3}|[一二三四五六七八九十百零〇]{1,7})条");
@@ -47,6 +49,8 @@ public final class DeterministicCitationVerifier {
         EMPTY_CLAIMS,
         EMPTY_CLAIM_STATEMENT,
         MISSING_CITATIONS,
+        INVALID_SPAN_CITATIONS,
+        UNKNOWN_SPAN_ID,
         UNKNOWN_PASSAGE_ID,
         CLAUSE_NO_MISMATCH,
         QUOTE_TOO_SHORT,
@@ -57,7 +61,10 @@ public final class DeterministicCitationVerifier {
         INVALID_CLARIFICATION
     }
 
-    public record RawCitation(String passageId, String clauseNo, String quote) {
+    public record RawCitation(String passageId, String clauseNo, String quote, Integer sourceStart) {
+        public RawCitation(String passageId, String clauseNo, String quote) {
+            this(passageId, clauseNo, quote, null);
+        }
     }
 
     public record RawClaim(String statement, List<RawCitation> citations) {
@@ -98,6 +105,14 @@ public final class DeterministicCitationVerifier {
             long verifyMs
     ) {
         public String toFeedbackMessage() {
+            return feedback(false);
+        }
+
+        String toSpanFeedbackMessage() {
+            return feedback(true);
+        }
+
+        private String feedback(boolean spanMode) {
             if (violations.isEmpty()) {
                 return "";
             }
@@ -110,11 +125,16 @@ public final class DeterministicCitationVerifier {
                 Violation v = violations.get(i);
                 sb.append(i + 1).append(". [").append(v.code().name()).append("] ").append(v.detail()).append('\n');
             }
-            sb.append("请确保每个引用的 passage_id 存在于 P1..Pn 中、clause_no 与片段一致、quote 为片段中不少于 8 个字的连续原句、不得引用或提及不适用年级的条文，也不得在 statement 中出现引用片段未支撑的条款号。");
-            if (hasMissingCitations) {
-                sb.append(" 若问题中有部分内容未被片段覆盖，请从 claims 中删除该无引用条目并移入 unaddressed_gaps，严禁输出 citations 为空的 claim。");
+            if (spanMode) {
+                sb.append("每条结论必须用 spanIds 选择原文正文标出的句段 ID，禁止输出旧 citations 字段。");
+            } else {
+                sb.append("请确保每个引用的 passage_id 存在于 P1..Pn 中、clause_no 与片段一致、quote 为片段中不少于 8 个字的连续原句。");
             }
-            if (hasQuoteMismatch) {
+            sb.append("不得引用或提及不适用年级的条文，也不得在 statement 中出现引用片段未支撑的条款号。");
+            if (hasMissingCitations) {
+                sb.append(" 若问题中有部分内容未被片段覆盖，请从 claims 中删除无引用条目并移入 unaddressed_gaps。");
+            }
+            if (hasQuoteMismatch && !spanMode) {
                 sb.append(" 严禁对原文做任何删字、改写、跨行拼接或省略号缩略，必须直接逐字复制连续原句。");
             }
             return sb.toString();
@@ -129,16 +149,38 @@ public final class DeterministicCitationVerifier {
             Map<String, RulePassage> passagesByLabel,
             String declaredCohort
     ) {
+        return verify(rawModelJson, passagesByLabel, null, declaredCohort);
+    }
+
+    static VerificationResult verifyWithSpans(
+            String rawModelJson,
+            Map<String, RulePassage> passagesByLabel,
+            Map<String, PassageSpanIndexer.Span> spans,
+            String declaredCohort
+    ) {
+        return verify(rawModelJson, passagesByLabel, Objects.requireNonNull(spans), declaredCohort);
+    }
+
+    private static VerificationResult verify(
+            String rawModelJson,
+            Map<String, RulePassage> passagesByLabel,
+            Map<String, PassageSpanIndexer.Span> spans,
+            String declaredCohort
+    ) {
         long startedNs = System.nanoTime();
         Objects.requireNonNull(passagesByLabel, "passagesByLabel 不能为空");
         List<Violation> violations = new ArrayList<>();
 
         ParsedModelOutput parsed;
         try {
-            parsed = parseModelOutput(rawModelJson);
+            parsed = parseModelOutput(rawModelJson, passagesByLabel, spans, violations);
         } catch (IllegalArgumentException invalid) {
             violations.add(new Violation(ViolationCode.INVALID_JSON, invalid.getMessage()));
             return finish(false, null, List.of(), violations, startedNs);
+        }
+
+        if (!violations.isEmpty()) {
+            return finish(false, parsed, List.of(), violations, startedNs);
         }
 
         if (parsed.decision() == DecisionKind.ABSTAIN) {
@@ -218,8 +260,11 @@ public final class DeterministicCitationVerifier {
                 }
 
                 // 3) 原文逐字 / 空白无关严格对齐校验
-                String quote = cite.quote() == null ? "" : cite.quote().strip();
-                int minNonWs = Math.min(8, nonWhitespaceLength(passage.content()));
+                String quote = cite.quote() == null ? "" : cite.quote();
+                if (cite.sourceStart() == null) {
+                    quote = quote.strip();
+                }
+                int minNonWs = Math.max(1, Math.min(MIN_QUOTE_CHARS, nonWhitespaceLength(passage.content())));
                 if (nonWhitespaceLength(quote) < minNonWs) {
                     violations.add(new Violation(
                             ViolationCode.QUOTE_TOO_SHORT,
@@ -227,7 +272,9 @@ public final class DeterministicCitationVerifier {
                     continue;
                 }
 
-                Optional<SpanMatch> span = findVerbatimSpan(passage.content(), quote);
+                Optional<SpanMatch> span = cite.sourceStart() == null
+                        ? findVerbatimSpan(passage.content(), quote)
+                        : verifyExactSpan(passage.content(), quote, cite.sourceStart());
                 if (span.isEmpty()) {
                     violations.add(new Violation(
                             ViolationCode.QUOTE_NOT_IN_PASSAGE,
@@ -237,7 +284,7 @@ public final class DeterministicCitationVerifier {
 
                 SpanMatch matched = span.get();
                 // 合同限制单段 Evidence 长度 <= 4096；正常条款一般远小于该上限，超长时防御性核查边界。
-                if (matched.verbatimQuote().length() > 4096) {
+                if (matched.verbatimQuote().length() > MAX_QUOTE_CHARS) {
                     violations.add(new Violation(
                             ViolationCode.QUOTE_NOT_IN_PASSAGE,
                             claimTag + " 的引文超过 4096 字符合同上限"));
@@ -309,7 +356,10 @@ public final class DeterministicCitationVerifier {
         return new VerificationResult(passed, parsed, claims, List.copyOf(violations), elapsedMs);
     }
 
-    private static ParsedModelOutput parseModelOutput(String raw) {
+    private static ParsedModelOutput parseModelOutput(
+            String raw, Map<String, RulePassage> passages, Map<String, PassageSpanIndexer.Span> spans,
+            List<Violation> violations
+    ) {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("模型返回空内容");
         }
@@ -339,7 +389,9 @@ public final class DeterministicCitationVerifier {
                 String statement = c.path("statement").asText("");
                 List<RawCitation> citations = new ArrayList<>();
                 JsonNode citesNode = c.path("citations");
-                if (citesNode.isArray()) {
+                if (spans != null) {
+                    citations = backfillCitations(c, "claim[" + claims.size() + "]", passages, spans, violations);
+                } else if (citesNode.isArray()) {
                     for (JsonNode cite : citesNode) {
                         citations.add(new RawCitation(
                                 cite.path("passage_id").asText(""),
@@ -383,6 +435,40 @@ public final class DeterministicCitationVerifier {
         }
 
         return new ParsedModelOutput(decision, claims, gaps, abstainReason, clarification);
+    }
+
+    private static List<RawCitation> backfillCitations(
+            JsonNode claim, String claimTag, Map<String, RulePassage> passages,
+            Map<String, PassageSpanIndexer.Span> spans, List<Violation> violations
+    ) {
+        JsonNode ids = claim.path("spanIds");
+        // 同时出现两种格式时也拒绝，防止误把模型自带的引文当成可信原文。
+        if (claim.has("citations") || claim.has("passage_id") || claim.has("clause_no") || claim.has("quote")
+                || (!ids.isMissingNode() && !ids.isArray())) {
+            violations.add(new Violation(ViolationCode.INVALID_SPAN_CITATIONS, claimTag + " 必须使用 spanIds 数组引用原文"));
+            return List.of();
+        }
+        List<PassageSpanIndexer.Span> selected = new ArrayList<>();
+        for (JsonNode id : ids) {
+            var span = id.isTextual() ? spans.get(id.textValue()) : null;
+            if (span == null) {
+                violations.add(new Violation(ViolationCode.UNKNOWN_SPAN_ID, claimTag + " 引用了未提供的句段 ID"));
+                return List.of();
+            }
+            selected.add(span);
+        }
+        return PassageSpanIndexer.mergeAdjacent(selected).stream().map(span -> {
+            RulePassage passage = passages.get(span.passageLabel());
+            return new RawCitation(span.passageLabel(), passage.clauseNo(), span.text(passage.content()), span.start());
+        }).toList();
+    }
+
+    private static Optional<SpanMatch> verifyExactSpan(String content, String quote, int start) {
+        // 保留用户实际选中的同文异位区间，禁止用首次子串命中替换该位置。
+        if (start < 0 || !content.startsWith(quote, start)) {
+            return Optional.empty();
+        }
+        return Optional.of(new SpanMatch(start, start + quote.length(), quote));
     }
 
     private static String stripMarkdownFences(String raw) {
@@ -460,8 +546,12 @@ public final class DeterministicCitationVerifier {
         if (text == null) {
             return 0;
         }
+        return nonWhitespaceLength(text, 0, text.length());
+    }
+
+    static int nonWhitespaceLength(String text, int start, int end) {
         int count = 0;
-        for (int i = 0; i < text.length(); i++) {
+        for (int i = start; i < end; i++) {
             if (!isIgnoredWhitespace(text.charAt(i))) {
                 count++;
             }
