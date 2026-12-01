@@ -2,17 +2,47 @@
 
 ## 2026-12-02 RAG 句段引文回填
 
-分支 `feat/rag-citation-backfill-and-applicability` 从 P0–P2 合流检查点 `e8546e28` 切出。
+分支 `feat/rag-citation-backfill-and-applicability` 从 P0–P2 合流检查点 `e8546e28` 切出。阶段一实现 `c0d9b6547015421597351e7fea40ff1a840f0540`，阶段二实验 `a22ea402eb92615fa617f671d7f054a779e4b637`。
 
 - 混合管线在门控后用 `PassageSpanIndexer` 为原文 UTF-16 区间建立 `P<n>-S<n>`。模型只提交 `spanIds`。`DeterministicCitationVerifier` 回填并核验候选归属、条款号、年级、长度及准确原文区间，然后按原来的 v3 合同生成引文。未知 ID 和旧字段进入一次有界重写，仍失败则按原路径降级。
 - 保留整段编号会让引文扩大到全条款，继续要求逐字复制则保留抄写偏差。句段编号能覆盖所需前提和例外，并把复制责任移到服务端。待在线对照句段标签增加的输入 Token 与缩短引用产生的输出收益。
 - `MOCK_OR_H2 + LOOPBACK_CONTRACT`。改前定向 32 项通过，改后定向 37 项通过。Q14 类合成 P3 对照中，旧格式的抄写误差触发 `QUOTE_NOT_IN_PASSAGE`，使用同一原文句段 ID 后首次核验通过。既有 v3 合同和五类管线快照测试通过。PG16 伴随测试的模型桩已改为新格式，其真实数据库用例待复验。
 - `PENDING_ONLINE_EVAL`，本轮无在线 embedding 或生成。WSL 进程未继承所需变量，Windows PowerShell 和缓存 PowerShell 7 无法经当前 WSL 执行，用户及系统注册表 hive 读取被拒绝。Q14 的冻结八候选三次在线复跑、输出 Token 和耗时对照待执行。
-- 阶段一复现命令：
+- 在仓库根目录运行以下命令复现阶段一验收。
 
 ```bash
 mvn -B -pl knowledge -am -Dtest=HybridOnlineRuleAgentPipelineTest,RuleAgentTraceInspectCliTest,RuleAgentContractTest,RuleAgentRunDeadlineTest,DashScopeHttpRuleChatClientTest,PassageSpanIndexerTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
+
+### Q15 / Q24 条款适用性冻结合成回放
+
+[实验与复现用例](knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentApplicabilityExperimentTest.java) 复用 `RuleAgentTraceInspectCli`。同组各轮使用同一份粗排、融合与重排结果。两臂首轮 User Prompt 完全相同，实验客户端只向约束组追加 System Prompt。三种考核状态两两配对，另保留两道原题和一道正常可答的重修流程对照。
+
+| 场景 | 旧输出风险（历史复核、合成桩） | 约束组样例的预期边界 |
+| --- | --- | --- |
+| Q15 首次不及格 | 直接断定公选不能补考、必修可补考 | 保留有据的选课措施，标出两个课程类型的补考资格缺口 |
+| Q24 取消考核资格 | 由重修要求外推不能补考 | 保留重修要求、时间与系统，标出补考资格和网址缺口 |
+| 补考不及格 / 缺考 | 合成候选存在明示禁则 | 保留只能重修、不能再补考的有据结论 |
+| 正常重修流程 | 已有明确时间和渠道 | 回答课程开设学期第 2 周内通过教务管理系统申请 |
+
+- `MOCK_OR_H2 + PENDING_ONLINE_EVAL`，两组共 9 个唯一问题。每臂首次核验均为 9/9，包括基线桩预置的 4 个越界样例。词面核验通过不能判定适用性。两臂输出均为测试输入，真实错误率、误拒率、Token 和毫秒收益待测。
+- 专用 H2 空表前后均为 `rule_agent_task=0`、`task_audit_events=0`，回放管线不持有数据源。真实 PG 只读会话的前后计数待实测。在线实验要求已有索引且任务、审计表为空的专用库，并通过 `SHOW transaction_read_only` 和前后计数验证。
+- 合并定向回归 38 项通过，1 项在线测试按开关跳过。生产 Prompt 保留阶段一版本。检索正文和分数未从真实库再取，合成候选仅用于回放与核验证明。此前真实记录见[重排实证](docs/engineering-ledger/evidence/online-rerank-score-gates/report.md)。本任务的版本化结论随 `STATUS.md` 与诊断测试提交。
+- 在仓库根目录运行以下命令生成离线对照表。
+
+```bash
+rag_report_dir=$(mktemp -d /tmp/zhku-applicability.XXXXXX)
+mvn -B -pl knowledge -am '-Dtest=RuleAgentApplicabilityExperimentTest#offlineFrozenReplaySeparatesEvidenceGapsFromExplicitProhibitions' -Dsurefire.failIfNoSpecifiedTests=false "-Dzhku.applicability.report=$rag_report_dir/offline.md" test
+```
+
+- 在线入口待运行。先按本文“在线 RAG 单问只读诊断 CLI”的环境继承方式配置本次进程，另显式指定已索引专用库的 `ZHKU_DB_URL`。命令会创建新的临时报告路径。
+
+```bash
+rag_report_dir=$(mktemp -d /tmp/zhku-applicability.XXXXXX)
+mvn -B -pl knowledge -am '-Dtest=RuleAgentApplicabilityExperimentTest#onlineFrozenReplay' -Dsurefire.failIfNoSpecifiedTests=false -Dzhku.applicability.online=true "-Dzhku.applicability.report=$rag_report_dir/online.md" test
+```
+
+生成的报告记载 Q14 三次句段 ID 复跑和 Q15 / Q24 两臂原始输出、首次核验、重写、Token、生成耗时及人工标注项。Q14 耗时变化需另有同候选旧 Prompt 的可比计时。只有真实复核确认两类资格外推消除、正常可答用例未退化，才考虑把适用性约束纳入生产。
 
 ## 2026-12-01 并发与可靠性加固主控合流（P0 + P1 + P2）
 
