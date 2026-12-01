@@ -3,6 +3,7 @@ package com.zhku.knowledge.ruleagent.web;
 import com.zhku.knowledge.ruleagent.BoundedVirtualTaskExecutor;
 import com.zhku.knowledge.ruleagent.InMemoryRuleAgentTaskStateRepository;
 import com.zhku.knowledge.ruleagent.JdbcRuleAgentTaskStateRepository;
+import com.zhku.knowledge.ruleagent.RuleAgentContract;
 import com.zhku.knowledge.ruleagent.RuleAgentLeaseReaper;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
@@ -70,12 +71,15 @@ public class RuleAgentHttpConfiguration {
             RuleAgentTaskStateRepository stateRepository,
             Environment environment) {
         long leaseDurationMs = environment.getProperty("zhku.rule-agent-http.lease-duration-ms", Long.class, 120_000L);
+        long maxRunMs = environment.getProperty("zhku.rule-agent-http.max-run-ms", Long.class,
+                (long) RuleAgentContract.DEFAULT_BUDGET.maxRunMillis());
         int maxRetries = environment.getProperty("zhku.rule-agent-http.max-retries", Integer.class, 2);
         int reaperBatchSize = environment.getProperty("zhku.rule-agent-http.reaper-batch-size", Integer.class, 32);
         var reliability = new RuleAgentTaskStateRepository.ReliabilityConfig(
                 Duration.ofMillis(leaseDurationMs), maxRetries, reaperBatchSize);
         return new RuleAgentTaskStore(
-                executor, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, stateRepository, reliability);
+                executor, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, stateRepository, reliability,
+                Duration.ofMillis(maxRunMs));
     }
 
     @Bean(destroyMethod = "close")

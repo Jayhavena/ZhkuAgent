@@ -1,5 +1,13 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-01 混合管线单轮硬超时与中断
+
+`feat/pipeline-deadline-and-interrupt` 基于 `f9bdf769`。领取执行槽且 CAS 抢占后开始单轮预算，默认 110 秒，HTTP 宿主可设置 `zhku.rule-agent-http.max-run-ms`。直接运行混合管线的诊断入口使用默认预算。预算在向量、重排、生成和重试间共用，也限制完整响应体读取。
+
+到期、用户取消和租约回收均向对应轮次的在途工作线程发出中断。超时收敛为 `STOPPED / BUDGET_EXCEEDED`，主动取消为 `STOPPED / CANCELLED`。关闭中断窗口后继续原有 CAS 收尾，执行器在任务实际退出时归还两层许可。重排阈值仍为 0.75 / 0.30，本分支无 Prompt 或数据库迁移变更。
+
+Java 21 定向验收 105 项通过，包含原 `RuleAgentTaskStoreTest` 26 项、原 `HybridOnlineRuleAgentPipelineTest` 10 项及新增 8 项。新增用例连续复跑 5 轮，40 次执行全部通过。补跑 `agent-runtime` 全模块 42 项通过（临时 JDK 提供既有测试需要的 `java.exe` 入口）。基线故障可在阻塞桩和回环响应体中复现。验收范围为内存仓储、H2、阻塞桩和本机回环 HTTP，真实 PG16、真实在线模型和全模块回归待验证。[工程决策与复现](docs/engineering-ledger/evidence/pipeline-deadline/report.md)
+
 ## 在线 RAG 单问只读诊断 CLI
 
 2026-12-01 · 基于 `frontend/batch-a-tailwind` 的 `47a52d2d`。实现已落盘，相关验收见下文。全模块回归仍待通过。

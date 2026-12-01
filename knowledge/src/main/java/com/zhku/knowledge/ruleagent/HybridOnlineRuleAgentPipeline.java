@@ -54,6 +54,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 
 /**
  * PR 3 在线规则查证端到端执行管线：混合检索 + 强制 RE_RETRIEVE + 3-State 门控 + 双层防幻觉校验 + Fail-Safe 降级。
@@ -138,6 +139,22 @@ public final class HybridOnlineRuleAgentPipeline {
 
     private Outcome run(AgentRunContext context, RuleAgentRunner.Input input, RuleAgentTraceInspection trace) {
         Objects.requireNonNull(context, "context 不能为空");
+        if (RuleAgentRunDeadline.isBoundTo(context)) {
+            return runWithinDeadline(context, input, trace);
+        }
+        // 只读诊断直接调用管线时也有硬预算，异步宿主传入的预算则继续沿用。
+        var deadline = new RuleAgentRunDeadline(context, RuleAgentRunDeadline.DEFAULT);
+        try (var ignored = deadline.start()) {
+            return runWithinDeadline(context, input, trace);
+        } finally {
+            if (deadline.interruptedWorker()) {
+                Thread.interrupted();
+            }
+        }
+    }
+
+    private Outcome runWithinDeadline(AgentRunContext context, RuleAgentRunner.Input input,
+                                      RuleAgentTraceInspection trace) {
         Objects.requireNonNull(input, "input 不能为空");
         if (context.state() != AgentRunState.CREATED && context.state() != AgentRunState.STOP_REQUESTED) {
             throw new IllegalArgumentException("运行上下文不能复用");
@@ -163,12 +180,7 @@ public final class HybridOnlineRuleAgentPipeline {
         RuleRetrievalResult retrievalResult = null;
 
         try {
-            if (context.isStopRequested()) {
-                return terminateWithStopOrFailure(context, input, ReasonCode.CANCELLED, true,
-                        "CANCELLED", modelAttempts, 0, false, List.of(), turn,
-                        verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
-                        auditDetail, preAudits, runnerEvents);
-            }
+            RuleAgentRunDeadline.checkActive();
 
             // Stage A: 合并首问提取槽位与用户澄清恢复条件（用户澄清优先级严格高于首问推测）
             long extractStartNs = System.nanoTime();
@@ -256,12 +268,7 @@ public final class HybridOnlineRuleAgentPipeline {
                         "RE_RETRIEVE", "RUNNING", "RUNNING", turn.retrievalMs + turn.rerankMs, null, reDetail));
             }
 
-            if (context.isStopRequested()) {
-                return terminateWithStopOrFailure(context, input, ReasonCode.CANCELLED, true,
-                        "CANCELLED", modelAttempts, 1, false, passages, turn,
-                        verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
-                        auditDetail, preAudits, runnerEvents);
-            }
+            RuleAgentRunDeadline.checkActive();
 
             // RRF 降级没有可比较的语义分数，沿用原候选与冲突信号。
             if (retrievalResult.rerankApplied()
@@ -299,8 +306,8 @@ public final class HybridOnlineRuleAgentPipeline {
                         ? "规则检索通道当前不可用，为保证结论准确性，本次不输出无据推测。"
                         : "未在已审核生效的学生手册与校规原文中检索到与该问题直接对应的规定。";
                 if (retrievalResult.fullyDegraded()) {
-                    return terminateWithStopOrFailure(context, input, gapCode, false,
-                            "RETRIEVAL_FULLY_DEGRADED", 0, 1, false, List.of(), turn,
+                    return terminateWithStopOrFailure(context, input, gapCode,
+                            "RETRIEVAL_FULLY_DEGRADED", 0, 1, false, turn,
                             verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
                             auditDetail, preAudits, runnerEvents);
                 }
@@ -354,12 +361,7 @@ public final class HybridOnlineRuleAgentPipeline {
             VerificationResult lastVerification = null;
 
             for (int round = 1; round <= totalChatRounds; round++) {
-                if (context.isStopRequested()) {
-                    return terminateWithStopOrFailure(context, input, ReasonCode.CANCELLED, true,
-                            "CANCELLED", modelAttempts, 1, providerResponseReceived, passages, turn,
-                            verifierAttempts, verifierPassed, failSafeTriggered, failSafeCode,
-                            auditDetail, preAudits, runnerEvents);
-                }
+                RuleAgentRunDeadline.checkActive();
 
                 modelAttempts++;
                 context.advanceStep();
@@ -378,6 +380,7 @@ public final class HybridOnlineRuleAgentPipeline {
                     attemptModel = safeNonBlank(chatResponse.model(), chatClient.model());
                     turn.recordChatCall(attemptStage, attemptModel, attemptUsage, chatResponse.latencyMs());
                 } catch (ChatClientException chatErr) {
+                    RuleAgentRunDeadline.checkActive();
                     failSafeTriggered = true;
                     ReasonCode mappedReason = mapChatErrorToReasonCode(chatErr.errorKind());
                     failSafeCode = "CHAT_" + chatErr.errorKind().name();
@@ -395,6 +398,7 @@ public final class HybridOnlineRuleAgentPipeline {
                             verifierAttempts, false, auditDetail, preAudits, runnerEvents);
                 }
 
+                RuleAgentRunDeadline.checkActive();
                 verifierAttempts++;
                 VerificationResult verified = DeterministicCitationVerifier.verify(
                         chatResponse.content(), labeledPassages, declaredCohort);
@@ -488,13 +492,23 @@ public final class HybridOnlineRuleAgentPipeline {
                     passages, modelAttempts, providerResponseReceived, turn,
                     verifierAttempts, false, auditDetail, preAudits, runnerEvents);
         } catch (RuntimeException unexpected) {
-            return completeFailSafe(
-                    context, input, ReasonCode.TASK_EXECUTION_UNAVAILABLE,
-                    "UNEXPECTED_" + unexpected.getClass().getSimpleName(),
-                    "查证执行发生非预期异常，已安全收口，不输出未证实结论。",
-                    retrievalResult == null ? List.of() : retrievalResult.passages(),
-                    modelAttempts, providerResponseReceived, turn,
-                    verifierAttempts, false, auditDetail, preAudits, runnerEvents);
+            if (!(unexpected instanceof CancellationException)) {
+                try {
+                    return completeFailSafe(
+                            context, input, ReasonCode.TASK_EXECUTION_UNAVAILABLE,
+                            "UNEXPECTED_" + unexpected.getClass().getSimpleName(),
+                            "查证执行发生非预期异常，已安全收口，不输出未证实结论。",
+                            retrievalResult == null ? List.of() : retrievalResult.passages(),
+                            modelAttempts, providerResponseReceived, turn,
+                            verifierAttempts, false, auditDetail, preAudits, runnerEvents);
+                } catch (CancellationException stopped) {
+                    // 中断后的异常包装和降级期间到期都必须丢弃尚未发布的结论。
+                }
+            }
+            return terminateWithStopOrFailure(context, input, ReasonCode.TASK_EXECUTION_UNAVAILABLE,
+                    "INTERRUPTED", modelAttempts, retrievalResult == null ? 0 : 1,
+                    providerResponseReceived, turn, verifierAttempts, verifierPassed,
+                    failSafeTriggered, failSafeCode, auditDetail, preAudits, runnerEvents);
         }
     }
 
@@ -1021,12 +1035,10 @@ public final class HybridOnlineRuleAgentPipeline {
             AgentRunContext context,
             RuleAgentRunner.Input input,
             ReasonCode reasonCode,
-            boolean stopped,
             String interceptStage,
             int modelAttempts,
             int toolSteps,
             boolean providerResponseReceived,
-            List<RulePassage> passages,
             TurnTelemetry turn,
             int verifierAttempts,
             boolean verifierPassed,
@@ -1036,9 +1048,13 @@ public final class HybridOnlineRuleAgentPipeline {
             List<SupplementaryAudit> preAudits,
             List<Event> runnerEvents
     ) {
-        if (!stopped && reasonCode.kind != IssueKind.PROCESSING_FAILURE) {
-            reasonCode = ReasonCode.TASK_EXECUTION_UNAVAILABLE;
+        boolean stopped = !context.finishUnlessStopped(AgentRunState.FAILED) && context.isStopRequested();
+        if (stopped) {
+            reasonCode = RuleAgentTaskStore.stopCode(context);
+            interceptStage = reasonCode.name();
+            context.finish(AgentRunState.CANCELLED);
         }
+        publishTermination(context);
         Issue issue = new Issue(
                 stopped ? "stopped" : "failure",
                 reasonCode.kind,
@@ -1057,8 +1073,6 @@ public final class HybridOnlineRuleAgentPipeline {
                 items,
                 List.of(),
                 List.of());
-        AgentRunState state = stopped ? AgentRunState.CANCELLED : AgentRunState.FAILED;
-        finalizeContext(context, state);
         TaskSnapshot snapshot = new TaskSnapshot(
                 RuleAgentContract.SCHEMA_VERSION,
                 input.taskId(),
@@ -1079,9 +1093,14 @@ public final class HybridOnlineRuleAgentPipeline {
     }
 
     private static void finalizeContext(AgentRunContext context, AgentRunState state) {
-        if (!context.finish(state) && context.isStopRequested()) {
-            context.finish(AgentRunState.CANCELLED);
+        RuleAgentRunDeadline.checkActive();
+        if (!context.finishUnlessStopped(state) && context.isStopRequested()) {
+            throw new CancellationException("单轮执行已停止");
         }
+        publishTermination(context);
+    }
+
+    private static void publishTermination(AgentRunContext context) {
         context.cleanupOnce(() -> { });
         context.signalTermination();
         context.publishTermination();

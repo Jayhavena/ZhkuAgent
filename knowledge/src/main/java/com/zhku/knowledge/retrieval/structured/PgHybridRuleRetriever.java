@@ -5,6 +5,7 @@ import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
 import com.zhku.knowledge.retrieval.structured.RulePassageReranker.RerankOutcome;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.VersionConflict;
+import com.zhku.knowledge.ruleagent.RuleAgentRunDeadline;
 import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -184,7 +185,10 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         // 1. 先在事务之外计算查询向量；模型不可用或维度冲突时仅标记向量路降级，继续词法路。
         long retrievalStartedNs = System.nanoTime();
         VectorOutcome vectorOutcome = retrieveVectorBranch(request);
+        // 向量服务故障允许走词法路，整轮停止后则不能继续查库或重排。
+        RuleAgentRunDeadline.checkActive();
         LexicalOutcome lexicalOutcome = retrieveLexicalBranch(request);
+        RuleAgentRunDeadline.checkActive();
 
         long rrfStartedNs = System.nanoTime();
         FusionOutcome fusion = fuseAndBacktrackParents(
@@ -200,6 +204,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         }
 
         // 2. 在无数据库事务上下文执行重排（未启用或超时自动降级回 RRF），并透传实际生效模型与 Token 用量。
+        RuleAgentRunDeadline.checkActive();
         long rerankStartedNs = System.nanoTime();
         RerankOutcome rerankOutcome;
         String actualRerankModel = null;
@@ -218,6 +223,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
             rerankOutcome = reranker.rerank(
                     request.query(), fusedParents, request.topK(), request.traceId());
         }
+        RuleAgentRunDeadline.checkActive();
         long rerankMs = elapsedMs(rerankStartedNs);
 
         // 3. 开启逐条过滤时由在线管线用保留证据检测冲突。RRF 路径仍使用现有候选窗口。
@@ -305,6 +311,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                     true, rankedMatches, embeddingMs, vectorSqlMs,
                     embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
         } catch (SQLException | RuntimeException ex) {
+            RuleAgentRunDeadline.checkActive();
             LOG.warn("向量路检索失败已降级: trace_id={}, error={}",
                     request.traceId(), ex.getClass().getSimpleName());
             return VectorOutcome.unavailable(embeddingMs, embeddingModel, embeddingPromptTokens, embeddingTotalTokens);

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.knowledge.retrieval.EmbeddingClient;
 import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
+import com.zhku.knowledge.ruleagent.DashScopeHttpTransport;
+import com.zhku.knowledge.ruleagent.RuleAgentRunDeadline;
 import com.zhku.knowledge.ruleagent.RuleAgentTraceContext;
 import java.io.IOException;
 import java.net.URI;
@@ -12,6 +14,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -140,18 +143,15 @@ public final class DashScopeHttpEmbeddingClient implements EmbeddingClient {
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             long startedNs = System.nanoTime();
             try {
-                HttpRequest request = HttpRequest.newBuilder()
+                HttpRequest.Builder request = HttpRequest.newBuilder()
                         .uri(URI.create(config.endpoint()))
-                        .timeout(config.readTimeout())
                         .header("Authorization", "Bearer " + apiKey.strip())
                         .header("Content-Type", "application/json")
                         .header("Accept", "application/json")
                         .header(RuleAgentTraceContext.TRACE_HEADER, traceId)
-                        .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
-                        .build();
+                        .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
 
-                HttpResponse<String> response = httpClient.send(
-                        request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                HttpResponse<String> response = DashScopeHttpTransport.send(httpClient, request, config.readTimeout());
                 long latencyMs = Math.max(0L, (System.nanoTime() - startedNs) / 1_000_000L);
                 int status = response.statusCode();
 
@@ -174,6 +174,7 @@ public final class DashScopeHttpEmbeddingClient implements EmbeddingClient {
                         "百炼向量请求失败: status=" + status + ", model=" + config.model()
                                 + ", body=" + summarizeSafeErrorBody(response.body()));
             } catch (HttpTimeoutException timeout) {
+                RuleAgentRunDeadline.checkActive();
                 if (attempt < maxAttempts) {
                     LOG.warn("百炼向量请求超时，准备重试 ({}/{}): trace_id={}, model={}",
                             attempt, config.maxRetries(), traceId, config.model());
@@ -264,7 +265,7 @@ public final class DashScopeHttpEmbeddingClient implements EmbeddingClient {
 
     private static void sleepBackoff(int attempt) {
         try {
-            Thread.sleep(250L * attempt);
+            DashScopeHttpTransport.backoff(Duration.ofMillis(250L * attempt));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new RetrieverUnavailableException("百炼向量退避等待被中断", interrupted);

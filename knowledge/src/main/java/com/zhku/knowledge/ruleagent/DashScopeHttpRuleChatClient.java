@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,18 +69,15 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             long startedNs = System.nanoTime();
             try {
-                HttpRequest httpRequest = HttpRequest.newBuilder()
+                HttpRequest.Builder httpRequest = HttpRequest.newBuilder()
                         .uri(URI.create(config.endpoint()))
-                        .timeout(config.readTimeout())
                         .header("Authorization", "Bearer " + apiKey.strip())
                         .header("Content-Type", "application/json")
                         .header("Accept", "application/json")
                         .header(RuleAgentTraceContext.TRACE_HEADER, request.traceId())
-                        .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
-                        .build();
+                        .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
 
-                HttpResponse<String> response = httpClient.send(
-                        httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                HttpResponse<String> response = DashScopeHttpTransport.send(httpClient, httpRequest, config.readTimeout());
                 long latencyMs = Math.max(0L, (System.nanoTime() - startedNs) / 1_000_000L);
                 int status = response.statusCode();
 
@@ -106,6 +104,7 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
                                 + ", summary=" + safeErrorSummary(response.body()),
                         null);
             } catch (HttpTimeoutException timeout) {
+                RuleAgentRunDeadline.checkActive();
                 if (attempt < maxAttempts) {
                     LOG.warn("百炼对话模型超时，准备重试 ({}/{}): trace_id={}, model={}",
                             attempt, config.maxRetries(), request.traceId(), config.model());
@@ -211,7 +210,7 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
 
     private static void sleepBackoff(int attempt) {
         try {
-            Thread.sleep(300L * attempt);
+            DashScopeHttpTransport.backoff(Duration.ofMillis(300L * attempt));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new ChatClientException(

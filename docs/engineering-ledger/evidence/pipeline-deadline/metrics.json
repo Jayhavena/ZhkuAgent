@@ -1,0 +1,29 @@
+{
+  "verification_level": "MOCK_OR_H2 + LOOPBACK_CONTRACT + PENDING_ONLINE_EVAL",
+  "embedding_mode": "SYNTHETIC_LOOPBACK_PROTOCOL",
+  "sample_size": 8,
+  "baseline": {
+    "commit": "f9bdf769",
+    "existing_targeted_tests_passed": 57,
+    "fault_checks_passed": 0,
+    "fault_checks_total": 2,
+    "worker_interrupt_seen_within_2000_ms": false,
+    "stalled_http_body_call_returned_within_2000_ms": false
+  },
+  "candidates": {
+    "shared_deadline_scoped_interrupt": {
+      "worker_test_budget_ms": 500,
+      "body_read_test_budget_ms": 500,
+      "fault_checks_passed": 2,
+      "fault_checks_total": 2,
+      "new_tests_passed": 8,
+      "all_targeted_tests_passed": 105,
+      "all_targeted_failures": 0,
+      "all_targeted_errors": 0,
+      "all_targeted_skips": 0,
+      "repeat_runs_passed": 5,
+      "repeated_test_executions_passed": 40,
+      "agent_runtime_module_tests_passed": 42
+    }
+  }
+}
