@@ -1,5 +1,39 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-01 并发与可靠性加固主控合流（P0 + P1 + P2）
+
+分支 `feat/concurrency-hardening-integration`，基于 `frontend/batch-a-tailwind`（`f9bdf769`），按 `P0 → P1 → P2` 顺序合流并完成语义整合（P0 `62dc5655` → P1 `d4dc2068` → P2 `d225565c` / `7d6908e0`）。受保护红线（RAG 重排阈值 `0.75 / 0.30`、Prompt、切片逻辑、`RuleAgentContract` `schemaVersion=3`、`agent/frontend/`、`agent/` 与启动期 Fail-Closed 安全校验）均零破坏。
+
+### 1. 合流范围与关键配置
+
+- **P0 受控入口 HikariDataSource 统一（`8fd2fe23`）**：
+  - `ControlledPreviewConfiguration`、`RuleCheckPreviewConfiguration` 与受控 `ZhkuLocalPreviewConfiguration` 统一使用 Spring 托管关闭的 `HikariDataSource`（PG JDBC 建连/读取/取消上限 `1 / 2 / 1` 秒；借用等待默认 `1000ms`、最小 `250ms`；容量最小 `2` 以支撑 Flyway 双连接）。
+  - 默认池上限：`zhku.controlled-preview.pool` 为 `9`（启用 3B 会话为 `11`）；`zhku.rule-check-preview.pool` 为启用任务并发上限（默认 `8`）`+ 2`（共享身份库再 `+ 2`）；独立持久身份池 `zhku.rule-check-preview.persistent-identity.pool` 为 `2` 且由 `PersistentIdentityPool` 包装隔离，确保 `PreviewIdentityRepository` 先停再关池。
+  - `ControlledCampusAgentConfiguration` 的归档会话排他锁保持独立直连，随物理连接关闭释放；`Reviewed2025ControlledCatalogue.requireIsolatedDataSource` 校验真实 Hikari JDBC 目标，继续硬拒绝非回环、端口 `54329`、URL 内嵌凭证与非环境变量密码。
+- **P1 单轮 110s 总墙钟硬预算与阻塞中断（`b06f9ffb`，[ADR-014](docs/engineering-ledger/adr/ADR-014-pipeline-deadline-and-interrupt.md)）**：
+  - `RuleAgentTaskStore` 在取得执行槽并完成事务 A CAS 抢占后启动 `RuleAgentRunDeadline` 单调时钟预算（默认 `110,000ms`，支持 `zhku.rule-agent-http.max-run-ms` 覆盖；只读诊断直调管线默认沿用合同 110s）。
+  - `DashScopeHttpTransport` 覆盖响应头与完整响应体限时并在中断时取消在途 `CompletableFuture`；三个 `DashScopeHttp*` 客户端及 `PgHybridRuleRetriever` 捕获中断后立即恢复中断位并终止重试/主备切换/降级。
+  - `AgentRunTask.createScoped` 将中断限定于业务工作区间，退出区间并清理中断位后才进入事务 B，任务退出后 `BoundedVirtualTaskExecutor` 在 `finally` 归还双层信号量；旧轮迟到结果由 CAS 拒绝且不覆盖新轮 `RuntimeSlot`。
+- **P2 多实例租约 `SKIP LOCKED` 与取消意图持久化（`219eadc8`，[ADR-015](docs/engineering-ledger/adr/ADR-015-multi-instance-lease-and-cancel.md)）**：
+  - `JdbcRuleAgentTaskStateRepository.reapExpiredLeases` 在单短事务内使用 `FOR UPDATE SKIP LOCKED` 分批推进已取消排队任务与过期租约并追加审计，提交后再派发重试（兼容 PG16 与 H2 2.3）。
+  - Flyway 增量迁移 [V27__persist_rule_agent_cancel_intent.sql](knowledge/src/main/resources/db/migration/V27__persist_rule_agent_cancel_intent.sql) 新增 `cancel_requested_at` 及索引 `idx_rule_agent_task_queued_cancel`；无本地句柄实例可在行锁内原子受理取消，跨实例读取仍以 `schemaVersion=3` 的 `ACTIVE / STOP_REQUESTED` 表达，事务 B 增加 `cancel_requested_at` 栅栏拦截迟到非取消写回。
+- **P1 + P2 语义整合（`RuleAgentTaskStore`）**：
+  - 区分 `RUN_TIMEOUT`（收敛为 `STOPPED / BUDGET_EXCEEDED`）与用户取消 / 数据库 `cancel_requested_at`（收敛为 `STOPPED / CANCELLED`）；
+  - 当 110s 超时中断或执行异常与跨实例持久化取消意图在事务 B 前相撞、导致非取消写回被 `cancel_requested_at` 栅栏拒绝时，自动以原 `runId + dbVersion` 补偿提交 `STOPPED / CANCELLED`，避免任务滞留 `RUNNING` 或误写 `TASK_STALE_WRITE_DISCARDED`（已在 `RuleAgentRunDeadlineTest` 补齐 2 项联合竞态单测）。
+
+### 2. 联合回归验收结果（`180/180` 通过）
+
+- **`MOCK_OR_H2 + LOOPBACK_CONTRACT`（23 个测试类，172/172 通过，0 失败、0 错误、0 跳过）**：
+  - `agent-runtime`：21/21（`AgentRunContextTest` 12、`AgentRunObservationIsolationTest` 9）。
+  - 基线 5 组核心测试：37/37（`RuleAgentTraceInspectCliTest` 8、`HybridOnlineRuleAgentPipelineTest` 10、`RuleHybridFusionAndConflictTest` 8、`DashScopeHttpRulePassageRerankerTest` 5、`PersistentStudentTaskConfigurationTest` 6）。
+  - P0/P1/P2 新增与关联回归：114/114（`ControlledPreviewConfigurationTest` 13、`RuleAgentReviewedToolsConfigurationTest` 5、`RuleCheckOptionalIdentityBoundaryTest` 2、`RuleCheckPreviewConfigurationTest` 13、`RuleCheckPreviewSecurityConfigurationTest` 16、`LocalPreviewTelemetryWiringTest` 5、`RuleCheckPreviewAssetsTest` 1、`RuleAgentRunDeadlineTest` 5、`DashScopeHttpDeadlineTest` 5、`DashScopeHttpEmbeddingClientTest` 2、`DashScopeHttpRuleChatClientTest` 2、`RuleAgentTaskStoreTest` 26、`RuleAgentTaskObserverContractTest` 9、`RuleAgentTaskReliabilityJdbcTest` 8、`RuleAgentP0ReliabilityHttpTest` 1、`RuleAgentTaskHttpTest` 1）。
+- **`REAL_PG16`（全新一次性回环 PG16.15 容器 `zhkuagent_rulecheck_e2e`，8/8 通过，容器已自动清理）**：
+  - `RuleAgentTaskReliabilityTempDbTest`：8/8 通过，完整验证 `V1`–`V27`（23 个迁移脚本）、Hikari 连接池启停、`23505` 幂等去重、双仓储并发 `FOR UPDATE SKIP LOCKED` 及重启后无句柄取消收敛 `STOPPED`。
+- **未验证边界（`PENDING_ONLINE_EVAL`）**：
+  - 未运行包含 172 项既有环境红灯的 `knowledge` 全量模块测试；
+  - 未调用公网 DashScope 在线模型 API，亦未执行高并发压测。
+- **工程实证与复现**：[总账索引](docs/engineering-ledger/INDEX.md) · [P1 实证](docs/engineering-ledger/evidence/pipeline-deadline/report.md) · [P2 实证](docs/engineering-ledger/evidence/multi-instance-lease-and-cancel/report.md)
+
 ## 在线 RAG 单问只读诊断 CLI
 
 2026-12-01 · 基于 `frontend/batch-a-tailwind` 的 `47a52d2d`。实现已落盘，相关验收见下文。全模块回归仍待通过。
