@@ -1,5 +1,14 @@
 # ZhkuAgent 开发交接
 
+## 多实例租约回收与取消意图持久化
+
+2026-12-01 · 分支 `feat/multi-instance-lease-and-cancel`。实现检查点 `d225565c6328bbfd8b2840cfc788f24398e15bd8`，源码树 `e80903352821383ef68d061d44babf024cd6b736`。
+
+- PG16 与 H2 2.3 在同一短事务内按批次跳过加锁行，推进状态并追加审计，提交后再派发重试。真实 PG16 双仓储竞争用例中，两条过期任务各推进一次 `retry_count`。
+- Flyway `V27` 保存取消意图。无本地句柄的实例可受理 `QUEUED` 或 `RUNNING` 任务的取消。事务 B 拦截迟到正常结果，巡检将已取消的孤立排队任务或过期运行收敛为 `STOPPED`。继续使用 `schemaVersion=3`。
+- 验收的实现源码与提交逐文件一致。离线定向 55 项与专用 PG16 8 项均通过。干净基线复现了锁等待超时和重启后取消冲突。保留并行工作区改动后，另跑仓储与 Store 测试 34 项通过。专用临时容器已清理。
+- 全模块和公网模型未跑。回退应用前先收尾已受理取消，保留已执行的增量迁移。并行工作区改动保留在提交范围外。[工程实证与复现命令](docs/engineering-ledger/evidence/multi-instance-lease-and-cancel/report.md)
+
 ## 在线 RAG 单问只读诊断 CLI
 
 2026-12-01 · 基于 `frontend/batch-a-tailwind` 的 `47a52d2d`。实现已落盘，相关验收见下文。全模块回归仍待通过。
