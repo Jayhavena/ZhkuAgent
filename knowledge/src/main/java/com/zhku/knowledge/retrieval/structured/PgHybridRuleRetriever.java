@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -152,12 +153,29 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         }
     }
 
+    public record RecallHit(UUID chunkId, Double score, String snippet) {
+    }
+
+    public record RecallInspection(List<RecallHit> vectorHits, List<RecallHit> lexicalHits, List<RulePassage> fusedParents) {
+        public RecallInspection {
+            vectorHits = List.copyOf(vectorHits);
+            lexicalHits = List.copyOf(lexicalHits);
+            fusedParents = List.copyOf(fusedParents);
+        }
+    }
+
     public RuleRetrievalResult retrieve(RuleRetrievalRequest request) {
         return retrieveWithTelemetry(request).result();
     }
 
     /** Extract vector + lexical + RRF latency separated from external reranker latency for audit logs. */
     public TimedRetrievalResult retrieveWithTelemetry(RuleRetrievalRequest request) {
+        return retrieveWithTelemetry(request, null);
+    }
+
+    /** 诊断复用本次回溯已经读取的子块正文，避免额外查库导致候选、分数和摘录取自不同时间。 */
+    public TimedRetrievalResult retrieveWithTelemetry(
+            RuleRetrievalRequest request, Consumer<RecallInspection> inspection) {
         Objects.requireNonNull(request, "request 不能为空");
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("混合检索引擎严禁在外部数据库事务中运行，避免外调模型与重排拖死连接");
@@ -170,10 +188,16 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
 
         long rrfStartedNs = System.nanoTime();
         FusionOutcome fusion = fuseAndBacktrackParents(
-                vectorOutcome.matches(), lexicalOutcome.matches(), request.candidateLimit());
+                vectorOutcome.matches(), lexicalOutcome.matches(), request.candidateLimit(), inspection != null);
         long rrfParentMs = elapsedMs(rrfStartedNs);
         List<RulePassage> fusedParents = fusion.passages();
         long retrievalMs = elapsedMs(retrievalStartedNs);
+        if (inspection != null) {
+            inspection.accept(new RecallInspection(
+                    inspectHits(vectorOutcome.matches(), fusion.resolvedLeaves()),
+                    inspectHits(lexicalOutcome.matches(), fusion.resolvedLeaves()),
+                    fusedParents));
+        }
 
         // 2. 在无数据库事务上下文执行重排（未启用或超时自动降级回 RRF），并透传实际生效模型与 Token 用量。
         long rerankStartedNs = System.nanoTime();
@@ -503,13 +527,13 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
     }
 
     private FusionOutcome fuseAndBacktrackParents(
-            List<ScoredMatch> vectorMatches, List<ScoredMatch> lexicalMatches, int maxParents) {
+            List<ScoredMatch> vectorMatches, List<ScoredMatch> lexicalMatches, int maxParents, boolean inspect) {
         Map<UUID, FusedRank> fusedByLeaf = new LinkedHashMap<>();
         accumulateRanks(fusedByLeaf, vectorMatches, true);
         accumulateRanks(fusedByLeaf, lexicalMatches, false);
 
         if (fusedByLeaf.isEmpty()) {
-            return new FusionOutcome(List.of(), Map.of());
+            return new FusionOutcome(List.of(), Map.of(), Map.of());
         }
 
         Map<UUID, ResolvedRow> resolvedByLeaf = loadLeafAndParentRows(List.copyOf(fusedByLeaf.keySet()));
@@ -563,7 +587,14 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 retainedScores.put(p.chunkId(), score);
             }
         }
-        return new FusionOutcome(limited, retainedScores);
+        return new FusionOutcome(limited, retainedScores, inspect ? resolvedByLeaf : Map.of());
+    }
+
+    private static List<RecallHit> inspectHits(List<ScoredMatch> matches, Map<UUID, ResolvedRow> resolvedLeaves) {
+        return matches.stream().map(match -> {
+            ResolvedRow row = resolvedLeaves.get(match.chunkId());
+            return new RecallHit(match.chunkId(), match.score(), row == null ? null : row.leafSnippet());
+        }).toList();
     }
 
     private void accumulateRanks(Map<UUID, FusedRank> target, List<ScoredMatch> rankedMatches, boolean vector) {
@@ -750,7 +781,8 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
     private record LexicalOutcome(boolean available, List<ScoredMatch> matches, long lexicalSqlMs) {
     }
 
-    private record FusionOutcome(List<RulePassage> passages, Map<UUID, CandidateScore> scoresByParent) {
+    private record FusionOutcome(
+            List<RulePassage> passages, Map<UUID, CandidateScore> scoresByParent, Map<UUID, ResolvedRow> resolvedLeaves) {
     }
 
     private static final class FusedRank {

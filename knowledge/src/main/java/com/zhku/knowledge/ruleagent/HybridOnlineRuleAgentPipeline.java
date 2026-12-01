@@ -123,6 +123,20 @@ public final class HybridOnlineRuleAgentPipeline {
     }
 
     public Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
+        return run(context, input, null);
+    }
+
+    Optional<Outcome> inspect(AgentRunContext context, RuleAgentRunner.Input input, RuleAgentTraceInspection trace) {
+        Outcome outcome = run(context, input, trace);
+        // 门控提前结束时仍可复用同一构造器预览上下文，但不能把预览记录成已外发的请求。
+        if (trace.needsPromptPreview()) {
+            trace.preview(SYSTEM_PROMPT, buildUserPrompt(input.question(), trace.conditions(),
+                    labelPassages(trace.effectivePassages(), config.topK())));
+        }
+        return Optional.ofNullable(outcome);
+    }
+
+    private Outcome run(AgentRunContext context, RuleAgentRunner.Input input, RuleAgentTraceInspection trace) {
         Objects.requireNonNull(context, "context 不能为空");
         Objects.requireNonNull(input, "input 不能为空");
         if (context.state() != AgentRunState.CREATED && context.state() != AgentRunState.STOP_REQUESTED) {
@@ -183,10 +197,16 @@ public final class HybridOnlineRuleAgentPipeline {
                     config.minPassageRerankScore() > 0.0
             );
 
+            if (trace != null) {
+                trace.request(retrievalRequest, mergedConditions);
+            }
             TimedRetrievalResult timedRetrieval = retriever.retrieveWithTelemetry(retrievalRequest);
             retrievalResult = timedRetrieval.result();
             RetrievalTelemetry retrievalTelemetry = timedRetrieval.telemetry();
             turn.recordRetrieval(retrievalResult, timedRetrieval.retrievalMs(), timedRetrieval.rerankMs(), retrievalTelemetry);
+            if (trace != null) {
+                trace.retrieved(timedRetrieval);
+            }
 
             auditDetail.put("retrieval_ms", turn.retrievalMs);
             auditDetail.put("rerank_ms", turn.rerankMs);
@@ -266,6 +286,9 @@ public final class HybridOnlineRuleAgentPipeline {
                         retrievalResult.vectorAvailable(), retrievalResult.lexicalAvailable(),
                         true, retrievalResult.rerankDegraded(), retrievalResult.rerankFallbackReason());
             }
+            if (trace != null) {
+                trace.effectiveRetrieval(retrievalResult);
+            }
 
             // 阈值交叉配置也可能清空候选，沿用无证据拒答。
             if (passages.isEmpty() || retrievalResult.fullyDegraded()) {
@@ -319,6 +342,12 @@ public final class HybridOnlineRuleAgentPipeline {
                     .mapToInt(p -> p.content() == null ? 0 : p.content().length())
                     .sum();
             String userPromptAttempt1 = buildUserPrompt(input.question(), mergedConditions, labeledPassages);
+            if (trace != null && trace.retrievalOnly()) {
+                trace.preview(SYSTEM_PROMPT, userPromptAttempt1);
+                finalizeContext(context, AgentRunState.SUCCEEDED);
+                // 只读检查在生成边界结束，没有需要发布的业务结果。
+                return null;
+            }
 
             String currentPrompt = userPromptAttempt1;
             int totalChatRounds = 1 + config.maxRewriteAttempts();
@@ -339,7 +368,11 @@ public final class HybridOnlineRuleAgentPipeline {
                 String attemptModel;
                 String attemptStage = round == 1 ? "chat_attempt_1" : "chat_rewrite_" + (round - 1);
                 try {
-                    chatResponse = chatClient.complete(new ChatRequest(SYSTEM_PROMPT, currentPrompt, traceId));
+                    ChatRequest chatRequest = new ChatRequest(SYSTEM_PROMPT, currentPrompt, traceId);
+                    if (trace != null) {
+                        trace.submitted(chatRequest);
+                    }
+                    chatResponse = chatClient.complete(chatRequest);
                     providerResponseReceived = true;
                     attemptUsage = chatResponse.usage() == null ? TokenUsage.ZERO : chatResponse.usage();
                     attemptModel = safeNonBlank(chatResponse.model(), chatClient.model());
@@ -376,6 +409,9 @@ public final class HybridOnlineRuleAgentPipeline {
                                 || extracted.comparativeSlots().contains(clar.conditionId()));
                         if (!alreadyKnown && approxClarifications < RuleAgentContract.DEFAULT_BUDGET.maxClarificationTurns()) {
                             verifierPassed = true;
+                            if (trace != null) {
+                                trace.verified(round, verified);
+                            }
                             return completeModelClarification(
                                     context, input, clar, passages,
                                     modelAttempts, providerResponseReceived, turn, verifierAttempts,
@@ -393,6 +429,9 @@ public final class HybridOnlineRuleAgentPipeline {
                         lastVerification = verified;
                     } else if (decision == DecisionKind.ABSTAIN) {
                         verifierPassed = true;
+                        if (trace != null) {
+                            trace.verified(round, verified);
+                        }
                         String reasonText = verified.parsedOutput().abstainReason();
                         if (reasonText == null || reasonText.isBlank()) {
                             reasonText = "已核查现有学生手册检索片段，暂无条款直接规定您所问情境的具体处理办法。";
@@ -403,6 +442,9 @@ public final class HybridOnlineRuleAgentPipeline {
                                 auditDetail, preAudits, runnerEvents);
                     } else {
                         verifierPassed = true;
+                        if (trace != null) {
+                            trace.verified(round, verified);
+                        }
                         return completeVerifiedAnswer(
                                 context, input, mergedConditions,
                                 verified.verifiedClaims(), verified.parsedOutput().unaddressedGaps(),
@@ -412,6 +454,9 @@ public final class HybridOnlineRuleAgentPipeline {
                 }
 
                 // 第一层核验未通过：若有重写额度则追加结构化重试审计，且仅记录当次调用的增量 Token，避免跨事件重复累加。
+                if (trace != null) {
+                    trace.verified(round, verified);
+                }
                 List<String> violationCodes = verified.violations().stream()
                         .map(v -> v.code().name())
                         .distinct()
