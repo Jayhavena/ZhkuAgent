@@ -28,4 +28,17 @@ java -Dloader.main=com.zhku.knowledge.ruleagent.RuleAgentTraceInspectCli \
   --output /tmp/rerank-score-gates-Q24.md
 ```
 
-冻结数据与逐题指标见 [cases.json](cases.json) 和 [metrics.json](metrics.json)。本机原始报告见 [$D]($D)，基线校准报告见 [/tmp/zhku-rerank-calib](/tmp/zhku-rerank-calib)。
+冻结数据与逐题指标见 [cases.json](cases.json) 和 [metrics.json](metrics.json)。本机原始报告见 [/tmp/zhku-threshold.hDXUhu](/tmp/zhku-threshold.hDXUhu)，基线校准报告见 [/tmp/zhku-rerank-calib](/tmp/zhku-rerank-calib)。
+
+## 逐条下限 0.45 → 0.30
+
+在整轮门槛 0.75 下，使用上轮真实候选原文与未舍入分数回放 25 题，通过门槛的题实际调用百炼生成并核验引用。Docker Desktop Linux 引擎探针超时，WSL Docker CLI 出现 SIGBUS，本轮未复跑 PostgreSQL 召回、Embedding 或重排接口。校准题排序和分数与上轮 0.45 基线完全一致。独立集中 Q26 使用较早的冻结排序，尾部原有差异，Top 1 和快拒状态一致。
+
+| 指标 | 15 道校准题 0.45 → 0.30 | 10 道独立题 0.45 → 0.30 |
+| --- | ---: | ---: |
+| 库外快拒及最终拒答 | 4/4 → 4/4 | 3/3 → 3/3 |
+| 作答或澄清 | 11/11 → 11/11 | 6/7 → 6/7 |
+| 门控后候选数 | 67 → 79 | 33 → 41 |
+| 生成调用（含重写） | 11 → 10 | 6 → 6 |
+
+校准集人工标注的 26 条关键证据均保留。Q23 Top 1 为 0.6453，生成调用为零。Q24 P4（0.3234）保留并获实际引用，回答补齐课程开设学期第 2 周内通过教务管理系统申请重修。具体网址仍为资料缺口，回答对补考资格的外推仍应按原文复核。回放明细见 [逐题结果](/tmp/zhku-floor030.3Ku1CV/comparison.txt) 和 [Q24 回放](/tmp/zhku-floor030.3Ku1CV/fallback/Q24.md)。

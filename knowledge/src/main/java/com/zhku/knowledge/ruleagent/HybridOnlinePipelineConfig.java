@@ -18,7 +18,7 @@ public record HybridOnlinePipelineConfig(
     public static final String ABSTAIN_THRESHOLD_PROPERTY = "zhku.rule-agent.online.abstain-rerank-threshold";
     public static final String MIN_PASSAGE_SCORE_PROPERTY = "zhku.rule-agent.online.min-passage-rerank-score";
     public static final double DEFAULT_ABSTAIN_RERANK_THRESHOLD = 0.75;
-    public static final double DEFAULT_MIN_PASSAGE_RERANK_SCORE = 0.45;
+    public static final double DEFAULT_MIN_PASSAGE_RERANK_SCORE = 0.30;
     /** 1,281+ 全量手册下保持在合同 maxEvidenceFragments=8 上限内放宽终选证据上限，避免 3 子问复合问题第 3 条款被 top5 挤出。 */
     public static final int DEFAULT_CANDIDATE_LIMIT = 32;
     public static final int DEFAULT_TOP_K = 8;

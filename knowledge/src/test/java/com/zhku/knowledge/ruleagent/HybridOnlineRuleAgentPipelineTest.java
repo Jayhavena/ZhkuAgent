@@ -357,9 +357,9 @@ class HybridOnlineRuleAgentPipelineTest {
         RulePassage top = passage(SRC_ACADEMIC, "academic", "2025.9.2", List.of("ALL"), "第二十三条",
                 "第二十三条 旷考课程成绩以零分记入成绩档案。", 0.75);
         RulePassage atFloor = passage(SRC_ACADEMIC, "academic", "2025.9.2", List.of("ALL"), "第二十四条",
-                "第二十四条 不得参加正常补考。", 0.45);
+                "第二十四条 不得参加正常补考。", 0.30);
         RulePassage belowFloor = passage(SRC_ACADEMIC, "academic", "2025.9.2", List.of("ALL"), "第二十五条",
-                "第二十五条 登记入学后的学费。", 0.44999);
+                "第二十五条 登记入学后的学费。", 0.29999);
         var request = new RuleAgentRunner.Input(owner, UUID.randomUUID(), 2, question,
                 List.of(new RuleAgentRunner.Question("q1", question)), Map.of());
         AtomicReference<String> prompt = new AtomicReference<>();
