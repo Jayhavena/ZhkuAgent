@@ -4,7 +4,9 @@ import com.zhku.knowledge.testing.TestLayers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zhku.knowledge.retrieval.structured.DashScopeHttpEmbeddingClient;
 import com.zhku.knowledge.retrieval.structured.DashScopeHttpRulePassageReranker;
@@ -13,7 +15,16 @@ import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.RecallInspe
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.TimedRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
+import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.VerificationResult;
+import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.VerifiedClaim;
+import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.ViolationCode;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Claim;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Coverage;
+import com.zhku.knowledge.ruleagent.RuleAgentRunner.Input;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
+import com.zhku.knowledge.ruleagent.RuleAgentRunner.Question;
 import com.zhku.knowledge.ruleagent.RuleAgentTraceInspectCli.Options;
+import com.zhku.knowledge.ruleagent.RuleChatClient.ChatClientException;
 import com.zhku.knowledge.ruleagent.RuleAgentTraceInspectCli.Settings;
 import com.zhku.knowledge.ruleagent.RuleChatClient.ChatRequest;
 import com.zhku.knowledge.ruleagent.RuleChatClient.ChatResponse;
@@ -26,6 +37,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,6 +47,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
 
 class RuleAgentApplicabilityExperimentTest {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -44,6 +58,39 @@ class RuleAgentApplicabilityExperimentTest {
             【条款适用性对照约束】
             对每个子问先核对条款适用对象、课程类型、考核阶段和例外条件。只有条文明示且这些前提与题中事实均匹配时，才能肯定或否定资格。首次考核不及格、补考不及格、缺考、取消考核资格分别判断，不能互相代换。规定重修条件或流程本身不能用来推断补考资格。
             有明确依据的结论仍写入 claims，选择包含适用前提的 spanIds。若所给条款没有覆盖某项资格，写入 unaddressed_gaps，指出缺少哪个情形的哪项资格规定。仅缺学生事实且有规则分叉时才澄清。全问均无依据才 ABSTAIN。
+            """;
+    // 固定 e8546e28 的原始 Prompt，避免旧臂随生产版本变化而改变基线。
+    private static final String LEGACY_SYSTEM_PROMPT = """
+            你是仲恺农业工程学院本科教务与学生管理规章查证助手。你只能依据本轮提供的权威检索原文片段（P1..Pn）严格作答，绝不允许凭记忆补充任何数字、条款号、办理部门或未在原文出现的前提条件。
+
+            请严格输出一个合法 JSON 对象，格式如下：
+            {
+              "decision": "ANSWER | ABSTAIN | NEED_CLARIFICATION",
+              "claims": [
+                {
+                  "statement": "准确简洁的中文规则结论，完整保留适用前提、数字阈值与'但……除外/有下列情形之一的除外'例外，不得夹带未引片段的条款号或异年级规定。",
+                  "citations": [
+                    {
+                      "passage_id": "P1",
+                      "clause_no": "第二十二条",
+                      "quote": "从该片段正文逐字复制的连续原句或关键子句（不少于8个汉字，禁止改写、删字或拼凑）"
+                    }
+                  ]
+                }
+              ],
+              "unaddressed_gaps": ["若问题中有未被提供片段覆盖的方面请列出，否则为空数组[]"],
+              "abstain_reason": "仅当 decision=ABSTAIN 时简述缺口原因",
+              "clarification": {
+                "condition_id": "courseType | cohort | educationLevel | assessmentStatus",
+                "question": "给学生的清晰追问句",
+                "allowed_values": ["候选值1", "候选值2"]
+              }
+            }
+
+            严格三态判定准则：
+            1. ABSTAIN：当提供片段无法真正支撑用户核心诉求（如校外租房备案、跨省医保报销、研究生规则、个人实时成绩/学籍状态查询，或明显超出本科生手册覆盖范围）时，必须输出 decision="ABSTAIN" 与 claims=[]，严禁牵强套用无关条款或编造规则。
+            2. NEED_CLARIFICATION：当提供片段明确针对不同未声明条件给出相反结论且用户尚未声明时，输出 decision="NEED_CLARIFICATION" 发起必要澄清；不得追问已确认条件。
+            3. ANSWER：每条结论都必须至少绑定 1 条逐字引用的 citation（quote 必须可直接在对应片段中逐字匹配），涉及多条规章共同约束或包含'但……除外'时须分别列出并完整引用，绝不遗漏但书例外。严禁在 claims 中输出 citations 为空（[]）的条目；若复合问题中有部分子问未被所给片段覆盖，请勿写入 claims，而是简明写入 unaddressed_gaps。每条 statement 保持精炼直白（1–2 句完整保留数字阈值、前提与但书）；quote 必须从对应片段正文逐字复制完整连续原文（不少于 8 字，严禁删字、改字、跨项拼接或使用省略号）。
             """;
     private static final Family Q15 = new Family("Q15",
             "校内公选课和专业必修课第一次没考过，都能补考吗？如果不能该怎么办？",
@@ -58,8 +105,7 @@ class RuleAgentApplicabilityExperimentTest {
     @Test
     void offlineFrozenReplaySeparatesEvidenceGapsFromExplicitProhibitions() throws Exception {
         var report = new StringBuilder("# Q15 / Q24 冻结候选适用性对照\n\n")
-                .append("MOCK_OR_H2 + PENDING_ONLINE_EVAL + DEFERRED_NO_LIVE_ENV。候选正文和两种输出是人工构造的测试桩。")
-                .append("由于当前免密钥离线环境无法获取在线凭证与真实 PG16 库，在线与实库对照统一延后，不能估算模型效果。\n");
+                .append("MOCK_OR_H2。候选正文和两种输出是人工构造的测试桩，不能估算模型效果。\n");
         try (Connection db = DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID())) {
             try (var statement = db.createStatement()) {
                 statement.execute("CREATE TABLE rule_agent_task (id INT)");
@@ -188,52 +234,176 @@ class RuleAgentApplicabilityExperimentTest {
                 .doesNotContain("c1（q1）");
     }
 
+    @Test
+    void offlineLegacyReplayUsageJsonAndExportPathGuards(@TempDir Path tempDir) throws Exception {
+        Path validReport = tempDir.resolve("report.md");
+        Path validJson = tempDir.resolve("metrics.json");
+        validateExportTargets(validReport, validJson);
+        validateExportTargets(validReport, null);
+
+        Path missingParent = tempDir.resolve("missing/out.md");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> validateExportTargets(missingParent, null))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("导出父目录不存在");
+        Path existing = Files.createFile(tempDir.resolve("existing.md"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> validateExportTargets(existing, null))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("导出目标已存在，拒绝覆盖");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> validateExportTargets(validReport, validReport))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("Markdown 与 JSON 导出路径不能相同");
+
+        Frozen q15Frozen = fixture(Q15,
+                "公选课未获得学分者，可按规定重新选择其他公共选修课。",
+                "缺考或补考不及格者只能重修，不能再参加补考。");
+        AtomicInteger attempt = new AtomicInteger();
+        Run legacyRun = replayLegacy(q15Frozen, Q15.original(), new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest request) {
+                if (attempt.incrementAndGet() == 1) {
+                    String badQuoteJson = """
+                            {"decision":"ANSWER","claims":[{"statement":"补考不及格者只能重修。","citations":[{"passage_id":"P2","clause_no":"第2条","quote":"缺考或补考不及格者可参加补考。"}]}],"unaddressed_gaps":[]}
+                            """;
+                    return new ChatResponse(badQuoteJson, model(), new TokenUsage(100, 30, 130), 250L, "stop");
+                }
+                String validLegacyJson = """
+                        {"decision":"ANSWER","claims":[{"statement":"缺考或补考不及格者只能重修，不能再参加补考。","citations":[{"passage_id":"P2","clause_no":"第2条","quote":"缺考或补考不及格者只能重修，不能再参加补考。"}]}],"unaddressed_gaps":[]}
+                        """;
+                return new ChatResponse(validLegacyJson, model(), new TokenUsage(150, 40, 190), 350L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "fixture-legacy";
+            }
+        });
+
+        assertThat(legacyRun.requests()).hasSize(2);
+        assertThat(legacyRun.requests().get(0).systemPrompt()).isEqualTo(LEGACY_SYSTEM_PROMPT);
+        assertThat(legacyRun.requests().get(0).userPrompt())
+                .contains("正文原文：\n")
+                .doesNotContain("[P1-S1]");
+        assertThat(legacyRun.requests().get(1).userPrompt()).contains(
+                "[QUOTE_NOT_IN_PASSAGE]",
+                "请确保每个引用的 passage_id",
+                "。不得引用或提及不适用年级的条文",
+                "严禁对原文做任何删字、改写、跨行拼接或省略号缩略");
+        var details = legacyRun.details();
+        assertThat(details.promptTokens()).isEqualTo(250);
+        assertThat(details.completionTokens()).isEqualTo(70);
+        assertThat(details.totalTokens()).isEqualTo(320);
+        assertThat(details.latencyMs()).isEqualTo(600L);
+        assertThat(details.attempts()).isEqualTo(2);
+        assertThat(details.rewrites()).isEqualTo(1);
+        assertThat(details.firstVerified()).isFalse();
+        assertThat(details.failSafe()).isFalse();
+        assertThat(details.stage()).isEqualTo("COMPLETED_WITH_EVIDENCE");
+        assertThat(details.violationCodes()).containsExactly("QUOTE_NOT_IN_PASSAGE");
+
+        var summary = new OnlineSummary(new Counts(0, 0), new Counts(0, 0), "on",
+                Map.of("Q15", frozenPassages(q15Frozen)), Map.of("Q15-legacy-原题", details));
+        JsonNode parsedSummary = JSON.readTree(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(summary));
+        assertThat(parsedSummary.path("before").path("rule_agent_task").asInt()).isZero();
+        assertThat(parsedSummary.path("after").path("task_audit_events").asInt()).isZero();
+        assertThat(parsedSummary.path("transaction_read_only").asText()).isEqualTo("on");
+        assertThat(parsedSummary.path("frozenCandidates").path("Q15")).hasSize(8);
+        assertThat(parsedSummary.path("runs").path("Q15-legacy-原题").path("totalTokens").asInt()).isEqualTo(320);
+
+        var primaryFailure = new IllegalStateException("online boom");
+        Throwable suppressedReturn = exportOnlineArtifacts(existing, new StringBuilder("ignored"), validJson, summary, primaryFailure);
+        assertThat(suppressedReturn).isNull();
+        assertThat(Files.exists(validJson)).isTrue();
+        assertThat(JSON.readTree(Files.readString(validJson, StandardCharsets.UTF_8))
+                .path("runs").path("Q15-legacy-原题").path("rewrites").asInt()).isEqualTo(1);
+        assertThat(primaryFailure.getSuppressed()).hasSize(1);
+        assertThat(primaryFailure.getSuppressed()[0]).isInstanceOf(java.nio.file.FileAlreadyExistsException.class);
+
+        Path secondJson = tempDir.resolve("metrics-second.json");
+        Throwable standaloneExportFailure = exportOnlineArtifacts(existing, new StringBuilder("ignored"), secondJson, summary, null);
+        assertThat(standaloneExportFailure).isInstanceOf(java.nio.file.FileAlreadyExistsException.class);
+        assertThat(Files.exists(secondJson)).isTrue();
+    }
+
     @Tag(TestLayers.TEMPDB)
     @Tag(TestLayers.ONLINE)
     @Test
     @EnabledIfSystemProperty(named = "zhku.applicability.online", matches = "true")
     void onlineFrozenReplay() throws Exception {
         Path output = Path.of(requiredProperty("zhku.applicability.report"));
+        String jsonProp = System.getProperty("zhku.applicability.json");
+        Path jsonOutput = jsonProp != null && !jsonProp.isBlank() ? Path.of(jsonProp) : null;
+        // 联网与建池前先校验导出路径，避免在线调用结束后才因目标已存在或父目录缺失失败。
+        validateExportTargets(output, jsonOutput);
         String password = requiredEnv("ZHKU_DB_PASSWORD");
         requiredEnv("DASHSCOPE_API_KEY");
         String url = requiredEnv("ZHKU_DB_URL");
         var report = new StringBuilder("# Q14 / Q15 / Q24 只读冻结回放\n\n")
-                .append("Q14 三次复跑均使用句段 ID。Q15 / Q24 按原题各检索一次。")
-                .append("三种考核状态两两成对，每个唯一问题执行两种 Prompt。\n")
+                .append("各锚点原题只检索一次。Q14 三次配对，Q15 / Q24 原题各一次配对旧引文与句段 ID。")
+                .append("Q15 / Q24 各变体使用同一快照对照阶段一与适用性约束 Prompt。\n")
                 .append(CANDIDATE_INSTRUCTION);
+        Map<String, List<FrozenPassage>> candidates = new LinkedHashMap<>();
+        Map<String, RunDetails> runs = new LinkedHashMap<>();
         try (var db = new HikariDataSource(RuleAgentTraceInspectCli.readOnlyDataSourceConfig(
                 url, envOrDefault("ZHKU_DB_USER", "zhkuagent"), password))) {
-            Counts before = readOnlyCounts(db);
-            assertThat(before).isEqualTo(new Counts(0, 0));
+            ReadOnlySnapshot before = readOnlySnapshot(db);
+            assertThat(before.counts()).isEqualTo(new Counts(0, 0));
             report.append("\n复跑前 ").append(before).append('\n');
 
             var retriever = new PgHybridRuleRetriever(db, SETTINGS.profileId(),
                     new DashScopeHttpEmbeddingClient(SETTINGS.embedding()),
                     new DashScopeHttpRulePassageReranker(SETTINGS.rerank()));
             var chat = new DashScopeHttpRuleChatClient(SETTINGS.chat());
+            Throwable primaryFailure = null;
             try {
                 Frozen q14 = freeze(retriever, Q14, report);
                 appendFrozen(report, "Q14", q14);
-                List<Run> q14Runs = new ArrayList<>();
+                candidates.put("Q14", frozenPassages(q14));
+                List<Run> q14Legacy = new ArrayList<>();
+                List<Run> q14Span = new ArrayList<>();
                 for (int trial = 1; trial <= 3; trial++) {
-                    Run replayed = replay(q14, Q14, Map.of(), chat, false);
-                    q14Runs.add(replayed);
-                    appendRun(report, "Q14-" + trial, replayed);
+                    q14Legacy.add(recordRun(report, runs, "Q14-legacy-" + trial, replayLegacy(q14, Q14, chat)));
+                    q14Span.add(recordRun(report, runs, "Q14-span-" + trial, replay(q14, Q14, Map.of(), chat, false)));
                 }
-                appendSummary(report, "Q14 句段 ID", q14Runs);
+                appendSummary(report, "Q14 旧引文", q14Legacy);
+                appendSummary(report, "Q14 句段 ID", q14Span);
                 for (Family family : List.of(Q15, Q24)) {
                     Frozen frozen = freeze(retriever, family.original(), report);
                     appendFrozen(report, family.id(), frozen);
+                    candidates.put(family.id(), frozenPassages(frozen));
+                    recordRun(report, runs, family.id() + "-legacy-原题", replayLegacy(frozen, family.original(), chat));
                     List<Comparison> comparisons = family.variants().stream()
-                            .map(variant -> compareOnline(report, family, frozen, variant, chat)).toList();
-                    appendSummary(report, "阶段一", comparisons.stream().map(Comparison::baseline).toList());
-                    appendSummary(report, "适用性约束", comparisons.stream().map(Comparison::candidate).toList());
+                            .map(variant -> compareOnline(report, runs, family, frozen, variant, chat)).toList();
+                    appendSummary(report, family.id() + " 阶段一", comparisons.stream().map(Comparison::baseline).toList());
+                    appendSummary(report, family.id() + " 适用性约束", comparisons.stream().map(Comparison::candidate).toList());
                 }
+            } catch (Throwable failure) {
+                primaryFailure = failure;
+                throw failure;
             } finally {
-                Counts after = readOnlyCounts(db);
-                report.append("\n复跑后 ").append(after).append('\n');
-                writeReport(output, report);
-                assertThat(after).isEqualTo(before);
+                ReadOnlySnapshot after = null;
+                Throwable exportFailure = null;
+                try {
+                    after = readOnlySnapshot(db);
+                    report.append("\n复跑后 ").append(after).append('\n');
+                } catch (Throwable snapshotFailure) {
+                    exportFailure = recordFailure(primaryFailure, exportFailure, snapshotFailure);
+                }
+                var summary = new OnlineSummary(before.counts(), after != null ? after.counts() : null,
+                        after != null ? after.transactionReadOnly() : "UNAVAILABLE", candidates, runs);
+                Throwable artifactFailure = exportOnlineArtifacts(output, report, jsonOutput, summary, primaryFailure);
+                if (artifactFailure != null) {
+                    exportFailure = recordFailure(primaryFailure, exportFailure, artifactFailure);
+                }
+                if (after != null) {
+                    try {
+                        assertThat(after).isEqualTo(before);
+                    } catch (Throwable parityFailure) {
+                        exportFailure = recordFailure(primaryFailure, exportFailure, parityFailure);
+                    }
+                }
+                if (primaryFailure == null && exportFailure != null) {
+                    rethrowUnmasked(exportFailure);
+                }
             }
         }
     }
@@ -295,7 +465,8 @@ class RuleAgentApplicabilityExperimentTest {
                 .append(family.variants().size()).append("，正常可答用例均作答。在线 Token 与耗时待测。\n");
     }
 
-    private static Comparison compareOnline(StringBuilder report, Family family, Frozen frozen, Variant variant, RuleChatClient chat) {
+    private static Comparison compareOnline(StringBuilder report, Map<String, RunDetails> runs,
+                                            Family family, Frozen frozen, Variant variant, RuleChatClient chat) {
         report.append("\n### ").append(family.id()).append(' ').append(variant.id()).append("\n")
                 .append(variant.question()).append("\n\n人工复核项：").append(family.reviewFocus()).append('\n')
                 .append("\n| Prompt | 错误肯定资格 | 错误否定资格 | 误拒明确可答项 |\n|---|---|---|---|\n")
@@ -303,8 +474,8 @@ class RuleAgentApplicabilityExperimentTest {
         Run baseline = replay(frozen, variant.question(), variant.conditions(), chat, false);
         Run candidate = replay(frozen, variant.question(), variant.conditions(), chat, true);
         assertPaired(baseline, candidate);
-        appendRun(report, "阶段一 Prompt", baseline);
-        appendRun(report, "适用性约束 Prompt", candidate);
+        recordRun(report, runs, family.id() + "-span-" + variant.id(), baseline);
+        recordRun(report, runs, family.id() + "-applicability-" + variant.id(), candidate);
         return new Comparison(baseline, candidate);
     }
 
@@ -350,14 +521,168 @@ class RuleAgentApplicabilityExperimentTest {
             }
             @Override public String model() { return client.model(); }
         };
-        String trace = RuleAgentTraceInspectCli.inspect(new Options(question, conditions, false, null), SETTINGS,
-                (request, observer) -> {
-                    assertThat(request.candidateLimit()).isEqualTo(32);
-                    assertThat(request.topK()).isEqualTo(8);
-                    observer.accept(frozen.recall());
-                    return frozen.result();
-                }, recorder);
-        return new Run(trace.substring(trace.indexOf("## 6. 最终回答、引用核验与重试")), requests, responses);
+        var trace = new RuleAgentTraceInspection(false);
+        var pipeline = new HybridOnlineRuleAgentPipeline(request -> {
+            assertThat(request.candidateLimit()).isEqualTo(32);
+            assertThat(request.topK()).isEqualTo(8);
+            trace.recalled(frozen.recall());
+            return frozen.result();
+        }, recorder, SETTINGS.pipeline(), SETTINGS.embedding().model(), SETTINGS.rerank().model());
+        var input = new Input(new Owner(UUID.randomUUID(), UUID.randomUUID()), UUID.randomUUID(),
+                conditions.isEmpty() ? 2 : 4, question, List.of(new Question("q1", question)), conditions);
+        var outcome = pipeline.inspect(AgentRunContext.create(question), input, trace);
+        String rendered = trace.render(SETTINGS, outcome);
+        String section = rendered.substring(rendered.indexOf("## 6. 最终回答、引用核验与重试"));
+        var completed = outcome.orElseThrow();
+        var envelope = completed.snapshot().result();
+        var stage = (String) completed.auditDetail().get("intercept_stage");
+        List<String> codes = Arrays.stream(ViolationCode.values())
+                .map(Enum::name).filter(code -> section.contains("\n- " + code + " ")).toList();
+        List<String> claims = envelope == null ? List.of()
+                : envelope.items().stream().flatMap(item -> item.claims().stream()).map(Claim::text).toList();
+        List<String> gaps = "COMPLETED_WITH_EVIDENCE".equals(stage)
+                ? responseGaps(responses.getLast()) : List.of();
+        var result = new RunResult(section.contains("第 1 次核验 · 通过"),
+                Boolean.TRUE.equals(completed.auditDetail().get("fail_safe_triggered")),
+                stage, envelope == null ? null : envelope.coverage(), codes, claims, gaps);
+        return new Run(section, requests, responses, result);
+    }
+
+    private static List<String> responseGaps(ChatResponse response) {
+        // 最终合同把多个缺口拼成一条消息；从已核验的最终响应保留原始条目边界。
+        String content = response.content().strip();
+        if (content.startsWith("```")) {
+            content = content.substring(content.indexOf('\n') + 1);
+            if (content.endsWith("```")) {
+                content = content.substring(0, content.length() - 3);
+            }
+        }
+        try {
+            JsonNode gaps = JSON.readTree(content).path("unaddressed_gaps");
+            List<String> result = new ArrayList<>();
+            if (gaps.isArray()) {
+                gaps.forEach(gap -> result.add(gap.asText("").strip()));
+            }
+            return result.stream().filter(gap -> !gap.isEmpty()).toList();
+        } catch (java.io.IOException invalid) {
+            throw new AssertionError("已核验响应应可重新解析", invalid);
+        }
+    }
+
+    private static Run replayLegacy(Frozen frozen, String question, RuleChatClient client) {
+        var passages = frozen.result().result().passages();
+        // 三个首问锚点均应通过旧门控。若检索漂移导致门控提前结束，本实验不能将其计为生成样本。
+        assertThat(passages.getFirst().rerankScore()).isGreaterThanOrEqualTo(0.75);
+        Map<String, RulePassage> labeled = new LinkedHashMap<>();
+        for (RulePassage passage : passages) {
+            if (passage.rerankScore() >= 0.30) {
+                labeled.put("P" + (labeled.size() + 1), passage);
+            }
+        }
+        var extracted = HybridSlotGapAnalyzer.extract(question);
+        var conditions = new LinkedHashMap<>(extracted.declaredConditions());
+        String cohort = conditions.get(HybridSlotGapAnalyzer.AcademicSlot.COHORT.conditionId());
+        String declaredCohort = cohort != null && cohort.endsWith("级") && cohort.length() == 5
+                ? cohort.substring(0, 4) : cohort;
+        if (declaredCohort != null) {
+            conditions.put(HybridSlotGapAnalyzer.AcademicSlot.COHORT.conditionId(), declaredCohort);
+        }
+        String originalPrompt = buildLegacyUserPrompt(question, conditions, labeled);
+        String currentPrompt = originalPrompt;
+        String traceId = RuleAgentTraceContext.currentOrGenerate();
+        List<ChatRequest> requests = new ArrayList<>();
+        List<ChatResponse> responses = new ArrayList<>();
+        var violations = new ArrayList<String>();
+        var trace = new StringBuilder();
+        for (int round = 1; round <= 2; round++) {
+            var request = new ChatRequest(LEGACY_SYSTEM_PROMPT, currentPrompt, traceId);
+            requests.add(request);
+            ChatResponse response;
+            try {
+                response = client.complete(request);
+            } catch (ChatClientException failure) {
+                trace.append("CHAT_").append(failure.errorKind()).append('\n');
+                break;
+            }
+            responses.add(response);
+            VerificationResult verified = DeterministicCitationVerifier.verify(response.content(), labeled, declaredCohort);
+            if (verified.passed() && verified.parsedOutput().clarification() != null
+                    && verified.parsedOutput().decision() == DeterministicCitationVerifier.DecisionKind.NEED_CLARIFICATION) {
+                String condition = verified.parsedOutput().clarification().conditionId();
+                if (conditions.containsKey(condition) || extracted.comparativeSlots().contains(condition)) {
+                    verified = new VerificationResult(false, verified.parsedOutput(), List.of(),
+                            List.of(new DeterministicCitationVerifier.Violation(ViolationCode.INVALID_CLARIFICATION,
+                                    "条件已声明或已无追问额度，请直接基于现有碎片输出 ANSWER 或 ABSTAIN")),
+                            verified.verifyMs());
+                }
+            }
+            trace.append("第 ").append(round).append(" 次核验 · ").append(verified.passed() ? "通过" : "拒绝").append('\n');
+            for (var violation : verified.violations()) {
+                violations.add(violation.code().name());
+                trace.append("- ").append(violation.code()).append(' ').append(violation.detail()).append('\n');
+            }
+            if (verified.passed()) {
+                return new Run(trace.toString(), requests, responses, legacyResult(verified, round == 1, violations));
+            }
+            if (round == 1) {
+                // 旧臂固定 e8546e28 Prompt 与正文格式，重写反馈复用当前核验器 toFeedbackMessage()（QUOTE_NOT_IN_PASSAGE 仅“、”->“。”一处标点差异）；首次核验不受影响，含重写总计按实际冻结旧引文回放口径记账。
+                currentPrompt = originalPrompt + "\n\n" + verified.toFeedbackMessage();
+            }
+        }
+        return new Run(trace.toString(), requests, responses,
+                new RunResult(false, true, "FAIL_SAFE_DEGRADED", Coverage.NONE,
+                        violations.stream().distinct().toList(), List.of(), List.of()));
+    }
+
+    private static RunResult legacyResult(VerificationResult verified, boolean firstVerified, List<String> violations) {
+        var output = verified.parsedOutput();
+        List<String> claims = verified.verifiedClaims().stream().map(VerifiedClaim::statement).toList();
+        List<String> gaps = claims.isEmpty() ? List.of() : output.unaddressedGaps();
+        String stage = switch (output.decision()) {
+            case ANSWER -> "COMPLETED_WITH_EVIDENCE";
+            case ABSTAIN -> "LLM_ABSTAIN";
+            case NEED_CLARIFICATION -> "MODEL_CLARIFICATION";
+        };
+        Coverage coverage = claims.isEmpty() ? Coverage.NONE : gaps.isEmpty() ? Coverage.COMPLETE : Coverage.PARTIAL;
+        return new RunResult(firstVerified, false, stage, coverage, violations.stream().distinct().toList(), claims, gaps);
+    }
+
+    private static String buildLegacyUserPrompt(
+            String question,
+            Map<String, String> conditions,
+            Map<String, RulePassage> labeledPassages
+    ) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【用户问题】\n").append(question).append("\n\n");
+        if (conditions != null && !conditions.isEmpty()) {
+            sb.append("【已确认适用条件】\n");
+            conditions.forEach((k, v) -> sb.append("- ").append(k).append(" = ").append(v).append('\n'));
+            String condDesc = HybridSlotGapAnalyzer.toChineseConditionDescription(conditions);
+            if (!condDesc.isBlank()) {
+                sb.append("条件含义：").append(condDesc).append('\n');
+            }
+            String cohort = conditions.get(HybridSlotGapAnalyzer.AcademicSlot.COHORT.conditionId());
+            if (cohort != null && !cohort.isBlank()) {
+                sb.append("重要约束：学生明确适用 ").append(cohort)
+                        .append(" 级，只能依据适用年级含 ALL 或 ").append(cohort)
+                        .append(" 的片段作答，严禁引用或混入其他年级的数值要求。\n");
+            }
+            sb.append('\n');
+        }
+        sb.append("【检索得到的权威规章原文片段】\n");
+        labeledPassages.forEach((label, p) -> {
+            sb.append("### ").append(label).append(" ###\n");
+            sb.append("doc_family=").append(p.docFamilyId())
+                    .append(" | doc_version=").append(p.docVersion())
+                    .append(" | applicable_cohorts=").append(p.applicableCohorts())
+                    .append(" | clause_no=").append(p.clauseNo() == null ? "" : p.clauseNo())
+                    .append(" | hierarchy=").append(p.hierarchyPath() == null ? "" : p.hierarchyPath());
+            if (p.rerankScore() != null) {
+                sb.append(" | rerank_score=").append(String.format(java.util.Locale.ROOT, "%.4f", p.rerankScore()));
+            }
+            sb.append("\n正文原文：\n").append(p.content()).append("\n\n");
+        });
+        return sb.toString();
     }
 
     private static void assertPaired(Run baseline, Run candidate) {
@@ -378,18 +703,32 @@ class RuleAgentApplicabilityExperimentTest {
         }
     }
 
+    private static List<FrozenPassage> frozenPassages(Frozen frozen) {
+        return frozen.result().result().passages().stream()
+                .map(p -> new FrozenPassage(p.chunkId(), p.clauseNo(), p.rerankScore(), p.content())).toList();
+    }
+
+    private static Run recordRun(StringBuilder report, Map<String, RunDetails> runs, String title, Run run) {
+        appendRun(report, title, run);
+        assertThat(runs.put(title, run.details())).isNull();
+        return run;
+    }
+
     private static void appendRun(StringBuilder report, String title, Run run) {
+        var details = run.details();
         report.append("\n#### ").append(title).append("\n\n")
-                .append("首次核验=").append(run.requests().isEmpty() ? "未生成" : run.firstVerified())
-                .append("，重写=").append(Math.max(0, run.requests().size() - 1))
-                .append("，输出 Token=").append(run.responses().isEmpty() ? "无" : run.responses().stream()
-                        .mapToInt(r -> r.usage().completionTokens()).sum())
-                .append("，生成耗时 ms=").append(run.responses().isEmpty() ? "无" : run.responses().stream()
-                        .mapToLong(ChatResponse::latencyMs).sum())
-                .append("\n\n");
+                .append("firstVerified=").append(details.firstVerified())
+                .append(" | attempts=").append(details.attempts())
+                .append(" | rewrites=").append(details.rewrites())
+                .append(" | failSafe=").append(details.failSafe())
+                .append(" | stage=").append(details.stage())
+                .append(" | coverage=").append(details.coverage());
+        appendUsage(report, run.responses());
+        report.append("\n\n");
         for (ChatResponse response : run.responses()) {
-            report.append("模型 ").append(response.model()).append(" 原输出\n\n")
-                    .append(response.content().indent(4)).append('\n');
+            report.append("模型 ").append(response.model()).append(" 原输出");
+            appendUsage(report, List.of(response));
+            report.append("\n\n").append(response.content().indent(4)).append('\n');
         }
         report.append(run.outcome().indent(4));
     }
@@ -397,13 +736,26 @@ class RuleAgentApplicabilityExperimentTest {
     private static void appendSummary(StringBuilder report, String title, List<Run> runs) {
         long verified = runs.stream().filter(Run::firstVerified).count();
         var responses = runs.stream().flatMap(run -> run.responses().stream()).toList();
-        int attempts = runs.stream().mapToInt(run -> run.requests().size()).sum();
-        report.append("\n").append(title).append(" 合计。首次核验通过 ").append(verified)
-                .append('/').append(runs.size()).append("（全部题目），生成调用 ").append(attempts)
-                .append("，返回响应 ").append(responses.size()).append("。成功响应输出 Token ")
-                .append(responses.stream().mapToInt(r -> r.usage().completionTokens()).sum())
-                .append("，成功响应耗时 ms ").append(responses.stream().mapToLong(ChatResponse::latencyMs).sum())
-                .append("。\n");
+        report.append("\n").append(title).append(" 合计。firstVerified=").append(verified)
+                .append('/').append(runs.size())
+                .append(" | attempts=").append(runs.stream().mapToInt(run -> run.requests().size()).sum())
+                .append(" | rewrites=").append(runs.stream().mapToInt(Run::rewrites).sum())
+                .append(" | failSafeCount=").append(runs.stream().filter(run -> run.result().failSafe()).count())
+                .append(" | responses=").append(responses.size());
+        appendUsage(report, responses);
+        report.append('\n');
+    }
+
+    private static void appendUsage(StringBuilder report, List<ChatResponse> responses) {
+        TokenUsage usage = totalUsage(responses);
+        report.append(" | promptTokens=").append(usage.promptTokens())
+                .append(" | completionTokens=").append(usage.completionTokens())
+                .append(" | totalTokens=").append(usage.totalTokens())
+                .append(" | latencyMs=").append(responses.stream().mapToLong(ChatResponse::latencyMs).sum());
+    }
+
+    private static TokenUsage totalUsage(List<ChatResponse> responses) {
+        return responses.stream().map(ChatResponse::usage).reduce(TokenUsage.ZERO, TokenUsage::plus);
     }
 
     private static Frozen fixture(Family family, String... relevantBodies) {
@@ -460,11 +812,13 @@ class RuleAgentApplicabilityExperimentTest {
         }
     }
 
-    private static Counts readOnlyCounts(HikariDataSource db) throws SQLException {
+    private static ReadOnlySnapshot readOnlySnapshot(HikariDataSource db) throws SQLException {
         try (var connection = db.getConnection(); var statement = connection.createStatement();
              var result = statement.executeQuery("SHOW transaction_read_only")) {
-            assertThat(result.next() && "on".equals(result.getString(1))).isTrue();
-            return counts(connection);
+            assertThat(result.next()).isTrue();
+            String transactionReadOnly = result.getString(1);
+            assertThat(transactionReadOnly).isEqualTo("on");
+            return new ReadOnlySnapshot(counts(connection), transactionReadOnly);
         }
     }
 
@@ -494,16 +848,103 @@ class RuleAgentApplicabilityExperimentTest {
         return value == null || value.isBlank() ? fallback : value;
     }
 
+    private static void validateExportTargets(Path reportOutput, Path jsonOutput) {
+        validateExportTarget(reportOutput);
+        if (jsonOutput != null) {
+            validateExportTarget(jsonOutput);
+            assertThat(jsonOutput.toAbsolutePath().normalize())
+                    .as("Markdown 与 JSON 导出路径不能相同")
+                    .isNotEqualTo(reportOutput.toAbsolutePath().normalize());
+        }
+    }
+
+    private static void validateExportTarget(Path file) {
+        assertThat(file).as("导出目标路径不能为空").isNotNull();
+        Path normalized = file.toAbsolutePath().normalize();
+        Path parent = normalized.getParent();
+        assertThat(parent).as("导出父目录不存在: %s", normalized).isNotNull();
+        assertThat(Files.isDirectory(parent)).as("导出父目录不存在: %s", parent).isTrue();
+        assertThat(Files.exists(normalized)).as("导出目标已存在，拒绝覆盖: %s", normalized).isFalse();
+    }
+
+    private static Throwable exportOnlineArtifacts(Path reportOutput, StringBuilder report,
+                                                   Path jsonOutput, OnlineSummary summary, Throwable primaryFailure) {
+        Throwable failure = null;
+        try {
+            writeReport(reportOutput, report);
+        } catch (Throwable reportFailure) {
+            failure = recordFailure(primaryFailure, failure, reportFailure);
+        }
+        if (jsonOutput != null) {
+            try {
+                writeJson(jsonOutput, summary);
+            } catch (Throwable jsonFailure) {
+                failure = recordFailure(primaryFailure, failure, jsonFailure);
+            }
+        }
+        return failure;
+    }
+
+    private static Throwable recordFailure(Throwable primaryFailure, Throwable existing, Throwable next) {
+        if (primaryFailure != null) {
+            if (next != primaryFailure) {
+                primaryFailure.addSuppressed(next);
+            }
+            return existing;
+        }
+        if (existing == null) {
+            return next;
+        }
+        if (next != existing) {
+            existing.addSuppressed(next);
+        }
+        return existing;
+    }
+
+    private static void rethrowUnmasked(Throwable failure) throws Exception {
+        if (failure instanceof Error error) {
+            throw error;
+        }
+        if (failure instanceof Exception exception) {
+            throw exception;
+        }
+        throw new RuntimeException(failure);
+    }
+
     private static void writeReport(Path file, StringBuilder report) throws java.io.IOException {
         Files.writeString(file, report, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+    }
+
+    private static void writeJson(Path file, OnlineSummary summary) throws java.io.IOException {
+        Files.writeString(file, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(summary),
+                StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
     }
 
     private record Frozen(TimedRetrievalResult result, RecallInspection recall) {}
     private record Comparison(Run baseline, Run candidate) {}
     private record Counts(long rule_agent_task, long task_audit_events) {}
     private record Variant(String id, String question, Map<String, String> conditions) {}
-    private record Run(String outcome, List<ChatRequest> requests, List<ChatResponse> responses) {
-        boolean firstVerified() { return outcome.contains("第 1 次核验 · 通过"); }
+    private record ReadOnlySnapshot(Counts counts, String transactionReadOnly) {}
+    private record FrozenPassage(UUID chunkId, String clauseNo, Double rerankScore, String content) {}
+    private record OnlineSummary(Counts before, Counts after, String transaction_read_only,
+                                 Map<String, List<FrozenPassage>> frozenCandidates, Map<String, RunDetails> runs) {}
+    private record RunResult(boolean firstVerified, boolean failSafe, String stage, Coverage coverage,
+                             List<String> violationCodes, List<String> claims, List<String> unaddressedGaps) {}
+    private record RunDetails(int promptTokens, int completionTokens, int totalTokens, long latencyMs,
+                              int attempts, int rewrites, boolean firstVerified, boolean failSafe, String stage,
+                              Coverage coverage, List<String> violationCodes, List<String> claims,
+                              List<String> unaddressedGaps) {}
+    private record Run(String outcome, List<ChatRequest> requests, List<ChatResponse> responses, RunResult result) {
+        boolean firstVerified() { return result.firstVerified(); }
+        int rewrites() { return Math.max(0, requests.size() - 1); }
+
+        RunDetails details() {
+            TokenUsage usage = totalUsage(responses);
+            return new RunDetails(usage.promptTokens(), usage.completionTokens(), usage.totalTokens(),
+                    responses.stream().mapToLong(ChatResponse::latencyMs).sum(), requests.size(), rewrites(),
+                    firstVerified(), result.failSafe(), result.stage(), result.coverage(), result.violationCodes(),
+                    result.claims(), result.unaddressedGaps());
+        }
     }
 
     private record Family(String id, String original, String template, Map<String, String> conditions, String reviewFocus) {

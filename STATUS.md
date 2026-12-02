@@ -16,56 +16,15 @@
 - 主工作区保留在 P2 分支。22 个早期文件中，15 个内容与已合入提交的 Git blob 相同，已清除其工作区副本或恢复至 P2 版本。其余 7 个不同版本存于本地 stash `a1b9504ec50b9bbaaa0193bee9a92bd6c54adbd8`，已核对全部文件内容，可在原基线 `7d6908e0` 上用 `git stash apply a1b9504e` 恢复。
 - 已移除干净的 Hikari、RAG 临时 worktree，并清除已消失的 P1 临时目录登记。保留全部分支引用以及主、集成两个工作区。
 
-## 2026-12-02 RAG 句段引文回填
+## 2026-12-02 RAG 句段引文回填与在线适用性核验
 
-分支 `feat/rag-citation-backfill-and-applicability` 从 P0–P2 合流检查点 `e8546e28` 切出。阶段一实现 `c0d9b6547015421597351e7fea40ff1a840f0540`，阶段二实验 `a22ea402eb92615fa617f671d7f054a779e4b637`，阶段说明交接 `1c50884265d4632a1ac8e8e38120736332477559`。本轮完成免密钥离线边界单测补齐与工程台账沉淀（见 [ADR-016](docs/engineering-ledger/adr/ADR-016-span-id-citation-backfill-and-applicability-experiment.md) 与 [实证报告](docs/engineering-ledger/evidence/rag-citation-backfill-and-applicability/report.md)）。
+阶段一服务端按 `spanIds` 回填 UTF-16 原文区间，沿用 v3 引文契约及既有确定性终检。测试在同一真实检索快照上对照冻结旧引文回放（固定 `e8546e28` Prompt 与当前核验器旧反馈）和阶段一，阶段二约束只附加到实验臂。每路 32 → 8 与 0.75 / 0.30 门控继续生效。[ADR-016](docs/engineering-ledger/adr/ADR-016-span-id-citation-backfill-and-applicability-experiment.md)
 
-- 混合管线在门控后用 `PassageSpanIndexer` 为原文 UTF-16 区间建立 `P<n>-S<n>`。模型只提交 `spanIds`。`DeterministicCitationVerifier` 回填并核验候选归属、条款号、年级、长度及准确原文区间，然后按原来的 v3 合同生成引文。未知 ID 和旧字段进入一次有界重写，仍失败则按原路径降级。
-- 保留整段编号会让引文扩大到全条款，继续要求逐字复制则保留抄写偏差。句段编号能覆盖所需前提和例外，并把复制责任移到服务端。待在线对照句段标签增加的输入 Token 与缩短引用产生的输出收益。
-- `MOCK_OR_H2 + LOOPBACK_CONTRACT + PENDING_ONLINE_EVAL + DEFERRED_NO_LIVE_ENV`。改前定向 32 项通过，阶段一后定向 37 项通过；补齐离线边界单测后，本轮定向 7 类共运行 43 项：**42 项通过、0 失败、0 错误、1 项按在线开关跳过**（`RuleAgentApplicabilityExperimentTest#onlineFrozenReplay`）：
-  - `PassageSpanIndexerTest`（7/7）：新增无损覆盖全正文与边界形态校验（空串、极短句、无标点长句、前导空白/CRLF/但书尾注、UTF-16 代理对生僻字与 Emoji、混合中英文标点）、跨多句段/多候选乱序回填、`4096` 字符上限拆分及 `MISSING_CITATIONS` / `CROSS_COHORT_PASSAGE` / `UNGROUNDED_CLAUSE_REFERENCE` 拦截。
-  - `HybridOnlineRuleAgentPipelineTest`（11/11）：新增多句段/跨候选端到端回填、跨主张共享句段 `Evidence` 去重与 `schemaVersion=3` 精确校验；既有 `0.75 / 0.30` 门控和五态快照契约全绿。
-  - `RuleAgentTraceInspectCliTest`（8/8）、`RuleAgentContractTest`（7/7）、`RuleAgentRunDeadlineTest`（5/5）、`DashScopeHttpRuleChatClientTest`（2/2）全过。
-- **`DEFERRED_NO_LIVE_ENV`（在线实测与真实 PG16 延后说明）**：由于当前免密钥离线收尾环境无法获取 Windows 凭证/系统级环境变量、无法连接真实 PG16 库或调用公网在线模型，且未运行包含 172 项既有红灯的 `knowledge` 全量模块测试，以下项目统一标记为 `DEFERRED_NO_LIVE_ENV`（不伪造任何实测数字）：
-  1. Q14 冻结 8 条真实候选连续三次在线复跑及重写率对比；
-  2. Q15 / Q24 真实检索候选在阶段一与适用性约束下的在线对照；
-  3. 线上 Token 消耗（含句段标签输入增量与输出降幅）与生成阶段延迟对比；
-  4. 真实 PG16 只读会话 `rule_agent_task` / `task_audit_events` 前后计数及 `RuleAgentTaskReliabilityTempDbTest` 伴随实库复验。
-- 在仓库根目录运行以下命令复现本轮免密钥离线验收。
-
-```bash
-mvn -B -pl knowledge -am -Dtest=PassageSpanIndexerTest,HybridOnlineRuleAgentPipelineTest,RuleAgentTraceInspectCliTest,RuleAgentApplicabilityExperimentTest,RuleAgentContractTest,RuleAgentRunDeadlineTest,DashScopeHttpRuleChatClientTest -Dsurefire.failIfNoSpecifiedTests=false test
-```
-
-### Q15 / Q24 条款适用性冻结合成回放
-
-[实验与复现用例](knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentApplicabilityExperimentTest.java) 复用 `RuleAgentTraceInspectCli`。同组各轮使用同一份粗排、融合与重排结果。两臂首轮 User Prompt 完全相同，实验客户端只向约束组追加 System Prompt。三种考核状态两两配对，另保留两道原题和一道正常可答的重修流程对照。
-
-| 场景 | 旧输出风险（历史复核、合成桩） | 约束组样例的预期边界 |
-| --- | --- | --- |
-| Q15 首次不及格 | 直接断定公选不能补考、必修可补考 | 保留有据的选课措施，标出两个课程类型的补考资格缺口 |
-| Q24 取消考核资格 | 由重修要求外推不能补考 | 保留重修要求、时间与系统，标出补考资格和网址缺口 |
-| 补考不及格 / 缺考 | 合成候选存在明示禁则 | 保留只能重修、不能再补考的有据结论 |
-| 正常重修流程 | 已有明确时间和渠道 | 回答课程开设学期第 2 周内通过教务管理系统申请 |
-
-- `MOCK_OR_H2 + PENDING_ONLINE_EVAL + DEFERRED_NO_LIVE_ENV`，两组共 9 个唯一问题。每臂首次核验均为 9/9，包括基线桩预置的 4 个越界样例。新增离线边界单测（`offlineApplicabilityBoundariesCoverDistinctFactConditionsAndFailClosedFallbacks`）校验了 `0.75 / 0.30` 过滤后仅保留 `P1..P4`、生产 `System Prompt` 未被实验指令污染、基线越界可通过词面核验但约束桩退回 `REVIEWED_FACT_COVERAGE_GAP`、流程阳性对照未误拒，以及 `LLM_ABSTAIN`、一次重写（`UNKNOWN_SPAN_ID`）与 `FAIL_SAFE_DEGRADED` 收口。两臂输出均为离线测试桩，真实错误率、误拒率、Token 和毫秒收益为 `DEFERRED_NO_LIVE_ENV`。
-- 专用 H2 空表前后均为 `rule_agent_task=0`、`task_audit_events=0`，回放管线不持有数据源。真实 PG 只读会话的前后计数为 `DEFERRED_NO_LIVE_ENV`。在线实验要求已有索引且任务、审计表为空的专用库，并通过 `SHOW transaction_read_only` 和前后计数验证。
-- `RuleAgentApplicabilityExperimentTest` 离线测试 **2/2** 通过，1 项在线测试按开关跳过（合并定向回归 **42 通过 / 1 跳过**）。生产 Prompt 保留阶段一版本。检索正文和分数未从真实库再取，合成候选仅用于回放与核验证明。此前真实记录见[重排实证](docs/engineering-ledger/evidence/online-rerank-score-gates/report.md)。本任务的版本化结论随 `STATUS.md`、离线测试与[ADR-016](docs/engineering-ledger/adr/ADR-016-span-id-citation-backfill-and-applicability-experiment.md) 实证包提交。
-- 在仓库根目录运行以下命令生成离线对照表。
-
-```bash
-rag_report_dir=$(mktemp -d /tmp/zhku-applicability.XXXXXX)
-mvn -B -pl knowledge -am '-Dtest=RuleAgentApplicabilityExperimentTest#offlineFrozenReplaySeparatesEvidenceGapsFromExplicitProhibitions' -Dsurefire.failIfNoSpecifiedTests=false "-Dzhku.applicability.report=$rag_report_dir/offline.md" test
-```
-
-- 在线入口待运行。先按本文“在线 RAG 单问只读诊断 CLI”的环境继承方式配置本次进程，另显式指定已索引专用库的 `ZHKU_DB_URL`。命令会创建新的临时报告路径。
-
-```bash
-rag_report_dir=$(mktemp -d /tmp/zhku-applicability.XXXXXX)
-mvn -B -pl knowledge -am '-Dtest=RuleAgentApplicabilityExperimentTest#onlineFrozenReplay' -Dsurefire.failIfNoSpecifiedTests=false -Dzhku.applicability.online=true "-Dzhku.applicability.report=$rag_report_dir/online.md" test
-```
-
-生成的报告记载 Q14 三次句段 ID 复跑和 Q15 / Q24 两臂原始输出、首次核验、重写、Token、生成耗时及人工标注项。Q14 耗时变化需另有同候选旧 Prompt 的可比计时。只有真实复核确认两类资格外推消除、正常可答用例未退化，才考虑把适用性约束纳入生产。
+- Q14 三次配对的首次通过 **1/3 → 3/3**，生成调用 **5 → 3**，重写 **2 → 0**，Fail-Safe 均为 0。两次旧臂重写均由 P3 第十二条引文逐字对齐失败触发。
+- Q14 三轮加 Q15/Q24 原题共五对；旧臂固定 `e8546e28` Prompt 并复用当前核验器旧反馈（`QUOTE_NOT_IN_PASSAGE` 仅一处标点差异 `、` → `。`，不影响首次核验与未重写样本）。冻结旧引文回放 → 句段 ID 的输入 Token **18,101 → 12,811**、输出 Token **3,699 → 1,138**、总 Token **21,800 → 13,949**、生成 **84,708 → 27,259 ms**。
+- **阶段二 NO-GO**。九对最终输出的错误肯定资格 **2/9 → 3/9**、错误否定资格 **2/9 → 3/9**、明确可答项误拒 **0/9 → 0/9**，另有流程细节漏答 **0/9 → 1/9**。首次核验 **9/9 → 8/9**，增加的一次重写由追问已知考核状态触发。生产沿用阶段一 Prompt。
+- 一次性 PG16 导入 1,242 条有效 1024 维向量，缓存未命中与语料向量化批次均为 0，另有宿主模型探测。在线回放 **1/1**，`transaction_read_only=on`，`rule_agent_task` / `task_audit_events` 均 **0 → 0**。独立 PG16 可靠性类 **8/8**。审查后在测试补充联网前路径校验及 1 项离线旧臂桩单测，未改动在线逻辑，重跑默认离线门禁 **42 + 1,712** 及 7 类定向离线回归 **45 项（44 通过、1 跳过）**，各套均零失败、错误。
+- 本次量化范围为三道锚点和九个固定证据下的适用性问题。逐题条款、成对增量、重复运行命令和未验证边界见实证包。[实证报告](docs/engineering-ledger/evidence/rag-citation-backfill-and-applicability/report.md)
 
 ## 2026-12-01 并发与可靠性加固主控合流（P0 + P1 + P2）
 

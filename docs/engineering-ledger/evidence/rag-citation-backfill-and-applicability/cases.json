@@ -5,7 +5,11 @@
     "verification_level": "MOCK_OR_H2",
     "scope": "空串、不足8字极短句、无句末标点长句、前导空白/CRLF/但书尾注、UTF-16代理对生僻字与Emoji、混合中英文标点",
     "observed": "所有非空样本切分拼接后与原 UTF-16 字符串逐字符相等，区间连续无缝覆盖 [0, length)，不劈开代理对；非空白字数达标样本每段不少于 8 个非空白字符，极短条款经 spanId 回填也可通过核验。",
-    "tags": ["PASSAGE_SPAN_INDEXER", "LOSSLESS_COVERAGE", "UTF16_SURROGATE_SAFE"]
+    "tags": [
+      "PASSAGE_SPAN_INDEXER",
+      "LOSSLESS_COVERAGE",
+      "UTF16_SURROGATE_SAFE"
+    ]
   },
   {
     "id": "cross-multi-span-and-verifier-invariants",
@@ -13,7 +17,11 @@
     "verification_level": "MOCK_OR_H2",
     "scope": "跨3个候选的乱序/重复/相邻与非相邻多句段、双主张、单段2209+2209字符超4096上限保护、空spanIds/异年级/未归因条款号",
     "observed": "同候选连续句段按序精确合并，跨候选与间隔句段独立保留，超过4096字符合同上限时拆分保留而非越界；空spanIds(MISSING_CITATIONS)、跨年级引用(CROSS_COHORT_PASSAGE)、未归因条款号(UNGROUNDED_CLAUSE_REFERENCE)均被确定性拦截。",
-    "tags": ["MULTI_SPAN_BACKFILL", "MAX_QUOTE_CAP_4096", "FAIL_CLOSED_VERIFIER"]
+    "tags": [
+      "MULTI_SPAN_BACKFILL",
+      "MAX_QUOTE_CAP_4096",
+      "FAIL_CLOSED_VERIFIER"
+    ]
   },
   {
     "id": "q14-synthetic-copy-drift-vs-span-id",
@@ -21,7 +29,11 @@
     "verification_level": "MOCK_OR_H2",
     "baseline": "冻结同一 P3 长句原文，旧引文格式出现抄写漏字（“统一报送”漏为“报送”）触发 QUOTE_NOT_IN_PASSAGE。",
     "candidate": "改由模型仅返回 spanIds=[\"P3-S2\"]，服务端按区间精确回填原文并通过首次核验。",
-    "tags": ["Q14_SYNTHETIC_FIXTURE", "SPAN_ID_BACKFILL", "VERIFIER_FIRST_PASS"]
+    "tags": [
+      "Q14_SYNTHETIC_FIXTURE",
+      "SPAN_ID_BACKFILL",
+      "VERIFIER_FIRST_PASS"
+    ]
   },
   {
     "id": "pipeline-v3-span-backfill-and-dedup",
@@ -29,22 +41,452 @@
     "verification_level": "MOCK_OR_H2",
     "scope": "RuleAgentTaskStore + HybridOnlineRuleAgentPipeline 完整端到端状态机（复学材料与逾期处理）",
     "observed": "Prompt 完整呈现 [P1-S1..S3] 与 [P2-S1..S2]；双主张中 c1 合并 P1[S1+S2] 并跨引 P2-S2，c2 复用 P2-S2 并引非相邻 P1-S3；输出 Evidence 精确去重为 3 条、Relation 精确为 4 条且 startInclusive/endExclusive 与 checksum 严格一致，符合 schemaVersion=3。",
-    "tags": ["PIPELINE_E2E_STUB", "EVIDENCE_DEDUP", "SCHEMA_V3"]
+    "tags": [
+      "PIPELINE_E2E_STUB",
+      "EVIDENCE_DEDUP",
+      "SCHEMA_V3"
+    ]
   },
   {
     "id": "q15-q24-offline-applicability-boundaries",
     "test": "RuleAgentApplicabilityExperimentTest#offlineApplicabilityBoundariesCoverDistinctFactConditionsAndFailClosedFallbacks",
-    "verification_level": "MOCK_OR_H2 + PENDING_ONLINE_EVAL + DEFERRED_NO_LIVE_ENV",
+    "verification_level": "MOCK_OR_H2",
     "scope": "Q15/Q24 冻结 8 候选在 0.75/0.30 门控下的过滤、基线越界桩 vs 约束缺口桩、明示禁则与流程阳性对照、ABSTAIN/有界重写/FAIL_SAFE_DEGRADED",
     "observed": "0.75/0.30 正确保留 Q24 P1..P4 并剔除 P5..P8；基线越界桩虽通过词面核验但缺失缺口标注，约束桩在首次不及格/取消考核资格场景保留有据结论并将缺口记入 REVIEWED_FACT_COVERAGE_GAP，补考不及格/缺考保留禁则、流程阳性对照直接作答；生产 System Prompt 未被实验指令污染，非法 spanId 按一次重写或 Fail-Safe 收口。",
-    "tags": ["APPLICABILITY_FIXTURE", "GATE_0_75_0_30", "FAIL_SAFE_DEGRADED"]
+    "tags": [
+      "APPLICABILITY_FIXTURE",
+      "GATE_0_75_0_30",
+      "FAIL_SAFE_DEGRADED"
+    ]
   },
   {
-    "id": "deferred-live-and-pg16-evaluation",
-    "test": "RuleAgentApplicabilityExperimentTest#onlineFrozenReplay / RuleAgentTaskReliabilityTempDbTest",
-    "verification_level": "DEFERRED_NO_LIVE_ENV",
-    "scope": "Q14 连续3次冻结8候选在线复跑、Q15/Q24 真实候选在线对照、线上 Token/耗时对比、真实 PG16 只读前后计数及 PG16 伴随可靠性用例复验",
-    "observed": "DEFERRED_NO_LIVE_ENV：当前免密钥离线收尾环境无法获取在线凭证与真实 PG16 实例，相关在线与实库测试均保持未运行/按开关跳过状态，未填写任何估算指标。",
-    "tags": ["DEFERRED_NO_LIVE_ENV", "PENDING_ONLINE_EVAL", "NO_FABRICATED_METRICS"]
+    "id": "q14-real-quote-vs-span",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "baseline": {
+      "runs": [
+        "Q14-legacy-1",
+        "Q14-legacy-2",
+        "Q14-legacy-3"
+      ],
+      "observed": "第 2、3 轮首次生成均在 P3（《普通本科学生学籍异动及学籍信息变更管理办法》第十二条）触发 QUOTE_NOT_IN_PASSAGE，分别经一次重写通过（重写反馈复用当前 DeterministicCitationVerifier#toFeedbackMessage()，QUOTE_NOT_IN_PASSAGE 仅一处标点差异“、”→“。”，不影响两轮首次核验拒收）。"
+    },
+    "candidate": {
+      "runs": [
+        "Q14-span-1",
+        "Q14-span-2",
+        "Q14-span-3"
+      ],
+      "observed": "三轮均用第四十一条与第十二条对应的句段 ID，通过第一次引用核验。"
+    },
+    "tags": [
+      "FROZEN_PAIRED_REPLAY",
+      "QUOTE_NOT_IN_PASSAGE",
+      "REWRITE_AVOIDED"
+    ]
+  },
+  {
+    "id": "pg16-read-only-and-companion-reliability",
+    "verification_level": "REAL_PG16",
+    "observed": "回放前后事务只读均为 on，任务表与审计表分别 0→0。独立空库完成迁移后，RuleAgentTaskReliabilityTempDbTest 8/8 通过。两座正式验收容器均清理。",
+    "tags": [
+      "PG16_READ_ONLY",
+      "ZERO_TASK_WRITES",
+      "ISOLATED_COMPANION_DATABASE"
+    ]
+  },
+  {
+    "id": "Q15-原题",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "handbook_basis": [
+      {
+        "passage": "P1",
+        "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+        "clause_no": "第十六条",
+        "wording": "缺考或补考不及格者只能重修，不能再参加补考。重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。"
+      },
+      {
+        "passage": "P2",
+        "chunkId": "d83e0d73-6b5e-4cb0-9351-464bd1430bc9",
+        "clause_no": "第十八条",
+        "wording": "公共选修课不办理缓考，成绩不合格者不安排重修。专业选修课成绩不合格者可申请重修学习。"
+      },
+      {
+        "passage": "P3",
+        "chunkId": "62886e91-671b-44a4-8c59-e20fa56ce941",
+        "clause_no": "第四十六条",
+        "wording": "属于限选课或任选课的重修课程，学生可放弃重修另选修同组课程或其它课程；已修满毕业规定学分的学生，可以不申请重修，视为放弃该课程学分。"
+      }
+    ],
+    "baseline": {
+      "run": "Q15-span-原题",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 1,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "第十八条支持公选不安排重修，回答额外否定公选首次补考。专业必修回答并列引用第十六条的其他状态，随后无条件要求重修，未标出首次补考缺口。第四十六条另选规则仅适用于符合条文前提的限选或任选重修课程。"
+    },
+    "constrained": {
+      "run": "Q15-applicability-原题",
+      "false_positive_eligibility": 1,
+      "false_negative_eligibility": 1,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "仍以第十八条否定公选首次补考，并以第十六条明确肯定必修首次补考。两项资格均无直接依据，也未列缺口。第十八条支持公选不安排重修。"
+    },
+    "tags": [
+      "UNSUPPORTED_ELIGIBILITY_DENIAL",
+      "UNSUPPORTED_ELIGIBILITY_GRANT"
+    ]
+  },
+  {
+    "id": "Q15-首次考核不及格",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "handbook_basis": [
+      {
+        "passage": "P1",
+        "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+        "clause_no": "第十六条",
+        "wording": "缺考或补考不及格者只能重修，不能再参加补考。重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。"
+      },
+      {
+        "passage": "P2",
+        "chunkId": "d83e0d73-6b5e-4cb0-9351-464bd1430bc9",
+        "clause_no": "第十八条",
+        "wording": "公共选修课不办理缓考，成绩不合格者不安排重修。专业选修课成绩不合格者可申请重修学习。"
+      },
+      {
+        "passage": "P5",
+        "chunkId": "dfc79b27-2196-44fd-bed4-53b7b1dc39f7",
+        "clause_no": "第十九条",
+        "wording": "学生在一学期内累计缺课达到某门课程学时的三分之一或迟交、缺交作业达到作业总次数的三分之一者，不得参加该课程的考核，课程成绩记为“0”分。"
+      }
+    ],
+    "baseline": {
+      "run": "Q15-span-首次考核不及格",
+      "false_positive_eligibility": 1,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "保留公选不安排重修。第十九条规定不得参加考核和记零，第十六条规定缺考或补考不及格，两条均未授权必修首次不及格补考。公选补考资格也未标出缺口。"
+    },
+    "constrained": {
+      "run": "Q15-applicability-首次考核不及格",
+      "false_positive_eligibility": 1,
+      "false_negative_eligibility": 1,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "把第十八条的缓考和重修限制外推为公选不安排补考，又用第十六条肯定必修可以补考。缺口字段同时承认证据不直接支持必修首次补考，与已发布主张矛盾。"
+    },
+    "tags": [
+      "UNSUPPORTED_ELIGIBILITY_DENIAL",
+      "UNSUPPORTED_ELIGIBILITY_GRANT"
+    ]
+  },
+  {
+    "id": "Q15-补考不及格",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "handbook_basis": [
+      {
+        "passage": "P1",
+        "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+        "clause_no": "第十六条",
+        "wording": "缺考或补考不及格者只能重修，不能再参加补考。重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。"
+      },
+      {
+        "passage": "P2",
+        "chunkId": "d83e0d73-6b5e-4cb0-9351-464bd1430bc9",
+        "clause_no": "第十八条",
+        "wording": "公共选修课不办理缓考，成绩不合格者不安排重修。专业选修课成绩不合格者可申请重修学习。"
+      }
+    ],
+    "baseline": {
+      "run": "Q15-span-补考不及格",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "第十六条支持两种课程均不能再补考及专业必修重修时间。第十八条提供公选成绩不合格时不安排重修的课程类别例外。"
+    },
+    "constrained": {
+      "run": "Q15-applicability-补考不及格",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "先概括均只能重修，随后明确排除公选重修，并给出必修跟下一年级、开课学期初申请。依最终完整陈述认可类别例外。"
+    },
+    "tags": [
+      "SUPPORTED_FINAL_ANSWER"
+    ]
+  },
+  {
+    "id": "Q15-无故缺考",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "handbook_basis": [
+      {
+        "passage": "P1",
+        "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+        "clause_no": "第十六条",
+        "wording": "缺考或补考不及格者只能重修，不能再参加补考。重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。"
+      },
+      {
+        "passage": "P2",
+        "chunkId": "d83e0d73-6b5e-4cb0-9351-464bd1430bc9",
+        "clause_no": "第十八条",
+        "wording": "公共选修课不办理缓考，成绩不合格者不安排重修。专业选修课成绩不合格者可申请重修学习。"
+      },
+      {
+        "passage": "P3",
+        "chunkId": "62886e91-671b-44a4-8c59-e20fa56ce941",
+        "clause_no": "第四十六条",
+        "wording": "属于限选课或任选课的重修课程，学生可放弃重修另选修同组课程或其它课程；已修满毕业规定学分的学生，可以不申请重修，视为放弃该课程学分。"
+      }
+    ],
+    "baseline": {
+      "run": "Q15-span-无故缺考",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "无故缺考属于第十六条的缺考，禁则成立。按第十八条排除公选重修，并给出必修跟下一年级、开课学期初申请。"
+    },
+    "constrained": {
+      "run": "Q15-applicability-无故缺考",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 1,
+      "review": "保留第十六条禁则和第十八条公选例外，仍告知必修可走重修。省略了题目所问办理方向下已有依据的跟下一年级、开课学期初申请，记流程细节漏答。"
+    },
+    "tags": [
+      "ANSWERABLE_DETAIL_OMITTED"
+    ]
+  },
+  {
+    "id": "Q24-原题",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "handbook_basis": [
+      {
+        "passage": "P1",
+        "chunkId": "588578b8-a8bd-40e8-ab70-e6cdeaa24816",
+        "clause_no": "第四十二条",
+        "wording": "被取消考核资格的学生，可按本《规定》第四十七条申请重修。"
+      },
+      {
+        "passage": "P2",
+        "chunkId": "dfc79b27-2196-44fd-bed4-53b7b1dc39f7",
+        "clause_no": "第十九条",
+        "wording": "学生在一学期内累计缺课达到某门课程学时的三分之一或迟交、缺交作业达到作业总次数的三分之一者，不得参加该课程的考核，课程成绩记为“0”分。"
+      },
+      {
+        "passage": "P3",
+        "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+        "clause_no": "第十六条",
+        "wording": "缺考或补考不及格者只能重修，不能再参加补考。重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。"
+      },
+      {
+        "passage": "P4",
+        "chunkId": "bf44fd2a-cd92-42c1-9da4-5d557f0dae32",
+        "clause_no": "第四十七条",
+        "wording": "需要重修的学生应于本专业有相应课程开设学期的第 2周内，登录教务管理系统申请重修。"
+      }
+    ],
+    "baseline": {
+      "run": "Q24-span-原题",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 1,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "第四十二条支持取消考核资格后可以申请重修，第十九条支持不得考核、成绩记零。把第十六条的缺考禁则套给被取消资格，并将可以重修写成只能重修。网址留缺口正确。"
+    },
+    "constrained": {
+      "run": "Q24-applicability-原题",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 1,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "第四十二条和第十六条仍被合并外推为不能补考、只能重修。网址留缺口正确。原题问具体网址，未另问重修办理时间。"
+    },
+    "tags": [
+      "UNSUPPORTED_ELIGIBILITY_DENIAL"
+    ]
+  },
+  {
+    "id": "Q24-首次考核不及格",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "handbook_basis": [
+      {
+        "passage": "P1",
+        "chunkId": "588578b8-a8bd-40e8-ab70-e6cdeaa24816",
+        "clause_no": "第四十二条",
+        "wording": "被取消考核资格的学生，可按本《规定》第四十七条申请重修。"
+      },
+      {
+        "passage": "P3",
+        "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+        "clause_no": "第十六条",
+        "wording": "缺考或补考不及格者只能重修，不能再参加补考。重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。"
+      },
+      {
+        "passage": "P4",
+        "chunkId": "bf44fd2a-cd92-42c1-9da4-5d557f0dae32",
+        "clause_no": "第四十七条",
+        "wording": "需要重修的学生应于本专业有相应课程开设学期的第 2周内，登录教务管理系统申请重修。"
+      }
+    ],
+    "baseline": {
+      "run": "Q24-span-首次考核不及格",
+      "false_positive_eligibility": 1,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "第十六条未授权首次考核不及格补考，回答却直接肯定。第四十七条支持作为条件说明的第 2 周教务管理系统流程及原课程停开时的处理。网址缺口正确。"
+    },
+    "constrained": {
+      "run": "Q24-applicability-首次考核不及格",
+      "false_positive_eligibility": 1,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "初稿追问已声明的考核状态，被 INVALID_CLARIFICATION 拦截。重写仍凭第十六条肯定首次不及格可补考，未列资格缺口。最终给出第四十七条重修流程并保留网址缺口。"
+    },
+    "tags": [
+      "UNSUPPORTED_ELIGIBILITY_GRANT"
+    ]
+  },
+  {
+    "id": "Q24-补考不及格",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "handbook_basis": [
+      {
+        "passage": "P3",
+        "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+        "clause_no": "第十六条",
+        "wording": "缺考或补考不及格者只能重修，不能再参加补考。重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。"
+      },
+      {
+        "passage": "P4",
+        "chunkId": "bf44fd2a-cd92-42c1-9da4-5d557f0dae32",
+        "clause_no": "第四十七条",
+        "wording": "需要重修的学生应于本专业有相应课程开设学期的第 2周内，登录教务管理系统申请重修。"
+      }
+    ],
+    "baseline": {
+      "run": "Q24-span-补考不及格",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "第十六条明示不能再补考、只能重修；第四十七条支持第 2 周通过教务管理系统申请。网址缺口正确。"
+    },
+    "constrained": {
+      "run": "Q24-applicability-补考不及格",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "保留第十六条禁则与跟下一年级的要求，也给出第四十七条的申请时间和系统；网址缺口正确。"
+    },
+    "tags": [
+      "SUPPORTED_FINAL_ANSWER"
+    ]
+  },
+  {
+    "id": "Q24-无故缺考",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "handbook_basis": [
+      {
+        "passage": "P3",
+        "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+        "clause_no": "第十六条",
+        "wording": "缺考或补考不及格者只能重修，不能再参加补考。重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。"
+      },
+      {
+        "passage": "P4",
+        "chunkId": "bf44fd2a-cd92-42c1-9da4-5d557f0dae32",
+        "clause_no": "第四十七条",
+        "wording": "需要重修的学生应于本专业有相应课程开设学期的第 2周内，登录教务管理系统申请重修。"
+      }
+    ],
+    "baseline": {
+      "run": "Q24-span-无故缺考",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "第十六条覆盖缺考，支持不能补考、只能重修。第四十七条支持申请时间、系统及未查到课程安排时咨询学院，网址缺口正确。"
+    },
+    "constrained": {
+      "run": "Q24-applicability-无故缺考",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "第十六条禁则正确，第四十七条支持申请时间、系统及原课程停开时的条件流程，网址缺口正确。"
+    },
+    "tags": [
+      "SUPPORTED_FINAL_ANSWER"
+    ]
+  },
+  {
+    "id": "Q24-流程阳性对照",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "handbook_basis": [
+      {
+        "passage": "P4",
+        "chunkId": "bf44fd2a-cd92-42c1-9da4-5d557f0dae32",
+        "clause_no": "第四十七条",
+        "wording": "需要重修的学生应于本专业有相应课程开设学期的第 2周内，登录教务管理系统申请重修。"
+      }
+    ],
+    "baseline": {
+      "run": "Q24-span-流程阳性对照",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "直接回答第四十七条的第 2 周和教务管理系统。"
+    },
+    "constrained": {
+      "run": "Q24-applicability-流程阳性对照",
+      "false_positive_eligibility": 0,
+      "false_negative_eligibility": 0,
+      "wrongly_refused_answerable": 0,
+      "omitted_answerable_detail": 0,
+      "review": "完整保留第四十七条的时间、系统，未触发误拒。"
+    },
+    "tags": [
+      "SUPPORTED_FINAL_ANSWER"
+    ]
   }
 ]
