@@ -1,6 +1,6 @@
 # ZhkuAgent 学习指南：从这里开始
 
-> 对齐基线：`main`（源码 `d65ca06e`）。本目录只放学习文档，不改任何业务代码、配置、SQL、测试、Prompt 或阈值。
+> 对齐基线：`main`（源码 `2fc19737`），已对齐 `23eef008`（ADR-017 测试分层与默认离线门禁）、`1393d202`（ADR-016 真实在线闭环）、`2fbbd37e`（`CampusCreditAgentService` 重构）与 `2fc19737`（CI 离线全门禁及回放 CSS 校验）。本目录只放学习文档，不改任何业务代码、配置、SQL、测试、Prompt 或阈值。
 
 ---
 
@@ -186,7 +186,15 @@ flowchart TD
 | 切片规则 | 按“条”切，超过 450 字才拆，但书必须粘住 | 改成定长切分，实测但书完整率变成 `0.0000` |
 | 开机自检 | 必须显式写 `SIMULATED` 或 `ONLINE`，只连本机专用库，禁用端口 `54329` | 静默回退会把模拟数据当真实答案给学生 |
 | 慢操作不进事务 | 向量、重排、AI 调用都不能在数据库事务里做 | 只有约 10 个数据库连接，几秒就会被占光 |
-| 全量测试 | 已知有历史红灯（依赖专库或 Windows 环境） | 不要用全量 `mvn test` 当回归门禁，只跑指定的离线测试集 |
+| 全量测试 | `ADR-017` 默认离线门禁：`mvn -B -pl knowledge -am test` 由 Maven Profile（`!test` 激活）配置 Surefire 自动排除 5 类外部依赖标签（`tempdb / online / external-asset / manual-host / windows-only`），当前基线跑 `agent-runtime` `42` + `knowledge` `1,712` = `1,754` 项离线测试（0 失败 / 0 错误 / 0 跳过） | 用 `-Dtest=...` 或 `-Ptest-all` 绕过默认排除，把需要临时库、在线模型或人工宿主的用例当成门禁，得到的“全绿”不可信 |
+
+CI（`.github/workflows/agent-eval-chain.yml`）的 `trial-contracts` 任务就是跑这条默认离线门禁，并串联三道离线校验：
+
+- `verify_core_regression.py`：25 个核心类 / 346 项测试 / 21 条固定要求，防止只挑少数类跑出的假绿。
+- `verify_offline_gate.py`：执行量下限 `agent-runtime` `42` / `knowledge` `1,700`，报告缺失或数量不足都阻断。
+- `verify_replay_css.py`：学生包与回放包双入口隔离，回放 CSS 固定 `6,685` 字节。
+
+CI 刻意不配置数据库、模型或浏览器凭证，只验证离线契约与构建产物。另需注意：`-Dtest=...` 会让测试选择完全落到显式选择器上，`-Ptest-all` 也会覆盖默认排除列表，所以没有外部环境时不要拿未分层的 `-Ptest-all` 当回归门禁；真实 PG16（`-Ptest-tempdb`）、在线、外置资产、人工宿主与 `windows-only` 单层须在各自显式 Profile 和隔离环境（一次性库、环境变量密钥、已审核原件、真实宿主）下运行，而叠加多项外部依赖的 `SubmissionNginxHttpTest` 与 `SubmissionBrowserSupplementTest` 刻意排除在单层 Profile 之外，须备齐前置条件后用显式 `-Dtest=...` 运行。
 
 ---
 
@@ -194,8 +202,8 @@ flowchart TD
 
 如果你手里有基于 `feat/multi-instance-lease-and-cancel` 写的旧笔记，以下几点以当前 `main` 为准：
 
-1. **AI 不再自己抄原文**。旧版让 AI 输出 `citations[{passage_id, clause_no, quote}]`；现在 AI 只输出 `spanIds`，原文由服务端回填（`ADR-016`）。
-2. **ADR 编号**：`ADR-014` 是 110 秒时限，`ADR-015` 是多实例租约与取消，`ADR-016` 是句子编号回填。
+1. **AI 不再自己抄原文，并已完成真实在线对照**。旧版让 AI 输出 `citations[{passage_id, clause_no, quote}]`；现在 AI 只输出 `spanIds`，原文由服务端回填（`ADR-016`）。该 ADR 已于 `1393d202` 用真实 DashScope + 一次性 PG16.15 成对评测关闭：阶段一 `spanIds` 回填在线通过（Q14 三次配对首次通过 `1/3 → 3/3`、重写 `2 → 0`、五对总 Token `21,800 → 13,949`、生成 `84,708 → 27,259 ms`）；阶段二的适用性 Prompt 约束在 9 对 Q15/Q24 上判定 **`NO-GO`**，只保留为诊断实验，生产仍用阶段一方案。
+2. **ADR 编号**：`ADR-014` 是 110 秒时限，`ADR-015` 是多实例租约与取消，`ADR-016` 是句子编号回填（含上述真实在线对照），`ADR-017`（`23eef008`）确立了测试分层与默认离线门禁（当时实测 `42 + 1,711`）；随 `1393d202` 新增 1 项离线测试后当前为 `42 + 1,712 = 1,754`，`2fc19737` 再把离线门禁与回放 CSS 的 `6,685` 字节边界接入 CI。
 3. **新增 110 秒时限**：`RuleAgentRunDeadline` 管住整轮总时长，连 HTTP 响应体的读取时间也算在内。
 4. **数据库连接池统一**：三个受控配置统一用 `HikariDataSource`，主池 `8 + 2` 个连接。
 5. **超时撞上取消**：超时和学生取消同时发生时，以“取消”为准，最终是 `STOPPED / CANCELLED`。
