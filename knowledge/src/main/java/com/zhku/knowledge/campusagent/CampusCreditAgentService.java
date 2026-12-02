@@ -197,147 +197,177 @@ public final class CampusCreditAgentService {
         }
     }
 
-    private Outcome decide(AgentRunContext context, Request request, List<Step> steps,CampusExecutionBudget budget) {
+    private Outcome decide(AgentRunContext context, Request request, List<Step> steps, CampusExecutionBudget budget) {
         if (request.courses() != null && !request.courses().isEmpty() && !validCourses(request.courses())) {
             return new Outcome(Status.NEED_CLARIFICATION, ASK, "INVALID_INPUT", false, null);
         }
-        String prompt = "你是校园公选课学分助手。只能选择获准工具，不得自行计算或推断个人资格。"
-                + "先调用政策查询工具，再调用学分汇总工具。缺课程或学分时不调用工具并追问。"
-                + "问题：" + request.question() + "\n用户提供的虚构课程：" + toJson(request.courses());
-        boolean lookedUp = false;
-        LocalPreviewConversationFacade.ConversationReply policy = null;
-        String calculation = null;
+        var state = new DecisionState(initialPrompt(request));
         // 当前合法轨迹只有“查询→计算”两次决策；步骤上限保留作防御，不能用空步骤伪造耗尽。
         for (int i = 0; i < maxSteps; i++) {
-            checkExecution(context,budget);
+            checkExecution(context, budget);
             if (context.isStopRequested()) {
                 return new Outcome(Status.CANCELLED, HANDOFF, "CANCELLED", true, null);
             }
             int number = context.advanceStep();
             List<AssistantMessage.ToolCall> calls;
             try {
-                if(budget!=null)budget.reserveModelCall(prompt);
-                calls = toolCalls(model.call(new Prompt(prompt, budget==null?options:budgetOptions)));
-            } catch(CampusExecutionBudget.Failure budgetFailure) {
-                if("RUN_TIMEOUT".equals(budgetFailure.code()))context.requestStop(AgentStopReason.RUN_TIMEOUT);
+                if (budget != null) {
+                    budget.reserveModelCall(state.prompt);
+                }
+                calls = toolCalls(model.call(new Prompt(state.prompt, budget == null ? options : budgetOptions)));
+            } catch (CampusExecutionBudget.Failure budgetFailure) {
+                if ("RUN_TIMEOUT".equals(budgetFailure.code())) {
+                    context.requestStop(AgentStopReason.RUN_TIMEOUT);
+                }
                 throw budgetFailure;
             } catch (RuntimeException exception) {
-                checkExecution(context,budget);
-                return new Outcome(Status.HANDOFF, HANDOFF, "MODEL_FAILURE", true, null);
+                checkExecution(context, budget);
+                return handoffFailure("MODEL_FAILURE");
             }
-            checkExecution(context,budget);
+            checkExecution(context, budget);
             if (calls.isEmpty()) {
                 return request.courses() == null || request.courses().isEmpty()
                         ? new Outcome(Status.NEED_CLARIFICATION, ASK, "NONE", false, null)
-                        : new Outcome(Status.HANDOFF, HANDOFF, "NO_TOOL_CALL", true, null);
+                        : handoffFailure("NO_TOOL_CALL");
             }
             if (calls.size() != 1) {
-                for (var call : calls)
+                for (var call : calls) {
                     reject(context, proposed(context, call), "TOOL_CALL_LIMIT");
-                return new Outcome(Status.HANDOFF, HANDOFF, "TOOL_CALL_LIMIT", true, null);
+                }
+                return handoffFailure("TOOL_CALL_LIMIT");
             }
             AssistantMessage.ToolCall call = calls.get(0);
-            checkExecution(context,budget);
+            checkExecution(context, budget);
             AgentToolCall runtimeCall = proposed(context, call);
+            Outcome stepFailure;
             if (LOOKUP.equals(call.name())) {
-                if (lookedUp || !emptyObject(call.arguments())) {
-                    reject(context, runtimeCall, "INVALID_TOOL_ARGUMENT");
-                    return new Outcome(Status.HANDOFF, HANDOFF, "INVALID_TOOL_ARGUMENT", true, null);
-                }
-                try {
-                    // 模型只能提出查询；五级链负责当期通知、高风险规则及资格过滤的最终裁决。
-                    policy = policyGateway.apply(request.question());
-                } catch (RuntimeException exception) {
-                    checkExecution(context,budget);
-                    failed(context, runtimeCall, "RETRIEVAL_FAILURE");
-                    return new Outcome(Status.HANDOFF, HANDOFF, "RETRIEVAL_FAILURE", true, null);
-                }
-                checkExecution(context,budget);
-                if (policy == null || policy.route() == null) {
-                    failed(context, runtimeCall, "RETRIEVAL_FAILURE");
-                    return new Outcome(Status.HANDOFF, HANDOFF, "RETRIEVAL_FAILURE", true, null);
-                }
-                // 查询有结果不等于证据合格；资格及转人工仍由下方原有领域守卫决定。
-                var policyPayload = new java.util.LinkedHashMap<String, Object>();
-                policyPayload.put("route", policy.route().name());
-                policyPayload.put("handoffRequired", policy.handoffRequired());
-                policyPayload.put("source", policy.answer());
-                policyPayload.put("boundaryMessage", "政策查询不能确认个人选课资格或办理结果");
-                context.recordToolResult(runtimeCall, new AgentToolCall.Result(AgentToolCall.Status.SUCCEEDED,
-                        toJson(policyPayload), AgentToolCall.PayloadFormat.JSON, null));
-                steps.add(new Step(number, "POLICY_ROUTE", policy.route().name(), "五级回答链裁决政策证据"));
-                if (policy.route() == AnswerRoute.AWAITING_CLARIFICATION) {
-                    return new Outcome(Status.NEED_CLARIFICATION, policy.message(), "NONE", false, null);
-                }
-                if (policy.route() != AnswerRoute.HIGH_RISK_RULE || policy.answer() == null
-                        || policy.handoffRequired() || !completeSource(policy.answer())) {
-                    return new Outcome(Status.HANDOFF, HANDOFF, "INSUFFICIENT_EVIDENCE", false, null);
-                }
-                lookedUp = true;
-                steps.add(new Step(number, LOOKUP, "SUCCESS", policy.answer().sourceLocator()));
-                prompt += "\n政策查询结果：" + policy.answer().conclusion() + "；来源："
-                        + policy.answer().sourceTitle() + "，" + policy.answer().sourceLocator();
-                // 每轮使用新Prompt；只追加正文会让模型重复首步，必须反馈已经执行的服务端事实。
-                // 这是下一步建议，不是执行许可；重复查询、课程匹配与工具顺序守卫继续裁决模型调用。
-                prompt += "\n服务端已执行工具 lookup_public_elective_credit_limit({})，政策证据已核验合格。"
-                        + "不要再次查询；下一步选择 summarize_course_credits，参数仅使用原始课程，"
-                        + "保留 courseId、category、credits 的值，不增加其他字段。";
+                stepFailure = handleLookupTool(context, request, call, runtimeCall, number, steps, state, budget);
             } else if (CALCULATE.equals(call.name())) {
-                if (calculation != null || request.courses() == null || request.courses().isEmpty()
-                        || !CourseCreditSummaryTool.acceptsArguments(call.arguments())
-                        || !sameCourses(call.arguments(), request.courses())) {
-                    reject(context, runtimeCall, "INVALID_TOOL_ARGUMENT");
-                    return new Outcome(Status.HANDOFF, HANDOFF, "INVALID_TOOL_ARGUMENT", true, null);
-                }
-                if (!lookedUp) {
-                    reject(context, runtimeCall, "POLICY_REQUIRED");
-                    return new Outcome(Status.HANDOFF, HANDOFF, "POLICY_REQUIRED", true, null);
-                }
-                try {
-                    checkExecution(context,budget);
-                    CampusToolResult result = tools.execute(new CampusToolCall(call.name(), call.arguments()));
-                    checkExecution(context,budget);
-                    if (result.status() != CampusToolStatus.SUCCESS) {
-                        String code = result.status() == CampusToolStatus.INVALID_ARGUMENT ? "INVALID_TOOL_ARGUMENT"
-                                : "TOOL_FAILURE";
-                        context.recordToolResult(runtimeCall, new AgentToolCall.Result(
-                                result.status() == CampusToolStatus.INVALID_ARGUMENT ? AgentToolCall.Status.REJECTED
-                                        : AgentToolCall.Status.FAILED,
-                                toJson(result), AgentToolCall.PayloadFormat.JSON, runtimeError(code)));
-                        return new Outcome(Status.HANDOFF, HANDOFF,
-                                result.status() == CampusToolStatus.INVALID_ARGUMENT ? "INVALID_TOOL_ARGUMENT"
-                                        : "TOOL_FAILURE",
-                                true, null);
-                    }
-                    calculation = result.resultJson();
-                    decimalTotal(calculation);
-                    // 原 CampusToolResult 整体作为载荷，不能在统一过程中丢掉 boundaryMessage。
-                    context.recordToolResult(runtimeCall, new AgentToolCall.Result(AgentToolCall.Status.SUCCEEDED,
-                            toJson(result), AgentToolCall.PayloadFormat.JSON, null));
-                } catch(CampusExecutionBudget.Failure budgetFailure) {throw budgetFailure;}
-                catch (RuntimeException exception) {
-                    checkExecution(context,budget);
-                    failed(context, runtimeCall, "TOOL_FAILURE");
-                    // 计算工具和结果解析故障与模型故障分开，异常原文不进入回答。
-                    return new Outcome(Status.HANDOFF, HANDOFF, "TOOL_FAILURE", true, null);
-                }
-                steps.add(new Step(number, CALCULATE, "SUCCESS", calculation));
-                prompt += "\n纯计算结果：" + calculation;
+                stepFailure = handleCalculateTool(context, request, call, runtimeCall, number, steps, state, budget);
             } else {
                 reject(context, runtimeCall, "UNKNOWN_TOOL");
-                return new Outcome(Status.HANDOFF, HANDOFF, "UNKNOWN_TOOL", true, null);
+                stepFailure = handoffFailure("UNKNOWN_TOOL");
             }
-            if (lookedUp && calculation != null) {
-                BigDecimal total = decimalTotal(calculation);
-                var source = policy.answer();
-                String answer = "按你提供的虚构公共选修课数据，合计 " + total.stripTrailingZeros().toPlainString()
-                        + " 学分。已发布规则：" + source.conclusion() + " 来源：" + source.sourceTitle()
-                        + "（" + source.sourceVersion() + "），" + source.sourceLocator()
-                        + "。这只是输入求和，不能确认课程归属、个人选课资格或办理结果；请核对培养方案和当期通知，必要时向教务部门人工核实。";
-                return new Outcome(Status.ANSWERED, answer, "NONE", false, source);
+            if (stepFailure != null) {
+                return stepFailure;
+            }
+            if (state.isReadyToAnswer()) {
+                return buildAnsweredOutcome(state.verifiedPolicy.answer(), state.totalCredits);
             }
         }
-        return new Outcome(Status.HANDOFF, HANDOFF, "STEP_LIMIT", true, null);
+        return handoffFailure("STEP_LIMIT");
+    }
+
+    private Outcome handleLookupTool(AgentRunContext context, Request request, AssistantMessage.ToolCall call,
+            AgentToolCall runtimeCall, int number, List<Step> steps, DecisionState state,
+            CampusExecutionBudget budget) {
+        if (state.hasVerifiedPolicy() || !emptyObject(call.arguments())) {
+            reject(context, runtimeCall, "INVALID_TOOL_ARGUMENT");
+            return handoffFailure("INVALID_TOOL_ARGUMENT");
+        }
+        LocalPreviewConversationFacade.ConversationReply policy;
+        try {
+            // 模型只能提出查询；五级链负责当期通知、高风险规则及资格过滤的最终裁决。
+            policy = policyGateway.apply(request.question());
+        } catch (RuntimeException exception) {
+            checkExecution(context, budget);
+            failed(context, runtimeCall, "RETRIEVAL_FAILURE");
+            return handoffFailure("RETRIEVAL_FAILURE");
+        }
+        checkExecution(context, budget);
+        if (policy == null || policy.route() == null) {
+            failed(context, runtimeCall, "RETRIEVAL_FAILURE");
+            return handoffFailure("RETRIEVAL_FAILURE");
+        }
+        // 查询有结果不等于证据合格；资格及转人工仍由下方原有领域守卫决定。
+        var policyPayload = new java.util.LinkedHashMap<String, Object>();
+        policyPayload.put("route", policy.route().name());
+        policyPayload.put("handoffRequired", policy.handoffRequired());
+        policyPayload.put("source", policy.answer());
+        policyPayload.put("boundaryMessage", "政策查询不能确认个人选课资格或办理结果");
+        context.recordToolResult(runtimeCall, new AgentToolCall.Result(AgentToolCall.Status.SUCCEEDED,
+                toJson(policyPayload), AgentToolCall.PayloadFormat.JSON, null));
+        steps.add(new Step(number, "POLICY_ROUTE", policy.route().name(), "五级回答链裁决政策证据"));
+        if (policy.route() == AnswerRoute.AWAITING_CLARIFICATION) {
+            return new Outcome(Status.NEED_CLARIFICATION, policy.message(), "NONE", false, null);
+        }
+        if (policy.route() != AnswerRoute.HIGH_RISK_RULE || policy.answer() == null
+                || policy.handoffRequired() || !completeSource(policy.answer())) {
+            // 证据不足属于领域决策完结（failed=false），不能归类为运行失败。
+            return handoffDomain("INSUFFICIENT_EVIDENCE");
+        }
+        state.recordVerifiedPolicy(policy);
+        steps.add(new Step(number, LOOKUP, "SUCCESS", policy.answer().sourceLocator()));
+        return null;
+    }
+
+    private Outcome handleCalculateTool(AgentRunContext context, Request request, AssistantMessage.ToolCall call,
+            AgentToolCall runtimeCall, int number, List<Step> steps, DecisionState state,
+            CampusExecutionBudget budget) {
+        if (state.hasCalculation() || request.courses() == null || request.courses().isEmpty()
+                || !CourseCreditSummaryTool.acceptsArguments(call.arguments())
+                || !sameCourses(call.arguments(), request.courses())) {
+            reject(context, runtimeCall, "INVALID_TOOL_ARGUMENT");
+            return handoffFailure("INVALID_TOOL_ARGUMENT");
+        }
+        if (!state.hasVerifiedPolicy()) {
+            reject(context, runtimeCall, "POLICY_REQUIRED");
+            return handoffFailure("POLICY_REQUIRED");
+        }
+        String calculation;
+        BigDecimal total;
+        try {
+            checkExecution(context, budget);
+            CampusToolResult result = tools.execute(new CampusToolCall(call.name(), call.arguments()));
+            checkExecution(context, budget);
+            if (result.status() != CampusToolStatus.SUCCESS) {
+                boolean invalidArg = result.status() == CampusToolStatus.INVALID_ARGUMENT;
+                String code = invalidArg ? "INVALID_TOOL_ARGUMENT" : "TOOL_FAILURE";
+                AgentToolCall.Status toolStatus = invalidArg
+                        ? AgentToolCall.Status.REJECTED : AgentToolCall.Status.FAILED;
+                context.recordToolResult(runtimeCall, new AgentToolCall.Result(
+                        toolStatus, toJson(result), AgentToolCall.PayloadFormat.JSON, runtimeError(code)));
+                return handoffFailure(code);
+            }
+            calculation = result.resultJson();
+            total = decimalTotal(calculation);
+            // 原 CampusToolResult 整体作为载荷，不能在统一过程中丢掉 boundaryMessage。
+            context.recordToolResult(runtimeCall, new AgentToolCall.Result(AgentToolCall.Status.SUCCEEDED,
+                    toJson(result), AgentToolCall.PayloadFormat.JSON, null));
+        } catch (CampusExecutionBudget.Failure budgetFailure) {
+            throw budgetFailure;
+        } catch (RuntimeException exception) {
+            checkExecution(context, budget);
+            failed(context, runtimeCall, "TOOL_FAILURE");
+            // 计算工具和结果解析故障与模型故障分开，异常原文不进入回答。
+            return handoffFailure("TOOL_FAILURE");
+        }
+        steps.add(new Step(number, CALCULATE, "SUCCESS", calculation));
+        state.recordCalculation(calculation, total);
+        return null;
+    }
+
+    private static String initialPrompt(Request request) {
+        return "你是校园公选课学分助手。只能选择获准工具，不得自行计算或推断个人资格。"
+                + "先调用政策查询工具，再调用学分汇总工具。缺课程或学分时不调用工具并追问。"
+                + "问题：" + request.question() + "\n用户提供的虚构课程：" + toJson(request.courses());
+    }
+
+    private static Outcome buildAnsweredOutcome(LocalPreviewConversationFacade.ConversationAnswer source,
+            BigDecimal total) {
+        String answer = "按你提供的虚构公共选修课数据，合计 " + total.stripTrailingZeros().toPlainString()
+                + " 学分。已发布规则：" + source.conclusion() + " 来源：" + source.sourceTitle()
+                + "（" + source.sourceVersion() + "），" + source.sourceLocator()
+                + "。这只是输入求和，不能确认课程归属、个人选课资格或办理结果；请核对培养方案和当期通知，必要时向教务部门人工核实。";
+        return new Outcome(Status.ANSWERED, answer, "NONE", false, source);
+    }
+
+    private static Outcome handoffFailure(String code) {
+        return new Outcome(Status.HANDOFF, HANDOFF, code, true, null);
+    }
+
+    private static Outcome handoffDomain(String code) {
+        return new Outcome(Status.HANDOFF, HANDOFF, code, false, null);
     }
 
     private static List<AssistantMessage.ToolCall> toolCalls(ChatResponse response) {
@@ -501,6 +531,46 @@ public final class CampusCreditAgentService {
     public record Result(UUID runId, AgentRunState state, AgentStopReason stopReason,
             boolean terminated, Status status, String answer, String failureCategory,
             List<Step> steps, LocalPreviewConversationFacade.ConversationAnswer source) {
+    }
+
+    /** 政策在通过全部门控后写入，学分汇总在结果解析并记录完成后写入，防止半途失败被误认作完成。 */
+    private static final class DecisionState {
+        private String prompt;
+        private LocalPreviewConversationFacade.ConversationReply verifiedPolicy;
+        private BigDecimal totalCredits;
+
+        private DecisionState(String prompt) {
+            this.prompt = prompt;
+        }
+
+        private boolean hasVerifiedPolicy() {
+            return verifiedPolicy != null;
+        }
+
+        private boolean hasCalculation() {
+            return totalCredits != null;
+        }
+
+        private boolean isReadyToAnswer() {
+            return verifiedPolicy != null && totalCredits != null;
+        }
+
+        private void recordVerifiedPolicy(LocalPreviewConversationFacade.ConversationReply policy) {
+            this.verifiedPolicy = policy;
+            var source = policy.answer();
+            this.prompt += "\n政策查询结果：" + source.conclusion() + "；来源："
+                    + source.sourceTitle() + "，" + source.sourceLocator()
+                    // 每轮使用新Prompt；只追加正文会让模型重复首步，必须反馈已经执行的服务端事实。
+                    // 这是下一步建议，不是执行许可；重复查询、课程匹配与工具顺序守卫继续裁决模型调用。
+                    + "\n服务端已执行工具 lookup_public_elective_credit_limit({})，政策证据已核验合格。"
+                    + "不要再次查询；下一步选择 summarize_course_credits，参数仅使用原始课程，"
+                    + "保留 courseId、category、credits 的值，不增加其他字段。";
+        }
+
+        private void recordCalculation(String calculationJson, BigDecimal total) {
+            this.totalCredits = total;
+            this.prompt += "\n纯计算结果：" + calculationJson;
+        }
     }
 
     private record Outcome(Status status, String answer, String failureCategory, boolean failed,
