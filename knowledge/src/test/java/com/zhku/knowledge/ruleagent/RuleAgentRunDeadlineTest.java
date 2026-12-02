@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.TimedRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
@@ -61,6 +62,58 @@ class RuleAgentRunDeadlineTest {
                 assertThat(executor.activePermits()).isZero();
                 assertThat(store.activeJobs()).isZero();
                 assertThat(store.snapshot(owner, next.taskId()).taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    @Test
+    void fallbackBudgetStopMarksEmptyTraceExceptionalWhileKeepingAuditDetailNonExceptional() throws Exception {
+        var entered = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        RuleAgentTaskStore.Factory rawFactory = (actor, taskId) -> new RuleAgentTaskStore.Work() {
+            @Override
+            public RuleAgentRunner.Outcome run(com.zhku.agent.agent.runtime.AgentRunContext context,
+                                               RuleAgentRunner.Input input) {
+                context.start();
+                blockUntilInterrupted(entered, interrupted, release);
+                throw new AssertionError("不应正常返回");
+            }
+
+            @Override
+            public boolean revalidate(RuleAgentContract.ResultEnvelope result) {
+                return false;
+            }
+        };
+        try (var executor = new BoundedVirtualTaskExecutor(1, 0);
+             var store = new RuleAgentTaskStore(executor, rawFactory, Clock.systemUTC(),
+                     RuleAgentTaskStore.DEFAULT_LIMITS, new InMemoryRuleAgentTaskStateRepository(),
+                     new ReliabilityConfig(Duration.ofSeconds(5), 1, 16), Duration.ofMillis(300))) {
+            try {
+                var first = create(store);
+                assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
+                await(() -> executor.availableAdmissionSlots() == 1);
+                assertThat(executor.activePermits()).isZero();
+                assertThat(store.activeJobs()).isZero();
+
+                assertStopped(store.snapshot(owner, first.taskId()), ReasonCode.BUDGET_EXCEEDED);
+                // 兜底失败出口没有步骤：空运行轨迹标记 exceptionalFailure=true 防止评估器误判完成，持久化明细仍保留 false。
+                assertThat(store.traceHistory(owner, first.taskId())).singleElement().satisfies(trace -> {
+                    assertThat(trace.taskStatus()).isEqualTo("STOPPED");
+                    assertThat(trace.actions()).isEmpty();
+                    assertThat(trace.exceptionalFailure()).isTrue();
+                });
+                var stoppedAudit = store.auditEvents(first.taskId()).stream()
+                        .filter(event -> "TASK_STOPPED".equals(event.eventType()))
+                        .findFirst()
+                        .orElseThrow();
+                var detail = new ObjectMapper().readTree(stoppedAudit.detailJson());
+                assertThat(detail.path("reasonCode").asText()).isEqualTo(ReasonCode.BUDGET_EXCEEDED.name());
+                assertThat(detail.has("exceptionalFailure")).isTrue();
+                assertThat(detail.path("exceptionalFailure").asBoolean()).isFalse();
             } finally {
                 release.countDown();
             }

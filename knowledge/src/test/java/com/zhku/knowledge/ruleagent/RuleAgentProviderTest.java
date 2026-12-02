@@ -643,9 +643,9 @@ class RuleAgentProviderTest {
             assertThat(calls.get()-callsBefore).isEqualTo(1);
             samples.add(diagnosticSample(mapper,"CANCELLED_LATE_RESPONSE",callsBefore,tracesBefore,true,port.isTerminated()));
         }finally{caller.shutdownNow();assertThat(caller.awaitTermination(2,TimeUnit.SECONDS)).isTrue();}
-        var evidenceDir=System.getProperty("zhku.rulecheck.evidenceDir");
-        assertThat(evidenceDir).as("诊断样例留档需要 -Dzhku.rulecheck.evidenceDir").isNotNull();
-        java.nio.file.Files.write(java.nio.file.Path.of(evidenceDir,"provider-diagnostic-samples.json"),
+        var evidenceDir=com.zhku.knowledge.testing.TestEvidenceDirs.resolveOfflineDiagnosticDir();
+        assertThat(evidenceDir).isDirectory();
+        java.nio.file.Files.write(evidenceDir.resolve("provider-diagnostic-samples.json"),
             mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(samples),java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
         assertThat(samples).hasSize(5);
     }

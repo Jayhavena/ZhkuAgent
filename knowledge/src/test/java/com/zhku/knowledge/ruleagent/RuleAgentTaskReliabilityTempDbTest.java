@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -64,6 +66,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -89,6 +92,7 @@ import static org.assertj.core.api.Assertions.*;
  * </ul>
  */
 @Timeout(60)
+@Tag(TestLayers.TEMPDB)
 class RuleAgentTaskReliabilityTempDbTest {
 
     private static final Pattern ISOLATED =

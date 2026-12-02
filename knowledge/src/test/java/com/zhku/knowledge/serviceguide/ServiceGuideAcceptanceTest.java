@@ -1,5 +1,7 @@
 package com.zhku.knowledge.serviceguide;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -7,6 +9,7 @@ import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.conversation.elective.ElectiveRetakeReplyType;
 import com.zhku.knowledge.routing.AnswerRoute;
 import com.zhku.knowledge.web.LocalPreviewConversationFacade;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * ③ 清单过期/不存在时不发明联系方式，只给方向性说明；
  * ④ 载荷字段名与 §八 登记一致（WB-1 据此做 UI）。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class ServiceGuideAcceptanceTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

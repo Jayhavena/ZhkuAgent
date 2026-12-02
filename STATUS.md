@@ -1,5 +1,12 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-02 Knowledge 测试分层与默认离线门禁
+
+- Maven 默认发现离线测试，包含进程内、H2 和本机回环合同。五个标签表明临时库、在线、外置资产、人工宿主及 Windows 依赖，可叠加。既有脚本继续使用 `-Dtest`。Maven 3.6.3 已确认 `test-all` 覆盖默认排除。叠加多前置条件的 Windows 用例（`SubmissionNginxHttpTest`、`SubmissionBrowserSupplementTest`）需按前提显式使用 `-Dtest=...`。
+- 修复 WSL2 上的 Java 子进程和指纹路径、参数化 PowerShell 启动器断言、`TestEvidenceDirs` 离线诊断目录隔离（不默认注入 `zhku.rulecheck.evidenceDir`，保留可选导出与留档门禁），以及停止/兜底超时路径的空轨迹被误判为正常结束的问题（[RuleAgentRunTraceTest](knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentRunTraceTest.java) 与 [RuleAgentRunDeadlineTest](knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentRunDeadlineTest.java) 成对锁定）。原有运行期断言和启用条件继续生效。
+- 清理后及两次不清理的默认构建均通过，`agent-runtime` 42 项、`knowledge` 1,711 项，每轮均 0 失败、0 错误、0 跳过；偏移工作目录契约验证 `15/15` 全过。CI 核心选择器 25 类共 346 项，21/21 条固定要求及归档回放 6/6 通过。PG16 上 `JdbcCandidateRetrieverTest` 同库不清理连跑两轮均 27/27（未触发可选 `CREATE_NEW` 导出）；同库多类组合触发原有空库断言，按类新建实例后两种选择方式分别通过 14/14 和 9/9，全部 9 个一次性容器均已移除。
+- Windows 启动器、全量外置资产、人工租约和公网模型保留待验。TempDB 按夹具独立准备数据库，完整 Profile 并跑隔离待验。相关命令和逐项结果见 [ADR-017](docs/engineering-ledger/adr/ADR-017-knowledge-test-layering-and-offline-gate.md) 与 [实证报告](docs/engineering-ledger/evidence/knowledge-test-layering/report.md)。
+
 ## 2026-12-02 最终合流与工作区清理
 
 集成分支从 `e8546e28` 快进至 RAG 分支 `114d4692`，无冲突。P0 `62dc5655`、P1 `d4dc2068`、P2 `7d6908e0` 和 RAG 分支末端均经祖先检查确认。合入经确认的生产 spanIds 协议，集成阶段无额外源码编辑；本轮阈值仍为 0.75 / 0.30。

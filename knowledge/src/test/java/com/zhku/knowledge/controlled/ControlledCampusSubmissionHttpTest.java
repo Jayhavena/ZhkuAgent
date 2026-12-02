@@ -1,11 +1,14 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import org.junit.jupiter.api.*;
 import java.util.UUID;
 import static com.zhku.knowledge.controlled.ControlledCampusTestFixtures.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 实际受控Application及TCP监听；模型替身与权限/持久化证据分别表达。 */
+@Tag(TestLayers.TEMPDB)
 class ControlledCampusSubmissionHttpTest {
     static Data data;
     @BeforeAll static void seed()throws Exception{data=ControlledCampusTestFixtures.seed();}

@@ -1,4 +1,7 @@
 package com.zhku.knowledge.controlled;
+
+import com.zhku.knowledge.testing.JavaExecutables;
+import com.zhku.knowledge.testing.TestLayers;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -8,6 +11,8 @@ import com.zhku.knowledge.campusagent.submission.*;
 import static org.assertj.core.api.Assertions.*;
 /** 恢复旧源码后保持受控入口关闭，保留V21及私有关联；不伪称旧版可安全继续受理。 */
 @Timeout(40)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class SubmissionRollbackContractTest {
     @Test void restoredOldBinaryRemainsClosedAndCannotEraseOrReassignV21Submission()throws Exception {
         try(var env=new CampusRunSubmissionStoreIntegrationTest.Env(null)) {
@@ -17,7 +22,7 @@ class SubmissionRollbackContractTest {
             var root=Path.of("..","docs","evidence","milestone-3c","2026-10-07","3c-3");
             var jar=root.resolve("rollback-sandbox/knowledge/target/knowledge-0.0.1-SNAPSHOT-controlled.jar").toAbsolutePath();
             assertThat(Files.exists(jar)).as("须先从原完整检查点在隔离目录构建旧版").isTrue();
-            var builder=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java.exe").toString(),"-Dfile.encoding=UTF-8","-jar",jar.toString(),
+            var builder=new ProcessBuilder(JavaExecutables.currentJavaPath(),"-Dfile.encoding=UTF-8","-jar",jar.toString(),
                 "--server.port=57482","--server.address=127.0.0.1","--server.servlet.context-path=/api","--zhku.controlled-preview.enabled=false",
                 "--logging.level.root=ERROR","--spring.main.banner-mode=off","--zhku.db.username=zhkuagent","--zhku.db.url="+((org.springframework.jdbc.datasource.DriverManagerDataSource)env.source).getUrl())
                 .redirectErrorStream(true);

@@ -1,4 +1,7 @@
 package com.zhku.knowledge.controlled;
+
+import com.zhku.knowledge.testing.JavaExecutables;
+import com.zhku.knowledge.testing.TestLayers;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
@@ -6,6 +9,8 @@ import org.junit.jupiter.api.*;
 import static org.assertj.core.api.Assertions.*;
 /** 诊断打包产品Context，供应商只构造、绝不发送请求。 */
 @Timeout(40)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class SubmissionProductionStartupTest {
     @Test void packagedProductFactoryAndContextStartWithoutModelCalls()throws Exception {
         com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase.migrate();
@@ -15,7 +20,7 @@ class SubmissionProductionStartupTest {
         var relative=Path.of(SubmissionProductionStartupProbe.class.getName().replace('.','/')+".class");
         Files.createDirectories(isolated.resolve(relative).getParent());
         Files.copy(Path.of("target/test-classes").resolve(relative),isolated.resolve(relative),StandardCopyOption.REPLACE_EXISTING);
-        var command=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java.exe").toString(),"-Dloader.main="+SubmissionProductionStartupProbe.class.getName(),
+        var command=new ProcessBuilder(JavaExecutables.currentJavaPath(),"-Dloader.main="+SubmissionProductionStartupProbe.class.getName(),
                 "-Dloader.path="+isolated,"-cp",jar.toString(),"org.springframework.boot.loader.launch.PropertiesLauncher").redirectErrorStream(true);
         var process=command.start();String output;
         try(var reader=Executors.newSingleThreadExecutor()) {

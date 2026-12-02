@@ -1,5 +1,7 @@
 package com.zhku.knowledge.eval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
@@ -23,6 +25,7 @@ import com.zhku.knowledge.retrieval.RetrievalEligibilityFilter;
 import com.zhku.knowledge.retrieval.RetrievalIndexingService;
 import com.zhku.knowledge.retrieval.RetrievalOutcome;
 import com.zhku.knowledge.retrieval.SourceEligibilitySnapshot;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +70,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @EnabledIfEnvironmentVariable(named = "DASHSCOPE_API_KEY", matches = ".+")
 @EnabledIfSystemProperty(named = "zhku.rag.smoke", matches = "true")
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.ONLINE)
 class RetrievalVectorBaselineEvalTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

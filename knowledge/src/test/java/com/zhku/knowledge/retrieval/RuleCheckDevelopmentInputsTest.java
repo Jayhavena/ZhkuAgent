@@ -1,7 +1,10 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.*;
@@ -9,6 +12,7 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 在副本上测试准入拒绝；不改已批准材料，不连库。 */
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheckDevelopmentInputsTest {
     @TempDir Path temporary;
     private final ObjectMapper mapper=new ObjectMapper();

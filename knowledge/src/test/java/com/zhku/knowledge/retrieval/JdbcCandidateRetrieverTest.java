@@ -1,8 +1,11 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 词面多匹配、向量多接近都不能进入候选——"不可召回"必须在检索层成立，
  * 不能只靠生成层拒答。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class JdbcCandidateRetrieverTest {
 
     private static final String DATABASE_URL = System.getProperty("zhku.db.url");

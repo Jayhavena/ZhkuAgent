@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import org.junit.jupiter.api.*;
@@ -10,6 +12,8 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** C04词法单路真实库对比；不执行报告集或按答案排序。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025LexicalCalibrationTest {
     static void requireObservedPaths(RetrievalOutcome outcome){
         // 零候选只有在词法路健康时才是质量观测；数据库不可用不能伪装成基线复现。

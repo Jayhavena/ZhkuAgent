@@ -1,5 +1,7 @@
 package com.zhku.knowledge.eval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
@@ -14,6 +16,7 @@ import com.zhku.knowledge.retrieval.RetrievalEligibilityFilter;
 import com.zhku.knowledge.retrieval.RetrievalOutcome;
 import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
 import com.zhku.knowledge.retrieval.SourceEligibilitySnapshot;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 报告里的可用性标记如实记录这一点——指标只反映"词法路 + 降级融合"的链路能力，
  * **不得**解读为语义检索效果或质量提升。真实语义评测需接入真实 embedding profile 后另跑。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class RetrievalAcceptanceEvalTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

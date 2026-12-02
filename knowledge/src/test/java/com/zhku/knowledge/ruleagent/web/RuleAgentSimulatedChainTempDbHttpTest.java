@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.*;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.retrieval.Reviewed2025ControlledCatalogue;
@@ -51,6 +53,8 @@ import static com.zhku.knowledge.ruleagent.RuleAgentContract.*;
  * {@link RuleAgentReviewedBrowserLeaseTest} 复用本类装配另行验证，不能把本类通过记为浏览器通过。
  */
 @Timeout(240)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleAgentSimulatedChainTempDbHttpTest {
 
     static final ObjectMapper JSON = new ObjectMapper();
@@ -349,6 +353,7 @@ class RuleAgentSimulatedChainTempDbHttpTest {
      * <p>为什么单独占一个方法而不是并进直连验收：端口与绑定地址都不同（代理场景后端必须可被容器访问），
      * 且必须显式提供 {@code zhku.proxy.*} 才会执行，避免没有 nginx 的机器上把"未验证"跑成"失败"。
      */
+    @Tag(TestLayers.MANUAL_HOST)
     @Test void sameChainThroughRepoNginxProxyWithActualProxiedResponses() throws Exception {
         String bindAddress = System.getProperty("zhku.proxy.bindAddress", "172.17.0.1");
         int backendPort = Integer.parseInt(System.getProperty("zhku.proxy.backendPort", "-1"));

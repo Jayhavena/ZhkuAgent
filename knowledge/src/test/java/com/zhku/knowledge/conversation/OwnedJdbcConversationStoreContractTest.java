@@ -1,5 +1,7 @@
 package com.zhku.knowledge.conversation;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase;
 import com.zhku.knowledge.security.TrustedActor;
 import java.sql.*;
@@ -10,6 +12,7 @@ import javax.sql.DataSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import org.springframework.jdbc.datasource.AbstractDataSource;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -17,6 +20,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** B2真实JDBC、身份许可、CAS、终态和锁；须先通过迁移/匿名隔离前置组。 */
 @Timeout(30)
+@Tag(TestLayers.TEMPDB)
 class OwnedJdbcConversationStoreContractTest {
     static final Instant NOW = Instant.parse("2026-10-05T00:00:00Z");
     static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);

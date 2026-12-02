@@ -1,7 +1,10 @@
 package com.zhku.knowledge;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>同时给一个**反向对照**：不开该设置时，同样的场景必须报校验失败——
  * 否则"能通过"就可能只是没触发检查，而不是设置真的起作用。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class ZhkuFlywayTestSupportTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

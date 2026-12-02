@@ -1,5 +1,8 @@
 package com.zhku.knowledge.campusagent.archive;
 
+import com.zhku.knowledge.testing.TestLayers;
+
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import javax.sql.DataSource;
@@ -13,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static com.zhku.knowledge.campusagent.archive.CampusRunArchive.*;
 import static org.assertj.core.api.Assertions.*;
 
+@Tag(TestLayers.TEMPDB)
 class CampusRunArchiveBudgetTest {
     @BeforeAll
     static void migrate() {

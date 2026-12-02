@@ -1,5 +1,7 @@
 package com.zhku.knowledge.governance;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.conversation.ConversationStore;
@@ -12,6 +14,7 @@ import com.zhku.knowledge.conversation.publicelective.PublicElectiveCreditLimitS
 import com.zhku.knowledge.telemetry.JdbcAnonymousTelemetryRepository;
 import com.zhku.knowledge.web.LocalPreviewAnswerChain;
 import com.zhku.knowledge.web.LocalPreviewConversationFacade;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 白名单停留在库层。若移除门面的 {@code telemetry.record}、将未知会话也记录，或越过白名单
  * 扩展落库字段，本类的可见数据库结果都会失败。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class TelemetryAnswerChainCrossCheckTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

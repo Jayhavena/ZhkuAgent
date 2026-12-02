@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.net.HttpCookie;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -13,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -21,6 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 真实 HTTP 与 PostgreSQL：凭据恢复和撤销的外部安全合同。 */
 @Timeout(90)
+@Tag(TestLayers.TEMPDB)
 class RuleCheckPersistentLoginSecurityHttpTest {
     private static final String REMEMBER = "ZHKU_RULE_CHECK_REMEMBER";
 

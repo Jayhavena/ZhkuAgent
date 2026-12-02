@@ -1,5 +1,7 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -14,6 +16,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 真正的socket响应截断，不把直接丢弃返回对象冒充网络故障。 */
 @Timeout(45)
+@Tag(TestLayers.TEMPDB)
 class SubmissionResponseLossHttpTest {
     @Test void committedPostResponseTruncatedThenGetAndReplayFindSameRunWithoutDispatch() throws Exception {
         var data=seed(); var model=new Model();

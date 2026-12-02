@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
 import com.zhku.knowledge.ruleagent.*;
@@ -26,6 +28,10 @@ import static com.zhku.knowledge.ruleagent.RuleAgentContract.*;
 
 /** 非产品入口：只从测试classpath运行；prepare/verify/assembly都不能读取供应商凭证或创建Provider。 */
 @Timeout(660)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.ONLINE)
+@Tag(TestLayers.EXTERNAL_ASSET)
+@Tag(TestLayers.MANUAL_HOST)
 class RuleAgentThreeQuestionHostTest {
     static final ObjectMapper JSON = RuleAgentThreeQuestionPackage.JSON;
     static Path root, assets, batch;

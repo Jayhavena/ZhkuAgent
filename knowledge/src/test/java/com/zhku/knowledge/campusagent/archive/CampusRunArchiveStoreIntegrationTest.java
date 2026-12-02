@@ -1,5 +1,7 @@
 package com.zhku.knowledge.campusagent.archive;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.agent.agent.runtime.AgentStopReason;
 import com.zhku.agent.agent.runtime.contract.AgentRunSnapshot.EndReason;
@@ -12,6 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static com.zhku.knowledge.campusagent.archive.CampusRunArchive.*;
 import static org.assertj.core.api.Assertions.*;
 
+@Tag(TestLayers.TEMPDB)
 class CampusRunArchiveStoreIntegrationTest {
     @BeforeAll
     static void migrate() {

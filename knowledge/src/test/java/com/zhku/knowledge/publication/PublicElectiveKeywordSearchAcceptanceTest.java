@@ -1,8 +1,11 @@
 package com.zhku.knowledge.publication;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -21,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>直接检索已导入的本地数据库，验证测试问题不会只停留在 JSON 文档中。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class PublicElectiveKeywordSearchAcceptanceTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

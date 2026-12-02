@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import java.net.URI;
 import java.net.http.*;
@@ -11,6 +13,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 真实回环HTTP代理契约验收，不是浏览器验收；仅可连接已显式启动的零模型页面夹具。 */
 @Timeout(90)
+@Tag(TestLayers.MANUAL_HOST)
 class RuleAgentStudentPageProxyTest {
     @Test void actualFrontendProxyAndSyntheticTaskLifecycle() throws Exception {
         Assumptions.assumeTrue(System.getProperty("zhku.page.proxyPort") != null);

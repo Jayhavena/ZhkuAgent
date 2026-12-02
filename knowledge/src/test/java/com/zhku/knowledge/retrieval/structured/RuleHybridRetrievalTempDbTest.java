@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval.structured;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
@@ -19,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,6 +43,7 @@ import static org.assertj.core.api.Assertions.*;
  * </ol>
  */
 @Timeout(120)
+@Tag(TestLayers.TEMPDB)
 class RuleHybridRetrievalTempDbTest {
 
     private static final Pattern ISOLATED =

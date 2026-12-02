@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.rulecheck.web.RuleCheckPreviewApplication;
 import com.zhku.knowledge.security.PreviewIdentityRepository;
 import java.io.BufferedReader;
@@ -16,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
@@ -25,6 +28,7 @@ import static com.zhku.knowledge.retrieval.RuleCheckPreviewHttpTest.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 两个全新专用临时 PostgreSQL，真实 HTTP 与独立 JVM；不得指向共享演示库。 */
+@Tag(TestLayers.TEMPDB)
 class RuleCheckDualPostgresRememberMeRestartTest {
     private static final String REMEMBER = "ZHKU_RULE_CHECK_REMEMBER";
     private static final Pattern IDENTITY = Pattern.compile("^jdbc:postgresql://127\\.0\\.0\\.1:([0-9]{4,5})/zhkuagent_rulecheck_identity$");

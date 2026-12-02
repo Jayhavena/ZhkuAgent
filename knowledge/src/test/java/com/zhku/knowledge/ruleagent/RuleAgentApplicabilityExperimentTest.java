@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -29,6 +31,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -185,6 +188,8 @@ class RuleAgentApplicabilityExperimentTest {
                 .doesNotContain("c1（q1）");
     }
 
+    @Tag(TestLayers.TEMPDB)
+    @Tag(TestLayers.ONLINE)
     @Test
     @EnabledIfSystemProperty(named = "zhku.applicability.online", matches = "true")
     void onlineFrozenReplay() throws Exception {

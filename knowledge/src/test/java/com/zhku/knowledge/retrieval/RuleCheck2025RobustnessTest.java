@@ -1,4 +1,6 @@
 package com.zhku.knowledge.retrieval;
+
+import com.zhku.knowledge.testing.TestLayers;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.publication.*;
@@ -13,6 +15,8 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 混合实际旧10条与明确合成的同范围近词压力；固定选题不冒充自然语言路由。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025RobustnessTest {
     static void requireAuditBindings(RuleCheckDevelopmentCapture.Attempt attempt,List<CitationAuditRecord> audits){
         assertThat(attempt.retrieval()).isNotNull();assertThat(audits).hasSize(attempt.retrieval().chunks().size());

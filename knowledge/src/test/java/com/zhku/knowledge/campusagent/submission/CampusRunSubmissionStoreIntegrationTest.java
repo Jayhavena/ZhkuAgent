@@ -1,5 +1,7 @@
 package com.zhku.knowledge.campusagent.submission;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.campusagent.archive.*;
 import com.zhku.knowledge.security.TrustedActor;
 import java.time.Duration;
@@ -9,11 +11,13 @@ import javax.sql.DataSource;
 import java.lang.reflect.Proxy;
 import java.lang.reflect.InvocationTargetException;
 import java.sql.Connection;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 import static com.zhku.knowledge.campusagent.submission.CampusRunSubmission.*;
 
+@Tag(TestLayers.TEMPDB)
 public class CampusRunSubmissionStoreIntegrationTest {
     @BeforeAll static void migrate() { ArchiveTestDatabase.migrate(); }
     public static final Fingerprint FP = new Fingerprint(1,"a".repeat(64));

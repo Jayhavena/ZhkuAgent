@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -62,6 +64,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -85,6 +88,9 @@ import static org.assertj.core.api.Assertions.*;
  * </ul>
  */
 @Timeout(900)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.ONLINE)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleAgentFullHandbookStressTempDbTest {
 
     private static final Pattern ISOLATED =

@@ -1,8 +1,11 @@
 package com.zhku.knowledge.conversation;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +28,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** JDBC 会话存储的 S01–S11 可执行契约。 */
+@Tag(TestLayers.TEMPDB)
 class JdbcConversationStoreContractTest {
 
     private static final Instant START = Instant.parse("2026-09-14T00:00:00Z");

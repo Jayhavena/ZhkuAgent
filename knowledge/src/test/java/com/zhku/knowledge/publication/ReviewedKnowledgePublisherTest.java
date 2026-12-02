@@ -1,8 +1,11 @@
 package com.zhku.knowledge.publication;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +29,7 @@ import static org.assertj.core.groups.Tuple.tuple;
  *
  * <p>使用独立测试来源 ID，避免验证过程改动已经人工审核的实际资料。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class ReviewedKnowledgePublisherTest {
 
     private static final String REPLACEMENT_TEST_SCOPE =

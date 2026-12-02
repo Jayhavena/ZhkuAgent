@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
@@ -17,6 +19,8 @@ import static com.zhku.knowledge.rulecheck.RuleCheckDecision.Status.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 本批真实供应商响应的离线重放；DB审计/原文回读不代表在线重复成功或人工语义评分。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025SelectionReplayTest {
     private static final String BASE="docs/evidence/rule-check-refactor/2026-10-10/c05-selection-01/";
     private static final String PACKAGE_SHA="1187efb9f005d972e60fc4f0462e04e67f399028b43f6ffd824c51710dc3c1d8";

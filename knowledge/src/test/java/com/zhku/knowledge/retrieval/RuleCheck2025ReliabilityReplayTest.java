@@ -1,8 +1,11 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.*;
 import com.zhku.knowledge.*;
 import com.zhku.knowledge.rulecheck.*;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -14,6 +17,8 @@ import java.util.concurrent.atomic.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 第四包只验证一个固定随机选题路径的重复可靠性；不能替代16题质量或学生收益。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025ReliabilityReplayTest {
     private static final String BASE="docs/evidence/rule-check-refactor/2026-10-11/package-04/";
     private static final String PACKAGE_SHA="5c67cb3209bc96fd5abb4fe727dfcdb6be27f17975883ebffdf4cd57e8483204";

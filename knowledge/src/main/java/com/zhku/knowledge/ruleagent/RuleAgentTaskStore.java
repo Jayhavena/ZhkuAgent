@@ -943,7 +943,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 detailJson,
                 clock.instant());
         if (committed) {
-            updateRuntimeSlotAfterCommit(ticket, snapshot, List.of(), !stopped);
+            // 失败出口没有步骤；含停止的空轨迹也标记异常，防止评估器视为正常完成。数据库明细仍区分停止。
+            updateRuntimeSlotAfterCommit(ticket, snapshot, List.of(), true);
         } else if (!userCancelled && isCancellationRequested(claimed)) {
             // 超时或执行失败与持久化取消意图竞态时，以原运行身份补交用户取消终态，避免任务滞留 RUNNING。
             completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, latencyMs);

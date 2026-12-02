@@ -1,6 +1,9 @@
 package com.zhku.knowledge.campusagent.archive;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.web.LocalPreviewConversationFacade.ConversationAnswer;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
@@ -9,6 +12,7 @@ import java.util.UUID;
 import static com.zhku.knowledge.campusagent.archive.CampusRunArchive.*;
 import static org.assertj.core.api.Assertions.*;
 
+@Tag(TestLayers.TEMPDB)
 class CampusRunHistoryVisibilityIntegrationTest {
     @BeforeAll
     static void migrate() {

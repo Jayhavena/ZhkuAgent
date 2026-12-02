@@ -1,5 +1,7 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.JavaExecutables;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase;
 import java.io.BufferedReader;
@@ -64,7 +66,7 @@ public final class ControlledManualDemo implements AutoCloseable {
     private void startService() throws Exception {
         String password = System.getenv("ZHKU_DB_PASSWORD");
         if (password == null || password.isBlank()) throw new IllegalArgumentException("缺少本次子进程环境凭据");
-        var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java.exe").toString(),
+        var builder = new ProcessBuilder(JavaExecutables.currentJavaPath(),
                 "-Dfile.encoding=UTF-8", "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
                 ConversationHttpRestartProbe.class.getName()).redirectErrorStream(true);
         builder.environment().put("ZHKU_DB_URL", ((DriverManagerDataSource) data.source()).getUrl());

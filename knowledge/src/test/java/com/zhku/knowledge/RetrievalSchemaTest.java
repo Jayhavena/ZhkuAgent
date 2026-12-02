@@ -1,5 +1,8 @@
 package com.zhku.knowledge;
 
+import com.zhku.knowledge.testing.TestLayers;
+
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -18,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>确保"规则目录—embedding profile—索引运行—索引条目—引用审计"这条
  * 可追溯链路真实存在于迁移后的结构中，任一向量都能反查到已发布资料的版本。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class RetrievalSchemaTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

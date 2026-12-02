@@ -1,0 +1,52 @@
+{
+  "baseline": "de753e3b",
+  "cases": [
+    {
+      "id": "external-runtime-prerequisite",
+      "root_cause": "DEPENDENCY_LAYERS_NOT_DECLARED",
+      "witnesses": ["KnowledgeSchemaTest", "RuleAgentE02ExecutionRegressionTest", "RuleAgentE13ExecutionRegressionTest", "DashScopeProviderSmokeTest", "RuleAgentReviewedBrowserLeaseTest"],
+      "before": "缺专库时初始化报错，构包会读取外置手册，未启用在线或人工宿主时走原有跳过条件。",
+      "after": "默认门禁按实际依赖过滤，仅构包方法退出 E02/E13 的离线发现。原有运行期条件继续由显式路径检查。",
+      "pg16_control": {
+        "same_database_after_schema_migration": "EMPTY_SCHEMA_ASSERTION_REJECTED",
+        "fresh_database_per_test_class": "SCHEMA_AND_STATEFUL_TESTS_EXECUTED",
+        "guard_preserved": true
+      }
+    },
+    {
+      "id": "java-executable",
+      "root_cause": "HARD_CODED_WINDOWS_BINARY",
+      "witnesses": ["AgentRunObservationDispatcherTest#defaultOwnerIsLazyUniqueAndShutdownHookActuallyCloses", "RuleAgentThreeQuestionPackage"],
+      "before": "WSL2 JDK 不存在 bin/java.exe，启动子进程与读取 JDK 二进制指纹均可能失败。",
+      "after": "按 os.name 选择当前 JDK 的可执行文件；WSL2 实际回归检查子进程退出见证。"
+    },
+    {
+      "id": "evidence-directory",
+      "root_cause": "IMPLICIT_OUTPUT_DIRECTORY",
+      "witnesses": [
+        "RuleAgentProviderTest",
+        "RuleAgentTaskStoreTest",
+        "RuleAgentOnlineFactoryTest",
+        "JdbcCandidateRetrieverTest",
+        "RuleAgentOnlineHttpHostTest",
+        "RuleAgentReviewedBrowserLeaseTest"
+      ],
+      "before": "测试向未设置或不存在的证据目录写入；若把 zhku.rulecheck.evidenceDir 全局设为默认目录，又会意外触发 JdbcCandidateRetrieverTest 的 CREATE_NEW 可选导出并绕过组装/租约的 requireNonNull 门禁。",
+      "after": "5 个离线诊断写盘类通过 TestEvidenceDirs.resolveOfflineDiagnosticDir() 优先校验并创建显式 zhku.rulecheck.evidenceDir（拒绝空白），未传入时回落到 zhku.test.scratchEvidenceDir；zhku.rulecheck.evidenceDir 保持默认未设置，可选 CREATE_NEW 导出与 requireNonNull 守卫均完整保留。"
+    },
+    {
+      "id": "probe-script-contract",
+      "root_cause": "STALE_SCRIPT_ASSERTION_AND_WINDOWS_PROCESS",
+      "witnesses": ["RuleAgentRequestPathTest#launcherUsesTheSameFreshDirectoryForPackageLiveAndLogs", "RuleAgentRequestPathTest#launcherRejectsExistingNewTargetBeforeInvokingBuilder"],
+      "before": "文本断言仍匹配旧版本硬编码路径，进程测试依赖 ComSpec 和 PowerShell 7 的 Windows 可执行文件。",
+      "after": "离线断言验证参数化包路径、批次根和证据日志路径关系；Windows 进程方法单独标记，并在 .gitattributes 中声明该文件的 CRLF 换行约定。"
+    },
+    {
+      "id": "cancelled-empty-trace",
+      "root_cause": "PERSISTED_DETAIL_AND_RUNTIME_TRACE_CONFLATED",
+      "witnesses": ["RuleAgentRunTraceTest", "RuleAgentRunDeadlineTest", "RuleAgentTaskStoreTest", "RuleAgentTaskReliabilityJdbcTest"],
+      "before": "停止路径把数据库明细的 exceptionalFailure=false 同样写给空轨迹，评估器可把取消或兜底超时的空轨迹误判为正常完成。",
+      "after": "completeWithFailure 出口（覆盖取消与兜底 BUDGET_EXCEEDED）提交后均生成 exceptionalFailure=true 的空轨迹；数据库 TASK_STOPPED 审计明细仍按 !stopped 保留 exceptionalFailure=false，并由 RuleAgentRunTraceTest 与 RuleAgentRunDeadlineTest 成对锁定。"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -74,6 +76,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -107,6 +110,9 @@ import static org.assertj.core.api.Assertions.*;
  * </ul>
  */
 @Timeout(600)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.ONLINE)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleAgentOnlineFullHandbookHttpTempDbTest {
 
     private static final String PREFIX = "/api/zhku/controlled-preview/v2";

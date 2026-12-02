@@ -1,5 +1,7 @@
 package com.zhku.knowledge.eval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.conversation.ConversationStore;
 import com.zhku.knowledge.conversation.InMemoryConversationStore;
@@ -12,6 +14,7 @@ import com.zhku.knowledge.conversation.publicelective.PublicElectiveCreditLimitS
 import com.zhku.knowledge.routing.AnswerRoute;
 import com.zhku.knowledge.web.LocalPreviewAnswerChain;
 import com.zhku.knowledge.web.LocalPreviewConversationFacade;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -23,6 +26,7 @@ import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** 共享演示库只读复验：问题必须经真实 JDBC 证据、规则路由与预览门面作答。 */
+@Tag(TestLayers.TEMPDB)
 class PublicElectiveRetakeSharedCorpusTest {
 
     @Test

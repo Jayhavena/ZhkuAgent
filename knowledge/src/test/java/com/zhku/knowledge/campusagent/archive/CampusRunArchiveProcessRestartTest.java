@@ -1,5 +1,8 @@
 package com.zhku.knowledge.campusagent.archive;
 
+import com.zhku.knowledge.testing.JavaExecutables;
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
@@ -14,6 +17,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /** 两个不同PID的真正JVM退出/重启；未调用真实模型或恢复旧执行。 */
+@Tag(TestLayers.TEMPDB)
 class CampusRunArchiveProcessRestartTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private final List<Process> children = new ArrayList<>();
@@ -209,7 +213,7 @@ class CampusRunArchiveProcessRestartTest {
         String password = ZhkuDatabaseTestConfig.databasePassword();
         assertThat(password).isNotBlank();
         ArchiveTestDatabase.dataSource();
-        String executable = Path.of(System.getProperty("java.home"), "bin", "java.exe").toString();
+        String executable = JavaExecutables.currentJavaPath();
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         var builder = new ProcessBuilder(executable, "-cp", classpath, CampusRunArchiveProcessProbe.class.getName(),
                 mode, directory.toString());

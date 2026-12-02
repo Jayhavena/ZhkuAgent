@@ -342,7 +342,7 @@ class RuleAgentOnlineFactoryTest {
         assertThat(factory.resourcesClosed()).isTrue();
         // 结构化输出Schema会增大请求体；必须仍在上限内，否则真实运行会在宿主侧以BUDGET_EXCEEDED终止。
         assertThat(lastRequestBytes).isLessThan(DEFAULT_BUDGET.maxRequestBytes());
-        java.nio.file.Files.write(java.nio.file.Path.of(System.getProperty("zhku.rulecheck.evidenceDir"),"decision-request-budget.json"),
+        java.nio.file.Files.write(com.zhku.knowledge.testing.TestEvidenceDirs.resolveOfflineDiagnosticDir().resolve("decision-request-budget.json"),
             new ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsBytes(Map.of("selectedCount",count,"candidateCopies",candidateCopies,
                 "maximumRequestBytes",DEFAULT_BUDGET.maxRequestBytes(),"measuredRequestBytes",lastRequestBytes,
                 "headroomBytes",DEFAULT_BUDGET.maxRequestBytes()-lastRequestBytes,"structuredOutputIncluded",true,"toolsAbsent",true)),
@@ -415,7 +415,7 @@ class RuleAgentOnlineFactoryTest {
             assertThat(factory.remainingCalls()).isZero();
             assertThat(factory.resourcesClosed()).isTrue();
             assertThat(traces.stream().filter(t->t.purpose()==RuleAgentProvider.Purpose.PUBLICATION_REVIEW&&t.phase()==RuleAgentProvider.Phase.RECEIVED).count()).isEqualTo(2);
-            new ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(java.nio.file.Path.of(System.getProperty("zhku.rulecheck.evidenceDir"),"actual-factory-continuation.json").toFile(),Map.of("waiting",waiting,"resolved",result,"traces",traces,"providerCalls",0,"localHttpCalls",calls.get(),"factoryResourcesClosed",factory.resourcesClosed()));
+            new ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(com.zhku.knowledge.testing.TestEvidenceDirs.resolveOfflineDiagnosticDir().resolve("actual-factory-continuation.json").toFile(),Map.of("waiting",waiting,"resolved",result,"traces",traces,"providerCalls",0,"localHttpCalls",calls.get(),"factoryResourcesClosed",factory.resourcesClosed()));
         }
     }
     @Test void cancelDuringFactoryReviewDoesNotPublishAndReleasesPorts()throws Exception{
@@ -659,7 +659,7 @@ class RuleAgentOnlineFactoryTest {
             assertThat(p02Check("p02Passed",onlineBefore,noReview)).isFalse();
             var json=new ObjectMapper();var changed=(com.fasterxml.jackson.databind.node.ObjectNode)json.valueToTree(onlineAfter.snapshot());changed.put("taskId",UUID.randomUUID().toString());
             assertThat(p02Check("p02Passed",onlineBefore,new RuleAgentRunner.Outcome(RuleAgentJson.readSnapshot(changed.toString()),onlineAfter.events()))).isFalse();
-            json.writerWithDefaultPrettyPrinter().writeValue(java.nio.file.Path.of(System.getProperty("zhku.rulecheck.evidenceDir"),"p02-local-continuation.json").toFile(),Map.of("waiting",waiting,"resolved",resolved,"outcomes",List.of(before,after),"localHttpCalls",calls.get(),"realProviderCalls",0,"remainingSharedQuota",factory.remainingCalls(),"duplicateSubmissionExtraCalls",0,"staleTokenExtraCalls",0,"gateLiveFlagsOnlySyntheticUnitFixture",true));
+            json.writerWithDefaultPrettyPrinter().writeValue(com.zhku.knowledge.testing.TestEvidenceDirs.resolveOfflineDiagnosticDir().resolve("p02-local-continuation.json").toFile(),Map.of("waiting",waiting,"resolved",resolved,"outcomes",List.of(before,after),"localHttpCalls",calls.get(),"realProviderCalls",0,"remainingSharedQuota",factory.remainingCalls(),"duplicateSubmissionExtraCalls",0,"staleTokenExtraCalls",0,"gateLiveFlagsOnlySyntheticUnitFixture",true));
         }
     }
     @Test void failedSecondOutcomeWriteCannotRemainSuccessful(@org.junit.jupiter.api.io.TempDir java.nio.file.Path evidence) throws Exception {

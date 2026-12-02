@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.*;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
@@ -11,6 +13,8 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 实際资料目录准备与合成transport观察；未调用模型、未评价语义正确率。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025SelectionPreparationTest {
     private Path root;
     private Reviewed2025Trial trial;

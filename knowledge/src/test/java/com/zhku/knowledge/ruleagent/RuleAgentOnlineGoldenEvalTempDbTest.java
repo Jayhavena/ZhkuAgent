@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -55,6 +57,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -70,6 +73,8 @@ import static org.assertj.core.api.Assertions.*;
  * 3-State 门控、第一层确定性逐字核验与 Fail-Safe 降级，输出 4 层漏斗指标、{@code Pass@1} 与 {@code Pass^3}。
  */
 @Timeout(600)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.ONLINE)
 class RuleAgentOnlineGoldenEvalTempDbTest {
 
     private static final Pattern ISOLATED =

@@ -1,4 +1,6 @@
 package com.zhku.knowledge.ruleagent.web;
+
+import com.zhku.knowledge.testing.TestLayers;
 import java.time.*;
 import java.nio.file.*;
 import java.util.*;
@@ -12,6 +14,7 @@ import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
 
 /** 仅显式属性开启浏览器租约；模拟主体/领域结果复用HTTP夹具，无数据库/模型端口。 */
 @Timeout(600)
+@Tag(TestLayers.MANUAL_HOST)
 class RuleAgentTaskBrowserHttpTest {
     @Test void explicitSyntheticBrowserLeaseAndOwnedResourceExit()throws Exception{
         Assumptions.assumeTrue(Boolean.getBoolean("zhku.t07.browserLease"), "浏览器宿主必须显式开启，普通回归不监听端口");

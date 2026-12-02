@@ -1,8 +1,11 @@
 package com.zhku.knowledge.serviceguide;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>关键不是"能读出来"，而是**不该读出来的读不出来**：内部参考版本、未发布版本
  * 都必须收敛为空——这是"内部状态不进学生回答"在数据访问层的最后一道闸。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class JdbcServiceGuideRepositoryTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

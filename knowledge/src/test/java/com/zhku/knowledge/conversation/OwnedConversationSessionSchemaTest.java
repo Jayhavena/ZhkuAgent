@@ -1,10 +1,13 @@
 package com.zhku.knowledge.conversation;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -12,6 +15,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** V19→V20和原约束真库证据；此组不调用owned Store，不提前激活业务入口。 */
 @Timeout(30)
+@Tag(TestLayers.TEMPDB)
 class OwnedConversationSessionSchemaTest {
     @org.junit.jupiter.api.BeforeAll static void migratePublicSchema() { ArchiveTestDatabase.migrate(); }
     @Test void v19UpgradeKeepsAllSixFieldsAndLeavesOldSessionUnowned() throws Exception {

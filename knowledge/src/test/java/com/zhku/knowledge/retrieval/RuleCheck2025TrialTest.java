@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
@@ -13,6 +15,8 @@ import static com.zhku.knowledge.rulecheck.RuleCheckDecision.Status.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 真实2025文本的显式专用库验收；固定选题及词面查询不冒充真实模型/用户评测。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025TrialTest {
     private Reviewed2025Trial trial;
     private DataSource dataSource;

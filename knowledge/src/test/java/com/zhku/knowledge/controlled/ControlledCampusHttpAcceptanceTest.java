@@ -1,6 +1,9 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.controlled.ControlledCampusTestFixtures.*;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -11,6 +14,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 实际产品Application、回环监听、独立Cookie与临时真库；模型仍为测试替身。 */
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
+@Tag(TestLayers.TEMPDB)
 class ControlledCampusHttpAcceptanceTest {
     private static Data data;
     @BeforeAll static void seed() throws Exception { data = ControlledCampusTestFixtures.seed(); }

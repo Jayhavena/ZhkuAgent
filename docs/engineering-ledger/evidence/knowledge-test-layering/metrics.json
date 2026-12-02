@@ -1,0 +1,330 @@
+{
+  "verification_level": [
+    "MOCK_OR_H2",
+    "LOOPBACK_CONTRACT",
+    "REAL_PG16",
+    "SYNTHETIC_VECTOR",
+    "PENDING_ONLINE_EVAL"
+  ],
+  "embedding_mode": "SYNTHETIC_VECTOR_IN_TEMPDB_SMOKE_NO_PROVIDER_CALLS",
+  "sample_size": {
+    "frozen_baseline": {
+      "agent-runtime": 42,
+      "knowledge": 2079
+    },
+    "offline_per_run": {
+      "agent-runtime": 42,
+      "knowledge": 1711
+    },
+    "ci_core_tests": 346,
+    "ci_fixed_criteria": 21,
+    "ci_replay_tests": 6,
+    "moved_cwd_contract_tests": 15,
+    "pg16_isolated_tests": {
+      "selector": 14,
+      "profile": 9,
+      "repeated_no_clean_retriever": 27
+    }
+  },
+  "candidate_base_commit": "c3115c66",
+  "candidate_source_config_fingerprint": {
+    "files": 144,
+    "sha256": "43229dc50b02534016365cfc1b65bb1e69a22b1216e60c8141cff52b2807186c"
+  },
+  "baseline": {
+    "commit": "de753e3b",
+    "command": "mvn -B -pl knowledge -am test -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.test.failure.ignore=true",
+    "agent-runtime": {
+      "tests": 42,
+      "failures": 0,
+      "errors": 1,
+      "skipped": 0
+    },
+    "knowledge": {
+      "xml_suites": 340,
+      "tests": 2079,
+      "failures": 29,
+      "errors": 344,
+      "skipped": 16,
+      "all_pass_classes": {
+        "classes": 215,
+        "nonempty_classes": 207,
+        "tests": 1528
+      },
+      "skip_only_classes": {
+        "classes": 12,
+        "tests": 25,
+        "skipped": 16
+      },
+      "red_classes": {
+        "classes": 113,
+        "tests": 526,
+        "failures_and_errors": 373
+      },
+      "before_all_guarded_classes_with_zero_test_xml": 8
+    }
+  },
+  "candidates": {
+    "clean_offline": {
+      "agent-runtime": {
+        "tests": 42,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "knowledge": {
+        "tests": 1711,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "offline_1": {
+      "agent-runtime": {
+        "tests": 42,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "knowledge": {
+        "tests": 1711,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "offline_2_without_clean": {
+      "agent-runtime": {
+        "tests": 42,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "knowledge": {
+        "tests": 1711,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "effective_pom_maven_3_6_3": {
+      "default": {
+        "groups": null,
+        "excludedGroups": "tempdb | online | external-asset | manual-host | windows-only"
+      },
+      "selector": {
+        "groups": null,
+        "excludedGroups": null
+      },
+      "test-tempdb": {
+        "groups": "tempdb",
+        "excludedGroups": "online | external-asset | manual-host | windows-only"
+      },
+      "test-online": {
+        "groups": "online",
+        "excludedGroups": "manual-host | windows-only"
+      },
+      "test-external-asset": {
+        "groups": "external-asset",
+        "excludedGroups": "manual-host | windows-only"
+      },
+      "test-manual-host": {
+        "groups": "manual-host",
+        "excludedGroups": "windows-only"
+      },
+      "test-windows": {
+        "groups": "windows-only",
+        "excludedGroups": "tempdb | online | external-asset | manual-host"
+      },
+      "test-all": {
+        "groups": null,
+        "excludedGroups": "__zhku_no_such_tag__"
+      }
+    },
+    "ci_core_regression": {
+      "passed": true,
+      "class_count": 25,
+      "criteria": 21,
+      "total": {
+        "tests": 346,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "explicit_evidence_files": [
+        "actual-factory-continuation.json",
+        "decision-request-budget.json",
+        "dispatch-failure-snapshot.json",
+        "http-exchanges.json",
+        "p02-local-continuation.json",
+        "provider-diagnostic-samples.json"
+      ]
+    },
+    "ci_eval_chain_replay": {
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "pg16_smoke": {
+      "postgresql": "16.15",
+      "same_database_multi_class": {
+        "selector": {
+          "tests": 4,
+          "failures": 2,
+          "errors": 0,
+          "skipped": 0
+        },
+        "profile": {
+          "tests": 2,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        }
+      },
+      "fresh_database_per_class": {
+        "selector": {
+          "total": {
+            "tests": 14,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          },
+          "classes": {
+            "KnowledgeSchemaTest": {
+              "tests": 1,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            "RetrievalSchemaTest": {
+              "tests": 1,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            "RuleAgentTaskReliabilityTempDbTest": {
+              "tests": 8,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            "RuleHybridRetrievalTempDbTest": {
+              "tests": 4,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          }
+        },
+        "profile": {
+          "total": {
+            "tests": 9,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          },
+          "classes": {
+            "KnowledgeSchemaTest": {
+              "tests": 1,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            "RuleAgentTaskReliabilityTempDbTest": {
+              "tests": 8,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          }
+        }
+      },
+      "guard": "EMPTY_SCHEMA_REQUIRED_BEFORE_MIGRATION",
+      "repeated_no_clean_jdbc_candidate_retriever": {
+        "run_1": {
+          "tests": 27,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "run_2_without_clean": {
+          "tests": 27,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "opt_in_export_skipped": true
+      },
+      "disposable_containers_removed": 9
+    },
+    "trace_regressions_in_offline_gate": {
+      "RuleAgentRunTraceTest": {
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "RuleAgentRunDeadlineTest": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "RuleAgentTaskStoreTest": {
+        "tests": 26,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "RuleAgentTaskReliabilityJdbcTest": {
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "moved_cwd_contract_and_evidence_dir": {
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "classes": {
+        "RuleAgentRunDeadlineTest": 6,
+        "TestEvidenceDirsTest": 4,
+        "KnowledgeTestLayerContractTest": 5
+      }
+    }
+  },
+  "tag_counts": {
+    "tempdb": {
+      "class_annotations": 109,
+      "method_annotations": 8
+    },
+    "external-asset": {
+      "class_annotations": 38,
+      "method_annotations": 12
+    },
+    "manual-host": {
+      "class_annotations": 7,
+      "method_annotations": 1
+    },
+    "windows-only": {
+      "class_annotations": 2,
+      "method_annotations": 1
+    },
+    "online": {
+      "class_annotations": 8,
+      "method_annotations": 2
+    }
+  },
+  "tagged_source_files": 126,
+  "unverified_boundaries": [
+    "PENDING_ONLINE_EVAL",
+    "WINDOWS_LAUNCHER_RUNTIME",
+    "EXTERNAL_ASSET_FULL_SUITE",
+    "MANUAL_BROWSER_HOSTS",
+    "FULL_TEMPDB_PROFILE_AND_STATEFUL_CLASS_ISOLATION",
+    "FULL_TEST_ALL_EXECUTION"
+  ]
+}

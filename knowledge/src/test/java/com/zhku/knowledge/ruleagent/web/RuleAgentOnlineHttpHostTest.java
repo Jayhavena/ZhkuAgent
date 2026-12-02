@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.*;
 import com.zhku.knowledge.retrieval.Reviewed2025ControlledCatalogue;
 import com.zhku.knowledge.ruleagent.*;
@@ -26,6 +28,8 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 默认关闭的真实 ONLINE HTTP 测试宿主；构包／校包不授外发许可，也不初始化模型与数据库。 */
 @Timeout(1000)
+@Tag(TestLayers.EXTERNAL_ASSET)
+@Tag(TestLayers.MANUAL_HOST)
 class RuleAgentOnlineHttpHostTest {
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
     private static volatile Live live;
@@ -86,6 +90,7 @@ class RuleAgentOnlineHttpHostTest {
     }
 
     /** 正面装配验收只用本机 HTTP 与新空临时库；没有 live 批准也不能触及模型密钥或调用端口。 */
+    @Tag(TestLayers.TEMPDB)
     @Test void zeroCallHttpAssembly() throws Exception {
         Assumptions.assumeTrue(selected("checkAssembly"), "零外发装配默认关闭");
         Path assets = path("assetsRoot");
@@ -178,6 +183,8 @@ class RuleAgentOnlineHttpHostTest {
         if (problem != null) throw new AssertionError("零外发真实 HTTP 装配未通过；保留拒绝与资源退出证据",problem);
     }
 
+    @Tag(TestLayers.TEMPDB)
+    @Tag(TestLayers.ONLINE)
     @Test void approvedOnlineBrowserLease() throws Exception {
         Assumptions.assumeTrue(selected("liveLease"), "真实 ONLINE 浏览器租约默认关闭，未验收");
         var p = paths(true);

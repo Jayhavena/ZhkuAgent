@@ -1,6 +1,9 @@
 package com.zhku.knowledge.rulecheck;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import java.nio.file.*;
 import java.security.MessageDigest;
@@ -51,6 +54,7 @@ class RuleCheckScopeLanguageTest {
         var result=new RuleCheckApplicabilityGuard().assess("不确认个人资格。",RuleCheckApplicabilityGuard.Coverage.unspecified(),"2025.9.2");
         assertThat(result.blocked()).isTrue();assertThat(result.blockingReasons()).isNotEmpty();
     }
+    @Tag(TestLayers.EXTERNAL_ASSET)
     @Test void explicitExclusionsAndImplicitRecordsPreserveActiveMixedDemands() throws Exception {
         var root=Path.of("..").toAbsolutePath().normalize();var file=root.resolve("docs/product/rule-check-c05-language-cases.json");
         byte[] before=Files.readAllBytes(file);var mapper=new ObjectMapper().findAndRegisterModules();var input=mapper.readTree(before);

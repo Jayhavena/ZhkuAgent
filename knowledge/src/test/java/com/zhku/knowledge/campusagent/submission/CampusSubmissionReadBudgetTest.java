@@ -1,5 +1,7 @@
 package com.zhku.knowledge.campusagent.submission;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.lang.reflect.*;
 import java.time.Duration;
 import java.util.*;
@@ -11,6 +13,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 真实归档读线程与临时数据库：owned读允许有限等待，旧匿名立即背压另由旧预算测试保持。 */
 @Timeout(15)
+@Tag(TestLayers.TEMPDB)
 class CampusSubmissionReadBudgetTest {
     @Test void fifthOwnedReadWaitsWithoutCreatingFifthDatabaseThread()throws Exception {
         var entered=new CountDownLatch(4);var release=new CountDownLatch(1);var block=new AtomicBoolean(true);

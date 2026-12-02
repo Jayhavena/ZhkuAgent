@@ -1,5 +1,7 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import java.nio.file.*;
 import java.time.*;
@@ -13,6 +15,7 @@ import static com.zhku.knowledge.controlled.ControlledCampusTestFixtures.*;
 
 /** 旧v1真实鉴权/事务/派发兼容；合成模型仅在test classpath，不调用供应商。 */
 @Timeout(720)
+@Tag(TestLayers.TEMPDB)
 class RuleCheckLegacyBrowserHttpTest {
     static final String PASSWORD="Synthetic-Rulecheck-Only-2026!";
     @Test void legacySubmissionConflictAndOptionalBrowserLease() throws Exception {

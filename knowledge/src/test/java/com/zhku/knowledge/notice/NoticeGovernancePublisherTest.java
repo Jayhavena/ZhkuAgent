@@ -1,5 +1,7 @@
 package com.zhku.knowledge.notice;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.governance.CandidateReviewStatus;
@@ -10,6 +12,7 @@ import com.zhku.knowledge.governance.KnowledgeGovernanceRepository;
 import com.zhku.knowledge.governance.KnowledgeSubmission;
 import com.zhku.knowledge.governance.KnowledgeSubmissionStatus;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublisher;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@Tag(TestLayers.TEMPDB)
 class NoticeGovernancePublisherTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

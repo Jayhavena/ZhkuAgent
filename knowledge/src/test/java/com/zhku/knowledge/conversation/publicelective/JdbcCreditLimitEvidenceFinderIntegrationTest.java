@@ -1,9 +1,12 @@
 package com.zhku.knowledge.conversation.publicelective;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.publication.ReviewedKnowledgeJsonReader;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublication;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublisher;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -12,6 +15,7 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** 学分上限规则只能使用其独立范围内已发布、学生可见的数据库证据。 */
+@Tag(TestLayers.TEMPDB)
 class JdbcCreditLimitEvidenceFinderIntegrationTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

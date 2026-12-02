@@ -1,4 +1,6 @@
 package com.zhku.knowledge.retrieval;
+
+import com.zhku.knowledge.testing.TestLayers;
 import com.zhku.knowledge.ruleagent.*;
 import com.zhku.knowledge.rulecheck.*;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
@@ -17,6 +19,8 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 决策使用可编程替身，真实SQL/审核原文/审计/runtime事件；不评分模型自然语言能力。 */
 @Timeout(90)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleAgentLoopDatabaseTest {
     record PublicationCase(String id,String question,Set<Integer> articles,boolean omitPublicArrangement,
                            TaskStatus observedStatus,int observedClaims,String requiredBehavior) {}

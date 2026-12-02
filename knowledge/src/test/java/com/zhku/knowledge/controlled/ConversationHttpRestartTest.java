@@ -1,5 +1,8 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.JavaExecutables;
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.*;
 import java.net.http.HttpResponse;
@@ -14,6 +17,7 @@ import static com.zhku.knowledge.controlled.ControlledCampusTestFixtures.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 实际原Application、认证/CSRF、JDBC和两PID；不以MockMvc或同进程重建替代。 */
+@Tag(TestLayers.TEMPDB)
 class ConversationHttpRestartTest {
     private static Data data;
     private static UUID retake;
@@ -174,7 +178,7 @@ class ConversationHttpRestartTest {
     }
     static Child launch() throws Exception {
         if(System.getenv("ZHKU_DB_PASSWORD")==null) throw new IllegalArgumentException("缺少子进程环境凭据");
-        var builder=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java.exe").toString(),"-cp",
+        var builder=new ProcessBuilder(JavaExecutables.currentJavaPath(),"-cp",
                 System.getProperty("surefire.test.class.path",System.getProperty("java.class.path")),ConversationHttpRestartProbe.class.getName()).redirectErrorStream(true);
         builder.environment().put("ZHKU_DB_URL",((org.springframework.jdbc.datasource.DriverManagerDataSource)data.source()).getUrl());
         builder.environment().put("ZHKU_DB_USER","zhkuagent"); return new Child(builder.start());

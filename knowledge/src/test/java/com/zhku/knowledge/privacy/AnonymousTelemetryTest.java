@@ -1,8 +1,11 @@
 package com.zhku.knowledge.privacy;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.feedback.FeedbackAggregate;
 import com.zhku.knowledge.feedback.FeedbackReason;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -19,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /** 隐私边界测试只验证可观察输出，不把原问题、回答或密钥作为遥测内容。 */
+@Tag(TestLayers.TEMPDB)
 class AnonymousTelemetryTest {
 
     private static final DataSource DATA_SOURCE = new DriverManagerDataSource(

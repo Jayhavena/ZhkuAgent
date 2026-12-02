@@ -1,8 +1,11 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.rulecheck.*;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +23,7 @@ import java.util.UUID;
 import static com.zhku.knowledge.rulecheck.RuleCheckEvidenceVerifier.RejectionReason.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag(TestLayers.TEMPDB)
 class JdbcRuleCheckEvidenceReaderTest {
     // 合成资料仅存在专用临时库；字段STUDENT_VISIBLE不代表真实学生发布授权。
     private static final String TEXT="合成条款：上限4学分。例外另行审核。";

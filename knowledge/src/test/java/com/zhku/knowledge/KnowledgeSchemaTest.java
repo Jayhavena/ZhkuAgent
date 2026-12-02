@@ -1,5 +1,8 @@
 package com.zhku.knowledge;
 
+import com.zhku.knowledge.testing.TestLayers;
+
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -18,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>该测试仅在显式专用临时数据库执行版本化结构迁移，但不写入或清理任何资料。
  * 它确保后续问答至少有“资料来源—资料片段—发布状态”这一条可追溯链路。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class KnowledgeSchemaTest {
 
     // 显式临时库目标在字段初始化时验证，禁止连接、迁移或清理原演示库。

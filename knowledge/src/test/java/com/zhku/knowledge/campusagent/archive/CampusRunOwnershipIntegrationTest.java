@@ -1,5 +1,7 @@
 package com.zhku.knowledge.campusagent.archive;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.security.PreviewIdentityRepository;
 import com.zhku.knowledge.security.TrustedActor;
 import java.lang.reflect.*;
@@ -17,6 +19,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 专用真库归属/过滤测试；提交ACK丢失用连接代理注入，不冒充真实网络故障。 */
 @Timeout(20)
+@Tag(TestLayers.TEMPDB)
 class CampusRunOwnershipIntegrationTest {
     private final TrustedActor a = new TrustedActor(UUID.randomUUID(), TrustedActor.Role.USER, 0);
     private final TrustedActor b = new TrustedActor(UUID.randomUUID(), TrustedActor.Role.USER, 0);

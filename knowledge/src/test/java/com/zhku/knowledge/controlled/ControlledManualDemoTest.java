@@ -1,11 +1,15 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.JavaExecutables;
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import static org.assertj.core.api.Assertions.*;
@@ -19,6 +23,7 @@ class ControlledManualDemoTest {
         Files.writeString(directory.resolve("classpath.txt"), classpath, StandardCharsets.UTF_8);
     }
 
+    @Tag(TestLayers.TEMPDB)
     @Test @Timeout(value = 90, unit = TimeUnit.SECONDS)
     void menuUsesActualHttpAndDifferentPidsWithoutBypassingOwnershipOrVisibility() throws Exception {
         var transcript = new StringWriter();
@@ -70,6 +75,7 @@ class ControlledManualDemoTest {
         assertThat(transcript.toString()).contains("MANUAL_DEMO_CLOSED").doesNotContain("Synthetic-", "password_hash", "Set-Cookie", "X-CSRF-TOKEN");
     }
 
+    @Tag(TestLayers.TEMPDB)
     @Test @Timeout(45)
     void quittingBeforeLoginStillStopsTheActualServiceAndAllowsAnotherFreshDemo() throws Exception {
         var transcript = new StringWriter();
@@ -84,9 +90,10 @@ class ControlledManualDemoTest {
         assertThat(transcript.toString()).contains("MANUAL_DEMO_CLOSED");
     }
 
+    @Tag(TestLayers.TEMPDB)
     @Test @Timeout(45)
     void standaloneHostTreatsInputEofAsGracefulQuit() throws Exception {
-        var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java.exe").toString(),
+        var builder = new ProcessBuilder(JavaExecutables.currentJavaPath(),
                 "-Dfile.encoding=UTF-8", "-cp", System.getProperty("surefire.test.class.path"), ControlledManualDemo.class.getName());
         builder.environment().remove("DASHSCOPE_API_KEY");
         // 不保存宿主的自由终端输出；exit=0须先通过宿主自身的服务/线程/连接关闭断言。

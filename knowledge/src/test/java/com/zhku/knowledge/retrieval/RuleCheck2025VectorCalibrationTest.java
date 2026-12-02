@@ -1,4 +1,6 @@
 package com.zhku.knowledge.retrieval;
+
+import com.zhku.knowledge.testing.TestLayers;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import org.junit.jupiter.api.*;
@@ -9,6 +11,8 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 实际供应商产物重用的精确JDBC排名对照；不是在线模型或独立性能测试。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025VectorCalibrationTest {
     private static final String ARTIFACT="docs/evidence/rule-check-refactor/2026-10-09/c04-vector-01/provider-capture/manifest.json";
     private static final String ARTIFACT_SHA="738b736b240b069adf7d9dc59cf7be07fc852c9b7974ebfe8a7151ebb9cb77d0";

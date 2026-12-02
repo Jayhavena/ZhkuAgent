@@ -1,7 +1,10 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zhku.knowledge.rulecheck.*;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import java.nio.file.*;
 import java.time.Duration;
@@ -10,6 +13,7 @@ import static com.zhku.knowledge.rulecheck.RuleCheckDecision.Status.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 已采集真实响应回到实际应用/SQL/原文；回放不算新调用，也不算独立在线重复。 */
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025ScopedSelectionReplayTest {
     static final String BASE="docs/evidence/rule-check-refactor/2026-10-10/package-01/";
     static final String PACKAGE_SHA="62d759d92163ea17aaa985bb1dae73b7a0208e6184df2b2bd58ffdec159bf168";
@@ -71,6 +75,7 @@ class RuleCheck2025ScopedSelectionReplayTest {
         assertThatThrownBy(()->requireDevelopmentCase("Q03",inputs.reference().path("records").get(2),"S02/GENERAL",
             row.path("actualPath").path("result").path("decision"),"S03/GENERAL",null)).isInstanceOf(AssertionError.class);
     }
+    @Tag(TestLayers.TEMPDB)
     @Test void verifiesActualScopedChoicesAndEvidenceInsteadOfStatusOnly()throws Exception {
         var fixture=new RuleCheck2025NarrowingValidationTest();fixture.start();
         try{

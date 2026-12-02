@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.retrieval.Reviewed2025ControlledCatalogue;
 import com.zhku.knowledge.security.PreviewIdentityRepository;
@@ -30,6 +32,8 @@ import static org.assertj.core.api.Assertions.*;
  * <p>未配置 {@code zhku.db.url} 时**跳过并明确标未验证**，不静默回退到任何其他库。
  * 本类不启动 Web、不调用任何供应商。
  */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleAgentReviewedIdentityTempDbTest {
 
     private static final Pattern ISOLATED = Pattern

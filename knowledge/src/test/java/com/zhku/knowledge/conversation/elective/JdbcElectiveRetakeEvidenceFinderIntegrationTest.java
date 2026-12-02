@@ -1,9 +1,12 @@
 package com.zhku.knowledge.conversation.elective;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.publication.ReviewedKnowledgeJsonReader;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublication;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublisher;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -17,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>发布使用独立知识范围，避免测试替换既有公共选修资料；查询器必须能读到两条学生可见、
  * 已发布的第十八条证据，才能允许应用服务向学生给出对应结论。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class JdbcElectiveRetakeEvidenceFinderIntegrationTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

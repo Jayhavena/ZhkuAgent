@@ -1,5 +1,8 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.JavaExecutables;
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -20,6 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 不同PID、实际HTTP、持久身份/Run历史；不是登录Session或业务Session恢复。 */
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
+@Tag(TestLayers.TEMPDB)
 class ControlledCampusIdentityProcessTest {
     private static Data data;
     @BeforeAll static void seed() throws Exception { data = ControlledCampusTestFixtures.seed(); }
@@ -85,7 +90,7 @@ class ControlledCampusIdentityProcessTest {
     }
 
     private static Child launch() throws Exception {
-        String executable = Path.of(System.getProperty("java.home"), "bin", "java.exe").toString();
+        String executable = JavaExecutables.currentJavaPath();
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         var builder = new ProcessBuilder(executable, "-cp", classpath,
                 ControlledCampusIdentityProcessProbe.class.getName()).redirectErrorStream(true);

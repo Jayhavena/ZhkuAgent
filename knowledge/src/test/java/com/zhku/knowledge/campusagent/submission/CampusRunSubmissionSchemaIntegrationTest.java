@@ -1,10 +1,14 @@
 package com.zhku.knowledge.campusagent.submission;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
+@Tag(TestLayers.TEMPDB)
 class CampusRunSubmissionSchemaIntegrationTest {
     @Test void retainedKeyFindsOriginalUntilDatabaseExpiryAndCanBeReusedOnlyAfterAtomicPrune()throws Exception {
         try(var env=new CampusRunSubmissionStoreIntegrationTest.Env(null)) {
