@@ -1,5 +1,14 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-02 最终合流与工作区清理
+
+集成分支从 `e8546e28` 快进至 RAG 分支 `114d4692`，无冲突。P0 `62dc5655`、P1 `d4dc2068`、P2 `7d6908e0` 和 RAG 分支末端均经祖先检查确认。合入经确认的生产 spanIds 协议，集成阶段无额外源码编辑；本轮阈值仍为 0.75 / 0.30。
+
+- 定向 Maven 回归涵盖既有 23 个离线类、句段索引、适用性实验和引用契约。两模块合计 189 项通过（21 + 168），0 失败、0 错误，1 项在线实验按开关跳过。临时 PG16 测试类因未配置专库在初始化时退出，实际执行 0 项。未运行全模块测试或调用公网模型。
+- 初测缺少审核手册路径和快照输出目录。最终运行使用 `-Dzhku.t06.reviewedRoot` 指向集成仓库、`-Dzhku.t06.handbookPdf` 指向审核原件、`-Dzhku.rulecheck.evidenceDir` 指向临时输出目录，并通过 `-Dtest` 显式选择测试类。运行日志保存在本机 `/tmp/zhku-final-suite.5muRNa/maven.log`。
+- 主工作区保留在 P2 分支。22 个早期文件中，15 个内容与已合入提交的 Git blob 相同，已清除其工作区副本或恢复至 P2 版本。其余 7 个不同版本存于本地 stash `a1b9504ec50b9bbaaa0193bee9a92bd6c54adbd8`，已核对全部文件内容，可在原基线 `7d6908e0` 上用 `git stash apply a1b9504e` 恢复。
+- 已移除干净的 Hikari、RAG 临时 worktree，并清除已消失的 P1 临时目录登记。保留全部分支引用以及主、集成两个工作区。
+
 ## 2026-12-02 RAG 句段引文回填
 
 分支 `feat/rag-citation-backfill-and-applicability` 从 P0–P2 合流检查点 `e8546e28` 切出。阶段一实现 `c0d9b6547015421597351e7fea40ff1a840f0540`，阶段二实验 `a22ea402eb92615fa617f671d7f054a779e4b637`，阶段说明交接 `1c50884265d4632a1ac8e8e38120736332477559`。本轮完成免密钥离线边界单测补齐与工程台账沉淀（见 [ADR-016](docs/engineering-ledger/adr/ADR-016-span-id-citation-backfill-and-applicability-experiment.md) 与 [实证报告](docs/engineering-ledger/evidence/rag-citation-backfill-and-applicability/report.md)）。
