@@ -16,6 +16,7 @@ public final class HybridOnlineRuleAgentFactory implements RuleAgentTaskStore.Fa
 
     private final HybridOnlineRuleAgentPipeline pipeline;
     private final Predicate<Evidence> evidenceRevalidator;
+    private final RuleAgentProviderCallBudget callBudget;
 
     public HybridOnlineRuleAgentFactory(
             RuleRetrievalPort retriever,
@@ -35,9 +36,27 @@ public final class HybridOnlineRuleAgentFactory implements RuleAgentTaskStore.Fa
             String rerankModelName,
             Predicate<Evidence> evidenceRevalidator
     ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName, evidenceRevalidator,
+                RuleAgentProviderCallBudget.unlimited());
+    }
+
+    public HybridOnlineRuleAgentFactory(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            Predicate<Evidence> evidenceRevalidator,
+            RuleAgentProviderCallBudget callBudget
+    ) {
+        this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.pipeline = new HybridOnlineRuleAgentPipeline(
-                retriever, chatClient, config, embeddingModelName, rerankModelName);
+                retriever, chatClient, config, embeddingModelName, rerankModelName, callBudget);
         this.evidenceRevalidator = Objects.requireNonNull(evidenceRevalidator, "evidenceRevalidator 不能为空");
+    }
+
+    public RuleAgentProviderCallBudget callBudget() {
+        return callBudget;
     }
 
     @Override

@@ -7,6 +7,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 /** 单轮单调时钟预算。同步调用链共享同一截止点，避免重试或降级重置预算。 */
 public final class RuleAgentRunDeadline implements AutoCloseable {
@@ -83,6 +84,17 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         long remaining = remainingOrThrow();
         return configured.compareTo(Duration.ofNanos(remaining)) <= 0
                 ? configured : Duration.ofNanos(remaining);
+    }
+
+    public static <T> T synchronizeAndLimit(Duration configured, Function<Duration, T> acquireAction) {
+        RuleAgentRunDeadline active = CURRENT.get();
+        if (active == null) {
+            return acquireAction.apply(limit(configured));
+        }
+        // 与定时停止共用锁，避免超时线程在检查通过后、扣减额度前抢占。
+        synchronized (active) {
+            return acquireAction.apply(limit(configured));
+        }
     }
 
     private static long remainingOrThrow() {

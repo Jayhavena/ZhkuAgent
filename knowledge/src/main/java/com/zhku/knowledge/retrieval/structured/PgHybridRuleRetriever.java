@@ -5,6 +5,7 @@ import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
 import com.zhku.knowledge.retrieval.structured.RulePassageReranker.RerankOutcome;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.VersionConflict;
+import com.zhku.knowledge.ruleagent.RuleAgentProviderCallBudget;
 import com.zhku.knowledge.ruleagent.RuleAgentRunDeadline;
 import java.sql.Array;
 import java.sql.Connection;
@@ -245,7 +246,8 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 lexicalOutcome.available(),
                 rerankOutcome.applied(),
                 rerankOutcome.degraded(),
-                rerankOutcome.fallbackReason()
+                rerankOutcome.fallbackReason(),
+                vectorOutcome.fallbackReason()
         );
         RetrievalTelemetry telemetry = new RetrievalTelemetry(
                 vectorOutcome.embeddingMs(),
@@ -309,12 +311,17 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
             long vectorSqlMs = elapsedMs(vectorSqlStartedNs);
             return new VectorOutcome(
                     true, rankedMatches, embeddingMs, vectorSqlMs,
-                    embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
+                    embeddingModel, embeddingPromptTokens, embeddingTotalTokens, null);
         } catch (SQLException | RuntimeException ex) {
             RuleAgentRunDeadline.checkActive();
             LOG.warn("向量路检索失败已降级: trace_id={}, error={}",
                     request.traceId(), ex.getClass().getSimpleName());
-            return VectorOutcome.unavailable(embeddingMs, embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
+            // 即使词法路能继续，也要保留供应商额度拒绝的归因。
+            String fallbackReason = RuleAgentProviderCallBudget.isExhaustion(ex)
+                    ? "CALL_BUDGET_EXHAUSTED"
+                    : ex instanceof RetrieverUnavailableException ? "EMBEDDING_UNAVAILABLE" : null;
+            return new VectorOutcome(false, List.of(), embeddingMs, 0L, embeddingModel,
+                    embeddingPromptTokens, embeddingTotalTokens, fallbackReason);
         }
     }
 
@@ -778,10 +785,11 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
             long vectorSqlMs,
             String embeddingModel,
             int embeddingPromptTokens,
-            int embeddingTotalTokens
+            int embeddingTotalTokens,
+            String fallbackReason
     ) {
         static VectorOutcome unavailable(long embeddingMs, String model, int promptTokens, int totalTokens) {
-            return new VectorOutcome(false, List.of(), embeddingMs, 0L, model, promptTokens, totalTokens);
+            return new VectorOutcome(false, List.of(), embeddingMs, 0L, model, promptTokens, totalTokens, null);
         }
     }
 

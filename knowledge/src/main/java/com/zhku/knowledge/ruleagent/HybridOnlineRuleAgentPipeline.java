@@ -3,6 +3,7 @@ package com.zhku.knowledge.ruleagent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zhku.agent.agent.runtime.AgentRunState;
+import com.zhku.agent.agent.runtime.AgentStopReason;
 import com.zhku.knowledge.retrieval.structured.AcademicLexicalTokenizer;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.CandidateScore;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.RetrievalTelemetry;
@@ -133,6 +134,7 @@ public final class HybridOnlineRuleAgentPipeline {
     private final HybridOnlinePipelineConfig config;
     private final String embeddingModelName;
     private final String rerankModelName;
+    private final RuleAgentProviderCallBudget callBudget;
 
     public HybridOnlineRuleAgentPipeline(
             RuleRetrievalPort retriever,
@@ -141,6 +143,19 @@ public final class HybridOnlineRuleAgentPipeline {
             String embeddingModelName,
             String rerankModelName
     ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName,
+                RuleAgentProviderCallBudget.unlimited());
+    }
+
+    public HybridOnlineRuleAgentPipeline(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            RuleAgentProviderCallBudget callBudget
+    ) {
+        this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.retriever = Objects.requireNonNull(retriever, "retriever 不能为空");
         this.chatClient = Objects.requireNonNull(chatClient, "chatClient 不能为空");
         this.config = Objects.requireNonNull(config, "config 不能为空");
@@ -243,7 +258,15 @@ public final class HybridOnlineRuleAgentPipeline {
             if (trace != null) {
                 trace.request(retrievalRequest, mergedConditions);
             }
-            TimedRetrievalResult timedRetrieval = retriever.retrieveWithTelemetry(retrievalRequest);
+            long retrievalAttemptStartedNs = System.nanoTime();
+            TimedRetrievalResult timedRetrieval;
+            try {
+                timedRetrieval = retriever.retrieveWithTelemetry(retrievalRequest);
+            } catch (RuntimeException interruptedOrFailed) {
+                // 检索未返回分段数据时，仍保留已经发生的耗时供终态审计。
+                turn.retrievalMs = toElapsedMs(System.nanoTime() - retrievalAttemptStartedNs);
+                throw interruptedOrFailed;
+            }
             retrievalResult = timedRetrieval.result();
             RetrievalTelemetry retrievalTelemetry = timedRetrieval.telemetry();
             turn.recordRetrieval(retrievalResult, timedRetrieval.retrievalMs(), timedRetrieval.rerankMs(), retrievalTelemetry);
@@ -273,6 +296,9 @@ public final class HybridOnlineRuleAgentPipeline {
             availability.put("rerankApplied", retrievalResult.rerankApplied());
             availability.put("rerankDegraded", retrievalResult.rerankDegraded());
             availability.put("rerankFallbackReason", retrievalResult.rerankFallbackReason());
+            if (retrievalResult.vectorFallbackReason() != null) {
+                availability.put("vectorFallbackReason", retrievalResult.vectorFallbackReason());
+            }
             auditDetail.put("retrieval_availability", availability);
             auditDetail.put("declared_conditions", mergedConditions);
 
@@ -322,7 +348,8 @@ public final class HybridOnlineRuleAgentPipeline {
                 auditDetail.put("conflict_detect_ms", retrievalTelemetry.conflictDetectMs() + toElapsedMs(conflictStartNs));
                 retrievalResult = new RuleRetrievalResult(passages, conflicts,
                         retrievalResult.vectorAvailable(), retrievalResult.lexicalAvailable(),
-                        true, retrievalResult.rerankDegraded(), retrievalResult.rerankFallbackReason());
+                        true, retrievalResult.rerankDegraded(), retrievalResult.rerankFallbackReason(),
+                        retrievalResult.vectorFallbackReason());
             }
             if (trace != null) {
                 trace.effectiveRetrieval(retrievalResult);
@@ -402,6 +429,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 TokenUsage attemptUsage;
                 String attemptModel;
                 String attemptStage = round == 1 ? "chat_attempt_1" : "chat_rewrite_" + (round - 1);
+                long chatStartedNs = System.nanoTime();
                 try {
                     ChatRequest chatRequest = new ChatRequest(systemPrompt(), currentPrompt, traceId);
                     if (trace != null) {
@@ -413,6 +441,8 @@ public final class HybridOnlineRuleAgentPipeline {
                     attemptModel = safeNonBlank(chatResponse.model(), chatClient.model());
                     turn.recordChatCall(attemptStage, attemptModel, attemptUsage, chatResponse.latencyMs());
                 } catch (ChatClientException chatErr) {
+                    // 失败调用没有供应商耗时可用，按本地单调时钟补齐。
+                    turn.llmMs += toElapsedMs(System.nanoTime() - chatStartedNs);
                     RuleAgentRunDeadline.checkActive();
                     failSafeTriggered = true;
                     ReasonCode mappedReason = mapChatErrorToReasonCode(chatErr.errorKind());
@@ -429,6 +459,9 @@ public final class HybridOnlineRuleAgentPipeline {
                             "在线规则查证模型调用受限（" + chatErr.errorKind().name() + "），已启动安全降级，仅附检索原文供核对。",
                             passages, modelAttempts, providerResponseReceived, turn,
                             verifierAttempts, false, auditDetail, preAudits, runnerEvents);
+                } catch (CancellationException stopped) {
+                    turn.llmMs += toElapsedMs(System.nanoTime() - chatStartedNs);
+                    throw stopped;
                 }
 
                 RuleAgentRunDeadline.checkActive();
@@ -562,11 +595,17 @@ public final class HybridOnlineRuleAgentPipeline {
                     passages, modelAttempts, providerResponseReceived, turn,
                     verifierAttempts, false, auditDetail, preAudits, runnerEvents);
         } catch (RuntimeException unexpected) {
+            if (RuleAgentProviderCallBudget.isExhaustion(unexpected)) {
+                turn.budgetRejected = true;
+                turn.degradationReason = "EMBEDDING_CALL_BUDGET_EXHAUSTED";
+            }
             if (!(unexpected instanceof CancellationException)) {
                 try {
                     return completeFailSafe(
                             context, input, ReasonCode.TASK_EXECUTION_UNAVAILABLE,
-                            "UNEXPECTED_" + unexpected.getClass().getSimpleName(),
+                            turn.budgetRejected && retrievalResult == null
+                                    ? turn.degradationReason
+                                    : "UNEXPECTED_" + unexpected.getClass().getSimpleName(),
                             "查证执行发生非预期异常，已安全收口，不输出未证实结论。",
                             retrievalResult == null ? List.of() : retrievalResult.passages(),
                             modelAttempts, providerResponseReceived, turn,
@@ -1154,6 +1193,10 @@ public final class HybridOnlineRuleAgentPipeline {
         if (stopped) {
             reasonCode = RuleAgentTaskStore.stopCode(context);
             interceptStage = reasonCode.name();
+            if (context.stopReason() == AgentStopReason.RUN_TIMEOUT) {
+                turn.timeoutRejected = true;
+                turn.degradationReason = "RUN_TIMEOUT";
+            }
             context.finish(AgentRunState.CANCELLED);
         }
         publishTermination(context);
@@ -1314,6 +1357,24 @@ public final class HybridOnlineRuleAgentPipeline {
         detail.put("rerank_ms", turn.rerankMs);
         detail.put("llm_ms", turn.llmMs);
         detail.put("verify_ms", turn.verifyMs);
+        detail.put("stage_durations_ms", Map.of(
+                "slot_analyze", turn.slotAnalyzeMs,
+                "retrieval", turn.retrievalMs,
+                "embedding", turn.retrievalTelemetry.embeddingMs(),
+                "vector_sql", turn.retrievalTelemetry.vectorSqlMs(),
+                "lexical_sql", turn.retrievalTelemetry.lexicalSqlMs(),
+                "rrf_parent", turn.retrievalTelemetry.rrfParentMs(),
+                "rerank", turn.rerankMs,
+                "llm", turn.llmMs,
+                "verify", turn.verifyMs));
+        // 总额度是应用级快照。轮次拒绝只从本轮响应判断，避免并发请求串记。
+        detail.put("call_budget", callBudget.toAuditMap());
+        detail.put("budget_rejected", turn.budgetRejected || "CHAT_BUDGET_EXHAUSTED".equals(failSafeCode));
+        detail.put("timeout_rejected", turn.timeoutRejected || "CHAT_TIMEOUT".equals(failSafeCode));
+        String degradationReason = failSafeCode == null ? turn.degradationReason : failSafeCode;
+        if (degradationReason != null) {
+            detail.put("degradation_reason", degradationReason);
+        }
         detail.put("verifier_attempts", verifierAttempts);
         detail.put("verifier_passed", verifierPassed);
         detail.put("fail_safe_triggered", failSafeTriggered);
@@ -1461,6 +1522,9 @@ public final class HybridOnlineRuleAgentPipeline {
         long llmMs;
         long verifyMs;
         int contextChars;
+        boolean budgetRejected;
+        boolean timeoutRejected;
+        String degradationReason;
         TokenUsage totalChatUsage = TokenUsage.ZERO;
         String actualChatModel;
         String actualEmbeddingModel;
@@ -1485,6 +1549,24 @@ public final class HybridOnlineRuleAgentPipeline {
             this.rerankMs = Math.max(0L, rerankMs);
             this.retrievalTelemetry = telemetry == null ? RetrievalTelemetry.EMPTY : telemetry;
             this.retrievedPassages = result == null || result.passages() == null ? List.of() : result.passages();
+
+            if (result != null) {
+                String fallbackReason = result.rerankFallbackReason();
+                boolean rerankBudgetRejected = "CALL_BUDGET_EXHAUSTED".equals(fallbackReason);
+                boolean embeddingBudgetRejected = "CALL_BUDGET_EXHAUSTED".equals(result.vectorFallbackReason());
+                budgetRejected = rerankBudgetRejected || embeddingBudgetRejected;
+                timeoutRejected = "TIMEOUT".equals(fallbackReason);
+                // 词法候选为空时不会调用重排，向量路的拒绝仍须写入本轮审计。
+                if (embeddingBudgetRejected && !rerankBudgetRejected) {
+                    degradationReason = "EMBEDDING_CALL_BUDGET_EXHAUSTED";
+                } else if (fallbackReason != null) {
+                    degradationReason = "RERANK_" + fallbackReason;
+                } else if (result.rerankDegraded()) {
+                    degradationReason = "RERANK_DEGRADED";
+                } else if (!result.vectorAvailable()) {
+                    degradationReason = "VECTOR_DEGRADED";
+                }
+            }
 
             if (this.retrievalTelemetry.embeddingModel() != null && !this.retrievalTelemetry.embeddingModel().isBlank()) {
                 this.actualEmbeddingModel = this.retrievalTelemetry.embeddingModel().strip();
@@ -1602,6 +1684,7 @@ public final class HybridOnlineRuleAgentPipeline {
 
     private static ReasonCode mapChatErrorToReasonCode(ErrorKind kind) {
         return switch (kind) {
+            case BUDGET_EXHAUSTED -> ReasonCode.BUDGET_EXCEEDED;
             case TIMEOUT -> ReasonCode.MODEL_TIMEOUT;
             case RATE_LIMITED -> ReasonCode.MODEL_RATE_LIMIT;
             case MISSING_API_KEY, AUTH_FAILURE -> ReasonCode.MODEL_AUTH_FAILURE;

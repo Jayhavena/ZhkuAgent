@@ -15,6 +15,7 @@ public interface RuleChatClient {
         CONNECTION_FAILURE,
         UPSTREAM_ERROR,
         INVALID_RESPONSE,
+        BUDGET_EXHAUSTED,
         INTERRUPTED
     }
 

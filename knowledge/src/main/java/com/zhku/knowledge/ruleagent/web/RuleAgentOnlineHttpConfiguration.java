@@ -65,6 +65,13 @@ public class RuleAgentOnlineHttpConfiguration {
     )
     static class Hybrid {
 
+        @Bean
+        @ConditionalOnMissingBean(RuleAgentProviderCallBudget.class)
+        RuleAgentProviderCallBudget ruleAgentProviderCallBudget(Environment environment) {
+            // 三个 HTTP 客户端共用应用级额度，避免重试和备用模型各自获得一份额度。
+            return RuleAgentProviderCallBudget.fromEnvironment(environment);
+        }
+
         @Bean(name = RuleAgentControlledLaunchConfiguration.ONLINE_FACTORY_BEAN)
         @ConditionalOnMissingBean(name = RuleAgentControlledLaunchConfiguration.ONLINE_FACTORY_BEAN)
         HybridOnlineRuleAgentFactory ruleAgentOnlineHttpFactory(
@@ -72,6 +79,7 @@ public class RuleAgentOnlineHttpConfiguration {
                 ObjectProvider<RuleChatClient> chatClientProvider,
                 ObjectProvider<HybridOnlinePipelineConfig> pipelineConfigProvider,
                 ObjectProvider<DataSource> dataSourceProvider,
+                RuleAgentProviderCallBudget callBudget,
                 Environment environment
         ) {
             HybridOnlinePipelineConfig pipelineConfig = pipelineConfigProvider.getIfAvailable(
@@ -119,8 +127,8 @@ public class RuleAgentOnlineHttpConfiguration {
                 retriever = new PgHybridRuleRetriever(
                         dataSource,
                         profileId,
-                        new DashScopeHttpEmbeddingClient(embedConfig),
-                        new DashScopeHttpRulePassageReranker(rerankConfig));
+                        new DashScopeHttpEmbeddingClient(embedConfig, callBudget),
+                        new DashScopeHttpRulePassageReranker(rerankConfig, callBudget));
             }
 
             RuleChatClient chatClient = chatClientProvider.getIfAvailable();
@@ -132,14 +140,14 @@ public class RuleAgentOnlineHttpConfiguration {
                         : new DashScopeChatConfig(
                                 chatEndpoint, baseChat.model(), baseChat.apiKeyEnvVar(), baseChat.temperature(),
                                 baseChat.maxTokens(), baseChat.connectTimeout(), baseChat.readTimeout(), baseChat.maxRetries());
-                chatClient = new DashScopeHttpRuleChatClient(chatConfig);
+                chatClient = new DashScopeHttpRuleChatClient(chatConfig, callBudget);
             }
 
             Predicate<Evidence> revalidator = dataSource == null
                     ? evidence -> true
                     : buildJdbcEvidenceRevalidator(new JdbcTemplate(dataSource));
             return new HybridOnlineRuleAgentFactory(
-                    retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator);
+                    retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator, callBudget);
         }
 
         @Bean

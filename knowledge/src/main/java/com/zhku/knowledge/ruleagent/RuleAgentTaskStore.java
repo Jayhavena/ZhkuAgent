@@ -244,7 +244,26 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             Map<String, String> conditions,
             String traceId,
             AgentRunContext context,
-            RuntimeSlot slot) {
+            RuntimeSlot slot,
+            long enqueuedNanos) {
+    }
+
+    private record ClaimTiming(long queueWaitMs, long claimMs) {
+        static ClaimTiming measure(Ticket ticket, long claimStartedNanos, long claimFinishedNanos) {
+            return new ClaimTiming(
+                    elapsedMillis(ticket.enqueuedNanos(), claimStartedNanos),
+                    elapsedMillis(claimStartedNanos, claimFinishedNanos));
+        }
+
+        void writeTo(Map<String, Object> detail, long execMs) {
+            detail.put("queue_wait_ms", queueWaitMs);
+            detail.put("claim_ms", claimMs);
+            detail.put("exec_ms", execMs);
+        }
+    }
+
+    private static long elapsedMillis(long startNanos, long endNanos) {
+        return Math.max(0L, TimeUnit.NANOSECONDS.toMillis(endNanos - startNanos));
     }
 
     private final Executor executor;
@@ -396,7 +415,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 initialConditions,
                 resolvedTrace,
                 context,
-                slot);
+                slot,
+                System.nanoTime());
         schedule(ticket);
         return outcome.accepted();
     }
@@ -489,7 +509,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 immutableConditions,
                 resolvedTrace,
                 nextContext,
-                slot);
+                slot,
+                System.nanoTime());
         schedule(ticket);
         return outcome.accepted();
     }
@@ -665,7 +686,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                                     item.conditions(),
                                     item.traceId(),
                                     nextContext,
-                                    targetSlot);
+                                    targetSlot,
+                                    System.nanoTime());
                             retryScheduled = scheduleRetry(retryTicket);
                         } finally {
                             // 派发抛出拒绝以外的异常时也要在 close() 前清除活跃句柄，并释放已登记的停止观察器名额。
@@ -725,12 +747,14 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             if (closed) {
                 return 0;
             }
+            // 补捞只能度量本进程的抢占，原先排队的单调时间不能跨进程恢复。
+            long claimStartedNanos = System.nanoTime();
             List<ClaimedExecution> claimed = stateRepository.claimOrphanQueuedTasks(
                     clock.instant(),
                     reliabilityConfig.orphanQueueGracePeriod(),
                     reliabilityConfig.leaseDuration(),
                     permits.size());
-            return claimAndDispatchOrphans(claimed, permits, permitExecutor);
+            return claimAndDispatchOrphans(claimed, permits, permitExecutor, claimStartedNanos, System.nanoTime());
         } finally {
             permits.forEach(ExecutionPermit::close);
         }
@@ -739,7 +763,9 @@ public final class RuleAgentTaskStore implements AutoCloseable {
     private int claimAndDispatchOrphans(
             List<ClaimedExecution> claimedList,
             List<? extends ExecutionPermit> permits,
-            PermitAwareExecutor permitExecutor) {
+            PermitAwareExecutor permitExecutor,
+            long claimStartedNanos,
+            long claimFinishedNanos) {
         int dispatched = 0;
         for (int i = 0; i < claimedList.size(); i++) {
             ClaimedExecution claimed = claimedList.get(i);
@@ -750,12 +776,13 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                     if (!closed) {
                         Ticket ticket = null;
                         try {
-                            ticket = prepareClaimedTicket(claimed);
+                            ticket = prepareClaimedTicket(claimed, claimStartedNanos);
                             Ticket dispatchedTicket = ticket;
                             var deadline = new RuleAgentRunDeadline(dispatchedTicket.context(), runBudget);
+                            ClaimTiming timing = ClaimTiming.measure(ticket, claimStartedNanos, claimFinishedNanos);
                             var task = AgentRunTask.createScoped(
                                     dispatchedTicket.context(),
-                                    () -> executeClaimedWithTrace(dispatchedTicket, claimed, deadline),
+                                    () -> executeClaimedWithTrace(dispatchedTicket, claimed, deadline, timing),
                                     deadline::interruptWorker);
                             permitExecutor.executeReserved(permits.get(i), task);
                             submitted = true;
@@ -783,7 +810,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         return dispatched;
     }
 
-    private Ticket prepareClaimedTicket(ClaimedExecution claimed) {
+    private Ticket prepareClaimedTicket(ClaimedExecution claimed, long enqueuedNanos) {
         RuntimeSlot slot = getOrInitRuntimeSlot(claimed.taskId(), claimed.owner(), claimed.question());
         AgentRunContext context = newContext(claimed.runId(), claimed.question());
         slot.activate(context, claimed.dbVersion());
@@ -802,7 +829,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 claimed.conditions(),
                 claimed.traceId(),
                 context,
-                slot);
+                slot,
+                enqueuedNanos);
     }
 
     private void releaseClaimedOrphan(ClaimedExecution claimed) {
@@ -853,6 +881,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             executor.execute(task);
         } catch (RejectedExecutionException rejected) {
             try (var ignored = RuleAgentTraceContext.bind(ticket.traceId())) {
+                long claimStartedNanos = System.nanoTime();
                 var claimedOpt = stateRepository.claimForExecution(
                         ticket.taskId(),
                         ticket.runId(),
@@ -861,7 +890,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                         clock.instant(),
                         ticket.traceId());
                 if (claimedOpt.isPresent()) {
-                    completeWithFailure(ticket, claimedOpt.get(), 0L);
+                    ClaimTiming timing = ClaimTiming.measure(ticket, claimStartedNanos, System.nanoTime());
+                    completeWithFailure(ticket, claimedOpt.get(), null, 0L, timing);
                 } else {
                     releaseAbandonedLocalContext(ticket);
                 }
@@ -908,6 +938,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
      */
     private void execute(Ticket ticket, RuleAgentRunDeadline deadline) {
         try (var traceScope = RuleAgentTraceContext.bind(ticket.traceId())) {
+            long claimStartedNanos = System.nanoTime();
             var claimedOpt = stateRepository.claimForExecution(
                     ticket.taskId(),
                     ticket.runId(),
@@ -915,23 +946,26 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                     reliabilityConfig.leaseDuration(),
                     clock.instant(),
                     ticket.traceId());
+            ClaimTiming timing = ClaimTiming.measure(ticket, claimStartedNanos, System.nanoTime());
             if (claimedOpt.isEmpty()) {
                 releaseAbandonedLocalContext(ticket);
                 return;
             }
             ClaimedExecution claimed = claimedOpt.get();
             ticket.slot().activate(ticket.context(), claimed.dbVersion());
-            executeClaimed(ticket, claimed, deadline);
+            executeClaimed(ticket, claimed, deadline, timing);
         }
     }
 
-    private void executeClaimedWithTrace(Ticket ticket, ClaimedExecution claimed, RuleAgentRunDeadline deadline) {
+    private void executeClaimedWithTrace(Ticket ticket, ClaimedExecution claimed,
+                                         RuleAgentRunDeadline deadline, ClaimTiming timing) {
         try (var traceScope = RuleAgentTraceContext.bind(ticket.traceId())) {
-            executeClaimed(ticket, claimed, deadline);
+            executeClaimed(ticket, claimed, deadline, timing);
         }
     }
 
-    private void executeClaimed(Ticket ticket, ClaimedExecution claimed, RuleAgentRunDeadline deadline) {
+    private void executeClaimed(Ticket ticket, ClaimedExecution claimed,
+                                RuleAgentRunDeadline deadline, ClaimTiming timing) {
         jobs.incrementAndGet();
         long startedNanos = System.nanoTime();
         RuleAgentRunner.Outcome outcome = null;
@@ -1002,11 +1036,12 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 ticket.slot().clearIfActive(ticket.context());
                 terminateAbandonedContext(ticket.context());
             } else {
-                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
+                long elapsed = elapsedMillis(startedNanos, System.nanoTime());
                 if (workFailed || (outcome == null && ticket.context().isStopRequested())) {
-                    completeWithFailure(ticket, claimed, preWorkForcedReason, elapsed);
+                    completeWithFailure(ticket, claimed, preWorkForcedReason, elapsed, timing,
+                            outcome == null ? null : outcome.auditDetail());
                 } else if (outcome != null) {
-                    completeOutcome(ticket, claimed, outcome, elapsed);
+                    completeOutcome(ticket, claimed, outcome, elapsed, timing);
                 }
             }
         } finally {
@@ -1088,7 +1123,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             Ticket ticket,
             ClaimedExecution claimed,
             RuleAgentRunner.Outcome outcome,
-            long latencyMs) {
+            long latencyMs,
+            ClaimTiming timing) {
         TaskSnapshot result = outcome.snapshot();
         if (!result.taskId().equals(ticket.taskId())
                 || !result.runId().equals(ticket.runId())
@@ -1102,7 +1138,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         ReasonCode stop = stopCode(ticket.context());
         if (stop != null && (ticket.context().isStopRequested() || ticket.context().state() == AgentRunState.CANCELLED)
                 && (result.taskStatus() != TaskStatus.STOPPED || !stop.name().equals(extractFailureCode(result)))) {
-            completeWithFailure(ticket, claimed, latencyMs);
+            completeWithFailure(ticket, claimed, null, latencyMs, timing, outcome.auditDetail());
             return;
         }
 
@@ -1196,6 +1232,14 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                     .distinct()
                     .toList());
         }
+        timing.writeTo(detailMap, latencyMs);
+        boolean timeoutRejected = ticket.context().stopReason() == AgentStopReason.RUN_TIMEOUT;
+        detailMap.putIfAbsent("timeout_rejected", timeoutRejected);
+        detailMap.putIfAbsent("cancel_rejected", ReasonCode.CANCELLED.name().equals(failureCode));
+        detailMap.putIfAbsent("budget_rejected", !timeoutRejected && ReasonCode.BUDGET_EXCEEDED.name().equals(failureCode));
+        if (failureCode != null) {
+            detailMap.putIfAbsent("degradation_reason", failureCode);
+        }
         String detailJson = canonicalPayload(detailMap);
 
         boolean committed = stateRepository.completeExecution(
@@ -1220,19 +1264,26 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             updateRuntimeSlotAfterCommit(ticket, normalized, outcome.events(), false);
         } else if (isCancellationRequested(claimed)) {
             // 意图可能在工作结束后、事务 B 写回前落盘。以原运行身份再提交一次取消终态。
-            completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, latencyMs);
+            completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, latencyMs, timing, outcome.auditDetail());
         }
-    }
-
-    private void completeWithFailure(Ticket ticket, ClaimedExecution claimed, long latencyMs) {
-        completeWithFailure(ticket, claimed, null, latencyMs);
     }
 
     private void completeWithFailure(
             Ticket ticket,
             ClaimedExecution claimed,
             ReasonCode forcedReason,
-            long latencyMs) {
+            long latencyMs,
+            ClaimTiming timing) {
+        completeWithFailure(ticket, claimed, forcedReason, latencyMs, timing, null);
+    }
+
+    private void completeWithFailure(
+            Ticket ticket,
+            ClaimedExecution claimed,
+            ReasonCode forcedReason,
+            long latencyMs,
+            ClaimTiming timing,
+            Map<String, Object> existingAuditDetail) {
         var context = ticket.context();
         ReasonCode reason = forcedReason;
         if (reason == null) {
@@ -1302,6 +1353,12 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         DbTaskStatus targetStatus = stopped ? DbTaskStatus.STOPPED : DbTaskStatus.FAILED;
         int totalAttempts = claimed.modelAttempts() + snapshot.execution().modelAttemptCount();
         var failureDetail = new LinkedHashMap<String, Object>();
+        // 取消竞态只替换终态，保留管线已记录的调用和耗时事实。
+        if (existingAuditDetail != null) {
+            failureDetail.putAll(existingAuditDetail);
+        }
+        failureDetail.put("taskStatus", snapshot.taskStatus().name());
+        failureDetail.put("runState", snapshot.runState().name());
         failureDetail.put("turnId", snapshot.turnId().toString());
         failureDetail.put("runId", snapshot.runId().toString());
         failureDetail.put("snapshotVersion", snapshot.version());
@@ -1311,6 +1368,14 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         failureDetail.put("coverage", Coverage.NONE.name());
         failureDetail.put("issue_kinds", List.of(reason.kind.name()));
         failureDetail.put("issue_reason_codes", List.of(reason.name()));
+        timing.writeTo(failureDetail, latencyMs);
+        // 单轮超时和供应商额度耗尽共用结果码，审计依据停止来源区分。
+        boolean timeoutRejected = reason == ReasonCode.BUDGET_EXCEEDED && context.stopReason() == AgentStopReason.RUN_TIMEOUT;
+        boolean budgetRejected = !timeoutRejected && reason == ReasonCode.BUDGET_EXCEEDED;
+        failureDetail.put("timeout_rejected", timeoutRejected || Boolean.TRUE.equals(failureDetail.get("timeout_rejected")));
+        failureDetail.put("cancel_rejected", userCancelled);
+        failureDetail.put("budget_rejected", budgetRejected || Boolean.TRUE.equals(failureDetail.get("budget_rejected")));
+        failureDetail.putIfAbsent("degradation_reason", timeoutRejected ? "RUN_TIMEOUT" : reason.name());
         String detailJson = canonicalPayload(failureDetail);
 
         boolean committed = stateRepository.completeExecution(
@@ -1334,7 +1399,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             updateRuntimeSlotAfterCommit(ticket, snapshot, List.of(), true);
         } else if (!userCancelled && isCancellationRequested(claimed)) {
             // 超时或执行失败与持久化取消意图竞态时，以原运行身份补交用户取消终态，避免任务滞留 RUNNING。
-            completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, latencyMs);
+            completeWithFailure(ticket, claimed, ReasonCode.CANCELLED, latencyMs, timing, failureDetail);
         }
     }
 
