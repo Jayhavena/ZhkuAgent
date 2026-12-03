@@ -236,7 +236,7 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
             return ModelCallResult.succeeded(parsed.passages(), parsed.actualModel(), parsed.usage());
         } catch (RuleAgentProviderCallBudget.ExhaustedException exhausted) {
             return ModelCallResult.failed(-1, "CALL_BUDGET_EXHAUSTED");
-        } catch (HttpTimeoutException timeout) {
+        } catch (HttpTimeoutException | RuleAgentRunDeadline.SubBudgetExceededException timeout) {
             RuleAgentRunDeadline.checkActive();
             LOG.warn("百炼重排请求超时: trace_id={}, timeoutMs={}, model={}",
                     resolvedTrace, config.readTimeout().toMillis(), targetModel);

@@ -37,6 +37,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -1434,6 +1435,168 @@ class HybridOnlineRuleAgentPipelineTest {
         while ((job = executorQueue.poll()) != null) {
             job.run();
         }
+    }
+
+    @Test
+    void supplementaryRetrievalRequiresCombinedEvidenceAndKeepsPrimaryRankOne() {
+        String question = "期末考试如何申请缓考？如果缺考还能参加补考吗？";
+        var input = new RuleAgentRunner.Input(owner, UUID.randomUUID(), 2, question,
+                List.of(new RuleAgentRunner.Question("q1", question)), Map.of());
+        var lead = passage(SRC_ACADEMIC, "exam", "2025.9.2", List.of("ALL"), "第一条",
+                "期末考试缓考须于考前申请。旷考记零分。", 0.94);
+        var unrelated = passage(SRC_ACADEMIC, "exam", "2025.9.2", List.of("ALL"), "第二条",
+                "因缓考缺席的学生参加补考等同于正常考试。", 0.82);
+        var focused = passage(SRC_ACADEMIC, "status", "2025.9.2", List.of("ALL"), "第三条",
+                "未按规定办理手续的旷考学生不得参加补考。", 0.92);
+        var requests = new ArrayList<RuleRetrievalRequest>();
+        RuleRetrievalPort retriever = request -> {
+            requests.add(request);
+            var hits = request.query().equals(question) ? List.of(lead, unrelated) : List.of(lead, focused);
+            return new TimedRetrievalResult(new RuleRetrievalResult(
+                    hits, List.of(), true, true, true, false, null), 1, 1);
+        };
+        RuleChatClient chat = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest request) {
+                throw new AssertionError("仅检索模式不应调用生成");
+            }
+
+            @Override
+            public String model() {
+                return "stub";
+            }
+        };
+
+        var config = new HybridOnlinePipelineConfig(0.75, 0.30, 8, 2, 0, "test", "2025.9.2");
+        var baselineTrace = new RuleAgentTraceInspection(true);
+        new HybridOnlineRuleAgentPipeline(retriever, chat, config.withSupplementaryRetrieval(false, 0), "stub", "stub")
+                .inspect(AgentRunContext.create(question), input, baselineTrace);
+        assertThat(requests).hasSize(1);
+        assertThat(baselineTrace.effectivePassages()).containsExactly(lead, unrelated);
+
+        requests.clear();
+        var trace = new RuleAgentTraceInspection(true);
+        new HybridOnlineRuleAgentPipeline(retriever, chat, config, "stub", "stub")
+                .inspect(AgentRunContext.create(question), input, trace);
+        assertThat(requests).hasSize(2);
+        assertThat(requests.getLast().query()).isEqualTo("缓考 如果缺考还能参加补考吗");
+        assertThat(requests.getLast().topK()).isEqualTo(2);
+        assertThat(trace.effectivePassages()).containsExactly(lead, focused);
+    }
+
+    @Test
+    void supplementaryVersionsAtRanksSevenAndEightTriggerClarification() {
+        String question = "期末考试如何申请缓考？如果缺考还能参加补考吗？";
+        var input = new RuleAgentRunner.Input(owner, UUID.randomUUID(), 2, question,
+                List.of(new RuleAgentRunner.Question("q1", question)), Map.of());
+        List<RulePassage> primary = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            primary.add(passage(SRC_ACADEMIC, "exam", "2025.9.2", List.of("ALL"), "第一条",
+                    "期末考试缓考须于考前申请。旷考记零分。", 0.98));
+        }
+        var older = passage(SRC_2022, "makeup", "2022.9.1", List.of("2022"), "第三条",
+                "未按规定办理手续的旷考学生不得参加补考。", 0.92);
+        var newer = passage(SRC_ACADEMIC, "makeup", "2025.9.2", List.of("2025"), "第三条",
+                "未按规定办理手续的旷考学生经审批可以参加补考。", 0.91);
+        RuleRetrievalPort retriever = request -> new TimedRetrievalResult(new RuleRetrievalResult(
+                request.query().equals(question) ? primary : List.of(older, newer),
+                List.of(), true, true, true, false, null), 1, 1);
+        var chat = org.mockito.Mockito.mock(RuleChatClient.class);
+        var config = new HybridOnlinePipelineConfig(0.75, 0.30, 16, 8, 0, "test", "2025.9.2");
+        var pipeline = new HybridOnlineRuleAgentPipeline(retriever, chat, config, "stub", "stub");
+        var trace = new RuleAgentTraceInspection(true);
+        pipeline.inspect(AgentRunContext.create(question), input, trace);
+
+        assertThat(trace.effectivePassages().subList(6, 8)).containsExactly(older, newer);
+        var outcome = pipeline.run(AgentRunContext.create(question), input);
+        assertThat(outcome.snapshot().taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+        org.mockito.Mockito.verify(chat, org.mockito.Mockito.never()).complete(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void supplementaryBudgetRejectsRetriesWithoutSpendingReservedCall() {
+        var budget = RuleAgentProviderCallBudget.bounded(4);
+        budget.acquire("primary");
+        try (var ignored = budget.enterSupplementaryScope(1, 2)) {
+            budget.acquire("embedding");
+            budget.refundUnused();
+            budget.acquire("embedding");
+            budget.acquire("retry");
+            assertThatThrownBy(() -> budget.acquire("rerank"))
+                    .isInstanceOf(RuleAgentProviderCallBudget.ExhaustedException.class);
+            assertThat(budget.snapshot().remaining()).isEqualTo(1);
+        }
+        try (var ignored = budget.enterSupplementaryScope(1, 2)) {
+            assertThatThrownBy(() -> budget.acquire("embedding"))
+                    .isInstanceOf(RuleAgentProviderCallBudget.ExhaustedException.class);
+            assertThat(budget.snapshot().remaining()).isEqualTo(1);
+        }
+        budget.acquire("chat");
+        assertThat(budget.snapshot().consumed()).isEqualTo(4);
+        assertThat(budget.snapshot().rejected()).isEqualTo(2);
+    }
+
+    @Test
+    void expiredSupplementaryWindowKeepsOuterRunAndCallBudgetAvailable() {
+        var context = AgentRunContext.create("补检索窗口");
+        var budget = RuleAgentProviderCallBudget.bounded(2);
+        try (var deadline = new RuleAgentRunDeadline(context, Duration.ofSeconds(30)).start();
+             var ignoredBudget = budget.enterSupplementaryScope(1, 2)) {
+            try (var ignoredTime = RuleAgentRunDeadline.capWindow(Duration.ofNanos(1))) {
+                assertThatThrownBy(() -> RuleAgentRunDeadline.synchronizeAndLimit(Duration.ofSeconds(1), timeout -> {
+                    budget.acquire("embedding");
+                    return timeout;
+                })).isInstanceOf(RuleAgentRunDeadline.SubBudgetExceededException.class);
+                assertThat(budget.snapshot().consumed()).isZero();
+                RuleAgentRunDeadline.checkActive();
+            }
+            assertThat(RuleAgentRunDeadline.limit(Duration.ofSeconds(1))).isEqualTo(Duration.ofSeconds(1));
+            assertThat(context.isStopRequested()).isFalse();
+        }
+    }
+
+    @Test
+    void packingRetainsEveryConsecutiveExceptionListItem() {
+        String question = "如何办理缓考？";
+        var source = passage(SRC_ACADEMIC, "exam", "2025.9.2", List.of("ALL"), "第一条",
+                "缓考申请有下列情形之一： （一）已提交医院证明。 （二）已提交学院证明；"
+                        + "材料已由教务处复核。 （三）已提交考试安排证明。 接下来介绍会议记录流程。", 0.94);
+        var labeled = Map.of("P1", source);
+        var spans = PassageSpanIndexer.index(labeled);
+        var packed = EvidenceContextPacker.pack(question, List.of(), Map.of(), labeled, spans, 1, true);
+
+        assertThat(packed.spans().values()).extracting(span -> span.text(source.content()).strip())
+                .containsExactly("缓考申请有下列情形之一：", "（一）已提交医院证明。", "（二）已提交学院证明；",
+                        "材料已由教务处复核。", "（三）已提交考试安排证明。");
+        assertThat(packed.provisoBudgetOverflow()).isTrue();
+    }
+
+    @Test
+    void evidencePackingPreservesOriginalExceptionsAndOffsetsAcrossGaps() {
+        String question = "如何办理缓考？";
+        String opening = "本办法适用于本科生办理缓考。";
+        String filler = "此段介绍会议记录和档案归档流程。".repeat(100);
+        String exception = "但无故旷考者不得参加正常补考。";
+        var source = passage(SRC_ACADEMIC, "exam", "2025.9.2", List.of("ALL"), "第一条",
+                opening + filler + exception, 0.94);
+        var labeled = Map.of("P1", source);
+        var spans = PassageSpanIndexer.index(labeled);
+        var subquestions = SubquestionRetrievalPlanner.decompose(question, List.of());
+        var baseline = EvidenceContextPacker.pack(question, subquestions, Map.of(), labeled, spans, 600, false);
+        var packed = EvidenceContextPacker.pack(question, subquestions, Map.of(), labeled, spans, 600, true);
+
+        assertThat(baseline.spans()).isSameAs(spans);
+        assertThat(baseline.packedEvidenceChars()).isEqualTo(source.content().length());
+        assertThat(packed.packingApplied()).isTrue();
+        assertThat(packed.rawEvidenceChars()).isEqualTo(1629);
+        assertThat(packed.packedEvidenceChars()).isEqualTo(589);
+        assertThat(packed.preservedProvisoSpanCount()).isEqualTo(1);
+        assertThat(packed.droppedSpanCount()).isEqualTo(65);
+        assertThat(packed.estimatedPromptTokensSaved()).isEqualTo(693);
+        assertThat(packed.provisoBudgetOverflow()).isFalse();
+        assertThat(packed.spans().entrySet().iterator().next()).isEqualTo(spans.entrySet().iterator().next());
+        assertThat(packed.spans().entrySet().stream().toList().getLast()).isEqualTo(spans.entrySet().stream().toList().getLast());
+        assertThat(packed.spans().entrySet().stream().toList().getLast().getValue().text(source.content())).endsWith(exception);
     }
 
     private static RulePassage passage(

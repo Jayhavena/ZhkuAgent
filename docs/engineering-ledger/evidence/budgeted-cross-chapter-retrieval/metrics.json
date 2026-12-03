@@ -1,0 +1,555 @@
+{
+  "verification_level": "MOCK_OR_H2 + REAL_PG16 + PENDING_ONLINE_EVAL",
+  "online_eval_status": "PENDING_ONLINE_EVAL",
+  "embedding_mode": "OFFLINE_DETERMINISTIC_FIXTURE",
+  "base_commit": "ec52467dc40f8c7ca58e12bbe878959c66ccf539",
+  "tracked_knowledge_diff_sha256": "21199f47ea98b33d776a45a5ade32e16f9b399d879c9b5cd3db42c6e332a9968",
+  "untracked_source_file_sha256": {
+    "knowledge/src/main/java/com/zhku/knowledge/ruleagent/SubquestionRetrievalPlanner.java": "3acb5e93a81810e3fa76059da600cf6bd6a7ceabe9463f12deabe8c5b105af96",
+    "knowledge/src/main/java/com/zhku/knowledge/ruleagent/EvidenceContextPacker.java": "62fad8cbfb82f2b5edd0280d115cb7f478fa841170d616a166d3615c8d89bcca",
+    "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentBudgetedRetrievalAndPackingTest.java": "597fd1e3d8eacc10e05366b85f39d3a54fb427707c52441a01b8326181667fda"
+  },
+  "tested_worktree": {
+    "tracked_diff_scope": "knowledge/",
+    "note": "base_commit, tracked_knowledge_diff_sha256 and untracked_source_file_sha256 above identify the exact tested source state"
+  },
+  "sample_size": {
+    "benchmark_cases": 10,
+    "benchmark_cross_chapter_cases": 5,
+    "benchmark_long_proviso_cases": 3,
+    "benchmark_single_question_controls": 2,
+    "benchmark_corpus_passages": "24+ realistic multi-chapter handbook passages",
+    "targeted_suite_classes": 6,
+    "targeted_suite_tests": 53,
+    "applicability_experiment_offline_tests": 4,
+    "applicability_experiment_online_tests_skipped": 2,
+    "applicability_experiment_total_tests": 59,
+    "applicability_experiment_tests_run": 57,
+    "offline_default_gate_agent_runtime_suites": 5,
+    "offline_default_gate_agent_runtime_tests": 42,
+    "offline_default_gate_knowledge_suites": 227,
+    "offline_default_gate_knowledge_tests": 1759,
+    "offline_default_gate_total_tests": 1801,
+    "offline_core_regression_tests": 348,
+    "offline_core_regression_criteria": 21,
+    "pg16_core_preset_classes": 4,
+    "pg16_core_preset_tests": 25
+  },
+  "offline_gate": {
+    "scope": "ADR_017_DEFAULT_OFFLINE_GATE",
+    "verification_level": "MOCK_OR_H2",
+    "command": "mvn -B -pl knowledge,agent-runtime -am clean test",
+    "agent_runtime_suites": 5,
+    "agent_runtime_tests_passed": 42,
+    "knowledge_suites": 227,
+    "knowledge_tests_passed": 1759,
+    "combined_tests_passed": 1801,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": true,
+    "core_regression_scope": "OFFLINE_OR_LOOPBACK_NOT_MODEL_QUALITY",
+    "core_regression_tests_passed": 348,
+    "core_regression_criteria_passed": 21,
+    "core_regression_passed": true
+  },
+  "targeted_suite": {
+    "verification_level": "MOCK_OR_H2",
+    "classes": 6,
+    "tests_run": 53,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": true,
+    "breakdown": {
+      "RuleAgentBudgetedRetrievalAndPackingTest": 6,
+      "HybridOnlineRuleAgentPipelineTest": 20,
+      "RuleAgentRunDeadlineTest": 6,
+      "RuleAgentProviderBudgetAndTailLatencyTest": 5,
+      "RuleAgentTraceInspectCliTest": 8,
+      "PersistentStudentTaskConfigurationTest": 8
+    },
+    "applicability_experiment": {
+      "test": "RuleAgentApplicabilityExperimentTest",
+      "offline_run": 4,
+      "online_skipped": 2,
+      "total": 59,
+      "tests_run_including_applicability": 57,
+      "online_skip_mechanism": "@EnabledIfSystemProperty",
+      "failures": 0,
+      "errors": 0
+    }
+  },
+  "benchmark": {
+    "verification_level": "MOCK_OR_H2",
+    "test": "RuleAgentBudgetedRetrievalAndPackingTest#baselineVsCandidateCrossChapterAndPackingBenchmark",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentBudgetedRetrievalAndPackingTest.java",
+    "line": 113,
+    "corpus": "24+ realistic multi-chapter handbook passages served by a deterministic in-memory retriever",
+    "baseline_config": {
+      "supplementary_retrieval": false,
+      "max_supplementary_queries": 0,
+      "evidence_packing": false,
+      "max_packed_evidence_chars": 3600,
+      "note": "Baseline=supplementary=false, packing=false"
+    },
+    "candidate_config": {
+      "supplementary_retrieval": true,
+      "max_supplementary_queries": 2,
+      "evidence_packing": true,
+      "max_packed_evidence_chars": 2200,
+      "note": "Candidate=supplementary=true, maxSup=2, packing=true, maxPackedEvidenceChars=2200"
+    },
+    "aggregate": {
+      "sample_size": 10,
+      "cross_chapter_cases": 5,
+      "cross_chapter_case_ids": ["X05", "X07", "X08", "X10", "X12"],
+      "long_proviso_cases": 3,
+      "long_proviso_case_ids": ["L01", "L02", "L03"],
+      "single_question_controls": 2,
+      "single_question_control_ids": ["S01", "S02"],
+      "cross_chapter_retrieval_independent_ground_truth": {
+        "metric": "cross_chapter_all_hit_at_8",
+        "baseline": 0.0,
+        "baseline_hits": "0/5",
+        "candidate": 1.0,
+        "candidate_hits": "5/5",
+        "hit_case_ids": ["X05", "X07", "X08", "X10", "X12"],
+        "method": "independent ground-truth target-clause check per fixture case; not self-reported by the planner"
+      },
+      "planner_self_reported_subquestion_coverage": {
+        "metric": "subquestion_coverage",
+        "baseline_subq_coverage": 0.6875,
+        "baseline_covered": "11/16",
+        "planner_subq_coverage": 1.0,
+        "planner_covered": "16/16",
+        "source": "uncovered_subquestions_after (planner self-reported coverage)"
+      },
+      "published_evidence_offset_verification": {
+        "method": "every published Evidence from the real pipeline checked verbatim against originalPassage.content().substring(start, end) in UTF-16",
+        "verifier": "DeterministicCitationVerifier.verifyWithSpans(..., packed.spans(), ...)",
+        "baseline_verified_published_evidence_offsets": "69/69",
+        "baseline_rate": 1.0,
+        "candidate_verified_published_evidence_offsets": "72/72",
+        "candidate_rate": 1.0
+      },
+      "independent_ground_truth_fixture_proviso_checks": {
+        "candidate": "40/40",
+        "candidate_rate": 1.0,
+        "method": "independent fixture proviso strings verified intact in candidate prompts",
+        "per_case": {
+          "X05": "3/3",
+          "X07": "7/7",
+          "X08": "4/4",
+          "X10": "2/2",
+          "X12": "2/2",
+          "L01": "6/6",
+          "L02": "6/6",
+          "L03": "6/6",
+          "S01": "3/3",
+          "S02": "1/1"
+        }
+      },
+      "packer_aggregate_classification_counter": {
+        "packer_preserved_proviso_spans": 97,
+        "source": "sum of auditDetail.preserved_proviso_span_count across the 10 candidate runs",
+        "label": "packer's own classification counter; NOT an independent per-span offset-verification measurement"
+      },
+      "total_prompt_chars": {
+        "baseline": 48260,
+        "candidate": 35656,
+        "delta_percent": -26.12
+      },
+      "total_prompt_tokens": {
+        "baseline": 32173,
+        "candidate": 23770,
+        "delta_percent": -26.12
+      },
+      "total_grand_tokens": {
+        "baseline": 34714,
+        "candidate": 26954,
+        "delta_percent": -22.35,
+        "includes": "supplementary embedding + rerank tokens",
+        "boundary": "mid-flight CancellationException inside PgHybridRuleRetriever rethrows to terminate the whole turn before generation (STOPPED), and partial embedding tokens of that cancelled call are absent from calls[] / grand_total_tokens"
+      },
+      "simulated_gen_p95_ms": {
+        "baseline": 2077,
+        "candidate": 1292,
+        "delta_percent": -37.8,
+        "model": "deterministic local harness: 150 + prompt_chars / 4",
+        "interpretation": "ONLY reflects prompt-length prefill reduction in the offline harness; NOT real online DashScope LLM latency (PENDING_ONLINE_EVAL)"
+      },
+      "single_question_guarantee": {
+        "scope_definition": "SubquestionRetrievalPlanner.decompose(...) <= 1 subquestion (inputs with [？?；;\\n] delimiters are intentionally split into multiple fragments)",
+        "decomposed_single_subquestion_queries": {
+          "supplementary_queries_count": 0,
+          "supplementary_extra_calls": 0
+        },
+        "normal_length_single_question": {
+          "condition": "decompose <= 1 AND raw_evidence_chars <= maxPackedEvidenceChars",
+          "default_max_packed_evidence_chars": 3600,
+          "benchmark_max_packed_evidence_chars": 2200,
+          "verified_cases": ["S01", "S02"],
+          "packing_applied": false,
+          "dropped_span_count": 0,
+          "prompt_and_span_map_byte_identical": true,
+          "single_question_regression": 0
+        },
+        "long_single_question": {
+          "condition": "raw_evidence_chars > maxPackedEvidenceChars",
+          "cases": ["L01", "L02", "L03"],
+          "additional_test": "RuleAgentTraceInspectCliTest",
+          "behavior": "packing intentionally prunes low-relevance filler spans while retaining Tier 1 opening/applicability, Tier 2 all provisos plus multi-item colon-led exception lists (including unnumbered continuation sentences before the next enumerated item), and Tier 3 top query-relevant spans",
+          "citation_verification": "DeterministicCitationVerifier validates against the exact same packed.spans() shown to the model",
+          "legacy_pre_packing_replay_note": "replaying a pre-packing legacy response that cited a pruned filler span would be rejected with UNKNOWN_SPAN_ID by design"
+        },
+        "single_question_extra_calls": 0,
+        "single_question_regression": 0
+      },
+      "max_top_k_observed": 8
+    },
+    "per_case": [
+      {
+        "case_id": "X05",
+        "all_hit": {"baseline": false, "candidate": true},
+        "uncovered_subquestions": {"baseline": 1, "candidate": 0},
+        "prompt_chars": {"baseline": 2558, "candidate": 2559},
+        "prompt_tokens": {"baseline": 1705, "candidate": 1706},
+        "supplementary_queries": 1,
+        "supplementary_added_passages": 1,
+        "dropped_spans": 0,
+        "packer_preserved_proviso_spans": 7,
+        "baseline_evidence_offsets": "5/5",
+        "candidate_evidence_offsets": "5/5",
+        "fixture_provisos": "3/3",
+        "proviso_intact": true
+      },
+      {
+        "case_id": "X07",
+        "all_hit": {"baseline": false, "candidate": true},
+        "uncovered_subquestions": {"baseline": 1, "candidate": 0},
+        "prompt_chars": {"baseline": 6003, "candidate": 4521},
+        "prompt_tokens": {"baseline": 4002, "candidate": 3014},
+        "supplementary_queries": 1,
+        "supplementary_added_passages": 2,
+        "dropped_spans": 30,
+        "packer_preserved_proviso_spans": 11,
+        "baseline_evidence_offsets": "7/7",
+        "candidate_evidence_offsets": "8/8",
+        "fixture_provisos": "7/7",
+        "proviso_intact": true
+      },
+      {
+        "case_id": "X08",
+        "all_hit": {"baseline": false, "candidate": true},
+        "uncovered_subquestions": {"baseline": 1, "candidate": 0},
+        "prompt_chars": {"baseline": 5982, "candidate": 4232},
+        "prompt_tokens": {"baseline": 3988, "candidate": 2821},
+        "supplementary_queries": 1,
+        "supplementary_added_passages": 2,
+        "dropped_spans": 4,
+        "packer_preserved_proviso_spans": 6,
+        "baseline_evidence_offsets": "7/7",
+        "candidate_evidence_offsets": "7/7",
+        "fixture_provisos": "4/4",
+        "proviso_intact": true
+      },
+      {
+        "case_id": "X10",
+        "all_hit": {"baseline": false, "candidate": true},
+        "uncovered_subquestions": {"baseline": 1, "candidate": 0},
+        "prompt_chars": {"baseline": 2867, "candidate": 2886},
+        "prompt_tokens": {"baseline": 1911, "candidate": 1924},
+        "supplementary_queries": 1,
+        "supplementary_added_passages": 1,
+        "dropped_spans": 0,
+        "packer_preserved_proviso_spans": 13,
+        "baseline_evidence_offsets": "5/5",
+        "candidate_evidence_offsets": "6/6",
+        "fixture_provisos": "2/2",
+        "proviso_intact": true
+      },
+      {
+        "case_id": "X12",
+        "all_hit": {"baseline": false, "candidate": true},
+        "uncovered_subquestions": {"baseline": 1, "candidate": 0},
+        "prompt_chars": {"baseline": 2623, "candidate": 2638},
+        "prompt_tokens": {"baseline": 1749, "candidate": 1759},
+        "supplementary_queries": 1,
+        "supplementary_added_passages": 1,
+        "dropped_spans": 0,
+        "packer_preserved_proviso_spans": 9,
+        "baseline_evidence_offsets": "7/7",
+        "candidate_evidence_offsets": "8/8",
+        "fixture_provisos": "2/2",
+        "proviso_intact": true
+      },
+      {
+        "case_id": "L01",
+        "all_hit": {"baseline": true, "candidate": true},
+        "uncovered_subquestions": {"baseline": 0, "candidate": 0},
+        "prompt_chars": {"baseline": 7666, "candidate": 4542},
+        "prompt_tokens": {"baseline": 5111, "candidate": 3028},
+        "supplementary_queries": 0,
+        "supplementary_added_passages": 0,
+        "dropped_spans": 52,
+        "packer_preserved_proviso_spans": 10,
+        "baseline_evidence_offsets": "8/8",
+        "candidate_evidence_offsets": "8/8",
+        "fixture_provisos": "6/6",
+        "proviso_intact": true
+      },
+      {
+        "case_id": "L02",
+        "all_hit": {"baseline": true, "candidate": true},
+        "uncovered_subquestions": {"baseline": 0, "candidate": 0},
+        "prompt_chars": {"baseline": 7692, "candidate": 4568},
+        "prompt_tokens": {"baseline": 5128, "candidate": 3045},
+        "supplementary_queries": 0,
+        "supplementary_added_passages": 0,
+        "dropped_spans": 51,
+        "packer_preserved_proviso_spans": 10,
+        "baseline_evidence_offsets": "8/8",
+        "candidate_evidence_offsets": "8/8",
+        "fixture_provisos": "6/6",
+        "proviso_intact": true
+      },
+      {
+        "case_id": "L03",
+        "all_hit": {"baseline": true, "candidate": true},
+        "uncovered_subquestions": {"baseline": 0, "candidate": 0},
+        "prompt_chars": {"baseline": 7710, "candidate": 4551},
+        "prompt_tokens": {"baseline": 5140, "candidate": 3034},
+        "supplementary_queries": 0,
+        "supplementary_added_passages": 0,
+        "dropped_spans": 51,
+        "packer_preserved_proviso_spans": 11,
+        "baseline_evidence_offsets": "8/8",
+        "candidate_evidence_offsets": "8/8",
+        "fixture_provisos": "6/6",
+        "proviso_intact": true
+      },
+      {
+        "case_id": "S01",
+        "all_hit": {"baseline": true, "candidate": true},
+        "uncovered_subquestions": {"baseline": 0, "candidate": 0},
+        "prompt_chars": {"baseline": 2640, "candidate": 2640},
+        "prompt_tokens": {"baseline": 1760, "candidate": 1760},
+        "supplementary_queries": 0,
+        "supplementary_added_passages": 0,
+        "dropped_spans": 0,
+        "packer_preserved_proviso_spans": 12,
+        "baseline_evidence_offsets": "6/6",
+        "candidate_evidence_offsets": "6/6",
+        "fixture_provisos": "3/3",
+        "packing_applied": false,
+        "single_question_regression": 0,
+        "proviso_intact": true
+      },
+      {
+        "case_id": "S02",
+        "all_hit": {"baseline": true, "candidate": true},
+        "uncovered_subquestions": {"baseline": 0, "candidate": 0},
+        "prompt_chars": {"baseline": 2519, "candidate": 2519},
+        "prompt_tokens": {"baseline": 1679, "candidate": 1679},
+        "supplementary_queries": 0,
+        "supplementary_added_passages": 0,
+        "dropped_spans": 0,
+        "packer_preserved_proviso_spans": 8,
+        "baseline_evidence_offsets": "8/8",
+        "candidate_evidence_offsets": "8/8",
+        "fixture_provisos": "1/1",
+        "packing_applied": false,
+        "single_question_regression": 0,
+        "proviso_intact": true
+      }
+    ]
+  },
+  "packing_contract_unit": {
+    "verification_level": "MOCK_OR_H2",
+    "test": "HybridOnlineRuleAgentPipelineTest#evidencePackingPreservesOriginalExceptionsAndOffsetsAcrossGaps",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/HybridOnlineRuleAgentPipelineTest.java",
+    "line": 1575,
+    "raw_evidence_chars": 1629,
+    "packed_evidence_chars": 589,
+    "dropped_span_count": 65,
+    "preserved_proviso_span_count": 1,
+    "estimated_prompt_tokens_saved": 693,
+    "proviso_budget_overflow": false,
+    "first_and_last_span_identity_preserved": true,
+    "last_span_ends_with_verbatim_exception": true,
+    "baseline_spans_same_instance": true,
+    "citation_verifier_uses_packed_spans": true
+  },
+  "guards_and_resilience": {
+    "verification_level": "MOCK_OR_H2",
+    "test": "RuleAgentBudgetedRetrievalAndPackingTest",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentBudgetedRetrievalAndPackingTest.java",
+    "line": 315,
+    "insufficient_call_budget": {
+      "bounded_allowance": 2,
+      "reserve_required": 3,
+      "supplementary_queries": 0,
+      "supplementary_retrieval_triggered": false,
+      "skipped_reason": "INSUFFICIENT_CALL_BUDGET",
+      "budget_rejected": 0,
+      "primary_chat_status": "RESOLVED",
+      "model_attempt_count": 1
+    },
+    "atomic_supplementary_scope_reserve_floor": {
+      "bounded_allowance": 5,
+      "min_remaining_after_acquire": 1,
+      "max_calls_in_scope": 2,
+      "supplementary_attempts": 3,
+      "third_supplementary_call_rejected": true,
+      "consumed": 5,
+      "remaining": 0,
+      "rejected": 1,
+      "supplementary_queries": 1,
+      "supplementary_degraded": true,
+      "primary_chat_calls": 1,
+      "primary_chat_status": "RESOLVED",
+      "guarantee": "supplementary retries/concurrency can never consume the final generation reserve"
+    },
+    "scoped_sub_deadline_window": {
+      "outer_deadline_ms": 16000,
+      "configured_embedding_timeout_ms": 20000,
+      "capped_embedding_timeout_max_ms": 1500,
+      "sub_budget_exceeded_exception": true,
+      "reranker_maps_sub_budget_timeout_to": "TIMEOUT",
+      "outer_context_cancelled": false,
+      "timeout_rejected": true,
+      "supplementary_degraded": true,
+      "primary_chat_calls": 1,
+      "primary_chat_status": "RESOLVED",
+      "http_vs_jdbc_boundary": "capWindow() caps provider HTTP transport and backoff timeouts via DashScopeHttpTransport/limit(); PostgreSQL connection acquisition and SQL execution still obey the outer deadline and Hikari/JDBC timeouts",
+      "guarantee": "sub-window HTTP/backoff timeout degrades optional retrieval without cancelling the outer AgentRunContext or spending the generation reserve"
+    },
+    "insufficient_deadline_budget": {
+      "deadline_ms": 3000,
+      "reserve_required_ms": 15000,
+      "supplementary_queries": 0,
+      "supplementary_retrieval_triggered": false,
+      "skipped_reason": "INSUFFICIENT_DEADLINE_BUDGET",
+      "primary_chat_status": "RESOLVED"
+    },
+    "supplementary_version_conflict_at_ranks_seven_and_eight": {
+      "test": "supplementaryVersionConflictAtRanksSevenAndEightTriggersClarification",
+      "merged_top_k_size": 8,
+      "conflicting_ranks_zero_based": [6, 7],
+      "supplementary_added_passages": 2,
+      "task_status": "WAITING_USER",
+      "chat_calls": 0,
+      "clarification_condition_id": "cohort",
+      "guarantee": "cohort clarification cannot be bypassed even when both conflicting versions sit outside the detector's top-5 window"
+    },
+    "multi_item_colon_exception_list": {
+      "test": "packingRetainsEveryConsecutiveExceptionListItem",
+      "packed_budget_chars": 1,
+      "retained_spans": [
+        "缓考申请有下列情形之一：",
+        "（一）已提交医院证明。",
+        "（二）已提交学院证明；",
+        "材料已由教务处复核。",
+        "（三）已提交考试安排证明。"
+      ],
+      "proviso_budget_overflow": true,
+      "guarantee": "all consecutive enumerated/semicolon-linked items after a colon-led proviso are protected even when later items carry no proviso keyword"
+    },
+    "embedding_timeout_fallback_reason": {
+      "producer": "PgHybridRuleRetriever",
+      "vector_fallback_reason": "TIMEOUT",
+      "applies_to": ["HTTP timeout", "sub-budget timeout"],
+      "timeout_rejected": true,
+      "degradation_reason_on_supplementary": "SUPPLEMENTARY_EMBEDDING_TIMEOUT",
+      "further_supplementary_queries_stopped": true,
+      "note": "propagated through the existing timeout classification; no separate PG16 fault injection added in this round"
+    },
+    "top_k_hard_cap": {
+      "primary_candidates": 8,
+      "supplementary_batch_a_candidates": 8,
+      "supplementary_batch_b_candidates": 8,
+      "distinct_primary_plus_supplementary_candidates": 24,
+      "top_k_candidates_size": 8,
+      "primary_rank_one_preserved": true,
+      "both_gap_passages_present": true,
+      "supplementary_queries": 2
+    },
+    "trailing_proviso_and_colon_continuation": {
+      "packed_budget_chars": 800,
+      "preserved_span_ids": ["S1", "S14", "S15"],
+      "evidence_entries_separate_and_non_adjacent": true,
+      "verbatim_offsets_verified": true,
+      "real_verifier_passed": true,
+      "prompt_contains_omitted_marker": true,
+      "omitted_marker_line_has_no_span_label": true
+    },
+    "supplementary_failure_degradation": {
+      "supplementary_degraded": true,
+      "supplementary_queries": 1,
+      "supplementary_added_passages": 0,
+      "degradation_reason_contains": "SUPPLEMENTARY_ + RetrieverUnavailableException",
+      "primary_answer_status": "RESOLVED",
+      "primary_claims_present": true
+    },
+    "spring_property_wiring": {
+      "test": "onlineHttpConfigurationResolvesP1BProperties",
+      "line": 635,
+      "properties": [
+        "zhku.rule-agent.online.supplementary-retrieval-enabled",
+        "zhku.rule-agent.online.max-supplementary-queries",
+        "zhku.rule-agent.online.evidence-packing-enabled",
+        "zhku.rule-agent.online.max-packed-evidence-chars"
+      ],
+      "disabled_profile_observed": {
+        "supplementary_retrieval_enabled": false,
+        "supplementary_queries_count": 0,
+        "evidence_packing_enabled": false,
+        "packing_applied": false,
+        "task_status": "RESOLVED"
+      },
+      "context_started": true
+    }
+  },
+  "pg16_core_preset": {
+    "verification_level": "REAL_PG16",
+    "image": "pgvector/pgvector:0.8.6-pg16-bookworm",
+    "preset": "core",
+    "classes": 4,
+    "classes_total": 4,
+    "tests_passed": 25,
+    "tests_total": 25,
+    "cleanup_confirmed": true,
+    "KnowledgeSchemaTest": {
+      "tests": 1,
+      "duration_ms": 18016
+    },
+    "RetrievalSchemaTest": {
+      "tests": 1,
+      "duration_ms": 17845
+    },
+    "RuleAgentTaskReliabilityTempDbTest": {
+      "tests": 19,
+      "duration_ms": 22254
+    },
+    "RuleHybridRetrievalTempDbTest": {
+      "tests": 4,
+      "duration_ms": 18076
+    },
+    "scope_note": "本轮 P1-B 未新增迁移，V30 不存在，V1–V29 与 schemaVersion=3 不变；该运行只证明 Schema 与既有可靠性/混合检索仍通过，未在 PG16 上重跑基准，也未调用真实模型。"
+  },
+  "measurement_methodology": {
+    "embedding_mode": "OFFLINE_DETERMINISTIC_FIXTURE：基准使用确定性内存检索器与夹具语料，不调用任何公网 Embedding API。",
+    "simulated_latency": "simulated_gen_p95_ms 由本地确定性 harness 模型按 150 + prompt_chars / 4 计算，仅用于同 harness 内比较 Prompt 长度对 prefill 的方向性影响，禁止当作真实 DashScope 在线 LLM 延迟。",
+    "token_counting": "prompt tokens 由 harness 以 userPrompt.length()/1.5 估算并叠加固定 completion 120；grand tokens 另计补检索的向量与重排 Token。若在 PgHybridRuleRetriever 内部发生 CancellationException（如外层取消或硬截止），管线会向上传播 CancellationException 并整轮 TERMINATE/STOPPED（不再走主生成），且该次被取消调用的部分 embedding 用量不在 calls[] / grand_total_tokens 中，故取消路径的 Token 统计是下界。",
+    "retrieval_ground_truth": "cross_chapter_all_hit_at_8 由独立目标条款集合判定，不是规划器自报覆盖；planner_subq_coverage 来自 uncovered_subquestions_after。",
+    "published_evidence_offsets": "对全部 10 例真实管线发布 Evidence 调用 DeterministicCitationVerifier.verifyWithSpans(..., packed.spans(), ...)，并以 originalPassage.content().substring(start, end) 做 UTF-16 逐字比对；候选 72/72、基线 69/69。",
+    "fixture_provisos": "以独立 ground-truth 夹具但书字符串检查候选 Prompt 是否逐字保留，共 40/40；它与打包器自报的 preserved_proviso_span_count 聚合值 97 是不同测量。",
+    "proviso_classification_counter": "packer_preserved_proviso_spans=97 是 10 次候选运行 auditDetail.preserved_proviso_span_count 之和，仅为打包器分类计数，不得表述为逐条偏移核验。",
+    "top_k_bound": "基准与守卫用例均断言 topK 候选数 <= 8；合并实现取 min(8, topK)。"
+  },
+  "pending_online_eval": {
+    "status": "PENDING_ONLINE_EVAL",
+    "reason": "基准与全部离线/回环测试均使用确定性夹具、H2 与 Mock，未调用真实百炼端点、未读取真实 DASHSCOPE_API_KEY，也未在 1,281 切片真实手册上运行在线模型。真实在线跨章召回、答案准确率、Token 与 P95/P99 延迟不得由本包推断。"
+  }
+}

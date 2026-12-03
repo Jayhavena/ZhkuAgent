@@ -326,7 +326,15 @@ public class RuleAgentOnlineHttpConfiguration {
                     HybridOnlinePipelineConfig.DEFAULT_REFERENCE_REVISION);
             return new HybridOnlinePipelineConfig(
                     abstainThreshold, minPassageScore, candidateLimit, topK, maxRewriteAttempts,
-                    catalogueVersion, defaultRevision);
+                    catalogueVersion, defaultRevision, true,
+                    env.getProperty(HybridOnlinePipelineConfig.SUPPLEMENTARY_RETRIEVAL_ENABLED_PROPERTY,
+                            Boolean.class, HybridOnlinePipelineConfig.DEFAULT_SUPPLEMENTARY_RETRIEVAL_ENABLED),
+                    env.getProperty(HybridOnlinePipelineConfig.MAX_SUPPLEMENTARY_QUERIES_PROPERTY,
+                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_MAX_SUPPLEMENTARY_QUERIES),
+                    env.getProperty(HybridOnlinePipelineConfig.EVIDENCE_PACKING_ENABLED_PROPERTY,
+                            Boolean.class, HybridOnlinePipelineConfig.DEFAULT_EVIDENCE_PACKING_ENABLED),
+                    env.getProperty(HybridOnlinePipelineConfig.MAX_PACKED_EVIDENCE_CHARS_PROPERTY,
+                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_MAX_PACKED_EVIDENCE_CHARS));
         }
 
         private static Predicate<Evidence> buildJdbcEvidenceRevalidator(JdbcTemplate jdbc) {

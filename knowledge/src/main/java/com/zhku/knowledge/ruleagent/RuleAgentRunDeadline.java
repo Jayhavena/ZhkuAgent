@@ -13,6 +13,7 @@ import java.util.function.Function;
 public final class RuleAgentRunDeadline implements AutoCloseable {
     static final Duration DEFAULT = Duration.ofMillis(RuleAgentContract.DEFAULT_BUDGET.maxRunMillis());
     private static final ThreadLocal<RuleAgentRunDeadline> CURRENT = new ThreadLocal<>();
+    private static final ThreadLocal<Long> SUB_DEADLINE_NANOS = new ThreadLocal<>();
     private static final ScheduledThreadPoolExecutor TIMER = new ScheduledThreadPoolExecutor(
             1, Thread.ofPlatform().daemon().name("zhku-rule-agent-deadline").factory());
 
@@ -76,12 +77,59 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         return interrupted;
     }
 
+    static long remainingMillis() {
+        RuleAgentRunDeadline current = CURRENT.get();
+        if (current == null) {
+            return Long.MAX_VALUE;
+        }
+        if (Thread.currentThread().isInterrupted() || current.context.isStopRequested()) {
+            return 0L;
+        }
+        // 可选阶段只读取余量，轮次停止仍由定时器和主动检查统一处理。
+        return Math.max(0L, current.remainingNanos()) / 1_000_000L;
+    }
+
     public static void checkActive() {
         remainingOrThrow();
     }
 
+    public static final class SubBudgetExceededException extends RuntimeException {
+        public SubBudgetExceededException(String message) {
+            super(message);
+        }
+    }
+
+    interface Window extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    static Window capWindow(Duration maxWindow) {
+        long windowNanos = validate(maxWindow).toNanos();
+        long now = System.nanoTime();
+        Long previous = SUB_DEADLINE_NANOS.get();
+        long deadline = previous == null ? now + windowNanos : now + Math.min(windowNanos, previous - now);
+        SUB_DEADLINE_NANOS.set(deadline);
+        return () -> {
+            if (previous == null) {
+                SUB_DEADLINE_NANOS.remove();
+            } else {
+                SUB_DEADLINE_NANOS.set(previous);
+            }
+        };
+    }
+
     public static Duration limit(Duration configured) {
         long remaining = remainingOrThrow();
+        Long subDeadline = SUB_DEADLINE_NANOS.get();
+        if (subDeadline != null) {
+            long subRemaining = subDeadline - System.nanoTime();
+            // 可选检索耗时用尽时仍允许整轮用主证据生成。
+            if (subRemaining <= 0) {
+                throw new SubBudgetExceededException("补充检索子时间窗口已耗尽");
+            }
+            remaining = Math.min(remaining, subRemaining);
+        }
         return configured.compareTo(Duration.ofNanos(remaining)) <= 0
                 ? configured : Duration.ofNanos(remaining);
     }

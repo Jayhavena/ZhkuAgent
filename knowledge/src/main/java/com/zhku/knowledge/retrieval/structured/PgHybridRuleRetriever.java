@@ -7,6 +7,8 @@ import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.VersionConflict;
 import com.zhku.knowledge.ruleagent.RuleAgentProviderCallBudget;
 import com.zhku.knowledge.ruleagent.RuleAgentRunDeadline;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -15,13 +17,16 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
@@ -316,13 +321,28 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
             RuleAgentRunDeadline.checkActive();
             LOG.warn("向量路检索失败已降级: trace_id={}, error={}",
                     request.traceId(), ex.getClass().getSimpleName());
-            // 即使词法路能继续，也要保留供应商额度拒绝的归因。
+            // 即使词法路能继续，也要保留供应商额度拒绝或超时的归因。
             String fallbackReason = RuleAgentProviderCallBudget.isExhaustion(ex)
                     ? "CALL_BUDGET_EXHAUSTED"
+                    : isTimeoutFailure(ex) ? "TIMEOUT"
                     : ex instanceof RetrieverUnavailableException ? "EMBEDDING_UNAVAILABLE" : null;
             return new VectorOutcome(false, List.of(), embeddingMs, 0L, embeddingModel,
                     embeddingPromptTokens, embeddingTotalTokens, fallbackReason);
         }
+    }
+
+    private static boolean isTimeoutFailure(Throwable failure) {
+        var visited = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        for (Throwable cause = failure; cause != null && visited.add(cause); cause = cause.getCause()) {
+            if (cause instanceof TimeoutException || cause instanceof HttpTimeoutException
+                    || cause instanceof SocketTimeoutException
+                    || cause instanceof RuleAgentRunDeadline.SubBudgetExceededException
+                    || (cause instanceof RetrieverUnavailableException
+                    && cause.getMessage() != null && cause.getMessage().contains("超时"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int queryActiveProfileDimensions() throws SQLException {

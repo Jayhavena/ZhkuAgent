@@ -1,0 +1,150 @@
+package com.zhku.knowledge.ruleagent;
+
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
+import com.zhku.knowledge.ruleagent.PassageSpanIndexer.Span;
+import com.zhku.knowledge.ruleagent.SubquestionRetrievalPlanner.SubquestionSpec;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+final class EvidenceContextPacker {
+    private static final Pattern APPLICABILITY = Pattern.compile("适用范围|适用对象|适用年级|本办法适用|本规定适用|基本条件");
+    private static final Pattern PROVISO = Pattern.compile(
+            "但|除外|除非|例外|不适用|不予|不得|禁止|免除|取消|收回|撤销|另行规定|特殊情况|有下列情形之一|下列情形|不受.*限制|不计入|按.*处理");
+
+    private static final Pattern ENUMERATED_ITEM = Pattern.compile(
+            "^\\s*(?:[（(][一二三四五六七八九十百0-9]{1,3}[）)]|[一二三四五六七八九十百0-9]{1,3}[、.．])");
+
+    record PackedEvidence(Map<String, Span> spans, boolean packingApplied, int rawEvidenceChars,
+                          int packedEvidenceChars, int droppedSpanCount, int preservedProvisoSpanCount,
+                          int estimatedPromptTokensSaved, boolean provisoBudgetOverflow) {
+    }
+
+    private record ScoredSpan(String id, int length, int score, List<Integer> subquestionScores) {
+    }
+
+    private EvidenceContextPacker() {
+    }
+
+    static PackedEvidence pack(String question, List<SubquestionSpec> subquestions, Map<String, String> conditions,
+                               Map<String, RulePassage> labeledPassages, Map<String, Span> allSpans,
+                               int maxPackedEvidenceChars, boolean enabled) {
+        List<Map.Entry<String, Span>> entries = new ArrayList<>(allSpans.entrySet());
+        int rawChars = allSpans.values().stream().mapToInt(EvidenceContextPacker::length).sum();
+        Set<String> mandatory = new HashSet<>();
+        Set<String> provisos = new HashSet<>();
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.get(i);
+            Span span = entry.getValue();
+            String text = span.text(labeledPassages.get(span.passageLabel()).content()).stripTrailing();
+            if (span.start() == 0 || APPLICABILITY.matcher(text).find()) {
+                mandatory.add(entry.getKey());
+            }
+            if (PROVISO.matcher(text).find()) {
+                provisos.add(entry.getKey());
+            }
+            // 冒号后的条目与引导语共同表达限制，漏掉条目会改变适用结论。
+            if (provisos.contains(entry.getKey()) && (text.endsWith("：") || text.endsWith(":"))) {
+                boolean previousItemEndedWithSemicolon = false;
+                for (int j = i + 1; j < entries.size(); j++) {
+                    var next = entries.get(j);
+                    Span nextSpan = next.getValue();
+                    if (!span.passageLabel().equals(nextSpan.passageLabel())) {
+                        break;
+                    }
+                    String nextText = nextSpan.text(labeledPassages.get(span.passageLabel()).content()).stripTrailing();
+                    // 多句编号条目中间可能含无编号补述句，向前看一句编号起始即可避免提前截断后续例外项。
+                    boolean nextFollowedByEnumerated = j + 1 < entries.size()
+                            && span.passageLabel().equals(entries.get(j + 1).getValue().passageLabel())
+                            && ENUMERATED_ITEM.matcher(entries.get(j + 1).getValue()
+                                    .text(labeledPassages.get(span.passageLabel()).content()).stripTrailing()).find();
+                    if (j > i + 1 && !previousItemEndedWithSemicolon
+                            && !ENUMERATED_ITEM.matcher(nextText).find() && !nextFollowedByEnumerated) {
+                        break;
+                    }
+                    provisos.add(next.getKey());
+                    previousItemEndedWithSemicolon = nextText.endsWith("；") || nextText.endsWith(";");
+                }
+            }
+        }
+        if (!enabled || rawChars <= maxPackedEvidenceChars) {
+            return new PackedEvidence(allSpans, false, rawChars, rawChars, 0, provisos.size(), 0, false);
+        }
+        mandatory.addAll(provisos);
+        // 预算冲突时保留适用条件和例外；区间与标签沿用索引结果，保证原文坐标可核验。
+        int used = mandatory.stream().mapToInt(id -> length(allSpans.get(id))).sum();
+        boolean overflow = used > maxPackedEvidenceChars;
+        if (!overflow) {
+            used = selectOptional(question, subquestions, conditions, labeledPassages, allSpans,
+                    mandatory, used, maxPackedEvidenceChars);
+        }
+        Map<String, Span> selected = new LinkedHashMap<>();
+        allSpans.forEach((id, span) -> {
+            if (mandatory.contains(id)) {
+                selected.put(id, span);
+            }
+        });
+        return new PackedEvidence(Collections.unmodifiableMap(selected), true, rawChars, used,
+                allSpans.size() - selected.size(), provisos.size(),
+                Math.max(0, (int) Math.round((rawChars - used) / 1.5)), overflow);
+    }
+
+    private static int selectOptional(String question, List<SubquestionSpec> subquestions,
+                                      Map<String, String> conditions, Map<String, RulePassage> passages,
+                                      Map<String, Span> spans, Set<String> selected, int used, int budget) {
+        List<String> queryTerms = SubquestionRetrievalPlanner.decompose(
+                question + " " + HybridSlotGapAnalyzer.toChineseConditionDescription(conditions), List.of())
+                .stream().flatMap(spec -> spec.allTerms().stream()).distinct().toList();
+        List<List<String>> academicTerms = subquestions.stream().map(spec ->
+                SubquestionRetrievalPlanner.distinctiveTerms(spec, subquestions, true)).toList();
+        List<List<String>> distinctiveTerms = subquestions.stream().map(spec ->
+                SubquestionRetrievalPlanner.distinctiveTerms(spec, subquestions, false)).toList();
+        Map<String, Integer> rankBonus = new HashMap<>();
+        int rank = passages.size();
+        for (String label : passages.keySet()) {
+            rankBonus.put(label, rank--);
+        }
+        List<ScoredSpan> scored = new ArrayList<>();
+        for (var entry : spans.entrySet()) {
+            Span span = entry.getValue();
+            String text = SubquestionRetrievalPlanner.normalize(span.text(passages.get(span.passageLabel()).content()));
+            List<Integer> scores = new ArrayList<>();
+            for (int i = 0; i < subquestions.size(); i++) {
+                scores.add(4 * SubquestionRetrievalPlanner.hits(text, academicTerms.get(i))
+                        + SubquestionRetrievalPlanner.hits(text, distinctiveTerms.get(i)));
+            }
+            int relevance = SubquestionRetrievalPlanner.hits(text, queryTerms)
+                    + scores.stream().mapToInt(Integer::intValue).sum();
+            int score = relevance == 0 ? 0 : relevance * (passages.size() + 1) + rankBonus.get(span.passageLabel());
+            scored.add(new ScoredSpan(entry.getKey(), length(span), score, scores));
+        }
+        scored.sort(Comparator.comparingInt(ScoredSpan::score).reversed());
+        for (int i = 0; i < subquestions.size(); i++) {
+            int index = i;
+            int remaining = budget - used;
+            ScoredSpan best = scored.stream().filter(s -> s.subquestionScores().get(index) > 0)
+                    .filter(s -> selected.contains(s.id()) || s.length() <= remaining)
+                    .max(Comparator.comparingInt(s -> s.subquestionScores().get(index))).orElse(null);
+            if (best != null && selected.add(best.id())) {
+                used += best.length();
+            }
+        }
+        for (ScoredSpan span : scored) {
+            if (span.length() <= budget - used && selected.add(span.id())) {
+                used += span.length();
+            }
+        }
+        return used;
+    }
+
+    private static int length(Span span) {
+        return span.end() - span.start();
+    }
+}
