@@ -1157,6 +1157,277 @@ class HybridOnlineRuleAgentPipelineTest {
         }
     }
 
+    @Test
+    void evidenceGapAndWeakClarificationCloseoutsKeepSchemaV3EnvelopeSeparateFromAuditMetadata() throws Exception {
+        RulePassage procedure = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第四十七条",
+                "第四十七条 在课程开设学期第二周内通过教务管理系统申请重修。", 0.93);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(procedure), List.of(), true, true, true, false, null),
+                5L, 12L);
+
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                if (req.userPrompt().contains("报名网址")) {
+                    // 显式缺口：无引文 claim 只能进入 unaddressed_gaps/Issue，不得进入 wire envelope 的 claims。
+                    return new ChatResponse("""
+                            {
+                              "decision":"ANSWER",
+                              "claims":[{
+                                "conclusion_type":"EVIDENCE_GAP",
+                                "applicability_condition":"",
+                                "statement":"现有片段未提供报名页面网址。",
+                                "spanIds":[]
+                              }],
+                              "unaddressed_gaps":[]
+                            }
+                            """, "stub", new TokenUsage(120, 20, 140), 60L, "stop");
+                }
+                // 无分叉句段的弱澄清：两次核验都被拒后必须收口为证据缺口，而不是让学生停在等待态。
+                return new ChatResponse("""
+                        {
+                          "decision":"NEED_CLARIFICATION",
+                          "claims":[],
+                          "unaddressed_gaps":[],
+                          "clarification":{
+                            "condition_id":"assessmentStatus",
+                            "question":"请确认您的考核状态？",
+                            "allowed_values":["正常参加考试但首次未通过","无故缺考"],
+                            "spanIds":[]
+                          }
+                        }
+                        """, "stub", new TokenUsage(110, 18, 128), 55L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "stub";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var gapTask = store.create(owner, new CreateTask("校内课程重修报名网址是什么？", UUID.randomUUID()));
+            var weakTask = store.create(owner, new CreateTask("我的专业必修课挂科了，还能补考吗？", UUID.randomUUID()));
+            drainQueue();
+
+            TaskSnapshot gap = store.snapshot(owner, gapTask.taskId());
+            assertThat(gap.schemaVersion()).isEqualTo(3);
+            assertThat(gap.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(gap.result().coverage()).isEqualTo(Coverage.NONE);
+            assertThat(gap.result().items().getFirst().claims()).isEmpty();
+            assertThat(gap.result().items().getFirst().clarification()).isEmpty();
+            assertThat(gap.result().evidence()).isEmpty();
+            assertThat(gap.result().items().getFirst().issues()).singleElement().satisfies(issue -> {
+                assertThat(issue.kind()).isEqualTo(IssueKind.DATA_GAP);
+                assertThat(issue.reasonCode()).isEqualTo(ReasonCode.REVIEWED_FACT_COVERAGE_GAP);
+                assertThat(issue.message()).contains("报名页面网址");
+            });
+            JsonNode gapDetail = JSON.readTree(store.auditEvents(gapTask.taskId()).getLast().detailJson());
+            assertThat(gapDetail.path("intercept_stage").asText()).isEqualTo("EVIDENCE_GAP_ABSTAIN");
+            assertThat(gapDetail.path("evidence_gap_count").asInt()).isEqualTo(1);
+            assertThat(gapDetail.path("conclusion_types").toString()).contains("EVIDENCE_GAP");
+            assertThat(gapDetail.path("qualification_guard_enabled").asBoolean()).isTrue();
+
+            TaskSnapshot weak = store.snapshot(owner, weakTask.taskId());
+            assertThat(weak.schemaVersion()).isEqualTo(3);
+            assertThat(weak.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(weak.result().coverage()).isEqualTo(Coverage.NONE);
+            assertThat(weak.result().items().getFirst().claims()).isEmpty();
+            assertThat(weak.result().items().getFirst().clarification()).isEmpty();
+            assertThat(weak.result().items().getFirst().issues()).singleElement().satisfies(issue -> {
+                assertThat(issue.kind()).isEqualTo(IssueKind.DATA_GAP);
+                assertThat(issue.reasonCode()).isEqualTo(ReasonCode.REVIEWED_FACT_COVERAGE_GAP);
+            });
+            List<AuditEvent> weakEvents = store.auditEvents(weakTask.taskId());
+            assertThat(weakEvents).extracting(AuditEvent::eventType)
+                    .containsExactly("TASK_CREATED", "TASK_CLAIMED", "VERIFICATION_RETRY", "TASK_COMPLETED");
+            JsonNode weakDetail = JSON.readTree(weakEvents.getLast().detailJson());
+            assertThat(weakDetail.path("intercept_stage").asText()).isEqualTo("WEAK_CLARIFICATION_TO_EVIDENCE_GAP");
+            assertThat(weakDetail.path("clarification_downgraded_to_evidence_gap").asBoolean()).isTrue();
+
+            // 审计元数据只落在 detail_json，禁止改写 schemaVersion=3 的 wire envelope 结构。
+            for (TaskSnapshot snapshot : List.of(gap, weak)) {
+                JsonNode wire = JSON.readTree(JSON.writeValueAsString(snapshot));
+                assertThat(wire.path("schemaVersion").asInt()).isEqualTo(3);
+                assertThat(wire.path("result").path("coverage").asText()).isEqualTo("NONE");
+                assertThat(wire.path("result").path("evidence")).isEmpty();
+                assertThat(wire.path("result").path("items").get(0).path("clarification")).isEmpty();
+                assertThat(wire.path("result").path("items").get(0).path("claims")).isEmpty();
+                assertThat(wire.toString())
+                        .doesNotContain("clarification_downgraded_to_evidence_gap")
+                        .doesNotContain("intercept_stage")
+                        .doesNotContain("evidence_gap_count");
+            }
+        }
+    }
+
+    @Test
+    void modelClarificationEvidenceUsesVerifiedSpanCoordinatesBeyondTheFirstTwoPassages() throws Exception {
+        // 澄清追问的 Evidence 必须来自模型实际引用并通过核验的句段；若沿用 passages.limit(2)，
+        // 会把无关的前两条候选当成追问依据发布给学生，引用坐标也会全部错位。
+        RulePassage filler = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十三条",
+                "第二十三条 学生无故不参加期末考试按旷考认定。", 0.92);
+        RulePassage secondFiller = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第二十六条",
+                "第二十六条 学生每门课程缺课累计达到三分之一者取消考试资格。", 0.90);
+        RulePassage branching = passage(
+                SRC_ACADEMIC, "student_handbook_public_elective", "2025.9.2", List.of("ALL"), "第十八条",
+                "第十八条 公共选修课成绩不合格者不安排重修。专业选修课成绩不合格者可申请重修。", 0.88);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(filler, secondFiller, branching),
+                        List.of(), true, true, true, false, null), 7L, 19L);
+
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                return new ChatResponse("""
+                        {
+                          "decision":"NEED_CLARIFICATION",
+                          "claims":[],
+                          "unaddressed_gaps":[],
+                          "clarification":{
+                            "condition_id":"courseType",
+                            "question":"请确认您咨询的是公共选修课还是专业选修课？",
+                            "allowed_values":["公共选修课","专业选修课"],
+                            "spanIds":["P3-S1","P3-S2"]
+                          }
+                        }
+                        """, "stub", new TokenUsage(120, 20, 140), 60L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "stub";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var created = store.create(owner, new CreateTask("我的成绩不理想，还能补考吗？", UUID.randomUUID()));
+            drainQueue();
+
+            TaskSnapshot waiting = store.snapshot(owner, created.taskId());
+            assertThat(waiting.taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
+            assertThat(waiting.result().items().getFirst().clarification()).singleElement()
+                    .satisfies(c -> assertThat(c.allowedValues())
+                            .containsExactly("公共选修课", "专业选修课"));
+
+            var spans = PassageSpanIndexer.index(Map.of("P3", branching));
+            assertThat(waiting.result().evidence()).satisfiesExactly(
+                    first -> {
+                        assertThat(first.chunkId()).isEqualTo(branching.chunkId());
+                        assertThat(first.quote())
+                                .isEqualTo(spans.get("P3-S1").text(branching.content()));
+                        assertThat(first.startInclusive()).isEqualTo(spans.get("P3-S1").start());
+                        assertThat(first.endExclusive()).isEqualTo(spans.get("P3-S1").end());
+                    },
+                    second -> {
+                        assertThat(second.chunkId()).isEqualTo(branching.chunkId());
+                        assertThat(second.quote())
+                                .isEqualTo(spans.get("P3-S2").text(branching.content()));
+                        assertThat(second.startInclusive()).isEqualTo(spans.get("P3-S2").start());
+                        assertThat(second.endExclusive()).isEqualTo(spans.get("P3-S2").end());
+                    });
+            // 未引用的前两条候选不得借澄清关系混入 Evidence。
+            assertThat(waiting.result().evidence()).noneMatch(
+                    evidence -> evidence.quote().contains(filler.content())
+                            || evidence.quote().contains(secondFiller.content()));
+        }
+    }
+
+    @Test
+    void terminalWeakClarificationAuditKeepsFinalRejectionCodes() throws Exception {
+        // 重试耗尽时追问会被降级为证据缺口；若审计只保留首轮违规码，复盘会误判最终拒答原因，
+        // 因此 detail_json 必须同时记录降级标记和最终轮 UNSUPPORTED_CLARIFICATION。
+        RulePassage makeup = passage(
+                SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第十六条",
+                "第十六条 缺考或补考不及格者只能重修，不能再参加补考。", 0.93);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(makeup), List.of(), true, true, true, false, null), 5L, 15L);
+
+        AtomicInteger attempts = new AtomicInteger();
+        RuleChatClient chatClient = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest req) {
+                int round = attempts.incrementAndGet();
+                if (round == 1) {
+                    // 首轮重复选项触发 INVALID_CLARIFICATION，确保降级不是由首轮错误直接决定。
+                    return new ChatResponse("""
+                            {
+                              "decision":"NEED_CLARIFICATION",
+                              "claims":[],
+                              "unaddressed_gaps":[],
+                              "clarification":{
+                                "condition_id":"courseType",
+                                "question":"请确认课程性质？",
+                                "allowed_values":["公共选修课","公共选修课"],
+                                "spanIds":["P1-S1"]
+                              }
+                            }
+                            """, "stub", new TokenUsage(100, 16, 116), 50L, "stop");
+                }
+                // 次轮选项合法但所引条文没有课程分叉，只能得到 UNSUPPORTED_CLARIFICATION。
+                return new ChatResponse("""
+                        {
+                          "decision":"NEED_CLARIFICATION",
+                          "claims":[],
+                          "unaddressed_gaps":[],
+                          "clarification":{
+                            "condition_id":"courseType",
+                            "question":"请确认课程性质？",
+                            "allowed_values":["公共选修课","必修课"],
+                            "spanIds":["P1-S1"]
+                          }
+                        }
+                        """, "stub", new TokenUsage(105, 17, 122), 52L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "stub";
+            }
+        };
+
+        var factory = new HybridOnlineRuleAgentFactory(
+                retriever, chatClient, HybridOnlinePipelineConfig.defaults(),
+                "qwen3.7-text-embedding-flash", "qwen3.7-text-rerank");
+
+        try (var store = new RuleAgentTaskStore(
+                executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var created = store.create(owner, new CreateTask("我的成绩不理想，还能补考吗？", UUID.randomUUID()));
+            drainQueue();
+
+            assertThat(attempts.get()).isEqualTo(2);
+            TaskSnapshot snapshot = store.snapshot(owner, created.taskId());
+            assertThat(snapshot.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(snapshot.result().coverage()).isEqualTo(Coverage.NONE);
+            assertThat(snapshot.result().items().getFirst().clarification()).isEmpty();
+
+            JsonNode detail = JSON.readTree(store.auditEvents(created.taskId()).getLast().detailJson());
+            assertThat(detail.path("intercept_stage").asText())
+                    .isEqualTo("WEAK_CLARIFICATION_TO_EVIDENCE_GAP");
+            assertThat(detail.path("clarification_downgraded_to_evidence_gap").asBoolean()).isTrue();
+            List<String> finalCodes = new ArrayList<>();
+            detail.path("clarification_downgrade_violation_codes").forEach(node -> finalCodes.add(node.asText()));
+            // 只记录末轮违规码，避免把首轮 INVALID_CLARIFICATION 误当成最终拒答原因。
+            assertThat(finalCodes).containsExactly("UNSUPPORTED_CLARIFICATION");
+        }
+    }
+
     private void drainQueue() {
         Runnable job;
         while ((job = executorQueue.poll()) != null) {

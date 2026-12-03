@@ -8,12 +8,15 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * 第一层：毫秒级确定性引用忠实度核验器（非 LLM 自检）。
@@ -43,6 +46,10 @@ public final class DeterministicCitationVerifier {
         NEED_CLARIFICATION
     }
 
+    public enum ConclusionType {
+        ELIGIBILITY_AFFIRM, ELIGIBILITY_DENY, PROCESS_GUIDE, EVIDENCE_GAP
+    }
+
     public enum ViolationCode {
         INVALID_JSON,
         INVALID_DECISION,
@@ -58,7 +65,11 @@ public final class DeterministicCitationVerifier {
         CROSS_COHORT_PASSAGE,
         CLAIM_COHORT_CONTAMINATION,
         UNGROUNDED_CLAUSE_REFERENCE,
-        INVALID_CLARIFICATION
+        INVALID_CLARIFICATION,
+        INVALID_CONCLUSION_TYPE,
+        MISSING_APPLICABILITY_CONDITION,
+        UNSUPPORTED_ELIGIBILITY_CONCLUSION,
+        UNSUPPORTED_CLARIFICATION
     }
 
     public record RawCitation(String passageId, String clauseNo, String quote, Integer sourceStart) {
@@ -67,10 +78,18 @@ public final class DeterministicCitationVerifier {
         }
     }
 
-    public record RawClaim(String statement, List<RawCitation> citations) {
+    public record RawClaim(String statement, List<RawCitation> citations, ConclusionType conclusionType,
+                           String applicabilityCondition, boolean hasExplicitConclusionType) {
+        public RawClaim(String statement, List<RawCitation> citations) {
+            this(statement, citations, null, "", false);
+        }
     }
 
-    public record ParsedClarification(String conditionId, String question, List<String> allowedValues) {
+    public record ParsedClarification(String conditionId, String question, List<String> allowedValues,
+                                      List<String> spanIds) {
+        public ParsedClarification(String conditionId, String question, List<String> allowedValues) {
+            this(conditionId, question, allowedValues, List.of());
+        }
     }
 
     public record ParsedModelOutput(
@@ -91,7 +110,11 @@ public final class DeterministicCitationVerifier {
     ) {
     }
 
-    public record VerifiedClaim(String statement, List<VerifiedCitation> citations) {
+    public record VerifiedClaim(String statement, List<VerifiedCitation> citations, ConclusionType conclusionType,
+                                String applicabilityCondition) {
+        public VerifiedClaim(String statement, List<VerifiedCitation> citations) {
+            this(statement, citations, null, "");
+        }
     }
 
     public record Violation(ViolationCode code, String detail) {
@@ -124,9 +147,24 @@ public final class DeterministicCitationVerifier {
             for (int i = 0; i < violations.size(); i++) {
                 Violation v = violations.get(i);
                 sb.append(i + 1).append(". [").append(v.code().name()).append("] ").append(v.detail()).append('\n');
+                if (spanMode) {
+                    sb.append(switch (v.code()) {
+                        case INVALID_CONCLUSION_TYPE, MISSING_APPLICABILITY_CONDITION, UNSUPPORTED_ELIGIBILITY_CONCLUSION ->
+                                "【强制重写要求】严禁对已被拒绝的 claim 保留或微调无依据的资格断言！"
+                                + "若所给句段未针对题中考核阶段（如首次考核不及格、被取消考核资格）与动作明示允许或禁止，"
+                                + "必须彻底删除该 ELIGIBILITY 主张（或改为 conclusion_type=\"EVIDENCE_GAP\"、spanIds=[]），"
+                                + "将其缺失说明写入 unaddressed_gaps，并保留有原文句段支撑的 PROCESS_GUIDE（办理时间、系统、跟读年级、审批流程）。\n";
+                        case INVALID_JSON ->
+                                "请合并同类子项、精简陈述并控制总输出长度，确保输出完整闭合的合法 JSON 对象。\n";
+                        case UNSUPPORTED_CLARIFICATION, INVALID_CLARIFICATION ->
+                                "不得追问已声明的条件。只有引用直接支撑真实分叉时才追问，"
+                                + "否则直接给出有据的 PROCESS_GUIDE，缺口用 EVIDENCE_GAP 或 unaddressed_gaps 表述，整问无据则 ABSTAIN。\n";
+                        default -> "";
+                    });
+                }
             }
             if (spanMode) {
-                sb.append("每条结论必须用 spanIds 选择原文正文标出的句段 ID，禁止输出旧 citations 字段。");
+                sb.append("发布的规则结论必须用 spanIds 选择原文句段 ID，禁止输出旧 citations 字段。");
             } else {
                 sb.append("请确保每个引用的 passage_id 存在于 P1..Pn 中、clause_no 与片段一致、quote 为片段中不少于 8 个字的连续原句。");
             }
@@ -149,23 +187,33 @@ public final class DeterministicCitationVerifier {
             Map<String, RulePassage> passagesByLabel,
             String declaredCohort
     ) {
-        return verify(rawModelJson, passagesByLabel, null, declaredCohort);
+        return verify(rawModelJson, passagesByLabel, null, declaredCohort, false, null, Map.of());
     }
 
-    static VerificationResult verifyWithSpans(
+    public static VerificationResult verifyWithSpans(
             String rawModelJson,
             Map<String, RulePassage> passagesByLabel,
             Map<String, PassageSpanIndexer.Span> spans,
             String declaredCohort
     ) {
-        return verify(rawModelJson, passagesByLabel, Objects.requireNonNull(spans), declaredCohort);
+        return verifyWithSpans(rawModelJson, passagesByLabel, spans, declaredCohort, false, null, Map.of());
+    }
+
+    public static VerificationResult verifyWithSpans(
+            String rawModelJson, Map<String, RulePassage> passagesByLabel,
+            Map<String, PassageSpanIndexer.Span> spans, String declaredCohort,
+            boolean enforceQualificationPublishing, String userQuestion, Map<String, String> declaredConditions
+    ) {
+        return verify(rawModelJson, passagesByLabel, Objects.requireNonNull(spans), declaredCohort,
+                enforceQualificationPublishing, userQuestion, declaredConditions);
     }
 
     private static VerificationResult verify(
             String rawModelJson,
             Map<String, RulePassage> passagesByLabel,
             Map<String, PassageSpanIndexer.Span> spans,
-            String declaredCohort
+            String declaredCohort, boolean enforceQualificationPublishing,
+            String userQuestion, Map<String, String> declaredConditions
     ) {
         long startedNs = System.nanoTime();
         Objects.requireNonNull(passagesByLabel, "passagesByLabel 不能为空");
@@ -173,7 +221,7 @@ public final class DeterministicCitationVerifier {
 
         ParsedModelOutput parsed;
         try {
-            parsed = parseModelOutput(rawModelJson, passagesByLabel, spans, violations);
+            parsed = parseModelOutput(rawModelJson, passagesByLabel, spans, enforceQualificationPublishing, violations);
         } catch (IllegalArgumentException invalid) {
             violations.add(new Violation(ViolationCode.INVALID_JSON, invalid.getMessage()));
             return finish(false, null, List.of(), violations, startedNs);
@@ -181,6 +229,17 @@ public final class DeterministicCitationVerifier {
 
         if (!violations.isEmpty()) {
             return finish(false, parsed, List.of(), violations, startedNs);
+        }
+
+        if (enforceQualificationPublishing) {
+            for (String gap : parsed.unaddressedGaps()) {
+                if (containsGapEligibility(gap)) {
+                    violations.add(new Violation(ViolationCode.INVALID_CONCLUSION_TYPE, "未覆盖缺口包含资格决定"));
+                    }
+            }
+            if (!violations.isEmpty()) {
+                return finish(false, parsed, List.of(), violations, startedNs);
+            }
         }
 
         if (parsed.decision() == DecisionKind.ABSTAIN) {
@@ -196,7 +255,15 @@ public final class DeterministicCitationVerifier {
                         "NEED_CLARIFICATION 必须包含有效的 condition_id、question 及至少 2 个 allowed_values"));
                 return finish(false, parsed, List.of(), violations, startedNs);
             }
-            return finish(true, parsed, List.of(), List.of(), startedNs);
+            if (enforceQualificationPublishing) {
+                if (c.question().length() > 2048 || c.allowedValues().stream().anyMatch(value -> value.length() > 128)
+                        || new LinkedHashSet<>(c.allowedValues()).size() != c.allowedValues().size()) {
+                    violations.add(new Violation(ViolationCode.INVALID_CLARIFICATION, "澄清问题或选项不符合发布约束"));
+                    return finish(false, parsed, List.of(), violations, startedNs);
+                }
+                verifyClarification(c, passagesByLabel, spans, declaredCohort, declaredConditions, violations);
+            }
+            return finish(violations.isEmpty(), parsed, List.of(), violations, startedNs);
         }
 
         // decision == ANSWER：必须经过全量引用白名单、逐字对齐、年级约束与条款号归因校验。
@@ -213,9 +280,18 @@ public final class DeterministicCitationVerifier {
                 violations.add(new Violation(ViolationCode.EMPTY_CLAIM_STATEMENT, claimTag + " 结论 statement 不能为空"));
                 continue;
             }
+            boolean evidenceGap = rawClaim.conclusionType() == ConclusionType.EVIDENCE_GAP;
+            if (enforceQualificationPublishing && evidenceGap) {
+                verifyEvidenceGapLabel(rawClaim, claimTag, violations);
+            }
             if (rawClaim.citations().isEmpty()) {
+                // 仅显式声明的缺口可免引文，避免旧格式的无引文结论绕过发布核验。
+                if (evidenceGap) {
+                    verifiedClaims.add(new VerifiedClaim(rawClaim.statement().strip(), List.of(),
+                            rawClaim.conclusionType(), rawClaim.applicabilityCondition()));
+                    continue;
+                }
                 violations.add(new Violation(ViolationCode.MISSING_CITATIONS, claimTag + " 至少需要一条原文引用"));
-                continue;
             }
 
             List<VerifiedCitation> verifiedCitations = new ArrayList<>();
@@ -249,9 +325,7 @@ public final class DeterministicCitationVerifier {
                 }
 
                 // 2) 年级适用白名单校验
-                if (declaredCohort != null && !declaredCohort.isBlank()
-                        && !passage.applicableCohorts().contains("ALL")
-                        && !passage.applicableCohorts().contains(declaredCohort)) {
+                if (!isCohortCompatible(passage, declaredCohort)) {
                     violations.add(new Violation(
                             ViolationCode.CROSS_COHORT_PASSAGE,
                             claimTag + " 禁止在声明年级=" + declaredCohort + " 时引用适用年级="
@@ -294,6 +368,11 @@ public final class DeterministicCitationVerifier {
                         label, passage, matched.startInclusive(), matched.endExclusive(), matched.verbatimQuote()));
             }
 
+            // 即使引文全部核验失败，也要识别流程标签下无依据的资格决定。
+            if (enforceQualificationPublishing
+                    && (rawClaim.conclusionType() == ConclusionType.PROCESS_GUIDE || !verifiedCitations.isEmpty())) {
+                verifyEligibility(rawClaim, verifiedCitations, userQuestion, declaredConditions, claimTag, violations);
+            }
             if (!verifiedCitations.isEmpty()) {
                 // 4) 声明年级跨年级文本污染检查：禁止在结论中夹带未经所引原文支撑的其他年级要求
                 if (declaredCohort != null && !declaredCohort.isBlank()) {
@@ -337,12 +416,548 @@ public final class DeterministicCitationVerifier {
                     }
                 }
 
-                verifiedClaims.add(new VerifiedClaim(rawClaim.statement().strip(), List.copyOf(verifiedCitations)));
+                verifiedClaims.add(new VerifiedClaim(rawClaim.statement().strip(), List.copyOf(verifiedCitations),
+                        rawClaim.conclusionType(), rawClaim.applicabilityCondition()));
             }
         }
 
         boolean passed = violations.isEmpty() && !verifiedClaims.isEmpty();
         return finish(passed, parsed, passed ? List.copyOf(verifiedClaims) : List.of(), violations, startedNs);
+    }
+
+    private static final String ACTIONS =
+            "补考|缓考|重修|免修|结业换证|学位授予|授予学位|转专业|休学|复学|退学|毕业|授位|评优";
+    private static final Pattern ACTION = Pattern.compile(ACTIONS);
+    private static final String ELIGIBILITY_MODIFIERS =
+            "(?:再次|再|重新|继续|直接|报名|参加|补办|办理|进行|组织|安排|申请|正常|期初|免费|提前|按规定|自行|该课程的?)*+";
+    // “只能重修”可与后续补考禁则共用考核前提，不能把其中的“能重修”单独识别为资格分支。
+    private static final Pattern ELIGIBILITY = Pattern.compile(
+            "取消(?:其|该|的)?[^，。；！？]{0,6}?(?<cancelled>" + ACTIONS + ")资格"
+                    + "|(?<deny>(?<!能)不(?:得|能|可(?:以)?|予|组织|安排|办理|允许|授予)|禁止|取消)"
+                    + ELIGIBILITY_MODIFIERS
+                    + "(?<denied>" + ACTIONS + "|学位)"
+                    + "|(?<affirm>允许|准予|可以|可|能够|(?<!不)能(?!(?<=只能)重修))"
+                    + ELIGIBILITY_MODIFIERS + "(?<allowed>" + ACTIONS + "|另选)"
+                    + "|申请(?<required>转专业)(?:须|必须|应当|需|的(?:学生|人员)?必须(?:为|同时符合|满足))"
+                    + "|支持[^，。；！？]{0,16}?(?<supported>转专业|转入)"
+                    + "|(?<qualification>(?:不具备|具备)[^，。；！？]{0,24}资格)");
+
+    private static final Pattern ASSERTION_CUE = Pattern.compile(
+            ELIGIBILITY.pattern() + "|(?<onlyRetake>(?<!不能)只能重修)");
+    private static final Pattern ENUMERATED_ITEM = Pattern.compile(
+            "(?:[（(][一二三四五六七八九十0-9]{1,3}[）)]|[一二三四五六七八九十0-9]{1,3}[、.])");
+    private static final Pattern STEM_END = Pattern.compile(ENUMERATED_ITEM.pattern() + "|[\\r\\n]");
+
+    // 括注排除的情形不能作为正向考核前提；保留“未办理缓考”等缺考判据。
+    private static final Pattern NEGATED_STAGE = Pattern.compile(
+            "无(?:无故)?(?:旷课[、及和])?(?:旷课|旷考|缺考|违法违纪|违纪|处分)"
+                    + "|未(?:违法违纪|违纪|作弊)"
+                    + "|(?:非|不是|不属于|不包括|排除)[^，,。；;！？!?（）()\\r\\n]{1,28}");
+    private static final Pattern FAILURE = Pattern.compile("成绩不合格|考核不合格|未获得学分");
+    private static final Pattern APPROVAL_STEP = Pattern.compile("经[^。；！？]{0,80}(?:核准|审批|同意)[^。；！？]{0,24}方$");
+    private static final Set<Stage> FAILURE_STAGES = Set.of(Stage.MAKEUP_FAIL, Stage.FIRST_FAIL, Stage.ABSENT, Stage.DEFERRED);
+
+    private enum Stage {
+        FIRST_FAIL("首次(?:考核|考试)?(?:不及格|不合格|未通过)|首次|第一次(?:没(?:考)?过|挂科)|初考|(?:正考|期末考试|正常考核)(?:不及格|不合格|未通过)"),
+        ABSENT("缺考|旷考|无故(?:未参加|不参加)|未(?:在规定时间内)?办理缓考"),
+        MAKEUP_FAIL("补考(?:仍|再次)?(?:不及格|不合格|没过|未通过)"),
+        DISQUALIFIED("取消[^，。；！？]{0,12}(?:考核|考试)资格|被取消[^，。；！？]{0,16}资格"),
+        DEFERRED("缓考"),
+        VIOLATION("违纪|作弊");
+
+        private final Pattern pattern;
+
+        Stage(String expression) {
+            this.pattern = Pattern.compile(expression);
+        }
+    }
+
+    private enum CourseType {
+        PUBLIC("公共选修|公选"),
+        PROFESSIONAL("专业选修|专选"),
+        REQUIRED("必修");
+
+        private final Pattern pattern;
+
+        CourseType(String expression) {
+            this.pattern = Pattern.compile(expression);
+        }
+    }
+
+    private static final Pattern EXCEPTION = Pattern.compile("但([^。；！？]{1,100}?)除外");
+    private static final Pattern COHORT_BRANCH = Pattern.compile("(?<![0-9])[12][0-9]{3}(?:级)?(?![0-9])|低年级|高年级|[大第]?[一二三四五]年级|大[一二三四五]");
+    private static final Pattern EDUCATION_LEVEL = Pattern.compile("专升本|本科|研究生");
+
+    private enum NegativePrerequisite {
+        NO_VIOLATION("无(?:违法违纪|违纪|学术不端|作弊)|未(?:违法违纪|违纪|作弊)"
+                + "|无(?:无故)?(?:旷课|旷考|缺考)[、及和旷课考缺\\s]*(?:违法违纪|违纪|学术不端)"),
+        NO_DISCIPLINARY_SANCTION("未(?:曾)?受(?:过)?(?:任何|纪律)?处分|无(?:任何|纪律)?处分"),
+        NO_TRUANCY("无(?:无故)?(?:旷课|旷考|缺考)|未(?:旷课|旷考|缺考)");
+
+        private final Pattern pattern;
+
+        NegativePrerequisite(String expression) {
+            this.pattern = Pattern.compile(expression);
+        }
+    }
+
+    private static Set<NegativePrerequisite> negativePrerequisitesIn(String text) {
+        Set<NegativePrerequisite> prerequisites = new LinkedHashSet<>();
+        for (NegativePrerequisite prerequisite : NegativePrerequisite.values()) {
+            if (prerequisite.pattern.matcher(text).find()) {
+                prerequisites.add(prerequisite);
+            }
+        }
+        return prerequisites;
+    }
+
+    private record EligibilityAssertion(String action, boolean denial, Set<Stage> stages, Set<CourseType> courses,
+                                        boolean generalRetakeFailure, boolean procedural,
+                                        Set<NegativePrerequisite> prerequisites) {
+    }
+
+    private static Set<Stage> stagesIn(String text) {
+        Set<Stage> stages = new LinkedHashSet<>();
+        if (text == null) {
+            return stages;
+        }
+        text = NEGATED_STAGE.matcher(text).replaceAll("");
+        for (Stage stage : Stage.values()) {
+            String source = stage == Stage.DEFERRED
+                    ? Stage.ABSENT.pattern.matcher(text).replaceAll("") : text;
+            if (stage.pattern.matcher(source).find()) {
+                stages.add(stage);
+            }
+        }
+        return stages;
+    }
+
+    private static Set<CourseType> coursesIn(String text) {
+        Set<CourseType> courses = new LinkedHashSet<>();
+        for (CourseType course : CourseType.values()) {
+            if (course.pattern.matcher(text).find()) {
+                courses.add(course);
+            }
+        }
+        return courses;
+    }
+
+    private static List<EligibilityAssertion> assertionsIn(String text) {
+        List<EligibilityAssertion> assertions = new ArrayList<>();
+        for (String sentence : text.split("[。；！？;!?\\r\\n]")) {
+            Matcher matcher = ASSERTION_CUE.matcher(sentence);
+            int lastBranchEnd = 0;
+            while (matcher.find()) {
+                // 同句的课程类别可延续，前一个动作的考核阶段不能带入后一个动作。
+                String premise = sentence.substring(0, matcher.start());
+                String clauseSlice = sentence.substring(lastBranchEnd, matcher.start());
+                int branchStart = Math.max(clauseSlice.lastIndexOf('，'), clauseSlice.lastIndexOf(','));
+                Set<Stage> branchStages = stagesIn(clauseSlice.substring(branchStart + 1));
+                Set<Stage> stages = branchStages.isEmpty() ? stagesIn(clauseSlice) : branchStages;
+                Set<CourseType> courses = coursesIn(clauseSlice);
+                if (courses.isEmpty()) {
+                    courses = coursesIn(premise);
+                }
+                if (matcher.group("onlyRetake") != null) {
+                    // 重修路径与随后的补考禁则共用考核前提，保留分支边界供禁则读取。
+                    assertions.add(new EligibilityAssertion("重修", false, stages, courses, false, true,
+                            negativePrerequisitesIn(clauseSlice)));
+                    continue;
+                }
+                lastBranchEnd = matcher.end();
+                String action = matcher.group("allowed");
+                boolean denial = matcher.group("deny") != null || matcher.group("cancelled") != null;
+                String qualification = matcher.group("qualification");
+                if (denial) {
+                    action = matcher.group("cancelled") != null ? matcher.group("cancelled") : matcher.group("denied");
+                } else if (qualification != null) {
+                    Matcher qualifiedAction = ACTION.matcher(qualification);
+                    action = qualifiedAction.find() ? qualifiedAction.group() : "";
+                    denial = qualification.startsWith("不具备");
+                } else if (matcher.group("required") != null) {
+                    action = matcher.group("required");
+                } else if (matcher.group("supported") != null) {
+                    action = "转专业";
+                }
+                action = normalizeAction(action);
+                boolean retake = "重修".equals(action);
+                // “不安排重修”是资格禁则；只有正向重修路径可以作为流程附项。
+                boolean procedural = !denial && qualification == null
+                        && ((retake && matcher.group().contains("申请") && !matcher.group().contains("报名"))
+                        || "另选".equals(action)
+                        || (("复学".equals(action) || "休学".equals(action))
+                                && APPROVAL_STEP.matcher(clauseSlice).find()));
+                assertions.add(new EligibilityAssertion(action, denial, stages, courses,
+                        retake && stages.isEmpty() && FAILURE.matcher(clauseSlice).find(), procedural,
+                        negativePrerequisitesIn(clauseSlice)));
+            }
+        }
+        return assertions;
+    }
+
+    private static String normalizeAction(String action) {
+        return "学位".equals(action) || "授予学位".equals(action) || "授位".equals(action) ? "学位授予" : action;
+    }
+
+    private static void verifyEvidenceGapLabel(RawClaim claim, String tag, List<Violation> violations) {
+        if (containsGapEligibility(claim.statement())) {
+            violations.add(new Violation(ViolationCode.INVALID_CONCLUSION_TYPE, tag + " 的缺口包含资格决定"));
+        }
+    }
+
+    private static boolean containsGapEligibility(String gap) {
+        // 只屏蔽带出处的转述和缺口问句，括号里的独立资格断言仍须检查。
+        String sourceReport = "(?:虽)?P[0-9]+(?:-S[0-9]+)?(?:仅|只|虽)?(?:规定|提及|写明|说明)"
+                + "[^，,。；;！？!?（）()\\r\\n]{0,40}";
+        String statement = gap.replaceAll(sourceReport + "(?=[，,](?:但)?未)", "")
+                .replaceAll("[（(]" + sourceReport + "[）)]", "")
+                .replaceAll("(?:是否|能否|能不能)(?:允许|准予|可以|可|能够|能)?"
+                        + ELIGIBILITY_MODIFIERS + "(?:" + ACTIONS + "|另选)", "待确认");
+        return statement.contains("只能重修") || !assertionsIn(statement).isEmpty();
+    }
+
+    private static String extractEvidenceQuoteWithStem(VerifiedCitation citation) {
+        String quote = citation.verbatimQuote();
+        if (!ENUMERATED_ITEM.matcher(quote.stripLeading()).lookingAt() || citation.startInclusive() == 0) {
+            return quote;
+        }
+        String beforeQuote = citation.passage().content().substring(0, citation.startInclusive());
+        Matcher end = STEM_END.matcher(beforeQuote);
+        String header = (end.find() ? beforeQuote.substring(0, end.start()) : beforeQuote).strip();
+        // 总起句仅用于解释同段子项，已核验的原文及其坐标仍用于引用展示。
+        if (!header.isEmpty() && header.length() <= 120 && ELIGIBILITY.matcher(header).find()) {
+            return header + "：" + quote.stripLeading();
+        }
+        return quote;
+    }
+
+    private static void verifyEligibility(RawClaim claim, List<VerifiedCitation> citations, String userQuestion,
+                                          Map<String, String> conditions, String tag, List<Violation> violations) {
+        boolean explicit = claim.conclusionType() == ConclusionType.ELIGIBILITY_AFFIRM
+                || claim.conclusionType() == ConclusionType.ELIGIBILITY_DENY;
+        boolean processGuide = claim.conclusionType() == ConclusionType.PROCESS_GUIDE;
+        if (!explicit && !processGuide && claim.hasExplicitConclusionType()) {
+            return;
+        }
+        List<EligibilityAssertion> targets = assertionsIn(claim.statement());
+        if (processGuide) {
+            targets = targets.stream().filter(assertion -> !assertion.procedural()).toList();
+        }
+        if (!explicit && targets.isEmpty()) {
+            return;
+        }
+        List<String> quotes = citations.stream().map(DeterministicCitationVerifier::extractEvidenceQuoteWithStem).toList();
+        String condition = claim.applicabilityCondition();
+        boolean denies = claim.conclusionType() == ConclusionType.ELIGIBILITY_DENY;
+        // 否定标签必须有实际禁则，避免流程建议或回退推断被当作资格否定。
+        if (denies && targets.stream().noneMatch(target -> !target.procedural() && target.denial())) {
+            violations.add(new Violation(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION,
+                    tag + " 缺少明确的资格否定"));
+            return;
+        }
+        // 仅陈述考核状态的旧输出可继续校验动作回退，正文没有据此宣布资格。
+        String statementWithoutEnding = claim.statement().strip().replaceFirst("[。！？.!?]+$", "");
+        boolean statusOnly = targets.isEmpty() && Stage.FIRST_FAIL.pattern.matcher(statementWithoutEnding).matches();
+        if (targets.isEmpty()) {
+            String action = ACTION.matcher(claim.statement()).results().map(MatchResult::group).findFirst()
+                    .or(() -> ACTION.matcher(condition).results().map(MatchResult::group).findFirst())
+                    .map(DeterministicCitationVerifier::normalizeAction).orElse("");
+            // 问句含多个不同动作时不推断结论指向，避免将一项条件套用到另一项动作。
+            if (action.isEmpty() && userQuestion != null) {
+                List<String> questionActions = ACTION.matcher(userQuestion).results().map(MatchResult::group)
+                        .map(DeterministicCitationVerifier::normalizeAction).distinct().toList();
+                if (questionActions.size() == 1) {
+                    action = questionActions.getFirst();
+                }
+            }
+            targets.add(new EligibilityAssertion(action, denies,
+                    stagesIn(claim.statement()), coursesIn(claim.statement()), false, false,
+                    negativePrerequisitesIn(claim.statement())));
+        }
+        List<EligibilityAssertion> evidence = quotes.stream().flatMap(quote -> assertionsIn(quote).stream()).toList();
+        String quotedText = String.join("。", quotes);
+        if (explicit && targets.stream().anyMatch(target -> !groundedConditionForTarget(
+                condition, quotedText, target, evidence))) {
+            violations.add(new Violation(ViolationCode.MISSING_APPLICABILITY_CONDITION,
+                    tag + " 缺少引文支撑的适用前提"));
+        }
+        for (EligibilityAssertion target : targets) {
+            Set<Stage> targetStages = new LinkedHashSet<>(target.stages());
+            targetStages.addAll(stagesIn(condition));
+            // 发布时声明条件会进入 when，内部适用前提不能覆盖未在正文明确限定的声明。
+            if (target.stages().isEmpty()) {
+                targetStages.addAll(normalizedStages(conditions.getOrDefault("assessmentStatus", "")));
+                if (targetStages.isEmpty()) {
+                    targetStages.addAll(stagesIn(userQuestion));
+                }
+            }
+            if ("缓考".equals(target.action())) {
+                targetStages.remove(Stage.DEFERRED);
+            }
+            Set<CourseType> targetCourses = new LinkedHashSet<>();
+            if (courseSensitive(target.action())) {
+                targetCourses.addAll(target.courses());
+                targetCourses.addAll(coursesIn(condition));
+                if (target.courses().isEmpty()) {
+                    targetCourses.addAll(normalizedCourses(conditions.getOrDefault("courseType", "")));
+                }
+            }
+
+            // 禁止把缺考或补考不及格的禁则代入首次不及格、取消资格等相互独立的情形。
+            // 资格依据必须是同一动作的明示决定，单有重修申请窗口或渠道不能外推资格。
+            // 禁则可附带处理路径，每项路径仍必须有对应引文。
+            boolean supported = (!explicit || target.denial() == denies || (denies && target.procedural()))
+                    && (evidence.stream().anyMatch(rule -> supports(rule, target, targetStages, targetCourses)
+                            && (statusOnly || target.prerequisites().containsAll(rule.prerequisites())))
+                            && (!target.denial() || preservesExceptions(quotes, target, claim.statement()))
+                            || (!target.denial() && matchesException(quotes, target, targetStages, targetCourses, condition)));
+            if (!supported) {
+                violations.add(processGuide
+                        ? new Violation(ViolationCode.INVALID_CONCLUSION_TYPE,
+                                tag + " 的流程包含未获引文直接支撑的资格决定")
+                        : new Violation(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION,
+                                tag + " 缺少动作、结论方向和适用情形相符的资格条款"));
+                return;
+            }
+        }
+    }
+
+    private static boolean supports(EligibilityAssertion rule, EligibilityAssertion target,
+                                    Set<Stage> targetStages, Set<CourseType> targetCourses) {
+        return rule.action().equals(target.action()) && rule.denial() == target.denial()
+                && (rule.stages().isEmpty()
+                        ? !"重修".equals(rule.action()) || targetStages.isEmpty()
+                                || (rule.generalRetakeFailure() && FAILURE_STAGES.containsAll(targetStages))
+                        : !targetStages.isEmpty() && rule.stages().containsAll(targetStages))
+                && (!courseSensitive(rule.action()) || rule.courses().isEmpty()
+                        || (!targetCourses.isEmpty() && rule.courses().containsAll(targetCourses)));
+    }
+
+    private static boolean courseSensitive(String action) {
+        return switch (action) {
+            case "补考", "重修", "缓考", "免修" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean groundedConditionForTarget(String condition, String evidence, EligibilityAssertion target,
+                                                      List<EligibilityAssertion> rules) {
+        Set<Stage> conditionStages = stagesIn(condition);
+        boolean courseSensitive = courseSensitive(target.action());
+        Set<CourseType> conditionCourses = courseSensitive ? coursesIn(condition) : Set.of();
+        Set<CourseType> evidenceCourses = courseSensitive ? coursesIn(evidence) : Set.of();
+        // 只有同动作、同方向的无阶段重修条款能用通用成绩条件覆盖具体考核情形。
+        if (!conditionStages.isEmpty() && FAILURE_STAGES.containsAll(conditionStages)
+                && rules.stream().anyMatch(rule -> rule.generalRetakeFailure()
+                        && supports(rule, target, conditionStages, conditionCourses))) {
+            return groundedCondition(condition, evidence, conditionStages, evidenceCourses);
+        }
+        return groundedCondition(condition, evidence, stagesIn(evidence), evidenceCourses);
+    }
+
+    private static boolean matchesException(List<String> quotes, EligibilityAssertion target,
+                                            Set<Stage> targetStages, Set<CourseType> targetCourses,
+                                            String condition) {
+        for (String quote : quotes) {
+            Matcher exception = EXCEPTION.matcher(quote);
+            while (exception.find()) {
+                String premise = exception.group(1);
+                if (!condition.isBlank() && groundedCondition(condition, premise)
+                        && stagesIn(premise).containsAll(targetStages) && coursesIn(premise).containsAll(targetCourses)
+                        && target.prerequisites().containsAll(negativePrerequisitesIn(premise))
+                        && exceptionFollowsDenial(quote, exception.start(), target)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean exceptionFollowsDenial(String quote, int exceptionStart, EligibilityAssertion target) {
+        // 但书只修饰紧邻的禁则，不能借用前文其他动作的禁止表述。
+        int end = exceptionStart;
+        while (end > 0 && Character.isWhitespace(quote.charAt(end - 1))) {
+            end--;
+        }
+        if (end > 0 && "。！？；，、：:;!?,".indexOf(quote.charAt(end - 1)) >= 0) {
+            end--;
+        }
+        int start = end;
+        while (start > 0 && "。！？；;!?\r\n".indexOf(quote.charAt(start - 1)) < 0) {
+            start--;
+        }
+        return assertionsIn(quote.substring(start, end)).stream()
+                .anyMatch(rule -> rule.denial() && rule.action().equals(target.action()));
+    }
+
+    private static boolean preservesExceptions(List<String> quotes, EligibilityAssertion target, String statement) {
+        for (String quote : quotes) {
+            Matcher exception = EXCEPTION.matcher(quote);
+            while (exception.find()) {
+                if (!exceptionFollowsDenial(quote, exception.start(), target)) {
+                    continue;
+                }
+                // 只复述“除外”仍会抹掉例外对象，正文必须保留可识别的具体前提。
+                String premise = exception.group(1)
+                        .replaceAll("情况|情形|条件|规定|相关|人员|学生|除外|[经已的者且或及与和]", " ");
+                boolean preserved = statement.matches("(?s).*(?:除|但|未经|非).*")
+                        && Pattern.compile("[\\p{L}\\p{N}]{2}")
+                                .matcher(premise).results().map(MatchResult::group).anyMatch(statement::contains);
+                if (!preserved) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static Set<Stage> normalizedStages(String text) {
+        Set<Stage> stages = stagesIn(text);
+        for (Stage stage : Stage.values()) {
+            if (stage.name().equals(text) || (stage == Stage.VIOLATION && "DISCIPLINARY_VIOLATION".equals(text))) {
+                stages.add(stage);
+            }
+        }
+        return stages;
+    }
+
+    private static Set<CourseType> normalizedCourses(String text) {
+        Set<CourseType> courses = coursesIn(text);
+        for (CourseType course : CourseType.values()) {
+            if (course.name().equals(text)) {
+                courses.add(course);
+            }
+        }
+        return courses;
+    }
+
+    private static boolean groundedCondition(String condition, String evidence) {
+        return groundedCondition(condition, evidence, stagesIn(evidence), coursesIn(evidence));
+    }
+
+    private static boolean groundedCondition(String condition, String evidence,
+                                             Set<Stage> evStages, Set<CourseType> evCourses) {
+        if (condition == null || condition.isBlank()) {
+            return false;
+        }
+        Set<Stage> stages = stagesIn(condition);
+        if (!stages.isEmpty() && !evStages.isEmpty() && !evStages.containsAll(stages)) {
+            return false;
+        }
+        Set<CourseType> courses = coursesIn(condition);
+        if (!courses.isEmpty() && !evCourses.isEmpty() && !evCourses.containsAll(courses)) {
+            return false;
+        }
+        // 标准考核与课程别名及通用限定词不强求逐字一致，但数字/年级及纯非标准条件必须可在所引正文中找到依据。
+        String remaining = NEGATED_STAGE.matcher(condition).replaceAll(" ");
+        for (Stage stage : Stage.values()) {
+            remaining = stage.pattern.matcher(remaining).replaceAll(" ");
+        }
+        for (CourseType course : CourseType.values()) {
+            remaining = course.pattern.matcher(remaining).replaceAll(" ");
+        }
+        remaining = remaining.replaceAll("专业|校内|全日制|普通本科|本科|已确认|学生|情形|情况下|条件|适用|课程|课|考试|考核|的|者|时|且|或|与|和|均", " ");
+        boolean hasConcreteBasis = evidence.contains(condition) || (!stages.isEmpty() && !evStages.isEmpty())
+                || (!courses.isEmpty() && !evCourses.isEmpty());
+        for (String term : remaining.split("[\\p{Punct}\\p{IsPunctuation}\\s]+")) {
+            if (term.isBlank()) {
+                continue;
+            }
+            if (term.chars().anyMatch(Character::isDigit) && !evidence.contains(term)) {
+                return false;
+            }
+            if (!hasConcreteBasis && term.length() >= 2 && evidence.contains(term)) {
+                hasConcreteBasis = true;
+            }
+        }
+        return hasConcreteBasis;
+    }
+
+    private static void verifyClarification(ParsedClarification clarification, Map<String, RulePassage> passages,
+                                            Map<String, PassageSpanIndexer.Span> spans, String declaredCohort,
+                                            Map<String, String> conditions, List<Violation> violations) {
+        if (conditions.containsKey(clarification.conditionId())) {
+            violations.add(new Violation(ViolationCode.INVALID_CLARIFICATION, "该澄清条件已经声明"));
+        }
+        int initialViolations = violations.size();
+        List<String> quotes = new ArrayList<>();
+        for (String id : clarification.spanIds()) {
+            var span = spans.get(id);
+            RulePassage passage = span == null ? null : passages.get(span.passageLabel());
+            if (passage == null) {
+                violations.add(new Violation(ViolationCode.UNKNOWN_SPAN_ID, "澄清引用了未提供的句段 ID"));
+            } else if (!isCohortCompatible(passage, declaredCohort)) {
+                violations.add(new Violation(ViolationCode.CROSS_COHORT_PASSAGE, "澄清引用了不适用年级的句段"));
+            } else {
+                String quote = span.text(passage.content());
+                if (quote.length() > MAX_QUOTE_CHARS) {
+                    violations.add(new Violation(ViolationCode.UNSUPPORTED_CLARIFICATION, "澄清引文超出单段展示上限"));
+                } else {
+                    quotes.add(quote);
+                }
+            }
+        }
+        if (violations.size() != initialViolations) {
+            return;
+        }
+        if (!hasGroundedClarificationBranches(clarification, quotes)) {
+            violations.add(new Violation(ViolationCode.UNSUPPORTED_CLARIFICATION, "所引句段未体现该条件的规则分叉或未覆盖全部选项"));
+        }
+    }
+
+    private record ClarificationBranch(Set<String> values, List<String> consequences) {
+    }
+
+    private static boolean hasGroundedClarificationBranches(ParsedClarification clarification, List<String> quotes) {
+        String conditionId = clarification.conditionId();
+        List<ClarificationBranch> branches = quotes.stream()
+                .flatMap(quote -> Pattern.compile("[。；！？;!?\\r\\n]+|" + ENUMERATED_ITEM.pattern()).splitAsStream(quote))
+                .map(segment -> new ClarificationBranch(clarificationValues(conditionId, segment),
+                        clarificationConsequences(segment)))
+                .filter(branch -> !branch.values().isEmpty() && !branch.consequences().isEmpty())
+                .distinct().toList();
+        Set<String> citedValues = clarificationValues(conditionId, String.join("。", quotes));
+        if (citedValues.size() < 2 || clarification.allowedValues().stream().distinct().count() < 2
+                || clarification.allowedValues().stream().anyMatch(option ->
+                        clarificationValues(conditionId, option.strip()).stream().noneMatch(citedValues::contains))) {
+            return false;
+        }
+        // 同一规则列出多个类别不构成分叉，至少要有不同条件对应不同处理结果。
+        return branches.stream().anyMatch(left -> branches.stream().anyMatch(right ->
+                !left.values().equals(right.values()) && !left.consequences().equals(right.consequences())));
+    }
+
+    private static List<String> clarificationConsequences(String segment) {
+        List<String> outcomes = assertionsIn(segment).stream()
+                .map(assertion -> (assertion.denial() ? "禁止" : "允许") + assertion.action())
+                .distinct().sorted().toList();
+        if (!outcomes.isEmpty()) {
+            return outcomes;
+        }
+        // 学籍等规则常以义务或处理结果分流，不一定使用资格许可词。
+        Matcher consequence = Pattern.compile("(?:应当|应|须|必须|适用|执行|按照|按|实行|不得|给予|记为|视为)[^，,]+")
+                .matcher(segment);
+        return consequence.results().map(MatchResult::group).distinct().sorted().toList();
+    }
+
+    private static Set<String> clarificationValues(String conditionId, String text) {
+        return switch (conditionId) {
+            case "courseType" -> normalizedCourses(text).stream().map(Enum::name)
+                    .collect(Collectors.toSet());
+            case "assessmentStatus" -> normalizedStages(text).stream().map(Enum::name)
+                    .collect(Collectors.toSet());
+            case "cohort" -> COHORT_BRANCH.matcher(text).results().map(MatchResult::group)
+                    .map(value -> value.matches("[0-9]{4}级") ? value.substring(0, 4) : value)
+                    .collect(Collectors.toSet());
+            case "educationLevel" -> EDUCATION_LEVEL.matcher(text).results().map(MatchResult::group)
+                    .collect(Collectors.toSet());
+            default -> Set.of();
+        };
+    }
+
+    private static boolean isCohortCompatible(RulePassage passage, String cohort) {
+        return cohort == null || cohort.isBlank()
+                || passage.applicableCohorts().contains("ALL") || passage.applicableCohorts().contains(cohort);
     }
 
     private static VerificationResult finish(
@@ -358,7 +973,7 @@ public final class DeterministicCitationVerifier {
 
     private static ParsedModelOutput parseModelOutput(
             String raw, Map<String, RulePassage> passages, Map<String, PassageSpanIndexer.Span> spans,
-            List<Violation> violations
+            boolean enforceQualificationPublishing, List<Violation> violations
     ) {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("模型返回空内容");
@@ -370,7 +985,7 @@ public final class DeterministicCitationVerifier {
         } catch (IOException ex) {
             throw new IllegalArgumentException("模型输出非合法 JSON: " + ex.getMessage(), ex);
         }
-        if (!root.isObject()) {
+        if (root == null || !root.isObject()) {
             throw new IllegalArgumentException("模型输出根节点必须为 JSON 对象");
         }
 
@@ -399,7 +1014,18 @@ public final class DeterministicCitationVerifier {
                                 cite.path("quote").asText("")));
                     }
                 }
-                claims.add(new RawClaim(statement, citations));
+                ConclusionType type = null;
+                boolean explicitType = enforceQualificationPublishing && c.has("conclusion_type");
+                if (explicitType) {
+                    try {
+                        type = ConclusionType.valueOf(c.path("conclusion_type").asText("").strip().toUpperCase(Locale.ROOT));
+                    } catch (IllegalArgumentException invalid) {
+                        violations.add(new Violation(ViolationCode.INVALID_CONCLUSION_TYPE,
+                                "claim[" + claims.size() + "] 的 conclusion_type 无效"));
+                    }
+                }
+                claims.add(new RawClaim(statement, citations, type,
+                        c.path("applicability_condition").asText("").strip(), explicitType));
             }
         }
 
@@ -428,10 +1054,16 @@ public final class DeterministicCitationVerifier {
                     }
                 }
             }
+            List<String> spanIds = new ArrayList<>();
+            if (clarNode.path("spanIds").isArray()) {
+                for (JsonNode id : clarNode.path("spanIds")) {
+                    spanIds.add(id.isTextual() ? id.textValue() : "");
+                }
+            }
             clarification = new ParsedClarification(
                     clarNode.path("condition_id").asText("").strip(),
                     clarNode.path("question").asText("").strip(),
-                    allowed);
+                    allowed, List.copyOf(spanIds));
         }
 
         return new ParsedModelOutput(decision, claims, gaps, abstainReason, clarification);

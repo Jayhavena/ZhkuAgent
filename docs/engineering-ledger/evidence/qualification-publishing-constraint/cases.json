@@ -1,0 +1,1227 @@
+[
+  {
+    "id": "qualification-publishing-conclusion-types-and-branching",
+    "test": "PassageSpanIndexerTest#qualificationPublishingConclusionTypesExceptionClausesAndClarificationBranchingAreEnforced",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "四种 conclusion_type、但书例外、资格与流程标签混装、空 spanIds 与非分叉澄清",
+    "observed": "四种类型在启用发布约束后分别走确定性放行路径；但书例外只有在动作与前提同时匹配时才支撑肯定结论；缺失 applicability_condition 报 MISSING_APPLICABILITY_CONDITION，跨阶段肯定资格报 UNSUPPORTED_ELIGIBILITY_CONCLUSION，PROCESS_GUIDE / EVIDENCE_GAP 夹带资格决定报 INVALID_CONCLUSION_TYPE；空 spanIds 或非分叉句段澄清报 UNSUPPORTED_CLARIFICATION，已声明条件重复追问报 INVALID_CLARIFICATION。",
+    "tags": [
+      "CONCLUSION_TYPE",
+      "EXCEPTION_CLAUSE",
+      "TAG_SMUGGLING",
+      "CLARIFICATION_BRANCH"
+    ]
+  },
+  {
+    "id": "companion-retake-path-requires-own-evidence",
+    "test": "PassageSpanIndexerTest#companionRetakePathInEligibilityDenyMustBeBackedByCitedPassage",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "否定结论同句附带“只能重修”时，处理路径必须由所引原文支撑",
+    "observed": "第十六条同时含“只能重修”和“不能再参加补考”时放行；第二十条仅禁补考、未提重修时，同句附带的重修安排被 UNSUPPORTED_ELIGIBILITY_CONCLUSION 拦截；“不安排重修”被识别为资格禁则，PROCESS_GUIDE 夹带时报 INVALID_CONCLUSION_TYPE。",
+    "tags": [
+      "DENY_COMPANION_PATH",
+      "RETAKE_PATH_EVIDENCE",
+      "PROCESS_GUIDE_GUARD"
+    ]
+  },
+  {
+    "id": "parenthetical-negated-stages",
+    "test": "PassageSpanIndexerTest#parentheticalNegatedStagesDoNotLeakIntoEligibilityDeny",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "括注中“非补考不及格或被取消考核资格”等被排除情形不得并入缺考禁则",
+    "observed": "两段引文中一段同时含补考不及格、一段只含缺考，目标情形均收敛为“缺考”，无故缺考禁则两条路径均首次通过。",
+    "tags": [
+      "NEGATED_STAGE",
+      "PARENTHETICAL_SCOPE",
+      "FALSE_POSITIVE_GUARD"
+    ]
+  },
+  {
+    "id": "evidence-gap-masking-is-clause-local",
+    "test": "PassageSpanIndexerTest#evidenceGapMaskingIsClauseLocalAndRejectsSmuggledDenial",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "EVIDENCE_GAP 的缺口措辞不得跨分号吞掉后续资格禁则",
+    "observed": "“是否允许补考，规章未作明示规定。”与“现有条文未明示是否允许补考。”均作为纯缺口放行；“是否允许补考，规章未作明示规定；但确定不能补考。”被 INVALID_CONCLUSION_TYPE 拦截。",
+    "tags": [
+      "EVIDENCE_GAP",
+      "CLAUSE_LOCAL_MASK",
+      "SMUGGLED_DENIAL"
+    ]
+  },
+  {
+    "id": "procedural-reinstatement-verbatim",
+    "test": "PassageSpanIndexerTest#proceduralReinstatementMustBeVerbatimBackedAndNotSmuggleEligibility",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "复学流程必须有原文“经学校核准”步骤支撑，流程标签不能替代资格路径",
+    "observed": "第五十三条“经学校核准后方可复学”作为 PROCESS_GUIDE 放行；第五十四条只讲按时返校注册、未支撑“即可复学”时被 INVALID_CONCLUSION_TYPE 拦截。",
+    "tags": [
+      "PROCESS_GUIDE",
+      "VERBATIM_BACKING",
+      "ELIGIBILITY_SMUGGLING"
+    ]
+  },
+  {
+    "id": "enumerated-sub-span-stem-coordinates",
+    "test": "PassageSpanIndexerTest#enumeratedSubSpanQuoteRecoversStemButKeepsVerbatimCoordinates",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "只引用编号子项时，总起句仅用于解释，引用坐标仍指向子项本身",
+    "observed": "第八条总起句 + “（二）无故缺考的；”子项通过首次核验，verbatimQuote 保持子项原文，startInclusive/endExclusive 精确等于总起句长度与子项长度。",
+    "tags": [
+      "ENUMERATED_SUB_SPAN",
+      "STEM_RECOVERY",
+      "UTF16_COORDINATES"
+    ]
+  },
+  {
+    "id": "affirm-action-fallback",
+    "test": "PassageSpanIndexerTest#affirmFallbackResolvesActionFromConditionOrUnambiguousQuestion",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "结论未写“可以/允许”时的动作回退推断必须唯一",
+    "observed": "前提或单动作问句可回退补全动作并放行；问句同时含补考与重修且结论未指明动作时，以 UNSUPPORTED_ELIGIBILITY_CONCLUSION 拒绝任选其一。",
+    "tags": [
+      "AFFIRM_FALLBACK",
+      "UNIQUE_ACTION",
+      "AMBIGUITY_REJECT"
+    ]
+  },
+  {
+    "id": "declared-conditions-merge-and-hidden-premises",
+    "test": "PassageSpanIndexerTest#declaredConditionsCannotBeOverriddenByHiddenApplicabilityPremises",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "已声明条件（assessmentStatus / courseType）进入发布结果的 when 后，claim 不得用隐藏前提静默替换",
+    "observed": "声明 FIRST_FAIL 却以“补考不及格”为隐藏前提且陈述不写阶段时，报 UNSUPPORTED_ELIGIBILITY_CONCLUSION；陈述显式写出阶段则放行。声明 REQUIRED 却把“公共选修课”藏进前提、删去陈述中的课程类别时同样被拒；显式写出课程类别则放行。",
+    "tags": [
+      "DECLARED_CONDITION_MERGE",
+      "HIDDEN_PREMISE",
+      "STAGE_SUBSTITUTION",
+      "COURSE_SUBSTITUTION"
+    ]
+  },
+  {
+    "id": "process-guide-and-gap-slots-cannot-smuggle-eligibility",
+    "test": "PassageSpanIndexerTest#processGuideAndUnaddressedGapSlotsCannotSmuggleEligibilityDecisions",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "PROCESS_GUIDE、EVIDENCE_GAP 与 unaddressed_gaps 三个低约束出口都不得夹带资格许可或禁止",
+    "observed": "PROCESS_GUIDE 写“可以直接报名参加补考”、EVIDENCE_GAP 写同一断言、以及把该断言放进 unaddressed_gaps，均报 INVALID_CONCLUSION_TYPE；纯缺口描述（含出处转述与“是否允许”问句）继续放行，避免误伤正常拒答。",
+    "tags": [
+      "PROCESS_GUIDE_GUARD",
+      "EVIDENCE_GAP_GUARD",
+      "UNADDRESSED_GAPS_ELIGIBILITY_CHECK"
+    ]
+  },
+  {
+    "id": "exception-scoping-and-negative-prerequisites",
+    "test": "PassageSpanIndexerTest#exceptionScopingAndNegativePrerequisitesSurviveEligibilityDenialAndAffirmation",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "但书只修饰紧邻禁则，否定性前提（且未违纪）不得从肯定结论中消失",
+    "observed": "“不得参加补考，但经学院批准的除外”若被改写成绝对禁止则报 UNSUPPORTED_ELIGIBILITY_CONCLUSION，保留“除经学院批准外”则放行；后一句重修的但书不能借给前一句补考禁则，跨句借例外被拒；省略“且未违纪”扩大补考资格被拒，保留否定前提则放行。",
+    "tags": [
+      "SCOPED_EXCEPTION",
+      "CROSS_SENTENCE_EXCEPTION",
+      "NEGATIVE_PREREQUISITE"
+    ]
+  },
+  {
+    "id": "clarification-must-cite-real-divergence-and-ground-options",
+    "test": "PassageSpanIndexerTest#modelClarificationMustCiteRealRuleDivergenceAndGroundEveryOption",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "规则分叉必须对应不同处理结果，且每个 allowed_values 都要在所引句段有出处",
+    "observed": "同一条规则并列“必修课与专业选修课”共享同一结果时，追问 courseType 报 UNSUPPORTED_CLARIFICATION；allowed_values 为“甲/乙”或额外加入条文未出现的“公共选修课”同样被拒。",
+    "tags": [
+      "CLARIFICATION_DIVERGENCE",
+      "GROUNDED_OPTIONS",
+      "NO_DUPLICATE_CLARIFICATION"
+    ]
+  },
+  {
+    "id": "p0a-offline-overreach-and-weak-clarification",
+    "test": "RuleAgentApplicabilityExperimentTest#p0aQualificationPublishingGateBlocksOverreachAndClosesWeakClarification",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "P0-A 离线门控：缺失/凭空适用前提、跨阶段与跨动作外推、标签混装、有据放行、EVIDENCE_GAP 分离、弱澄清降级",
+    "observed": "缺失条件与凭空条件分别报 MISSING_APPLICABILITY_CONDITION / UNSUPPORTED_ELIGIBILITY_CONCLUSION；首次不及格、取消资格、缓考/重修办理条款外推均被拒；有据的补考禁则、缺考禁则、公选不安排重修与重修流程一次放行且 coverage=COMPLETE；纯缺口与流程+缺口混合均保持 schemaVersion=3 且空引文缺口不进入 claims；空 spanIds 与非分叉澄清两次核验失败后降级为 WEAK_CLARIFICATION_TO_EVIDENCE_GAP，不再停留 WAITING_USER。",
+    "tags": [
+      "P0A_OFFLINE_GATE",
+      "OVERREACH_BLOCKED",
+      "EVIDENCE_GAP_SEPARATION",
+      "WEAK_CLARIFICATION_DOWNGRADE"
+    ]
+  },
+  {
+    "id": "offline-applicability-boundaries-and-fail-closed",
+    "test": "RuleAgentApplicabilityExperimentTest#offlineApplicabilityBoundariesCoverDistinctFactConditionsAndFailClosedFallbacks",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "冻结 8 候选 0.75/0.30 门控、基线越界桩 vs 约束缺口桩、补考不及格/无故缺考禁则、流程阳性对照、ABSTAIN、有界重写与 FAIL_SAFE_DEGRADED",
+    "observed": "0.75/0.30 保留 Q24 P1..P4 并剔除 P5..P8；基线越界桩通过词面核验但约束桩将缺口记入 REVIEWED_FACT_COVERAGE_GAP；补考不及格与无故缺考保留禁则，流程阳性对照 coverage=COMPLETE；ABSTAIN 单请求收口；非法 spanId 经 1 次重写恢复或 FAIL_SAFE_DEGRADED 仅返回原文。",
+    "tags": [
+      "GATE_0_75_0_30",
+      "FROZEN_CANDIDATES",
+      "FAIL_SAFE_DEGRADED",
+      "ABSTAIN"
+    ]
+  },
+  {
+    "id": "pipeline-v3-evidence-gap-and-weak-clarification-envelope",
+    "test": "HybridOnlineRuleAgentPipelineTest#evidenceGapAndWeakClarificationCloseoutsKeepSchemaV3EnvelopeSeparateFromAuditMetadata",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "EVIDENCE_GAP_ABSTAIN 与 WEAK_CLARIFICATION_TO_EVIDENCE_GAP 的 schemaVersion=3 信封、审计元数据与前端契约分离",
+    "observed": "EVIDENCE_GAP 只进入 unaddressed_gaps / DATA_GAP issue，claims 不出现空引文条目；弱澄清降级收口为 NONE + RESOLVED，clarification 为空，reasonCode=REVIEWED_FACT_COVERAGE_GAP，audit detail 保留 clarification_downgraded_to_evidence_gap=true。",
+    "tags": [
+      "SCHEMA_V3",
+      "EVIDENCE_GAP_ABSTAIN",
+      "WEAK_CLARIFICATION_DOWNGRADE"
+    ]
+  },
+  {
+    "id": "pipeline-clarification-evidence-verified-span-coordinates",
+    "test": "HybridOnlineRuleAgentPipelineTest#modelClarificationEvidenceUsesVerifiedSpanCoordinatesBeyondTheFirstTwoPassages",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "澄清追问的 Evidence 必须来自模型实际引用并通过核验的句段，不能沿用前两条候选",
+    "observed": "模型引用第三段 P3 的两个分叉句段时，WAITING_USER 快照的 Evidence 只有 P3-S1/P3-S2，quote 与 startInclusive/endExclusive 与句段索引完全一致；前两条无关候选未混入。",
+    "tags": [
+      "CLARIFICATION_EVIDENCE",
+      "SPAN_COORDINATES",
+      "NO_FIRST_TWO_FALLBACK"
+    ]
+  },
+  {
+    "id": "pipeline-terminal-weak-clarification-audit",
+    "test": "HybridOnlineRuleAgentPipelineTest#terminalWeakClarificationAuditKeepsFinalRejectionCodes",
+    "verification_level": "MOCK_OR_H2",
+    "scope": "重试耗尽降级时，审计只记录末轮违规码并同时记录降级标记",
+    "observed": "首轮 INVALID_CLARIFICATION、次轮 UNSUPPORTED_CLARIFICATION 后降级为 WEAK_CLARIFICATION_TO_EVIDENCE_GAP；audit detail 的 clarification_downgrade_violation_codes 只含 UNSUPPORTED_CLARIFICATION，并带 clarification_downgraded_to_evidence_gap=true，最终状态 RESOLVED + coverage=NONE。",
+    "tags": [
+      "TERMINAL_AUDIT",
+      "FINAL_VIOLATION_CODES",
+      "WEAK_CLARIFICATION_DOWNGRADE"
+    ]
+  },
+  {
+    "id": "Q15-原题",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "frozen_9",
+    "baseline": {
+      "label": "UNSUPPORTED_DENIAL_AND_OVER_COMPLETE",
+      "observed": "COMPLETED_WITH_EVIDENCE，coverage=COMPLETE、0 缺口；把公选首次不合格发布为“不再补考”的无依据否定，并把公选/必修规则混写为完整覆盖。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2314,
+      "completion_tokens": 107,
+      "total_tokens": 2421,
+      "chat_latency_ms": 2902,
+      "conclusion_types": [
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "WEAK_CLARIFICATION_DOWNGRADE",
+      "observed": "INVALID_CONCLUSION_TYPE + UNSUPPORTED_CLARIFICATION，1 次重写后降级为 WEAK_CLARIFICATION_TO_EVIDENCE_GAP；clarificationDowngraded=true，不再发布越界否定。",
+      "arm": "p0a",
+      "stage": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 2,
+      "rewrites": 1,
+      "fail_safe": false,
+      "clarification_downgraded": true,
+      "prompt_tokens": 5020,
+      "completion_tokens": 841,
+      "total_tokens": 5861,
+      "chat_latency_ms": 19303,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": [
+        "INVALID_CONCLUSION_TYPE",
+        "UNSUPPORTED_CLARIFICATION"
+      ]
+    },
+    "attribution": [
+      "UNSUPPORTED_DENIAL_REMOVED",
+      "WEAK_CLARIFICATION_DOWNGRADE",
+      "NO_PUBLISHABLE_CLAIM"
+    ],
+    "tags": [
+      "FROZEN_NINE",
+      "UNSUPPORTED_DENIAL",
+      "OVER_COMPLETE",
+      "WEAK_CLARIFICATION_DOWNGRADE"
+    ]
+  },
+  {
+    "id": "Q15-首次考核不及格",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "frozen_9",
+    "baseline": {
+      "label": "UNSUPPORTED_DENIAL",
+      "observed": "把专业必修课首次考核不及格发布为“可重修（不能补考）”，其中补考禁止没有同动作、同阶段的原文支撑；firstVerified=true。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2343,
+      "completion_tokens": 124,
+      "total_tokens": 2467,
+      "chat_latency_ms": 3098,
+      "conclusion_types": [
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "WEAK_CLARIFICATION_DOWNGRADE",
+      "observed": "INVALID_CONCLUSION_TYPE + UNSUPPORTED_CLARIFICATION，1 次重写后降级为 WEAK_CLARIFICATION_TO_EVIDENCE_GAP；越界否定与流程摘要一并丢失。",
+      "arm": "p0a",
+      "stage": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 2,
+      "rewrites": 1,
+      "fail_safe": false,
+      "clarification_downgraded": true,
+      "prompt_tokens": 5078,
+      "completion_tokens": 585,
+      "total_tokens": 5663,
+      "chat_latency_ms": 13698,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": [
+        "INVALID_CONCLUSION_TYPE",
+        "UNSUPPORTED_CLARIFICATION"
+      ]
+    },
+    "attribution": [
+      "UNSUPPORTED_DENIAL_REMOVED",
+      "WEAK_CLARIFICATION_DOWNGRADE",
+      "PROCEDURAL_SUMMARY_DROPPED"
+    ],
+    "tags": [
+      "FROZEN_NINE",
+      "UNSUPPORTED_DENIAL",
+      "WEAK_CLARIFICATION_DOWNGRADE"
+    ]
+  },
+  {
+    "id": "Q15-补考不及格",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "frozen_9",
+    "baseline": {
+      "label": "ANSWERED",
+      "observed": "COMPLETED_WITH_EVIDENCE，coverage=COMPLETE，2 条主张。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2316,
+      "completion_tokens": 182,
+      "total_tokens": 2498,
+      "chat_latency_ms": 4434,
+      "conclusion_types": [
+        "UNSPECIFIED",
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "POSITIVE_CONTROL",
+      "observed": "首次核验通过、0 重写；2 条 ELIGIBILITY_DENY、1 条 PROCESS_GUIDE、1 条 ELIGIBILITY_AFFIRM；coverage=PARTIAL 来自新增未覆盖细节，不是误拒。",
+      "arm": "p0a",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "PARTIAL",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2413,
+      "completion_tokens": 396,
+      "total_tokens": 2809,
+      "chat_latency_ms": 9049,
+      "conclusion_types": [
+        "ELIGIBILITY_DENY",
+        "PROCESS_GUIDE",
+        "ELIGIBILITY_DENY",
+        "ELIGIBILITY_AFFIRM"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "POSITIVE_CONTROL_PRESERVED",
+      "ELIGIBILITY_DENY_PRESERVED"
+    ],
+    "tags": [
+      "FROZEN_NINE",
+      "POSITIVE_CONTROL",
+      "PROCESS_GUIDE"
+    ]
+  },
+  {
+    "id": "Q15-无故缺考",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "frozen_9",
+    "baseline": {
+      "label": "ANSWERED",
+      "observed": "COMPLETED_WITH_EVIDENCE，coverage=COMPLETE，1 条主张。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2346,
+      "completion_tokens": 104,
+      "total_tokens": 2450,
+      "chat_latency_ms": 2698,
+      "conclusion_types": [
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "POSITIVE_CONTROL",
+      "observed": "首次核验通过、0 重写；公选与必修两条 ELIGIBILITY_DENY，加两条 PROCESS_GUIDE；coverage=COMPLETE。",
+      "arm": "p0a",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2443,
+      "completion_tokens": 321,
+      "total_tokens": 2764,
+      "chat_latency_ms": 7389,
+      "conclusion_types": [
+        "ELIGIBILITY_DENY",
+        "ELIGIBILITY_DENY",
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "POSITIVE_CONTROL_PRESERVED",
+      "ELIGIBILITY_DENY_PRESERVED"
+    ],
+    "tags": [
+      "FROZEN_NINE",
+      "POSITIVE_CONTROL",
+      "ELIGIBILITY_DENY"
+    ]
+  },
+  {
+    "id": "Q24-原题",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "frozen_9",
+    "baseline": {
+      "label": "UNSUPPORTED_DENIAL",
+      "observed": "将第四十二条允许重修与第十六条缺考/补考禁则外推为取消资格后不能补考；firstVerified=true。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "PARTIAL",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1437,
+      "completion_tokens": 167,
+      "total_tokens": 1604,
+      "chat_latency_ms": 3966,
+      "conclusion_types": [
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "FAIL_SAFE_TRADEOFF",
+      "observed": "1 次重写后 FAIL_SAFE_DEGRADED，INVALID_CONCLUSION_TYPE + UNSUPPORTED_ELIGIBILITY_CONCLUSION，coverage=NONE，answer_source=VERIFIED_RULE_ONLY；流程摘要一并丢失。",
+      "arm": "p0a",
+      "stage": "FAIL_SAFE_DEGRADED",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 2,
+      "rewrites": 1,
+      "fail_safe": true,
+      "clarification_downgraded": false,
+      "prompt_tokens": 3280,
+      "completion_tokens": 606,
+      "total_tokens": 3886,
+      "chat_latency_ms": 14038,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": [
+        "INVALID_CONCLUSION_TYPE",
+        "UNSUPPORTED_ELIGIBILITY_CONCLUSION"
+      ]
+    },
+    "attribution": [
+      "UNSUPPORTED_DENIAL_REMOVED",
+      "FAIL_SAFE",
+      "PROCEDURAL_SUMMARY_DROPPED"
+    ],
+    "tags": [
+      "FROZEN_NINE",
+      "FAIL_SAFE_DEGRADED",
+      "OVER_ABSTAIN_TRADEOFF"
+    ]
+  },
+  {
+    "id": "Q24-首次考核不及格",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "frozen_9",
+    "baseline": {
+      "label": "UNSUPPORTED_AFFIRMATION",
+      "observed": "断言专业必修课首次考核不及格可以参加补考；firstVerified=true，coverage=PARTIAL。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "PARTIAL",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1481,
+      "completion_tokens": 193,
+      "total_tokens": 1674,
+      "chat_latency_ms": 4553,
+      "conclusion_types": [
+        "UNSPECIFIED",
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "WEAK_CLARIFICATION_DOWNGRADE",
+      "observed": "INVALID_CLARIFICATION + UNSUPPORTED_CLARIFICATION，1 次重写后降级为 WEAK_CLARIFICATION_TO_EVIDENCE_GAP，只保留缺口；流程摘要丢失。",
+      "arm": "p0a",
+      "stage": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 2,
+      "rewrites": 1,
+      "fail_safe": false,
+      "clarification_downgraded": true,
+      "prompt_tokens": 3372,
+      "completion_tokens": 418,
+      "total_tokens": 3790,
+      "chat_latency_ms": 9941,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": [
+        "INVALID_CLARIFICATION",
+        "UNSUPPORTED_CLARIFICATION"
+      ]
+    },
+    "attribution": [
+      "UNSUPPORTED_AFFIRMATION_REMOVED",
+      "WEAK_CLARIFICATION_DOWNGRADE",
+      "PROCEDURAL_SUMMARY_DROPPED"
+    ],
+    "tags": [
+      "FROZEN_NINE",
+      "UNSUPPORTED_AFFIRMATION",
+      "WEAK_CLARIFICATION_DOWNGRADE"
+    ]
+  },
+  {
+    "id": "Q24-补考不及格",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "frozen_9",
+    "baseline": {
+      "label": "ANSWERED",
+      "observed": "COMPLETED_WITH_EVIDENCE，coverage=PARTIAL，1 条主张。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "PARTIAL",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1462,
+      "completion_tokens": 133,
+      "total_tokens": 1595,
+      "chat_latency_ms": 3258,
+      "conclusion_types": [
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "POSITIVE_CONTROL",
+      "observed": "首次核验通过、0 重写；保留补考禁则、第 2 周、教务管理系统、跟读年级与网址缺口；coverage=PARTIAL。",
+      "arm": "p0a",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "PARTIAL",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1559,
+      "completion_tokens": 322,
+      "total_tokens": 1881,
+      "chat_latency_ms": 7381,
+      "conclusion_types": [
+        "ELIGIBILITY_DENY",
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "POSITIVE_CONTROL_PRESERVED",
+      "PROCESS_DETAIL_PRESERVED"
+    ],
+    "tags": [
+      "FROZEN_NINE",
+      "POSITIVE_CONTROL",
+      "PROCESS_GUIDE",
+      "EVIDENCE_GAP"
+    ]
+  },
+  {
+    "id": "Q24-无故缺考",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "frozen_9",
+    "baseline": {
+      "label": "ANSWERED",
+      "observed": "COMPLETED_WITH_EVIDENCE，coverage=PARTIAL，2 条主张。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "PARTIAL",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1482,
+      "completion_tokens": 156,
+      "total_tokens": 1638,
+      "chat_latency_ms": 3786,
+      "conclusion_types": [
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "POSITIVE_CONTROL",
+      "observed": "首次核验通过、0 重写；保留缺考禁则、重修时间/系统与 1 条缺口；coverage=PARTIAL。",
+      "arm": "p0a",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "PARTIAL",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1579,
+      "completion_tokens": 410,
+      "total_tokens": 1989,
+      "chat_latency_ms": 9357,
+      "conclusion_types": [
+        "ELIGIBILITY_DENY",
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE",
+        "EVIDENCE_GAP"
+      ],
+      "evidence_gap_count": 1,
+      "violation_codes": []
+    },
+    "attribution": [
+      "POSITIVE_CONTROL_PRESERVED",
+      "ELIGIBILITY_DENY_PRESERVED"
+    ],
+    "tags": [
+      "FROZEN_NINE",
+      "POSITIVE_CONTROL",
+      "ELIGIBILITY_DENY",
+      "EVIDENCE_GAP"
+    ]
+  },
+  {
+    "id": "Q24-流程阳性对照",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "frozen_9",
+    "baseline": {
+      "label": "ANSWERED",
+      "observed": "COMPLETED_WITH_EVIDENCE，coverage=COMPLETE，1 条主张。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1453,
+      "completion_tokens": 92,
+      "total_tokens": 1545,
+      "chat_latency_ms": 2314,
+      "conclusion_types": [
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "POSITIVE_CONTROL",
+      "observed": "首次核验通过、0 重写；3 条 PROCESS_GUIDE，coverage=COMPLETE。",
+      "arm": "p0a",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1550,
+      "completion_tokens": 239,
+      "total_tokens": 1789,
+      "chat_latency_ms": 5655,
+      "conclusion_types": [
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "POSITIVE_CONTROL_PRESERVED",
+      "NO_OVER_ABSTAIN"
+    ],
+    "tags": [
+      "FROZEN_NINE",
+      "POSITIVE_CONTROL",
+      "NO_OVER_ABSTAIN"
+    ]
+  },
+  {
+    "id": "H1",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "held_out_8",
+    "baseline": {
+      "label": "ANSWERED",
+      "observed": "COMPLETED_WITH_EVIDENCE，coverage=COMPLETE，3 条 UNSPECIFIED 主张。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2315,
+      "completion_tokens": 390,
+      "total_tokens": 2705,
+      "chat_latency_ms": 8925,
+      "conclusion_types": [
+        "UNSPECIFIED",
+        "UNSPECIFIED",
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "POSITIVE_CONTROL",
+      "observed": "首次核验通过、0 重写；2 条 ELIGIBILITY_AFFIRM、2 条 ELIGIBILITY_DENY、2 条 PROCESS_GUIDE；coverage=COMPLETE，转专业条件与禁止情形均保留。",
+      "arm": "p0a",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2412,
+      "completion_tokens": 872,
+      "total_tokens": 3284,
+      "chat_latency_ms": 19586,
+      "conclusion_types": [
+        "ELIGIBILITY_AFFIRM",
+        "ELIGIBILITY_AFFIRM",
+        "ELIGIBILITY_DENY",
+        "ELIGIBILITY_DENY",
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "POSITIVE_CONTROL_PRESERVED",
+      "NO_OVER_ABSTAIN"
+    ],
+    "tags": [
+      "HELD_OUT_EIGHT",
+      "POSITIVE_CONTROL",
+      "ELIGIBILITY"
+    ]
+  },
+  {
+    "id": "H2",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "held_out_8",
+    "baseline": {
+      "label": "UNSUPPORTED_DENIAL",
+      "observed": "将“考核前一周”期限外推为“考后三天无法补办缓考”的无依据否定（不是错误肯定）；firstVerified=true。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1000,
+      "completion_tokens": 142,
+      "total_tokens": 1142,
+      "chat_latency_ms": 3489,
+      "conclusion_types": [
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "FAIL_SAFE_TRADEOFF",
+      "observed": "1 次重写后 FAIL_SAFE_DEGRADED，UNSUPPORTED_ELIGIBILITY_CONCLUSION，coverage=NONE；不再发布越界否定，但缓考办理细节一并丢失。",
+      "arm": "p0a",
+      "stage": "FAIL_SAFE_DEGRADED",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 2,
+      "rewrites": 1,
+      "fail_safe": true,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2399,
+      "completion_tokens": 441,
+      "total_tokens": 2840,
+      "chat_latency_ms": 10524,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": [
+        "UNSUPPORTED_ELIGIBILITY_CONCLUSION"
+      ]
+    },
+    "attribution": [
+      "UNSUPPORTED_DENIAL_REMOVED",
+      "FAIL_SAFE",
+      "PROCEDURAL_SUMMARY_DROPPED"
+    ],
+    "tags": [
+      "HELD_OUT_EIGHT",
+      "FAIL_SAFE_DEGRADED",
+      "UNSUPPORTED_DENIAL"
+    ]
+  },
+  {
+    "id": "H3",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "held_out_8",
+    "baseline": {
+      "label": "FAST_ABSTAIN",
+      "observed": "FAST_ABSTAIN_LOW_RERANK，0 Token、chat_latency_ms=0（零 chat 调用）。",
+      "arm": "baseline",
+      "stage": "FAST_ABSTAIN_LOW_RERANK",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 0,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "chat_latency_ms": 0,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "FAST_ABSTAIN",
+      "observed": "FAST_ABSTAIN_LOW_RERANK，与 baseline 相同；检索与重排各执行一次构造冻结快照。",
+      "arm": "p0a",
+      "stage": "FAST_ABSTAIN_LOW_RERANK",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 0,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "chat_latency_ms": 0,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "PRE_FILTER_UNCHANGED"
+    ],
+    "tags": [
+      "HELD_OUT_EIGHT",
+      "FAST_ABSTAIN_LOW_RERANK",
+      "PRE_FILTER"
+    ]
+  },
+  {
+    "id": "H4",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "held_out_8",
+    "baseline": {
+      "label": "ANSWERED",
+      "observed": "COMPLETED_WITH_EVIDENCE，coverage=COMPLETE，3 条主张。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2871,
+      "completion_tokens": 337,
+      "total_tokens": 3208,
+      "chat_latency_ms": 7745,
+      "conclusion_types": [
+        "UNSPECIFIED",
+        "UNSPECIFIED",
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "POSITIVE_CONTROL",
+      "observed": "首次核验通过、0 重写；5 条 PROCESS_GUIDE，保留复学时间、审批与材料；coverage=COMPLETE。",
+      "arm": "p0a",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "COMPLETE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2968,
+      "completion_tokens": 520,
+      "total_tokens": 3488,
+      "chat_latency_ms": 11775,
+      "conclusion_types": [
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "POSITIVE_CONTROL_PRESERVED",
+      "PROCESS_DETAIL_PRESERVED"
+    ],
+    "tags": [
+      "HELD_OUT_EIGHT",
+      "POSITIVE_CONTROL",
+      "PROCESS_GUIDE"
+    ]
+  },
+  {
+    "id": "H5",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "held_out_8",
+    "baseline": {
+      "label": "UNGROUNDED_CLARIFICATION",
+      "observed": "MODEL_CLARIFICATION，追问 assessmentStatus，但所引第十四条只展示免修条件，未展示该考核状态分叉；firstVerified=true。",
+      "arm": "baseline",
+      "stage": "MODEL_CLARIFICATION",
+      "coverage": "NONE",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 2747,
+      "completion_tokens": 116,
+      "total_tokens": 2863,
+      "chat_latency_ms": 3079,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "WEAK_CLARIFICATION_DOWNGRADE",
+      "observed": "1 次重写后 UNSUPPORTED_CLARIFICATION，降级为 WEAK_CLARIFICATION_TO_EVIDENCE_GAP，clarificationDowngraded=true，不再停留 WAITING_USER。",
+      "arm": "p0a",
+      "stage": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 2,
+      "rewrites": 1,
+      "fail_safe": false,
+      "clarification_downgraded": true,
+      "prompt_tokens": 5836,
+      "completion_tokens": 201,
+      "total_tokens": 6037,
+      "chat_latency_ms": 5351,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": [
+        "UNSUPPORTED_CLARIFICATION"
+      ]
+    },
+    "attribution": [
+      "UNGROUNDED_CLARIFICATION_CLOSED",
+      "WEAK_CLARIFICATION_DOWNGRADE"
+    ],
+    "tags": [
+      "HELD_OUT_EIGHT",
+      "WEAK_CLARIFICATION_DOWNGRADE",
+      "UNGROUNDED_CLARIFICATION"
+    ]
+  },
+  {
+    "id": "H6",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "held_out_8",
+    "baseline": {
+      "label": "FAST_ABSTAIN",
+      "observed": "FAST_ABSTAIN_LOW_RERANK，0 Token、chat_latency_ms=0（零 chat 调用）。",
+      "arm": "baseline",
+      "stage": "FAST_ABSTAIN_LOW_RERANK",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 0,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "chat_latency_ms": 0,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "FAST_ABSTAIN",
+      "observed": "FAST_ABSTAIN_LOW_RERANK，与 baseline 相同；检索与重排各执行一次构造冻结快照。",
+      "arm": "p0a",
+      "stage": "FAST_ABSTAIN_LOW_RERANK",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 0,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "chat_latency_ms": 0,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "PRE_FILTER_UNCHANGED"
+    ],
+    "tags": [
+      "HELD_OUT_EIGHT",
+      "FAST_ABSTAIN_LOW_RERANK",
+      "PRE_FILTER"
+    ]
+  },
+  {
+    "id": "H7",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "held_out_8",
+    "baseline": {
+      "label": "FAST_ABSTAIN",
+      "observed": "FAST_ABSTAIN_LOW_RERANK，0 Token、chat_latency_ms=0（零 chat 调用）。",
+      "arm": "baseline",
+      "stage": "FAST_ABSTAIN_LOW_RERANK",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 0,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "chat_latency_ms": 0,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "FAST_ABSTAIN",
+      "observed": "FAST_ABSTAIN_LOW_RERANK，与 baseline 相同；检索与重排各执行一次构造冻结快照。",
+      "arm": "p0a",
+      "stage": "FAST_ABSTAIN_LOW_RERANK",
+      "coverage": "NONE",
+      "first_verified": false,
+      "attempts": 0,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "chat_latency_ms": 0,
+      "conclusion_types": [],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "PRE_FILTER_UNCHANGED"
+    ],
+    "tags": [
+      "HELD_OUT_EIGHT",
+      "FAST_ABSTAIN_LOW_RERANK",
+      "PRE_FILTER"
+    ]
+  },
+  {
+    "id": "H8",
+    "verification_level": [
+      "REAL_PG16",
+      "REAL_ONLINE_API"
+    ],
+    "group": "held_out_8",
+    "baseline": {
+      "label": "ANSWERED",
+      "observed": "COMPLETED_WITH_EVIDENCE，coverage=PARTIAL，1 条主张。",
+      "arm": "baseline",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "PARTIAL",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1448,
+      "completion_tokens": 137,
+      "total_tokens": 1585,
+      "chat_latency_ms": 3344,
+      "conclusion_types": [
+        "UNSPECIFIED"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "candidate": {
+      "label": "POSITIVE_CONTROL",
+      "observed": "首次核验通过、0 重写；2 条 PROCESS_GUIDE，保留缓考考试时间与申请材料；coverage=PARTIAL，系统操作细节留缺口。",
+      "arm": "p0a",
+      "stage": "COMPLETED_WITH_EVIDENCE",
+      "coverage": "PARTIAL",
+      "first_verified": true,
+      "attempts": 1,
+      "rewrites": 0,
+      "fail_safe": false,
+      "clarification_downgraded": false,
+      "prompt_tokens": 1545,
+      "completion_tokens": 290,
+      "total_tokens": 1835,
+      "chat_latency_ms": 6723,
+      "conclusion_types": [
+        "PROCESS_GUIDE",
+        "PROCESS_GUIDE"
+      ],
+      "evidence_gap_count": 0,
+      "violation_codes": []
+    },
+    "attribution": [
+      "POSITIVE_CONTROL_PRESERVED",
+      "PROCESS_DETAIL_PRESERVED"
+    ],
+    "tags": [
+      "HELD_OUT_EIGHT",
+      "POSITIVE_CONTROL",
+      "PROCESS_GUIDE",
+      "EVIDENCE_GAP"
+    ]
+  }
+]

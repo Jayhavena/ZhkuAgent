@@ -12,7 +12,8 @@ public record HybridOnlinePipelineConfig(
         int topK,
         int maxRewriteAttempts,
         String catalogueVersion,
-        String defaultReferenceRevision
+        String defaultReferenceRevision,
+        boolean qualificationPublishingConstraintEnabled
 ) {
 
     public static final String ABSTAIN_THRESHOLD_PROPERTY = "zhku.rule-agent.online.abstain-rerank-threshold";
@@ -44,6 +45,18 @@ public record HybridOnlinePipelineConfig(
         }
         Objects.requireNonNull(catalogueVersion, "catalogueVersion 不能为空");
         Objects.requireNonNull(defaultReferenceRevision, "defaultReferenceRevision 不能为空");
+    }
+
+    public HybridOnlinePipelineConfig(double abstainRerankThreshold, double minPassageRerankScore,
+                                      int candidateLimit, int topK, int maxRewriteAttempts,
+                                      String catalogueVersion, String defaultReferenceRevision) {
+        this(abstainRerankThreshold, minPassageRerankScore, candidateLimit, topK, maxRewriteAttempts,
+                catalogueVersion, defaultReferenceRevision, true);
+    }
+
+    public HybridOnlinePipelineConfig withQualificationPublishingConstraint(boolean enabled) {
+        return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore,
+                candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultReferenceRevision, enabled);
     }
 
     public static HybridOnlinePipelineConfig defaults() {

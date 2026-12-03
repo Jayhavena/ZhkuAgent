@@ -13,11 +13,13 @@ import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.VersionConflict;
 import com.zhku.knowledge.retrieval.structured.RuleVersionConflictDetector;
+import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.ConclusionType;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.DecisionKind;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.ParsedClarification;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.VerificationResult;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.VerifiedCitation;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.VerifiedClaim;
+import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.ViolationCode;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.AnswerSource;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Claim;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Clarification;
@@ -70,7 +72,7 @@ import java.util.concurrent.CancellationException;
 public final class HybridOnlineRuleAgentPipeline {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String SYSTEM_PROMPT = """
+    private static final String BASELINE_SYSTEM_PROMPT = """
             你是仲恺农业工程学院本科教务与学生管理规章查证助手。你只能依据本轮提供的权威检索原文片段（P1..Pn）严格作答，绝不允许凭记忆补充任何数字、条款号、办理部门或未在原文出现的前提条件。
 
             请严格输出一个合法 JSON 对象，格式如下：
@@ -97,6 +99,35 @@ public final class HybridOnlineRuleAgentPipeline {
             3. ANSWER：每条结论的 spanIds 必须至少包含 1 个正文中标出的句段 ID，只输出 ID，不要输出引文、条款号字段或候选编号。涉及多条规章共同约束或包含'但……除外'时，必须选择覆盖完整前提与例外的全部必要句段。若复合问题中有部分子问未被所给片段覆盖，请勿写入 claims，而是简明写入 unaddressed_gaps。每条 statement 保持精炼直白（1–2 句完整保留数字阈值、前提与但书）。
             """;
 
+    private static final String CONSTRAINED_SYSTEM_PROMPT = """
+            你是仲恺农业工程学院本科教务与学生管理规章查证助手。只依据 P1..Pn 作答，输出合法 JSON：
+            {
+              "decision": "ANSWER | ABSTAIN | NEED_CLARIFICATION",
+              "claims": [{
+                "conclusion_type": "ELIGIBILITY_AFFIRM | ELIGIBILITY_DENY | PROCESS_GUIDE | EVIDENCE_GAP",
+                "applicability_condition": "资格结论的简短适用前提，其余类型填空字符串",
+                "statement": "中文结论",
+                "spanIds": ["P1-S1"]
+              }],
+              "unaddressed_gaps": [],
+              "abstain_reason": "",
+              "clarification": {"condition_id": "courseType | cohort | educationLevel | assessmentStatus",
+                                "question": "追问句", "allowed_values": ["候选值1", "候选值2"], "spanIds": ["P1-S1"]}
+            }
+            ANSWER 的每条 claim 必须填写上述四个字段。仅当所引句段明示同一动作的资格许可或禁止，
+            且课程类型和考核阶段与问题一致时，才能输出 ELIGIBILITY_AFFIRM 或 ELIGIBILITY_DENY。
+            严禁外推或代换：仅写“不办理缓考”“不安排重修”或“可申请重修”的规定，不能用来判断能否补考。
+            仅适用缺考或补考不及格的规定，不能代入首次考核不及格或取消考核资格。
+            未针对题中考核阶段与动作明示许可或禁止的内容，写入 unaddressed_gaps，或用 EVIDENCE_GAP 且 spanIds=[]。
+            申请时间、系统、审批、跟读年级、不安排重修等具体规定优先用 PROCESS_GUIDE，保留原文细节及例外。
+            补考、缓考、免修的资格许可或禁止须按资格结论处理。
+            条文含多个并列子项（如‘（一）…（七）’）时，合并归类为一个或少数几个精炼 claim（通常不超过 5 条）并同时引用总起句和子项的 spanIds，避免逐条拆碎。
+            ‘按缺考处理、成绩记0分’等后果及‘只能重修’路径请使用 PROCESS_GUIDE；仅提及‘可申请重修’或仅覆盖其他考核情形的条款，严禁外推否定‘补考’资格，该缺口只能放入 EVIDENCE_GAP（spanIds=[]）或 unaddressed_gaps。
+            spanIds 只填正文中的句段 ID，覆盖适用前提和但书。禁止生成引文或虚构数字、部门及条款号。
+            只有尚未声明的条件会导致规则分叉时才用 NEED_CLARIFICATION，clarification 的 spanIds 必须非空并直接引用分叉。
+            整个问题没有依据时用 ABSTAIN，claims=[]，在 abstain_reason 说明缺口。
+            """;
+
     private final RuleRetrievalPort retriever;
     private final RuleChatClient chatClient;
     private final HybridOnlinePipelineConfig config;
@@ -117,6 +148,10 @@ public final class HybridOnlineRuleAgentPipeline {
         this.rerankModelName = Objects.requireNonNull(rerankModelName, "rerankModelName 不能为空");
     }
 
+    private String systemPrompt() {
+        return config.qualificationPublishingConstraintEnabled() ? CONSTRAINED_SYSTEM_PROMPT : BASELINE_SYSTEM_PROMPT;
+    }
+
     public Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
         return run(context, input, null);
     }
@@ -126,7 +161,7 @@ public final class HybridOnlineRuleAgentPipeline {
         // 门控提前结束时仍可复用同一构造器预览上下文，但不能把预览记录成已外发的请求。
         if (trace.needsPromptPreview()) {
             var labeled = labelPassages(trace.effectivePassages(), config.topK());
-            trace.preview(SYSTEM_PROMPT, buildUserPrompt(input.question(), trace.conditions(), labeled,
+            trace.preview(systemPrompt(), buildUserPrompt(input.question(), trace.conditions(), labeled,
                     PassageSpanIndexer.index(labeled)));
         }
         return Optional.ofNullable(outcome);
@@ -162,6 +197,7 @@ public final class HybridOnlineRuleAgentPipeline {
         List<Event> runnerEvents = new ArrayList<>();
         List<SupplementaryAudit> preAudits = new ArrayList<>();
         Map<String, Object> auditDetail = new LinkedHashMap<>();
+        auditDetail.put("qualification_guard_enabled", config.qualificationPublishingConstraintEnabled());
 
         TurnTelemetry turn = new TurnTelemetry(chatClient.model(), embeddingModelName, rerankModelName);
         long slotAnalyzeNs = 0L;
@@ -347,7 +383,7 @@ public final class HybridOnlineRuleAgentPipeline {
             var spans = PassageSpanIndexer.index(labeledPassages);
             String userPromptAttempt1 = buildUserPrompt(input.question(), mergedConditions, labeledPassages, spans);
             if (trace != null && trace.retrievalOnly()) {
-                trace.preview(SYSTEM_PROMPT, userPromptAttempt1);
+                trace.preview(systemPrompt(), userPromptAttempt1);
                 finalizeContext(context, AgentRunState.SUCCEEDED);
                 // 只读检查在生成边界结束，没有需要发布的业务结果。
                 return null;
@@ -367,7 +403,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 String attemptModel;
                 String attemptStage = round == 1 ? "chat_attempt_1" : "chat_rewrite_" + (round - 1);
                 try {
-                    ChatRequest chatRequest = new ChatRequest(SYSTEM_PROMPT, currentPrompt, traceId);
+                    ChatRequest chatRequest = new ChatRequest(systemPrompt(), currentPrompt, traceId);
                     if (trace != null) {
                         trace.submitted(chatRequest);
                     }
@@ -398,7 +434,8 @@ public final class HybridOnlineRuleAgentPipeline {
                 RuleAgentRunDeadline.checkActive();
                 verifierAttempts++;
                 VerificationResult verified = DeterministicCitationVerifier.verifyWithSpans(
-                        chatResponse.content(), labeledPassages, spans, declaredCohort);
+                        chatResponse.content(), labeledPassages, spans, declaredCohort,
+                        config.qualificationPublishingConstraintEnabled(), input.question(), mergedConditions);
                 turn.verifyMs += verified.verifyMs();
                 lastVerification = verified;
 
@@ -414,7 +451,7 @@ public final class HybridOnlineRuleAgentPipeline {
                                 trace.verified(round, verified);
                             }
                             return completeModelClarification(
-                                    context, input, clar, passages,
+                                    context, input, clar, passages, labeledPassages, spans,
                                     modelAttempts, providerResponseReceived, turn, verifierAttempts,
                                     auditDetail, preAudits, runnerEvents);
                         }
@@ -424,7 +461,7 @@ public final class HybridOnlineRuleAgentPipeline {
                                 verified.parsedOutput(),
                                 List.of(),
                                 List.of(new DeterministicCitationVerifier.Violation(
-                                        DeterministicCitationVerifier.ViolationCode.INVALID_CLARIFICATION,
+                                        ViolationCode.INVALID_CLARIFICATION,
                                         "条件已声明或已无追问额度，请直接基于现有碎片输出 ANSWER 或 ABSTAIN")),
                                 verified.verifyMs());
                         lastVerification = verified;
@@ -446,9 +483,31 @@ public final class HybridOnlineRuleAgentPipeline {
                         if (trace != null) {
                             trace.verified(round, verified);
                         }
+                        List<VerifiedClaim> publishableClaims = new ArrayList<>();
+                        Set<String> mergedGaps = new LinkedHashSet<>(verified.parsedOutput().unaddressedGaps());
+                        int evidenceGapCount = 0;
+                        for (VerifiedClaim claim : verified.verifiedClaims()) {
+                            if (claim.conclusionType() == ConclusionType.EVIDENCE_GAP) {
+                                mergedGaps.add(claim.statement());
+                                evidenceGapCount++;
+                            } else {
+                                publishableClaims.add(claim);
+                            }
+                        }
+                        auditDetail.put("conclusion_types", verified.verifiedClaims().stream()
+                                .map(claim -> claim.conclusionType() == null ? "UNSPECIFIED" : claim.conclusionType().name())
+                                .toList());
+                        auditDetail.put("evidence_gap_count", evidenceGapCount);
+                        // 缺口只进入覆盖提示，避免无引文条目进入 schemaVersion=3 的规则主张。
+                        if (publishableClaims.isEmpty()) {
+                            return completeAbstain(context, input, ReasonCode.REVIEWED_FACT_COVERAGE_GAP,
+                                    safeExcerpt(String.join("；", mergedGaps), 2048), "EVIDENCE_GAP_ABSTAIN", modelAttempts, 2,
+                                    providerResponseReceived, turn, verifierAttempts, true, false, null,
+                                    auditDetail, preAudits, runnerEvents);
+                        }
                         return completeVerifiedAnswer(
                                 context, input, mergedConditions,
-                                verified.verifiedClaims(), verified.parsedOutput().unaddressedGaps(),
+                                publishableClaims, List.copyOf(mergedGaps),
                                 passages, modelAttempts, providerResponseReceived, turn, verifierAttempts,
                                 auditDetail, preAudits, runnerEvents);
                     }
@@ -462,6 +521,20 @@ public final class HybridOnlineRuleAgentPipeline {
                         .map(v -> v.code().name())
                         .distinct()
                         .toList();
+                if (round == totalChatRounds && config.qualificationPublishingConstraintEnabled()
+                        && verified.parsedOutput() != null
+                        && verified.parsedOutput().decision() == DecisionKind.NEED_CLARIFICATION
+                        && !verified.violations().isEmpty()
+                        && verified.violations().stream().allMatch(v -> v.code() == ViolationCode.UNSUPPORTED_CLARIFICATION
+                                || v.code() == ViolationCode.INVALID_CLARIFICATION)) {
+                    // 重试耗尽后以证据缺口结束，避免学生被无依据或重复的追问卡在等待态。
+                    auditDetail.put("clarification_downgraded_to_evidence_gap", true);
+                    auditDetail.put("clarification_downgrade_violation_codes", violationCodes);
+                    return completeAbstain(context, input, ReasonCode.REVIEWED_FACT_COVERAGE_GAP,
+                            "现有已审核规章不足以确认该问题的适用条件和处理办法。",
+                            "WEAK_CLARIFICATION_TO_EVIDENCE_GAP", modelAttempts, 2, providerResponseReceived,
+                            turn, verifierAttempts, false, false, null, auditDetail, preAudits, runnerEvents);
+                }
                 if (round < totalChatRounds) {
                     preAudits.add(new SupplementaryAudit(
                             "VERIFICATION_RETRY", "RUNNING", "RUNNING", verified.verifyMs(),
@@ -683,6 +756,8 @@ public final class HybridOnlineRuleAgentPipeline {
             RuleAgentRunner.Input input,
             ParsedClarification modelClar,
             List<RulePassage> passages,
+            Map<String, RulePassage> passagesByLabel,
+            Map<String, PassageSpanIndexer.Span> spanIndex,
             int modelAttempts,
             boolean providerResponseReceived,
             TurnTelemetry turn,
@@ -693,18 +768,48 @@ public final class HybridOnlineRuleAgentPipeline {
     ) {
         String conditionId = sanitizeIdentifier(modelClar.conditionId(), "condition");
         List<String> allowed = modelClar.allowedValues().stream().distinct().limit(32).toList();
-        List<RulePassage> support = passages.stream().limit(2).toList();
+        Map<String, VerifiedCitation> citations = new LinkedHashMap<>();
+        for (String id : modelClar.spanIds()) {
+            var span = spanIndex.get(id);
+            RulePassage passage = span == null ? null : passagesByLabel.get(span.passageLabel());
+            if (passage != null) {
+                String key = passage.chunkId() + ":" + span.start() + ":" + span.end();
+                citations.putIfAbsent(key, new VerifiedCitation(span.passageLabel(), passage, span.start(), span.end(),
+                        span.text(passage.content())));
+            }
+        }
+        // 启用约束时只展示核验过的句段，旧模式缺少可解析引用时才用候选摘要兼容。
+        List<RulePassage> support = citations.isEmpty()
+                ? passages.stream().limit(2).toList()
+                : citations.values().stream().map(VerifiedCitation::passage).distinct().toList();
+        if (citations.isEmpty() && !config.qualificationPublishingConstraintEnabled()) {
+            for (RulePassage passage : support) {
+                String excerpt = safeExcerpt(passage.content(), 800);
+                String key = passage.chunkId() + ":0:" + excerpt.length();
+                citations.putIfAbsent(key, new VerifiedCitation("", passage, 0, excerpt.length(), excerpt));
+            }
+        }
         String envelopeRevision = resolveEnvelopeRevision(support);
         String subqId = input.questions().getFirst().id();
         List<Evidence> evidences = new ArrayList<>();
         List<EvidenceRelation> relations = new ArrayList<>();
-        for (int i = 0; i < support.size(); i++) {
-            RulePassage p = support.get(i);
-            String excerpt = safeExcerpt(p.content(), 800);
-            String eId = "e" + (i + 1);
+        int totalBytes = 0;
+        for (VerifiedCitation citation : citations.values()) {
+            if (evidences.size() >= RuleAgentContract.DEFAULT_BUDGET.maxEvidenceFragments()) {
+                break;
+            }
+            String quote = citation.verbatimQuote();
+            int bytes = quote.getBytes(StandardCharsets.UTF_8).length;
+            if (quote.length() > DeterministicCitationVerifier.MAX_QUOTE_CHARS
+                    || totalBytes + bytes > RuleAgentContract.DEFAULT_BUDGET.maxEvidenceBytes()) {
+                continue;
+            }
+            RulePassage passage = citation.passage();
+            String eId = "e" + (evidences.size() + 1);
             evidences.add(new Evidence(
-                    eId, p.sourceId(), p.chunkId(), envelopeRevision, p.contentChecksum(),
-                    0L, excerpt.length(), excerpt, UUID.randomUUID()));
+                    eId, passage.sourceId(), passage.chunkId(), envelopeRevision, passage.contentChecksum(),
+                    citation.startInclusive(), citation.endExclusive(), quote, UUID.randomUUID()));
+            totalBytes += bytes;
             relations.add(new EvidenceRelation(eId, subqId, EvidenceRole.CLARIFICATION, conditionId));
         }
 
@@ -890,7 +995,7 @@ public final class HybridOnlineRuleAgentPipeline {
 
         List<Issue> issues = new ArrayList<>();
         if (unaddressedGaps != null && !unaddressedGaps.isEmpty()) {
-            String gapText = String.join("；", unaddressedGaps);
+            String gapText = safeExcerpt(String.join("；", unaddressedGaps), 2048);
             issues.add(new Issue(
                     "gap-unaddressed",
                     IssueKind.DATA_GAP,
