@@ -194,7 +194,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         Instant leaseExpiresAt = now.plus(leaseDuration);
 
         return writeTx.execute(status -> {
-            // 先读取抢占前的入队时间 updated_at，用真实排队等待时长替代硬编码 0L，同时兼容首轮入队、澄清恢复与租约回收重试。
+            Timestamp nowTs = Timestamp.from(now);
+            // 先读取抢占前的入队时间 updated_at，用真实排队等待时长替代硬编码 0L，同时兼容首轮入队、澄清恢复与租约回收重试；已过总有效期的 QUEUED 任务不可再进入 RUNNING。
             List<PreClaimRow> preRows = jdbc.query("""
                     SELECT turn_id, updated_at
                     FROM rule_agent_task
@@ -202,16 +203,16 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                       AND run_id = ?
                       AND status = 'QUEUED'
                       AND version = ?
+                      AND expires_at > ?
                     """,
                     (rs, idx) -> new PreClaimRow(
                             rs.getObject("turn_id", UUID.class),
                             rs.getTimestamp("updated_at").toInstant()),
-                    taskId, expectedRunId, expectedDbVersion);
+                    taskId, expectedRunId, expectedDbVersion, nowTs);
             if (preRows.isEmpty()) {
                 return Optional.empty();
             }
             long queueWaitMs = Math.max(0L, Duration.between(preRows.getFirst().updatedAt(), now).toMillis());
-            Timestamp nowTs = Timestamp.from(now);
 
             int updated = jdbc.update("""
                     UPDATE rule_agent_task
@@ -225,9 +226,10 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                       AND run_id = ?
                       AND status = 'QUEUED'
                       AND version = ?
+                      AND expires_at > ?
                     """,
                     nowTs, Timestamp.from(leaseExpiresAt), resolvedTrace, nowTs,
-                    taskId, expectedRunId, expectedDbVersion);
+                    taskId, expectedRunId, expectedDbVersion, nowTs);
             if (updated != 1) {
                 return Optional.empty();
             }
@@ -740,6 +742,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             throw new IllegalArgumentException("batchLimit 必须大于 0");
         }
         return writeTx.execute(status -> {
+            Timestamp nowTs = Timestamp.from(now);
             // PG16 与测试使用的 H2 2.3 均支持此语法。取锁和状态推进同事务，重派在提交后执行。
             List<TaskRecord> candidates = jdbc.query(
                     "SELECT " + TASK_COLUMNS + """
@@ -751,17 +754,190 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                     this::mapTaskRow, batchLimit);
             int remaining = batchLimit - candidates.size();
             if (remaining > 0) {
+                // 背压延期留在 QUEUED 的未取消任务过期后也必须收敛终态，否则将长期占死容量配额。
                 candidates.addAll(jdbc.query(
                         "SELECT " + TASK_COLUMNS + """
                                 FROM rule_agent_task
-                                WHERE status = 'RUNNING' AND lease_expires_at < ?
-                                ORDER BY lease_expires_at, task_id
+                                WHERE status = 'QUEUED'
+                                  AND cancel_requested_at IS NULL
+                                  AND expires_at <= ?
+                                ORDER BY expires_at, task_id
                                 LIMIT ? FOR UPDATE SKIP LOCKED
                                 """,
-                        this::mapTaskRow, Timestamp.from(now), remaining));
+                        this::mapTaskRow, nowTs, remaining));
+            }
+            remaining = batchLimit - candidates.size();
+            if (remaining > 0) {
+                // 租约到期与总有效期均统一采用 <=（即 !now.isBefore(...)）与开跑前检查对齐，同时防止已过总有效期的 RUNNING 任务滞留占配额。
+                candidates.addAll(jdbc.query(
+                        "SELECT " + TASK_COLUMNS + """
+                                FROM rule_agent_task
+                                WHERE status = 'RUNNING'
+                                  AND (lease_expires_at <= ? OR expires_at <= ?)
+                                ORDER BY CASE
+                                    WHEN lease_expires_at IS NULL OR expires_at < lease_expires_at THEN expires_at
+                                    ELSE lease_expires_at
+                                END, task_id
+                                LIMIT ? FOR UPDATE SKIP LOCKED
+                                """,
+                        this::mapTaskRow, nowTs, nowTs, remaining));
             }
             return candidates.stream().map(candidate -> reapSingle(candidate, now)).toList();
         });
+    }
+
+    @Override
+    public List<ClaimedExecution> claimOrphanQueuedTasks(
+            Instant now,
+            Duration minQueueAge,
+            Duration leaseDuration,
+            int batchLimit) {
+        Objects.requireNonNull(now);
+        Objects.requireNonNull(minQueueAge);
+        Objects.requireNonNull(leaseDuration);
+        if (minQueueAge.isNegative()) {
+            throw new IllegalArgumentException("minQueueAge 不能为负数");
+        }
+        if (leaseDuration.isZero() || leaseDuration.isNegative()) {
+            throw new IllegalArgumentException("leaseDuration 必须大于 0");
+        }
+        if (batchLimit < 1) {
+            throw new IllegalArgumentException("batchLimit 必须大于 0");
+        }
+        Instant cutoff = now.minus(minQueueAge);
+        Instant leaseExpiresAt = now.plus(leaseDuration);
+        Timestamp cutoffTs = Timestamp.from(cutoff);
+        Timestamp nowTs = Timestamp.from(now);
+        Timestamp leaseTs = Timestamp.from(leaseExpiresAt);
+
+        return writeTx.execute(status -> {
+            // 与正常 claimForExecution 共用 RUNNING + lease_expires_at 状态机，严格按 updated_at 宽限期防撞车并排除已取消行。
+            List<QueuedOrphanRow> candidates = jdbc.query(
+                    "SELECT " + TASK_COLUMNS + ", updated_at " + """
+                            FROM rule_agent_task
+                            WHERE status = 'QUEUED'
+                              AND cancel_requested_at IS NULL
+                              AND updated_at <= ?
+                              AND expires_at > ?
+                            ORDER BY updated_at ASC, task_id ASC
+                            LIMIT ? FOR UPDATE SKIP LOCKED
+                            """,
+                    (rs, rowNum) -> new QueuedOrphanRow(
+                            mapTaskRow(rs, rowNum),
+                            rs.getTimestamp("updated_at").toInstant()),
+                    cutoffTs, nowTs, batchLimit);
+            List<ClaimedExecution> claimed = new ArrayList<>(candidates.size());
+            for (QueuedOrphanRow item : candidates) {
+                TaskRecord row = item.task();
+                int updated = jdbc.update("""
+                        UPDATE rule_agent_task
+                        SET status = 'RUNNING',
+                            started_at = COALESCE(started_at, ?),
+                            lease_expires_at = ?,
+                            version = version + 1,
+                            updated_at = ?
+                        WHERE task_id = ?
+                          AND run_id = ?
+                          AND status = 'QUEUED'
+                          AND version = ?
+                          AND cancel_requested_at IS NULL
+                          AND expires_at > ?
+                        """,
+                        nowTs, leaseTs, nowTs,
+                        row.taskId(), row.runId(), row.dbVersion(), nowTs);
+                if (updated != 1) {
+                    continue;
+                }
+                long nextDbVersion = row.dbVersion() + 1;
+                long queueWaitMs = Math.max(0L, Duration.between(item.updatedAt(), now).toMillis());
+                insertAuditEvent(
+                        row.taskId(),
+                        row.turnId(),
+                        row.runId(),
+                        row.traceId(),
+                        "TASK_CLAIMED",
+                        DbTaskStatus.QUEUED.name(),
+                        DbTaskStatus.RUNNING.name(),
+                        queueWaitMs,
+                        null,
+                        writeJson(Map.of(
+                                "turnId", row.turnId().toString(),
+                                "runId", row.runId().toString(),
+                                "dbVersion", nextDbVersion,
+                                "retryCount", row.retryCount(),
+                                "queueWaitMs", queueWaitMs,
+                                "leaseExpiresAt", leaseExpiresAt.toString(),
+                                "recoveredOrphan", true)),
+                        now);
+                claimed.add(new ClaimedExecution(
+                        row.taskId(),
+                        row.owner(),
+                        row.question(),
+                        nextDbVersion,
+                        row.snapshotVersion(),
+                        row.turnId(),
+                        row.runId(),
+                        row.runCount(),
+                        row.clarificationCount(),
+                        row.modelAttempts(),
+                        row.traceId(),
+                        row.conditions(),
+                        leaseExpiresAt));
+            }
+            return List.copyOf(claimed);
+        });
+    }
+
+    @Override
+    public boolean releaseClaimedExecutionToQueued(
+            UUID taskId,
+            UUID expectedRunId,
+            long claimedDbVersion,
+            Instant now,
+            String traceId) {
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(expectedRunId);
+        Objects.requireNonNull(now);
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        Timestamp nowTs = Timestamp.from(now);
+
+        Boolean released = writeTx.execute(status -> {
+            // 仅重置 RUNNING -> QUEUED 并清空租约：不消耗 retry_count，也不清除并发到达的 cancel_requested_at。
+            int updated = jdbc.update("""
+                    UPDATE rule_agent_task
+                    SET status = 'QUEUED',
+                        lease_expires_at = NULL,
+                        version = version + 1,
+                        updated_at = ?
+                    WHERE task_id = ?
+                      AND run_id = ?
+                      AND status = 'RUNNING'
+                      AND version = ?
+                    """,
+                    nowTs, taskId, expectedRunId, claimedDbVersion);
+            if (updated != 1) {
+                return Boolean.FALSE;
+            }
+            TaskRecord row = loadById(taskId).orElseThrow();
+            insertAuditEvent(
+                    taskId,
+                    row.turnId(),
+                    row.runId(),
+                    resolvedTrace,
+                    "TASK_DISPATCH_RELEASED",
+                    DbTaskStatus.RUNNING.name(),
+                    DbTaskStatus.QUEUED.name(),
+                    null,
+                    null,
+                    writeJson(Map.of(
+                            "turnId", row.turnId().toString(),
+                            "runId", row.runId().toString(),
+                            "dbVersion", row.dbVersion(),
+                            "reason", "LOCAL_DISPATCH_FAILED")),
+                    now);
+            return Boolean.TRUE;
+        });
+        return Boolean.TRUE.equals(released);
     }
 
     @Override
@@ -794,7 +970,9 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
     private ReapedTask reapSingle(TaskRecord candidate, Instant now) {
         boolean cancelled = candidate.cancelRequestedAt() != null;
-        if (!cancelled && candidate.retryCount() < candidate.maxRetries()) {
+        // 总有效期 expires_at 对 QUEUED 与 RUNNING 同等生效，防止已超 TTL 的租约再重排为 QUEUED 继续浪费一轮。
+        boolean taskExpired = !now.isBefore(candidate.expiresAt());
+        if (!cancelled && !taskExpired && candidate.retryCount() < candidate.maxRetries()) {
             UUID nextRunId = UUID.randomUUID();
             int nextRetry = candidate.retryCount() + 1;
             jdbc.update("""
@@ -844,8 +1022,13 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
         long nextSnapshotVersion = candidate.snapshotVersion() + 1;
         DbTaskStatus terminalStatus = cancelled ? DbTaskStatus.STOPPED : DbTaskStatus.FAILED;
-        String failureCode = cancelled ? "CANCELLED" : "LEASE_EXPIRED_MAX_RETRIES";
-        TaskSnapshot snapshot = buildReapedSnapshot(candidate, nextSnapshotVersion, cancelled);
+        String failureCode = cancelled ? "CANCELLED" : (taskExpired ? "TASK_EXPIRED" : "LEASE_EXPIRED_MAX_RETRIES");
+        String eventType = cancelled
+                ? "TASK_STOPPED"
+                : (taskExpired
+                        ? (candidate.status() == DbTaskStatus.QUEUED ? "QUEUED_TASK_EXPIRED" : "TASK_EXPIRED_FAILED")
+                        : "LEASE_REAPED_FAILED");
+        TaskSnapshot snapshot = buildReapedSnapshot(candidate, nextSnapshotVersion, cancelled, taskExpired);
         Timestamp nowTs = Timestamp.from(now);
         jdbc.update("""
                 UPDATE rule_agent_task
@@ -869,7 +1052,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 candidate.turnId(),
                 candidate.runId(),
                 candidate.traceId(),
-                cancelled ? "TASK_STOPPED" : "LEASE_REAPED_FAILED",
+                eventType,
                 candidate.status().name(),
                 terminalStatus.name(),
                 null,
@@ -899,11 +1082,27 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
     }
 
     static TaskSnapshot buildReapedSnapshot(TaskRecord candidate, long snapshotVersion, boolean cancelled) {
+        return buildReapedSnapshot(candidate, snapshotVersion, cancelled, false);
+    }
+
+    static TaskSnapshot buildReapedSnapshot(
+            TaskRecord candidate,
+            long snapshotVersion,
+            boolean cancelled,
+            boolean taskExpired) {
+        String issueId = cancelled ? "cancelled" : (taskExpired ? "task-expired" : "lease-expired");
+        String message = cancelled
+                ? "本轮已停止，未完成的部分不作结论。"
+                : (taskExpired
+                        ? (candidate.status() == DbTaskStatus.QUEUED
+                                ? "任务在排队等待期间已超过有效期（TASK_EXPIRED）。"
+                                : "任务在执行期间已超过总有效期（TASK_EXPIRED）。")
+                        : "任务执行租约超时且已达到最大重试次数（LEASE_EXPIRED_MAX_RETRIES）。");
         var issue = new RuleAgentContract.Issue(
-                cancelled ? "cancelled" : "lease-expired",
+                issueId,
                 RuleAgentContract.IssueKind.PROCESSING_FAILURE,
                 cancelled ? RuleAgentContract.ReasonCode.CANCELLED : RuleAgentContract.ReasonCode.TASK_EXECUTION_UNAVAILABLE,
-                cancelled ? "本轮已停止，未完成的部分不作结论。" : "任务执行租约超时且已达到最大重试次数（LEASE_EXPIRED_MAX_RETRIES）。",
+                message,
                 "请查询任务状态后重新发起查证。");
         var questions = RuleAgentTaskStore.splitQuestions(candidate.question());
         var items = questions.stream()
@@ -1194,6 +1393,9 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
     }
 
     private record PreClaimRow(UUID turnId, Instant updatedAt) {
+    }
+
+    private record QueuedOrphanRow(TaskRecord task, Instant updatedAt) {
     }
 
     private record IdempotencyRow(

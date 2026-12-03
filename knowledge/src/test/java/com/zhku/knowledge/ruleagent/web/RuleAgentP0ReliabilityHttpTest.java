@@ -89,7 +89,8 @@ class RuleAgentP0ReliabilityHttpTest {
         new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/V24__create_rule_agent_task_reliability_tables.sql"),
                 new ClassPathResource("db/migration/V26__add_rule_agent_observability_columns.sql"),
-                new ClassPathResource("db/migration/V27__persist_rule_agent_cancel_intent.sql"))
+                new ClassPathResource("db/migration/V27__persist_rule_agent_cancel_intent.sql"),
+                new ClassPathResource("db/migration/V28__add_rule_agent_orphan_queued_index.sql"))
                 .execute(currentDb);
     }
 

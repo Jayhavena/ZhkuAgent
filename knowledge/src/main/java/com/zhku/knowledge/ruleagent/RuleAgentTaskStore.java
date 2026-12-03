@@ -32,6 +32,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import static com.zhku.knowledge.ruleagent.RuleAgentContract.*;
 
 /**
@@ -46,7 +48,21 @@ import static com.zhku.knowledge.ruleagent.RuleAgentContract.*;
  */
 public final class RuleAgentTaskStore implements AutoCloseable {
 
+    private static final Logger LOG = LoggerFactory.getLogger(RuleAgentTaskStore.class);
     private static final ObjectMapper CANONICAL_JSON = new ObjectMapper();
+
+    /** 可自动关闭的执行许可句柄，用于“先锁定本地并发执行槽再查询数据库”的反压保护。 */
+    public interface ExecutionPermit extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    /** 只有显式支持预留执行许可的执行器才能参与后台孤儿补捞与背压重派，防止未受控自定义执行器绕过反压。 */
+    public interface PermitAwareExecutor extends Executor {
+        List<? extends ExecutionPermit> tryReserveExecutionPermits(int maxCount);
+
+        void executeReserved(ExecutionPermit permit, Runnable command);
+    }
 
     public enum Code { NOT_AVAILABLE, CONFLICT, EXPIRED, CAPACITY, NEEDS_CONFIRMATION, NEW_TASK_REQUIRED, CLOSED }
 
@@ -100,6 +116,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         volatile List<RuleAgentRunTrace> traces = List.of();
         volatile Work work;
         volatile AgentRunContext activeContext;
+        private long activeDbVersion = -1L;
 
         RuntimeSlot(Owner owner, String question, List<RuleAgentRunner.Question> questions,
                     List<RuleAgentQuestionConditions.Declared> declarations) {
@@ -109,12 +126,84 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             this.firstQuestionDeclarations = declarations;
         }
 
-        synchronized void recordTurn(Turn turn) {
+        synchronized void ensureTurnRecorded(Turn turn, boolean authoritativeMessage) {
+            for (int i = history.size() - 1; i >= 0; i--) {
+                Turn existing = history.get(i);
+                if (existing.runId().equals(turn.runId())) {
+                    if (authoritativeMessage && !Objects.equals(existing.message(), turn.message())) {
+                        // 补捞先于前台 message() 注册时只能暂填任务首问；前台恢复后补回真实用户回复，同时保留已推进的状态与尝试次数。
+                        history.set(i, new Turn(
+                                existing.turnId(),
+                                existing.runId(),
+                                turn.message(),
+                                existing.conditions(),
+                                existing.status(),
+                                existing.attempts()));
+                    }
+                    return;
+                }
+            }
             history.add(turn);
         }
 
-        synchronized void activate(AgentRunContext context) {
+        synchronized void activate(AgentRunContext context, long dbVersion) {
+            // 无论当前 activeContext 是否已被清空，都严格要求 dbVersion 高于历史高水位（初始 -1L），防止晚到低版本前台注册倒退版本号或重新挂回废弃句柄。
+            if (dbVersion <= activeDbVersion) {
+                return;
+            }
+            if (activeContext != null
+                    && activeContext.runId().equals(context.runId())
+                    && activeContext.isStopRequested()
+                    && !context.isStopRequested()) {
+                AgentStopReason reason = activeContext.stopReason();
+                context.requestStop(reason == AgentStopReason.NONE ? AgentStopReason.USER_REQUEST : reason);
+            }
             activeContext = context;
+            activeDbVersion = dbVersion;
+        }
+
+        /** 与 abandon* 共用槽位锁下发本地停止信号，避免 cancel/reap 读到旧句柄后在派发失败清理之后才触发 STOP_REQUESTED 泄漏观察器登记。 */
+        synchronized boolean requestStopIfActive(UUID runId, AgentStopReason reason) {
+            AgentRunContext current = activeContext;
+            if (current != null && runId.equals(current.runId())) {
+                return current.requestStop(reason);
+            }
+            return false;
+        }
+
+        synchronized void requestStopActive(AgentStopReason reason) {
+            AgentRunContext current = activeContext;
+            if (current != null && !current.state().isTerminal()) {
+                try {
+                    current.requestStop(reason);
+                } catch (IllegalStateException ignored) {
+                    // 上下文可能已同时跃迁到终态
+                }
+            }
+        }
+
+        /** 清理尚未启动的工作上下文句柄，并返回在清槽前是否已收到停止请求（若是则必须由调用方排空终态）。 */
+        synchronized boolean abandonUnstartedContext(AgentRunContext context) {
+            if (activeContext == context) {
+                activeContext = null;
+            }
+            return context.isStopRequested();
+        }
+
+        /** 抢占落空出口：若当前仍是活跃句柄或已收到停止请求，则清槽并返回 true 交由调用方终止排空。 */
+        synchronized boolean abandonIfActiveOrStopped(AgentRunContext context) {
+            boolean wasActive = activeContext == context;
+            if (wasActive) {
+                activeContext = null;
+            }
+            return wasActive || context.isStopRequested();
+        }
+
+        synchronized void clearIfActive(AgentRunContext context) {
+            // 仅清空已退出或未派发的旧句柄引用，保留 activeDbVersion 单调高水位，防止过期版本反向覆盖。
+            if (activeContext == context) {
+                activeContext = null;
+            }
         }
 
         synchronized void rememberWork(AgentRunContext context, Work opened) {
@@ -154,7 +243,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             List<RuleAgentRunner.Question> questions,
             Map<String, String> conditions,
             String traceId,
-            AgentRunContext context) {
+            AgentRunContext context,
+            RuntimeSlot slot) {
     }
 
     private final Executor executor;
@@ -167,6 +257,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
     private final ReliabilityConfig reliabilityConfig;
     private final Duration runBudget;
     private final Map<UUID, RuntimeSlot> runtimes = new ConcurrentHashMap<>();
+    private final Object lifecycleLock = new Object();
     private final AtomicInteger jobs = new AtomicInteger();
     private volatile boolean closed;
 
@@ -286,11 +377,12 @@ public final class RuleAgentTaskStore implements AutoCloseable {
 
         TaskRecord created = outcome.createdTask();
         AgentRunContext context = newContext(created.runId(), created.question());
-        RuntimeSlot slot = new RuntimeSlot(owner, created.question(), questions, declarations);
-        slot.activate(context);
-        slot.recordTurn(new Turn(created.turnId(), created.runId(), created.question(),
-                initialConditions, TaskStatus.ACTIVE, 0));
-        runtimes.put(created.taskId(), slot);
+        RuntimeSlot slot = runtimes.computeIfAbsent(
+                created.taskId(),
+                id -> new RuntimeSlot(owner, created.question(), questions, declarations));
+        slot.activate(context, created.dbVersion());
+        slot.ensureTurnRecorded(new Turn(created.turnId(), created.runId(), created.question(),
+                initialConditions, TaskStatus.ACTIVE, 0), true);
 
         Ticket ticket = new Ticket(
                 owner,
@@ -303,7 +395,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 questions,
                 initialConditions,
                 resolvedTrace,
-                context);
+                context,
+                slot);
         schedule(ticket);
         return outcome.accepted();
     }
@@ -380,9 +473,9 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         TaskRecord resumed = outcome.resumedTask();
         RuntimeSlot slot = getOrInitRuntimeSlot(resumed);
         AgentRunContext nextContext = newContext(resumed.runId(), resumed.question());
-        slot.activate(nextContext);
-        slot.recordTurn(new Turn(resumed.turnId(), resumed.runId(), request.message(),
-                immutableConditions, TaskStatus.ACTIVE, 0));
+        slot.activate(nextContext, resumed.dbVersion());
+        slot.ensureTurnRecorded(new Turn(resumed.turnId(), resumed.runId(), request.message(),
+                immutableConditions, TaskStatus.ACTIVE, 0), true);
 
         Ticket ticket = new Ticket(
                 owner,
@@ -395,7 +488,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 slot.questions,
                 immutableConditions,
                 resolvedTrace,
-                nextContext);
+                nextContext,
+                slot);
         schedule(ticket);
         return outcome.accepted();
     }
@@ -421,11 +515,10 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 owner, taskId, request.runId(), request.expectedVersion(), idempotencyKey,
                 requestSha256, limits, resolvedTrace, now);
 
-        // 本地句柄加速中断。只有仓储提交成功后才通知，跨实例仍由持久化意图驱动。
+        // 本地句柄加速中断。只有仓储提交成功后才在槽位锁下通知，跨实例仍由持久化意图驱动。
         RuntimeSlot slot = runtimes.get(taskId);
-        AgentRunContext context = slot == null ? null : slot.activeContext;
-        if (context != null && accepted.runId().equals(context.runId())) {
-            context.requestStop(AgentStopReason.USER_REQUEST);
+        if (slot != null) {
+            slot.requestStopIfActive(accepted.runId(), AgentStopReason.USER_REQUEST);
         }
         return accepted;
     }
@@ -507,60 +600,223 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         return stateRepository.listAuditEvents(taskId);
     }
 
-    /** 回收过期租约，并收尾已取消的孤立排队任务。 */
+    /** 先按本地并发余量补捞超期普通 {@code QUEUED} 孤儿任务，再回收过期租约与已取消的孤立排队任务。 */
     public RuleAgentLeaseReaper.ReapSummary reapExpiredLeases() {
         if (closed) {
-            return new RuleAgentLeaseReaper.ReapSummary(0, 0, 0);
+            return new RuleAgentLeaseReaper.ReapSummary(0, 0, 0, 0);
+        }
+        // 先补捞既有超期孤儿再回收过期租约：即便配置零宽限期，也不会在同一拍内提前抢走刚重置为 QUEUED 的重试任务。
+        int recovered = recoverOrphanQueuedTasks();
+        if (closed) {
+            return new RuleAgentLeaseReaper.ReapSummary(0, 0, 0, recovered);
         }
         List<ReapedTask> reaped = stateRepository.reapExpiredLeases(
                 clock.instant(), reliabilityConfig.reaperBatchSize());
         int retried = 0;
         int failed = 0;
         int stopped = 0;
+        // 仓储已提交整批回收，必须先通知所有旧上下文停止，避免一次重派异常遗漏后续任务。
         for (ReapedTask item : reaped) {
             RuntimeSlot slot = runtimes.get(item.taskId());
-            AgentRunContext previousContext = slot == null ? null : slot.activeContext;
-            if (previousContext != null && item.previousRunId().equals(previousContext.runId())) {
-                // 尽力通知僵死线程上的旧上下文停止，避免继续占用外部资源。
-                previousContext.requestStop(item.action() == ReapAction.STOPPED
+            if (slot != null) {
+                // 在槽位锁下通知僵死线程上的旧上下文停止，与清槽操作严格串行化。
+                slot.requestStopIfActive(item.previousRunId(), item.action() == ReapAction.STOPPED
                         ? AgentStopReason.USER_REQUEST : AgentStopReason.RUN_TIMEOUT);
             }
-            if (item.action() == ReapAction.RETRY) {
-                retried++;
-                if (!closed) {
-                    RuntimeSlot targetSlot = slot != null ? slot : getOrInitRuntimeSlot(item);
-                    AgentRunContext nextContext = newContext(item.newRunId(), item.question());
-                    targetSlot.activate(nextContext);
-                    targetSlot.updateLastTurn(item.previousRunId(), TaskStatus.ACTIVE, 0);
-                    targetSlot.recordTurn(new Turn(item.turnId(), item.newRunId(), item.question(),
-                            item.conditions(), TaskStatus.ACTIVE, 0));
-                    Ticket retryTicket = new Ticket(
-                            item.owner(),
-                            item.taskId(),
-                            item.turnId(),
-                            item.newRunId(),
-                            item.newDbVersion(),
-                            item.snapshotVersion(),
-                            item.question(),
-                            targetSlot.questions,
-                            item.conditions(),
-                            item.traceId(),
-                            nextContext);
-                    schedule(retryTicket);
-                }
-            } else if (item.action() == ReapAction.STOPPED) {
+            if (item.action() == ReapAction.STOPPED) {
                 stopped++;
                 if (slot != null) {
                     slot.updateLastTurn(item.previousRunId(), TaskStatus.STOPPED, 0);
                 }
-            } else {
+            } else if (item.action() != ReapAction.RETRY) {
                 failed++;
                 if (slot != null) {
                     slot.updateLastTurn(item.previousRunId(), TaskStatus.FAILED, 0);
                 }
             }
         }
-        return new RuleAgentLeaseReaper.ReapSummary(retried, failed, stopped);
+        Throwable firstFailure = null;
+        VirtualMachineError vmFailure = null;
+        for (ReapedTask item : reaped) {
+            if (item.action() != ReapAction.RETRY) {
+                continue;
+            }
+            retried++;
+            try {
+                synchronized (lifecycleLock) {
+                    if (!closed) {
+                        RuntimeSlot targetSlot = getOrInitRuntimeSlot(item);
+                        AgentRunContext nextContext = newContext(item.newRunId(), item.question());
+                        boolean retryScheduled = false;
+                        try {
+                            targetSlot.activate(nextContext, item.newDbVersion());
+                            targetSlot.updateLastTurn(item.previousRunId(), TaskStatus.ACTIVE, 0);
+                            targetSlot.ensureTurnRecorded(new Turn(item.turnId(), item.newRunId(), item.question(),
+                                    item.conditions(), TaskStatus.ACTIVE, 0), false);
+                            Ticket retryTicket = new Ticket(
+                                    item.owner(),
+                                    item.taskId(),
+                                    item.turnId(),
+                                    item.newRunId(),
+                                    item.newDbVersion(),
+                                    item.snapshotVersion(),
+                                    item.question(),
+                                    targetSlot.questions,
+                                    item.conditions(),
+                                    item.traceId(),
+                                    nextContext,
+                                    targetSlot);
+                            retryScheduled = scheduleRetry(retryTicket);
+                        } finally {
+                            // 派发抛出拒绝以外的异常时也要在 close() 前清除活跃句柄，并释放已登记的停止观察器名额。
+                            if (!retryScheduled && targetSlot.abandonUnstartedContext(nextContext)) {
+                                terminateAbandonedContext(nextContext);
+                            }
+                        }
+                    }
+                }
+            } catch (RuntimeException | Error failure) {
+                if (failure instanceof VirtualMachineError vmError) {
+                    // Failure 等异常会关闭 suppression；独立追踪虚拟机错误以免被首个业务异常吞没。
+                    if (vmFailure == null) {
+                        vmFailure = vmError;
+                    } else if (vmFailure != vmError) {
+                        vmFailure.addSuppressed(vmError);
+                    }
+                } else if (firstFailure == null) {
+                    firstFailure = failure;
+                } else if (firstFailure != failure) {
+                    firstFailure.addSuppressed(failure);
+                }
+            }
+        }
+        if (vmFailure != null) {
+            if (firstFailure != null && firstFailure != vmFailure) {
+                vmFailure.addSuppressed(firstFailure);
+            }
+            throw vmFailure;
+        }
+        if (firstFailure instanceof RuntimeException runtimeFailure) {
+            throw runtimeFailure;
+        }
+        if (firstFailure instanceof Error error) {
+            throw error;
+        }
+        return new RuleAgentLeaseReaper.ReapSummary(retried, failed, stopped, recovered);
+    }
+
+    private enum PreWorkCheck { PROCEED, CANCELLED, LEASE_LOST }
+
+    private int recoverOrphanQueuedTasks() {
+        if (closed) {
+            return 0;
+        }
+        if (!(executor instanceof PermitAwareExecutor permitExecutor)) {
+            // 自定义未实现许可预留契约的执行器一律跳过后台孤儿补捞，防止满载时无界抢占 DB 任务。
+            return 0;
+        }
+        List<? extends ExecutionPermit> permits =
+                permitExecutor.tryReserveExecutionPermits(reliabilityConfig.reaperBatchSize());
+        if (permits.isEmpty()) {
+            // 反压优先：无本地实际执行许可时绝不查库抢占普通 QUEUED 任务。
+            return 0;
+        }
+        try {
+            if (closed) {
+                return 0;
+            }
+            List<ClaimedExecution> claimed = stateRepository.claimOrphanQueuedTasks(
+                    clock.instant(),
+                    reliabilityConfig.orphanQueueGracePeriod(),
+                    reliabilityConfig.leaseDuration(),
+                    permits.size());
+            return claimAndDispatchOrphans(claimed, permits, permitExecutor);
+        } finally {
+            permits.forEach(ExecutionPermit::close);
+        }
+    }
+
+    private int claimAndDispatchOrphans(
+            List<ClaimedExecution> claimedList,
+            List<? extends ExecutionPermit> permits,
+            PermitAwareExecutor permitExecutor) {
+        int dispatched = 0;
+        for (int i = 0; i < claimedList.size(); i++) {
+            ClaimedExecution claimed = claimedList.get(i);
+            boolean submitted = false;
+            try {
+                // 与 close() 共用 lifecycleLock：确保已关闭后不再激活槽位或调用工厂，未派发抢占退回 DB QUEUED。
+                synchronized (lifecycleLock) {
+                    if (!closed) {
+                        Ticket ticket = null;
+                        try {
+                            ticket = prepareClaimedTicket(claimed);
+                            Ticket dispatchedTicket = ticket;
+                            var deadline = new RuleAgentRunDeadline(dispatchedTicket.context(), runBudget);
+                            var task = AgentRunTask.createScoped(
+                                    dispatchedTicket.context(),
+                                    () -> executeClaimedWithTrace(dispatchedTicket, claimed, deadline),
+                                    deadline::interruptWorker);
+                            permitExecutor.executeReserved(permits.get(i), task);
+                            submitted = true;
+                        } catch (RuntimeException | Error dispatchFailure) {
+                            cleanupFailedOrphanTicket(ticket);
+                            throw dispatchFailure;
+                        }
+                    }
+                }
+                if (submitted) {
+                    dispatched++;
+                } else {
+                    releaseClaimedOrphan(claimed);
+                }
+            } catch (RuntimeException failure) {
+                releaseClaimedOrphan(claimed);
+            } catch (Error error) {
+                releaseClaimedOrphan(claimed);
+                for (int j = i + 1; j < claimedList.size(); j++) {
+                    releaseClaimedOrphan(claimedList.get(j));
+                }
+                throw error;
+            }
+        }
+        return dispatched;
+    }
+
+    private Ticket prepareClaimedTicket(ClaimedExecution claimed) {
+        RuntimeSlot slot = getOrInitRuntimeSlot(claimed.taskId(), claimed.owner(), claimed.question());
+        AgentRunContext context = newContext(claimed.runId(), claimed.question());
+        slot.activate(context, claimed.dbVersion());
+        slot.ensureTurnRecorded(new Turn(
+                claimed.turnId(), claimed.runId(), claimed.question(),
+                claimed.conditions(), TaskStatus.ACTIVE, claimed.modelAttempts()), false);
+        return new Ticket(
+                claimed.owner(),
+                claimed.taskId(),
+                claimed.turnId(),
+                claimed.runId(),
+                claimed.dbVersion(),
+                claimed.snapshotVersion(),
+                claimed.question(),
+                slot.questions,
+                claimed.conditions(),
+                claimed.traceId(),
+                context,
+                slot);
+    }
+
+    private void releaseClaimedOrphan(ClaimedExecution claimed) {
+        try {
+            stateRepository.releaseClaimedExecutionToQueued(
+                    claimed.taskId(),
+                    claimed.runId(),
+                    claimed.dbVersion(),
+                    clock.instant(),
+                    claimed.traceId());
+        } catch (RuntimeException releaseFailure) {
+            LOG.warn("释放孤儿任务本地派发失败回退状态异常: taskId={}, runId={}, err={}",
+                    claimed.taskId(), claimed.runId(), releaseFailure.getMessage());
+        }
     }
 
     /** 轨迹随任务Slot删除而释放；只保留最近MAX_TRACES_PER_TASK条，超限淘汰最旧。 */
@@ -604,8 +860,43 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                         reliabilityConfig.leaseDuration(),
                         clock.instant(),
                         ticket.traceId());
-                claimedOpt.ifPresent(claimed -> completeWithFailure(ticket, claimed, 0L));
+                if (claimedOpt.isPresent()) {
+                    completeWithFailure(ticket, claimedOpt.get(), 0L);
+                } else {
+                    releaseAbandonedLocalContext(ticket);
+                }
             }
+        }
+    }
+
+    private boolean scheduleRetry(Ticket retryTicket) {
+        var deadline = new RuleAgentRunDeadline(retryTicket.context(), runBudget);
+        var task = AgentRunTask.createScoped(
+                retryTicket.context(), () -> execute(retryTicket, deadline), deadline::interruptWorker);
+        if (executor instanceof PermitAwareExecutor permitExecutor) {
+            List<? extends ExecutionPermit> permits =
+                    permitExecutor.tryReserveExecutionPermits(1);
+            if (permits.isEmpty()) {
+                // 本地无可用执行许可时保留 DB 中的 QUEUED 重试状态，交由后续宽限期满后安全补捞或过期收尾。
+                return false;
+            }
+            ExecutionPermit permit = permits.getFirst();
+            try {
+                permitExecutor.executeReserved(permit, task);
+                return true;
+            } catch (RejectedExecutionException rejected) {
+                // 不将满载拒绝的任务直接误判为 FAILED，保留 QUEUED 等待空闲执行槽或过期收尾。
+                return false;
+            } finally {
+                permit.close();
+            }
+        }
+        try {
+            executor.execute(task);
+            return true;
+        } catch (RejectedExecutionException rejected) {
+            // 保留 QUEUED 等待后续收敛。
+            return false;
         }
     }
 
@@ -625,24 +916,48 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                     clock.instant(),
                     ticket.traceId());
             if (claimedOpt.isEmpty()) {
+                releaseAbandonedLocalContext(ticket);
                 return;
             }
             ClaimedExecution claimed = claimedOpt.get();
-            jobs.incrementAndGet();
-            long startedNanos = System.nanoTime();
-            RuleAgentRunner.Outcome outcome = null;
-            boolean workFailed = false;
-            ReasonCode preWorkForcedReason = null;
+            ticket.slot().activate(ticket.context(), claimed.dbVersion());
+            executeClaimed(ticket, claimed, deadline);
+        }
+    }
+
+    private void executeClaimedWithTrace(Ticket ticket, ClaimedExecution claimed, RuleAgentRunDeadline deadline) {
+        try (var traceScope = RuleAgentTraceContext.bind(ticket.traceId())) {
+            executeClaimed(ticket, claimed, deadline);
+        }
+    }
+
+    private void executeClaimed(Ticket ticket, ClaimedExecution claimed, RuleAgentRunDeadline deadline) {
+        jobs.incrementAndGet();
+        long startedNanos = System.nanoTime();
+        RuleAgentRunner.Outcome outcome = null;
+        boolean workFailed = false;
+        boolean leaseLost = false;
+        boolean workInvoked = false;
+        boolean restoreInterrupt = false;
+        boolean decrementedJobs = false;
+        ReasonCode preWorkForcedReason = null;
+        try {
             // 在抢占提交且取得执行槽位后开始计时。排队和事务 B 有独立的生命周期。
             try {
-                if (shouldStopBeforeWork(ticket, claimed)) {
+                PreWorkCheck initialCheck = checkPreWorkState(ticket, claimed);
+                if (initialCheck == PreWorkCheck.LEASE_LOST) {
+                    leaseLost = true;
+                } else if (initialCheck == PreWorkCheck.CANCELLED) {
                     preWorkForcedReason = ticket.context().isStopRequested() ? null : ReasonCode.CANCELLED;
                     workFailed = true;
                 } else {
                     try (var ignored = deadline.start()) {
                         RuleAgentRunDeadline.checkActive();
                         Work work = resolveOrOpenWork(ticket.owner(), ticket.taskId(), ticket.context());
-                        if (shouldStopBeforeWork(ticket, claimed)) {
+                        PreWorkCheck beforeRun = checkPreWorkState(ticket, claimed);
+                        if (beforeRun == PreWorkCheck.LEASE_LOST) {
+                            leaseLost = true;
+                        } else if (beforeRun == PreWorkCheck.CANCELLED) {
                             preWorkForcedReason = ticket.context().isStopRequested() ? null : ReasonCode.CANCELLED;
                             workFailed = true;
                         } else {
@@ -654,6 +969,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                                     ticket.question(),
                                     ticket.questions(),
                                     ticket.conditions());
+                            workInvoked = true;
                             outcome = work.run(ticket.context(), input);
                             if (!ticket.context().state().isTerminal()) {
                                 RuleAgentRunDeadline.checkActive();
@@ -665,28 +981,99 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 workFailed = true;
             } finally {
                 jobs.decrementAndGet();
+                decrementedJobs = true;
+                // 客户端必须恢复中断位。事务 B 进入 JDBC 前清掉它，避免连接获取被立刻打断；
+                // 本轮 deadline 主动发出的中断由本次收尾消费，外部中断则在事务 B 后恢复。
+                restoreInterrupt = Thread.interrupted() && !deadline.interruptedWorker();
             }
 
-            // 客户端必须恢复中断位。事务 B 进入 JDBC 前清掉它，避免连接获取被立刻打断；
-            // 本轮 deadline 主动发出的中断由本次收尾消费，外部中断则在事务 B 后恢复。
-            boolean restoreInterrupt = Thread.interrupted() && !deadline.interruptedWorker();
-            try {
+            if (!leaseLost && workFailed && !workInvoked) {
+                try {
+                    if (checkPreWorkState(ticket, claimed) == PreWorkCheck.LEASE_LOST) {
+                        // factory.open() 期间因租约已被巡检回收/中断而抛出异常时，按失去租约路径清槽并终止本地上下文，不再尝试事务 B 写回。
+                        leaseLost = true;
+                    }
+                } catch (RuntimeException probeFailure) {
+                    // 状态复查本身异常时，保守按失去租约退出，确保外层 finally 终止上下文并排空观察器。
+                    leaseLost = true;
+                }
+            }
+            if (leaseLost) {
+                ticket.slot().clearIfActive(ticket.context());
+                terminateAbandonedContext(ticket.context());
+            } else {
                 long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
                 if (workFailed || (outcome == null && ticket.context().isStopRequested())) {
                     completeWithFailure(ticket, claimed, preWorkForcedReason, elapsed);
                 } else if (outcome != null) {
                     completeOutcome(ticket, claimed, outcome, elapsed);
                 }
-            } finally {
-                if (restoreInterrupt) {
-                    Thread.currentThread().interrupt();
-                }
+            }
+        } finally {
+            if (!decrementedJobs) {
+                jobs.decrementAndGet();
+            }
+            // 兜底覆盖 Error、checkPreWorkState 或事务 B 异常等全部退出路径：保证清槽并发布终态，绝不遗留观察器 32 名额泄漏。
+            ticket.slot().clearIfActive(ticket.context());
+            terminateAbandonedContext(ticket.context());
+            if (restoreInterrupt) {
+                Thread.currentThread().interrupt();
             }
         }
     }
 
-    private boolean shouldStopBeforeWork(Ticket ticket, ClaimedExecution claimed) {
-        return ticket.context().isStopRequested() || isCancellationRequested(claimed);
+    private void cleanupFailedOrphanTicket(Ticket ticket) {
+        if (ticket == null) {
+            return;
+        }
+        if (ticket.slot().abandonUnstartedContext(ticket.context())) {
+            terminateAbandonedContext(ticket.context());
+        }
+    }
+
+    private void releaseAbandonedLocalContext(Ticket ticket) {
+        if (ticket.slot().abandonIfActiveOrStopped(ticket.context())) {
+            terminateAbandonedContext(ticket.context());
+        }
+    }
+
+    /** 释放因开跑前失去租约、抢占落空或派发失败而退出的本地上下文，防止后续 requestStop 触发观察器登记泄漏。 */
+    private static void terminateAbandonedContext(AgentRunContext context) {
+        if (context == null) {
+            return;
+        }
+        if (!context.state().isTerminal()) {
+            if (context.isStopRequested() || !context.finishUnlessStopped(AgentRunState.FAILED)) {
+                if (!context.state().isTerminal()) {
+                    context.finish(AgentRunState.CANCELLED);
+                }
+            }
+        }
+        context.cleanupOnce(() -> { });
+        context.signalTermination();
+        context.publishTermination();
+    }
+
+    private PreWorkCheck checkPreWorkState(Ticket ticket, ClaimedExecution claimed) {
+        var current = stateRepository.findTaskForExecution(claimed.taskId());
+        if (current.isEmpty()) {
+            return PreWorkCheck.LEASE_LOST;
+        }
+        TaskRecord row = current.get();
+        Instant now = clock.instant();
+        // 即使租约巡检尚未改写数据库行，只要本地时钟已到达租约到期时间或任务总有效期，旧轮次也已失去执行资格。
+        if (row.status() != DbTaskStatus.RUNNING
+                || !row.runId().equals(claimed.runId())
+                || row.dbVersion() != claimed.dbVersion()
+                || row.leaseExpiresAt() == null
+                || !now.isBefore(row.leaseExpiresAt())
+                || !now.isBefore(row.expiresAt())) {
+            return PreWorkCheck.LEASE_LOST;
+        }
+        if (ticket.context().isStopRequested() || row.cancelRequestedAt() != null) {
+            return PreWorkCheck.CANCELLED;
+        }
+        return PreWorkCheck.PROCEED;
     }
 
     private boolean isCancellationRequested(ClaimedExecution claimed) {
@@ -986,20 +1373,19 @@ public final class RuleAgentTaskStore implements AutoCloseable {
     }
 
     private RuntimeSlot getOrInitRuntimeSlot(TaskRecord task) {
-        return runtimes.computeIfAbsent(task.taskId(), id -> {
-            List<RuleAgentRunner.Question> questions = splitQuestions(task.question());
-            List<RuleAgentQuestionConditions.Declared> declarations =
-                    RuleAgentQuestionConditions.extract(task.question(), questions);
-            return new RuntimeSlot(task.owner(), task.question(), questions, declarations);
-        });
+        return getOrInitRuntimeSlot(task.taskId(), task.owner(), task.question());
     }
 
     private RuntimeSlot getOrInitRuntimeSlot(ReapedTask reaped) {
-        return runtimes.computeIfAbsent(reaped.taskId(), id -> {
-            List<RuleAgentRunner.Question> questions = splitQuestions(reaped.question());
+        return getOrInitRuntimeSlot(reaped.taskId(), reaped.owner(), reaped.question());
+    }
+
+    private RuntimeSlot getOrInitRuntimeSlot(UUID taskId, Owner owner, String question) {
+        return runtimes.computeIfAbsent(taskId, id -> {
+            List<RuleAgentRunner.Question> questions = splitQuestions(question);
             List<RuleAgentQuestionConditions.Declared> declarations =
-                    RuleAgentQuestionConditions.extract(reaped.question(), questions);
-            return new RuntimeSlot(reaped.owner(), reaped.question(), questions, declarations);
+                    RuleAgentQuestionConditions.extract(question, questions);
+            return new RuntimeSlot(owner, question, questions, declarations);
         });
     }
 
@@ -1127,24 +1513,14 @@ public final class RuleAgentTaskStore implements AutoCloseable {
 
     @Override
     public void close() {
-        if (closed) {
-            return;
-        }
-        closed = true;
-        List<AgentRunContext> contexts = new ArrayList<>();
-        for (RuntimeSlot slot : runtimes.values()) {
-            AgentRunContext ctx = slot.activeContext;
-            if (ctx != null && !ctx.state().isTerminal()) {
-                contexts.add(ctx);
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return;
             }
+            closed = true;
+            List<RuntimeSlot> slots = List.copyOf(runtimes.values());
+            slots.forEach(slot -> slot.requestStopActive(AgentStopReason.USER_REQUEST));
+            runtimes.clear();
         }
-        runtimes.clear();
-        contexts.forEach(c -> {
-            try {
-                c.requestStop(AgentStopReason.USER_REQUEST);
-            } catch (IllegalStateException ignored) {
-                // 上下文可能已同时跃迁到终态
-            }
-        });
     }
 }

@@ -40,6 +40,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
 
     private final Object monitor = new Object();
     private final Map<UUID, TaskRecord> tasks = new LinkedHashMap<>();
+    private final Map<UUID, Instant> updatedAtByTask = new LinkedHashMap<>();
     private final Map<IdempotencyKey, IdempotencyEntry> idempotency = new LinkedHashMap<>();
     private final List<AuditEvent> auditEvents = new ArrayList<>();
 
@@ -92,6 +93,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                     null, null, null, 0, maxRetries, 1, 0, 0, resolvedTrace, null,
                     initialConditions == null ? Map.of() : initialConditions, null, null, null, expiresAt);
             tasks.put(taskId, record);
+            updatedAtByTask.put(taskId, now);
             idempotency.put(key, new IdempotencyEntry(requestSha256, taskId, turnId, runId, 1L, expiresAt));
             appendAudit(taskId, resolvedTrace, "TASK_CREATED", null, DbTaskStatus.QUEUED.name(), null, null,
                     "{\"runId\":\"" + runId + "\"}", now);
@@ -114,7 +116,8 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
             if (row == null
                     || !row.runId().equals(expectedRunId)
                     || row.status() != DbTaskStatus.QUEUED
-                    || row.dbVersion() != expectedDbVersion) {
+                    || row.dbVersion() != expectedDbVersion
+                    || !now.isBefore(row.expiresAt())) {
                 return Optional.empty();
             }
             TaskRecord next = new TaskRecord(
@@ -125,6 +128,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                     row.failureCode(), row.conditions(), row.snapshot(), row.previousResult(),
                     row.waitingExpiresAt(), row.expiresAt());
             tasks.put(taskId, next);
+            updatedAtByTask.put(taskId, now);
             appendAudit(taskId, resolvedTrace, "TASK_CLAIMED", DbTaskStatus.QUEUED.name(), DbTaskStatus.RUNNING.name(),
                     0L, null, "{\"runId\":\"" + row.runId() + "\"}", now);
             return Optional.of(new ClaimedExecution(
@@ -203,6 +207,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                     row.runCount(), clarificationCount, totalModelAttempts, resolvedTrace,
                     failureCode, row.conditions(), snapshot, null, waitingExpiresAt, row.expiresAt());
             tasks.put(taskId, next);
+            updatedAtByTask.put(taskId, now);
             for (RuleAgentRunner.SupplementaryAudit audit : safePreAudits) {
                 appendAudit(taskId, resolvedTrace, audit.eventType(), audit.fromStatus(),
                         audit.toStatus(), audit.latencyMs(), audit.tokenUsageJson(),
@@ -304,6 +309,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                     row.runCount() + 1, row.clarificationCount(), row.modelAttempts(),
                     resolvedTrace, null, updatedConditions, null, previousResult, null, row.expiresAt());
             tasks.put(taskId, next);
+            updatedAtByTask.put(taskId, now);
             idempotency.put(key, new IdempotencyEntry(requestSha256, taskId, nextTurnId, nextRunId, nextSnapshotVersion, row.expiresAt()));
             appendAudit(taskId, resolvedTrace, "TASK_CLARIFICATION_RESUMED",
                     DbTaskStatus.WAITING_USER.name(), DbTaskStatus.QUEUED.name(), null, null,
@@ -388,18 +394,34 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
         synchronized (monitor) {
             List<TaskRecord> candidates = tasks.values().stream()
                     .filter(t -> (t.status() == DbTaskStatus.RUNNING
-                            && t.leaseExpiresAt() != null && t.leaseExpiresAt().isBefore(now))
-                            || (t.status() == DbTaskStatus.QUEUED && t.cancelRequestedAt() != null))
-                    .sorted(Comparator.comparing((TaskRecord t) -> t.status() != DbTaskStatus.QUEUED)
-                            .thenComparing(t -> t.status() == DbTaskStatus.QUEUED
-                                    ? t.cancelRequestedAt() : t.leaseExpiresAt())
+                            && ((t.leaseExpiresAt() != null && !now.isBefore(t.leaseExpiresAt()))
+                                    || !now.isBefore(t.expiresAt())))
+                            || (t.status() == DbTaskStatus.QUEUED && t.cancelRequestedAt() != null)
+                            || (t.status() == DbTaskStatus.QUEUED && t.cancelRequestedAt() == null && !now.isBefore(t.expiresAt())))
+                    .sorted(Comparator.comparingInt((TaskRecord t) -> {
+                                if (t.status() == DbTaskStatus.QUEUED && t.cancelRequestedAt() != null) {
+                                    return 0;
+                                }
+                                return t.status() == DbTaskStatus.QUEUED ? 1 : 2;
+                            })
+                            .thenComparing(t -> {
+                                if (t.status() == DbTaskStatus.QUEUED && t.cancelRequestedAt() != null) {
+                                    return t.cancelRequestedAt();
+                                }
+                                if (t.status() == DbTaskStatus.QUEUED) {
+                                    return t.expiresAt();
+                                }
+                                return (t.leaseExpiresAt() == null || t.expiresAt().isBefore(t.leaseExpiresAt()))
+                                        ? t.expiresAt() : t.leaseExpiresAt();
+                            })
                             .thenComparing(TaskRecord::taskId))
                     .limit(batchLimit)
                     .toList();
             List<ReapedTask> reaped = new ArrayList<>();
             for (TaskRecord candidate : candidates) {
                 boolean cancelled = candidate.cancelRequestedAt() != null;
-                if (!cancelled && candidate.retryCount() < candidate.maxRetries()) {
+                boolean taskExpired = !now.isBefore(candidate.expiresAt());
+                if (!cancelled && !taskExpired && candidate.retryCount() < candidate.maxRetries()) {
                     UUID nextRunId = UUID.randomUUID();
                     int nextRetry = candidate.retryCount() + 1;
                     TaskRecord next = new TaskRecord(
@@ -411,6 +433,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                             candidate.snapshot(), candidate.previousResult(), candidate.waitingExpiresAt(),
                             candidate.expiresAt());
                     tasks.put(candidate.taskId(), next);
+                    updatedAtByTask.put(candidate.taskId(), now);
                     appendAudit(candidate.taskId(), candidate.traceId(), "LEASE_REAPED_RETRY",
                             DbTaskStatus.RUNNING.name(), DbTaskStatus.QUEUED.name(), null, null,
                             "{\"retryCount\":" + nextRetry + "}", now);
@@ -421,9 +444,14 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                 } else {
                     long nextSnapshotVersion = candidate.snapshotVersion() + 1;
                     DbTaskStatus target = cancelled ? DbTaskStatus.STOPPED : DbTaskStatus.FAILED;
-                    String failureCode = cancelled ? "CANCELLED" : "LEASE_EXPIRED_MAX_RETRIES";
+                    String failureCode = cancelled ? "CANCELLED"
+                            : (taskExpired ? "TASK_EXPIRED" : "LEASE_EXPIRED_MAX_RETRIES");
+                    String eventType = cancelled ? "TASK_STOPPED"
+                            : (taskExpired
+                                    ? (candidate.status() == DbTaskStatus.QUEUED ? "QUEUED_TASK_EXPIRED" : "TASK_EXPIRED_FAILED")
+                                    : "LEASE_REAPED_FAILED");
                     TaskSnapshot snapshot = JdbcRuleAgentTaskStateRepository.buildReapedSnapshot(
-                            candidate, nextSnapshotVersion, cancelled);
+                            candidate, nextSnapshotVersion, cancelled, taskExpired);
                     TaskRecord next = new TaskRecord(
                             candidate.taskId(), candidate.owner(), candidate.question(), target,
                             candidate.dbVersion() + 1, nextSnapshotVersion, candidate.turnId(), candidate.runId(),
@@ -432,8 +460,9 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                             candidate.traceId(), failureCode, candidate.conditions(),
                             snapshot, null, null, candidate.expiresAt());
                     tasks.put(candidate.taskId(), next);
+                    updatedAtByTask.put(candidate.taskId(), now);
                     appendAudit(candidate.taskId(), candidate.traceId(),
-                            cancelled ? "TASK_STOPPED" : "LEASE_REAPED_FAILED",
+                            eventType,
                             candidate.status().name(), target.name(), null, null,
                             "{\"failureCode\":\"" + failureCode + "\"}", now);
                     reaped.add(new ReapedTask(
@@ -444,6 +473,90 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                 }
             }
             return List.copyOf(reaped);
+        }
+    }
+
+    @Override
+    public List<ClaimedExecution> claimOrphanQueuedTasks(
+            Instant now,
+            Duration minQueueAge,
+            Duration leaseDuration,
+            int batchLimit) {
+        Objects.requireNonNull(now);
+        Objects.requireNonNull(minQueueAge);
+        Objects.requireNonNull(leaseDuration);
+        if (minQueueAge.isNegative() || leaseDuration.isZero() || leaseDuration.isNegative() || batchLimit < 1) {
+            throw new IllegalArgumentException("孤儿补捞参数无效");
+        }
+        Instant cutoff = now.minus(minQueueAge);
+        Instant leaseExpiresAt = now.plus(leaseDuration);
+        synchronized (monitor) {
+            List<TaskRecord> candidates = tasks.values().stream()
+                    .filter(t -> t.status() == DbTaskStatus.QUEUED
+                            && t.cancelRequestedAt() == null
+                            && now.isBefore(t.expiresAt()))
+                    .filter(t -> {
+                        Instant updatedAt = updatedAtByTask.getOrDefault(t.taskId(), now);
+                        return !updatedAt.isAfter(cutoff);
+                    })
+                    .sorted(Comparator.comparing((TaskRecord t) -> updatedAtByTask.getOrDefault(t.taskId(), now))
+                            .thenComparing(TaskRecord::taskId))
+                    .limit(batchLimit)
+                    .toList();
+            List<ClaimedExecution> claimed = new ArrayList<>(candidates.size());
+            for (TaskRecord row : candidates) {
+                Instant queuedAt = updatedAtByTask.getOrDefault(row.taskId(), now);
+                long queueWaitMs = Math.max(0L, Duration.between(queuedAt, now).toMillis());
+                TaskRecord next = new TaskRecord(
+                        row.taskId(), row.owner(), row.question(), DbTaskStatus.RUNNING,
+                        row.dbVersion() + 1, row.snapshotVersion(), row.turnId(), row.runId(),
+                        row.continuationToken(), leaseExpiresAt, null, row.retryCount(), row.maxRetries(),
+                        row.runCount(), row.clarificationCount(), row.modelAttempts(), row.traceId(),
+                        row.failureCode(), row.conditions(), row.snapshot(), row.previousResult(),
+                        row.waitingExpiresAt(), row.expiresAt());
+                tasks.put(row.taskId(), next);
+                updatedAtByTask.put(row.taskId(), now);
+                appendAudit(row.taskId(), row.traceId(), "TASK_CLAIMED",
+                        DbTaskStatus.QUEUED.name(), DbTaskStatus.RUNNING.name(), queueWaitMs, null,
+                        "{\"runId\":\"" + row.runId() + "\",\"recoveredOrphan\":true}", now);
+                claimed.add(new ClaimedExecution(
+                        next.taskId(), next.owner(), next.question(), next.dbVersion(), next.snapshotVersion(),
+                        next.turnId(), next.runId(), next.runCount(), next.clarificationCount(), next.modelAttempts(),
+                        next.traceId(), next.conditions(), next.leaseExpiresAt()));
+            }
+            return List.copyOf(claimed);
+        }
+    }
+
+    @Override
+    public boolean releaseClaimedExecutionToQueued(
+            UUID taskId,
+            UUID expectedRunId,
+            long claimedDbVersion,
+            Instant now,
+            String traceId) {
+        String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
+        synchronized (monitor) {
+            TaskRecord row = tasks.get(taskId);
+            if (row == null
+                    || !row.runId().equals(expectedRunId)
+                    || row.status() != DbTaskStatus.RUNNING
+                    || row.dbVersion() != claimedDbVersion) {
+                return false;
+            }
+            TaskRecord next = new TaskRecord(
+                    row.taskId(), row.owner(), row.question(), DbTaskStatus.QUEUED,
+                    row.dbVersion() + 1, row.snapshotVersion(), row.turnId(), row.runId(),
+                    row.continuationToken(), null, row.cancelRequestedAt(), row.retryCount(), row.maxRetries(),
+                    row.runCount(), row.clarificationCount(), row.modelAttempts(), row.traceId(),
+                    row.failureCode(), row.conditions(), row.snapshot(), row.previousResult(),
+                    row.waitingExpiresAt(), row.expiresAt());
+            tasks.put(taskId, next);
+            updatedAtByTask.put(taskId, now);
+            appendAudit(taskId, resolvedTrace, "TASK_DISPATCH_RELEASED",
+                    DbTaskStatus.RUNNING.name(), DbTaskStatus.QUEUED.name(), null, null,
+                    "{\"runId\":\"" + row.runId() + "\",\"reason\":\"LOCAL_DISPATCH_FAILED\"}", now);
+            return true;
         }
     }
 
@@ -478,9 +591,14 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
 
     private void purgeExpired(Instant now) {
         idempotency.entrySet().removeIf(e -> !now.isBefore(e.getValue().expiresAt()));
-        tasks.entrySet().removeIf(e ->
-                (e.getValue().status().isTerminal() || e.getValue().status() == DbTaskStatus.WAITING_USER)
-                        && !now.isBefore(e.getValue().expiresAt()));
+        tasks.entrySet().removeIf(e -> {
+            boolean expired = (e.getValue().status().isTerminal() || e.getValue().status() == DbTaskStatus.WAITING_USER)
+                    && !now.isBefore(e.getValue().expiresAt());
+            if (expired) {
+                updatedAtByTask.remove(e.getKey());
+            }
+            return expired;
+        });
     }
 
     private void appendAudit(

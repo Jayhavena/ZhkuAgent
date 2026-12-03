@@ -17,9 +17,13 @@ public final class RuleAgentLeaseReaper implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(RuleAgentLeaseReaper.class);
 
-    public record ReapSummary(int retried, int failed, int stopped) {
+    public record ReapSummary(int retried, int failed, int stopped, int recovered) {
+        public ReapSummary(int retried, int failed, int stopped) {
+            this(retried, failed, stopped, 0);
+        }
+
         public int total() {
-            return retried + failed + stopped;
+            return retried + failed + stopped + recovered;
         }
     }
 
@@ -56,11 +60,21 @@ public final class RuleAgentLeaseReaper implements AutoCloseable {
         try {
             ReapSummary summary = taskStore.reapExpiredLeases();
             if (summary.total() > 0) {
-                LOG.info("租约回收巡检完成: retried={}, failed={}, stopped={}",
-                        summary.retried(), summary.failed(), summary.stopped());
+                LOG.info("租约回收与孤儿补捞巡检完成: retried={}, failed={}, stopped={}, recovered={}",
+                        summary.retried(), summary.failed(), summary.stopped(), summary.recovered());
             }
-        } catch (RuntimeException failure) {
-            LOG.warn("租约回收巡检发生异常，已跳过本轮: {}", failure.getMessage());
+        } catch (Throwable failure) {
+            // 周期任务一旦抛出异常，调度器就会取消后续巡检，因此在此拦截非虚拟机错误。
+            if (failure instanceof VirtualMachineError vmError) {
+                throw vmError;
+            }
+            // 批量重派可能将后续失败附到首个异常上，虚拟机错误仍须上抛。
+            for (Throwable suppressed : failure.getSuppressed()) {
+                if (suppressed instanceof VirtualMachineError vmError) {
+                    throw vmError;
+                }
+            }
+            LOG.warn("租约回收巡检发生异常，已跳过本轮: {}", failure.toString());
         }
     }
 

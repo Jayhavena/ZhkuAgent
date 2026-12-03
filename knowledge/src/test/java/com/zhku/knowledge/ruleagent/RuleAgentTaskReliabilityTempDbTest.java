@@ -7,7 +7,10 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
 import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.agent.agent.runtime.AgentRunObservationDispatcher;
 import com.zhku.agent.agent.runtime.AgentRunState;
+import com.zhku.agent.agent.runtime.AgentStopReason;
+import com.zhku.agent.agent.runtime.contract.AgentRunEvent;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.retrieval.RetrievedChunk;
@@ -56,15 +59,20 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterAll;
@@ -211,6 +219,11 @@ class RuleAgentTaskReliabilityTempDbTest {
                 Integer.class);
         assertThat(v27Applied).isEqualTo(1);
 
+        Integer v28Applied = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version = '28' AND success = TRUE",
+                Integer.class);
+        assertThat(v28Applied).as("Flyway V28 孤儿排队索引迁移必须在 PG16 上成功落盘").isEqualTo(1);
+
         Integer versionedCount = jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE version IS NOT NULL AND success = TRUE",
                 Integer.class);
@@ -250,6 +263,7 @@ class RuleAgentTaskReliabilityTempDbTest {
         assertThat(indexes).containsAll(List.of(
                 "idx_rule_agent_task_reaper",
                 "idx_rule_agent_task_queued_cancel",
+                "idx_rule_agent_task_queued_orphan",
                 "idx_rule_agent_task_owner",
                 "idx_rule_agent_task_idem_expires",
                 "idx_task_audit_events_task_created",
@@ -942,6 +956,1646 @@ class RuleAgentTaskReliabilityTempDbTest {
             assertThat(repository.listAuditEvents(id)).extracting(AuditEvent::eventType)
                     .containsExactly("TASK_CREATED", "TASK_CLAIMED", "LEASE_REAPED_RETRY");
         }
+    }
+
+    @Test
+    void orphanQueuedTaskAfterSkippedScheduleRecoversAfterGracePeriodOnPostgres16() throws Exception {
+        Instant t0 = clock.instant();
+        var orphan = repository.createTask(
+                owner, "课程类别是什么？", "pg16-orphan-a-normal", "0".repeat(64),
+                Map.of(), t0.plusSeconds(600), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-pg16-orphan-a", t0).createdTask();
+        var cancelled = repository.createTask(
+                owner, "课程类别是什么？", "pg16-orphan-a-cancel", "0".repeat(64),
+                Map.of(), t0.plusSeconds(600), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-pg16-orphan-a-cancel", t0).createdTask();
+        repository.recordCancelRequest(
+                owner, cancelled.taskId(), cancelled.runId(), cancelled.snapshotVersion(),
+                "pg16-orphan-a-cancel-req", "1".repeat(64), RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-pg16-orphan-a-cancel-req", t0.plusMillis(100));
+
+        var workInvocations = new AtomicInteger();
+        var config = new ReliabilityConfig(Duration.ofSeconds(30), 2, 32, Duration.ofSeconds(5));
+        try (var store = new RuleAgentTaskStore(
+                executor,
+                (actor, task) -> {
+                    if (task.equals(cancelled.taskId())) {
+                        throw new AssertionError("已请求取消的孤儿任务绝不能进入执行");
+                    }
+                    return deterministicWork(actor, task, workInvocations);
+                },
+                clock, RuleAgentTaskStore.DEFAULT_LIMITS, repository, config);
+             var reaper = new RuleAgentLeaseReaper(store, false, 0)) {
+
+            // 宽限期内（+2s < 5s）：只收尾已取消排队任务，不得提前抢占普通 QUEUED。
+            clockNow.set(t0.plusSeconds(2));
+            RuleAgentLeaseReaper.ReapSummary withinGrace = reaper.reapOnce();
+            assertThat(withinGrace.recovered()).isZero();
+            assertThat(withinGrace.stopped()).isEqualTo(1);
+            var stillQueued = repository.findTask(owner, orphan.taskId(), clock.instant());
+            assertThat(stillQueued.status()).isEqualTo(DbTaskStatus.QUEUED);
+            assertThat(stillQueued.dbVersion()).isZero();
+
+            // 超过宽限期（+6s >= 5s）：补捞入 RUNNING 并异步完成到 WAITING_USER。
+            clockNow.set(t0.plusSeconds(6));
+            long startedNs = System.nanoTime();
+            RuleAgentLeaseReaper.ReapSummary recovered = reaper.reapOnce();
+            assertThat(recovered.recovered()).isEqualTo(1);
+            assertThat(recovered.retried()).isZero();
+            assertThat(recovered.stopped()).isZero();
+            assertThat(recovered.failed()).isZero();
+
+            TaskSnapshot waiting = awaitStatus(store, owner, orphan.taskId(), TaskStatus.WAITING_USER);
+            long recoveryMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs);
+            awaitExecutorIdle(executor, 20);
+            System.out.printf("PG16 Scenario A recoveryMs=%d%n", recoveryMs);
+
+            assertThat(waiting.runId()).isEqualTo(orphan.runId());
+            var finalRow = jdbc.queryForMap(
+                    "SELECT status, version, retry_count, lease_expires_at FROM rule_agent_task WHERE task_id = ?",
+                    orphan.taskId());
+            assertThat(finalRow.get("status")).isEqualTo("WAITING_USER");
+            assertThat(((Number) finalRow.get("version")).longValue()).isEqualTo(2L);
+            assertThat(((Number) finalRow.get("retry_count")).intValue()).isZero();
+            assertThat(finalRow.get("lease_expires_at")).isNull();
+
+            assertThat(repository.claimForExecution(
+                    orphan.taskId(), orphan.runId(), 0L, config.leaseDuration(), clock.instant(), "stale-a"))
+                    .isEmpty();
+
+            List<AuditEvent> events = store.auditEvents(orphan.taskId());
+            assertThat(events).extracting(AuditEvent::eventType)
+                    .containsExactly("TASK_CREATED", "TASK_CLAIMED", "TASK_WAITING_USER");
+            assertThat(events.get(1).detailJson()).contains("\"recoveredOrphan\":true");
+            assertThat(store.snapshot(owner, cancelled.taskId()).taskStatus()).isEqualTo(TaskStatus.STOPPED);
+            assertThat(workInvocations.get()).isEqualTo(3);
+        }
+    }
+
+    @Test
+    void orphanQueuedTaskAfterExpiredLeaseResetWithoutDispatchRecoversOnNextHostOnPostgres16() throws Exception {
+        Instant t0 = clock.instant();
+        var created = repository.createTask(
+                owner, "课程类别是什么？", "pg16-orphan-b-create", "0".repeat(64),
+                Map.of(), t0.plusSeconds(600), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-pg16-orphan-b", t0).createdTask();
+        var claimedRun1 = repository.claimForExecution(
+                created.taskId(), created.runId(), created.dbVersion(),
+                Duration.ofSeconds(30), t0, "trace-pg16-orphan-b-run1").orElseThrow();
+        UUID staleRunId = claimedRun1.runId();
+
+        // 模拟租约过期被重置回 QUEUED 后进程崩溃，未执行本地 scheduleRetry。
+        clockNow.set(t0.plusSeconds(35));
+        var reset = repository.reapExpiredLeases(clock.instant(), 32);
+        assertThat(reset).hasSize(1);
+        UUID retryRunId = reset.getFirst().newRunId();
+        assertThat(retryRunId).isNotEqualTo(staleRunId);
+
+        var host2Repo = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+        var host2Executor = new BoundedVirtualTaskExecutor(4, 16);
+        var host2Config = new ReliabilityConfig(Duration.ofSeconds(30), 2, 32, Duration.ofSeconds(2));
+        try (var host2Store = new RuleAgentTaskStore(
+                host2Executor, (actor, task) -> deterministicWork(actor, task, new AtomicInteger()),
+                clock, RuleAgentTaskStore.DEFAULT_LIMITS, host2Repo, host2Config);
+             var host2Reaper = new RuleAgentLeaseReaper(host2Store, false, 0)) {
+
+            clockNow.set(t0.plusSeconds(36));
+            assertThat(host2Reaper.reapOnce().recovered()).isZero();
+
+            clockNow.set(t0.plusSeconds(38));
+            long startedNs = System.nanoTime();
+            RuleAgentLeaseReaper.ReapSummary recovered = host2Reaper.reapOnce();
+            assertThat(recovered.recovered()).isEqualTo(1);
+
+            TaskSnapshot waiting = awaitStatus(host2Store, owner, created.taskId(), TaskStatus.WAITING_USER);
+            long recoveryMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs);
+            awaitExecutorIdle(host2Executor, 20);
+            System.out.printf("PG16 Scenario B recoveryMs=%d%n", recoveryMs);
+
+            // 旧运行线程迟到写入必须被 runId + version 双栅栏安全丢弃。
+            boolean staleCommitted = repository.completeExecution(
+                    created.taskId(), staleRunId, claimedRun1.dbVersion(),
+                    DbTaskStatus.FAILED, waiting, null, null, 0, 0,
+                    "STALE_ZOMBIE", "trace-pg16-orphan-b-stale", 500L, null, "{}", clock.instant());
+            assertThat(staleCommitted).isFalse();
+
+            var finalRow = jdbc.queryForMap(
+                    "SELECT status, run_id, retry_count, version, lease_expires_at FROM rule_agent_task WHERE task_id = ?",
+                    created.taskId());
+            assertThat(finalRow.get("status")).isEqualTo("WAITING_USER");
+            assertThat(finalRow.get("run_id")).isEqualTo(retryRunId);
+            assertThat(((Number) finalRow.get("retry_count")).intValue()).isEqualTo(1);
+            assertThat(((Number) finalRow.get("version")).longValue()).isEqualTo(4L);
+            assertThat(finalRow.get("lease_expires_at")).isNull();
+
+            assertThat(host2Store.auditEvents(created.taskId())).extracting(AuditEvent::eventType)
+                    .containsExactly(
+                            "TASK_CREATED", "TASK_CLAIMED", "LEASE_REAPED_RETRY",
+                            "TASK_CLAIMED", "TASK_WAITING_USER", "TASK_STALE_WRITE_DISCARDED");
+        } finally {
+            host2Executor.shutdownNow();
+            host2Executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void dualHostConcurrentOrphanRecoveryPublishesOnceAndFencesStaleWritesOnPostgres16() throws Exception {
+        Instant t0 = clock.instant();
+        List<TaskRecordOrphanRef> orphans = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            var created = repository.createTask(
+                    owner, "课程类别是什么？", "pg16-orphan-c-" + i, "0".repeat(64),
+                    Map.of(), t0.plusSeconds(600), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                    "trace-pg16-orphan-c-" + i, t0).createdTask();
+            orphans.add(new TaskRecordOrphanRef(created.taskId(), created.runId(), created.dbVersion()));
+        }
+
+        clockNow.set(t0.plusSeconds(10));
+        var repoA = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+        var repoB = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+        var execA = new BoundedVirtualTaskExecutor(4, 4);
+        var execB = new BoundedVirtualTaskExecutor(4, 4);
+        var executionsPerTask = new ConcurrentHashMap<UUID, AtomicInteger>();
+        var config = new ReliabilityConfig(Duration.ofSeconds(30), 2, 32, Duration.ofSeconds(5));
+
+        RuleAgentTaskStore.Factory sharedFactory = (actor, task) -> {
+            executionsPerTask.computeIfAbsent(task, ignored -> new AtomicInteger()).incrementAndGet();
+            return deterministicWork(actor, task, new AtomicInteger());
+        };
+
+        try (var storeA = new RuleAgentTaskStore(
+                execA, sharedFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, repoA, config);
+             var storeB = new RuleAgentTaskStore(
+                     execB, sharedFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, repoB, config);
+             var reaperA = new RuleAgentLeaseReaper(storeA, false, 0);
+             var reaperB = new RuleAgentLeaseReaper(storeB, false, 0);
+             var callers = Executors.newFixedThreadPool(2)) {
+
+            var start = new CountDownLatch(1);
+            long startedNs = System.nanoTime();
+            var fA = callers.submit(() -> {
+                start.await();
+                return reaperA.reapOnce();
+            });
+            var fB = callers.submit(() -> {
+                start.await();
+                return reaperB.reapOnce();
+            });
+            start.countDown();
+            var sumA = fA.get(10, TimeUnit.SECONDS);
+            var sumB = fB.get(10, TimeUnit.SECONDS);
+
+            assertThat(sumA.recovered() + sumB.recovered()).isEqualTo(6);
+            assertThat(reaperA.reapOnce().recovered()).isZero();
+            assertThat(reaperB.reapOnce().recovered()).isZero();
+
+            TaskSnapshot lastSnapshot = null;
+            for (var ref : orphans) {
+                lastSnapshot = awaitStatus(storeA, owner, ref.taskId(), TaskStatus.WAITING_USER);
+            }
+            long recoveryMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs);
+            awaitExecutorIdle(execA, 8);
+            awaitExecutorIdle(execB, 8);
+            System.out.printf("PG16 Scenario C dualHost recoveryMs=%d hostA=%d hostB=%d%n",
+                    recoveryMs, sumA.recovered(), sumB.recovered());
+
+            for (var ref : orphans) {
+                assertThat(executionsPerTask.get(ref.taskId())).hasValue(1);
+                List<AuditEvent> events = storeA.auditEvents(ref.taskId());
+                assertThat(events).extracting(AuditEvent::eventType)
+                        .containsExactly("TASK_CREATED", "TASK_CLAIMED", "TASK_WAITING_USER");
+            }
+
+            // 迟到伪造写回被 runId + version CAS 拦截。
+            var first = orphans.getFirst();
+            boolean staleWrite = repoB.completeExecution(
+                    first.taskId(), UUID.randomUUID(), first.initialDbVersion() + 1,
+                    DbTaskStatus.FAILED, lastSnapshot, null, null, 0, 0,
+                    "LATE_HOST_WRITE", "trace-pg16-orphan-c-stale", 10L, null, "{}", clock.instant());
+            assertThat(staleWrite).isFalse();
+            assertThat(storeA.auditEvents(first.taskId())).extracting(AuditEvent::eventType)
+                    .contains("TASK_STALE_WRITE_DISCARDED");
+        } finally {
+            execA.shutdownNow();
+            execB.shutdownNow();
+            execA.awaitTermination(5, TimeUnit.SECONDS);
+            execB.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void backpressurePreventsOrphanOverclaimingAndDispatchFailureReleasesBackToQueuedOnPostgres16() throws Exception {
+        Instant t0 = clock.instant();
+        var boundedExec = new BoundedVirtualTaskExecutor(2, 2);
+        var entered = new CountDownLatch(2);
+        var releaseBlocker = new CountDownLatch(1);
+        var config = new ReliabilityConfig(Duration.ofSeconds(30), 2, 32, Duration.ofSeconds(5));
+
+        RuleAgentTaskStore.Factory blockingFactory = (actor, task) -> {
+            var delegate = deterministicWork(actor, task, new AtomicInteger());
+            return new RuleAgentTaskStore.Work() {
+                @Override
+                public RuleAgentRunner.Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
+                    if (input.question().contains("占满")) {
+                        entered.countDown();
+                        try {
+                            assertThat(releaseBlocker.await(10, TimeUnit.SECONDS)).isTrue();
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    return delegate.run(context, input);
+                }
+
+                @Override
+                public boolean revalidate(ResultEnvelope previous) {
+                    return delegate.revalidate(previous);
+                }
+            };
+        };
+
+        try (var store = new RuleAgentTaskStore(
+                boundedExec, blockingFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, repository, config);
+             var reaper = new RuleAgentLeaseReaper(store, false, 0)) {
+
+            var b1 = store.create(owner, new CreateTask("占满槽位一，课程类别是什么？", UUID.randomUUID()));
+            var b2 = store.create(owner, new CreateTask("占满槽位二，课程类别是什么？", UUID.randomUUID()));
+            assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(boundedExec.activePermits()).isEqualTo(2);
+            assertThat(boundedExec.availableAdmissionSlots()).isEqualTo(2);
+            assertThat(boundedExec.availableExecutionHeadroom()).isZero();
+
+            List<UUID> orphanIds = new ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                orphanIds.add(repository.createTask(
+                        owner, "课程类别是什么？", "pg16-orphan-d-" + i, "0".repeat(64),
+                        Map.of(), t0.plusSeconds(600), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                        "trace-pg16-orphan-d-" + i, t0).createdTask().taskId());
+            }
+
+            // 本地并发已打满：Reaper 不得提前从 DB 捞空剩余 QUEUED 任务。
+            clockNow.set(t0.plusSeconds(10));
+            RuleAgentLeaseReaper.ReapSummary fullSweep = reaper.reapOnce();
+            assertThat(fullSweep.recovered()).isZero();
+            assertThat(boundedExec.availableAdmissionSlots()).isEqualTo(2);
+            for (UUID id : orphanIds) {
+                var row = repository.findTask(owner, id, clock.instant());
+                assertThat(row.status()).isEqualTo(DbTaskStatus.QUEUED);
+                assertThat(row.dbVersion()).isZero();
+                assertThat(row.leaseExpiresAt()).isNull();
+            }
+
+            releaseBlocker.countDown();
+            awaitStatus(store, owner, b1.taskId(), TaskStatus.WAITING_USER);
+            awaitStatus(store, owner, b2.taskId(), TaskStatus.WAITING_USER);
+            awaitExecutorIdle(boundedExec, 4);
+
+            // 空闲后 batch=32 仍受 maxConcurrent=2 限制：首轮只拾取 2 条，第 3 条留在 DB。
+            long startedNs = System.nanoTime();
+            RuleAgentLeaseReaper.ReapSummary wave1 = reaper.reapOnce();
+            assertThat(wave1.recovered()).isEqualTo(2);
+            Integer remainingQueued = jdbc.queryForObject(
+                    "SELECT count(*) FROM rule_agent_task WHERE task_id IN (?, ?, ?) AND status = 'QUEUED'",
+                    Integer.class, orphanIds.get(0), orphanIds.get(1), orphanIds.get(2));
+            assertThat(remainingQueued).isEqualTo(1);
+
+            for (UUID id : orphanIds) {
+                if (repository.findTask(owner, id, clock.instant()).status() != DbTaskStatus.QUEUED) {
+                    awaitStatus(store, owner, id, TaskStatus.WAITING_USER);
+                }
+            }
+            awaitExecutorIdle(boundedExec, 4);
+
+            RuleAgentLeaseReaper.ReapSummary wave2 = reaper.reapOnce();
+            assertThat(wave2.recovered()).isEqualTo(1);
+            for (UUID id : orphanIds) {
+                awaitStatus(store, owner, id, TaskStatus.WAITING_USER);
+            }
+            awaitExecutorIdle(boundedExec, 4);
+            long drainedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs);
+            System.out.printf("PG16 Scenario D stagedRecoveryMs=%d%n", drainedMs);
+
+            // 派发失败回退与自定义执行器旁路防护（Finding 3）验证：
+            // 1) 未实现 PermitAwareExecutor 的普通 Executor 跳过孤儿拾取，绝不在无背压保护时查库抢占。
+            Instant tDispatch = clock.instant();
+            var dispatchFailTask = repository.createTask(
+                    owner, "课程类别是什么？", "pg16-orphan-d-reject", "0".repeat(64),
+                    Map.of(), tDispatch.plusSeconds(600), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                    "trace-pg16-orphan-d-reject", tDispatch).createdTask();
+            clockNow.set(tDispatch.plusSeconds(10));
+            Executor plainExecutor = Runnable::run;
+            try (var plainStore = new RuleAgentTaskStore(
+                    plainExecutor, blockingFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, repository, config);
+                 var plainReaper = new RuleAgentLeaseReaper(plainStore, false, 0)) {
+                assertThat(plainReaper.reapOnce().recovered()).isZero();
+            }
+            var unguardedRow = jdbc.queryForMap(
+                    "SELECT status, version FROM rule_agent_task WHERE task_id = ?",
+                    dispatchFailTask.taskId());
+            assertThat(unguardedRow.get("status")).isEqualTo("QUEUED");
+            assertThat(((Number) unguardedRow.get("version")).longValue()).isZero();
+
+            // 2) 实现 PermitAwareExecutor 的执行器在派发拒绝时必须先归还预留许可并回退 DB 为 QUEUED，随后健康宿主可拾取完成。
+            var outstandingPermits = new AtomicInteger();
+            RuleAgentTaskStore.PermitAwareExecutor rejectingExec =
+                    new RuleAgentTaskStore.PermitAwareExecutor() {
+                        @Override
+                        public List<? extends RuleAgentTaskStore.ExecutionPermit> tryReserveExecutionPermits(
+                                int maxCount) {
+                            outstandingPermits.incrementAndGet();
+                            var active = new AtomicBoolean(true);
+                            return List.of(() -> {
+                                if (active.compareAndSet(true, false)) {
+                                    outstandingPermits.decrementAndGet();
+                                }
+                            });
+                        }
+
+                        @Override
+                        public void executeReserved(
+                                RuleAgentTaskStore.ExecutionPermit permit, Runnable command) {
+                            permit.close();
+                            throw new RejectedExecutionException("synthetic-reject");
+                        }
+
+                        @Override
+                        public void execute(Runnable command) {
+                            throw new RejectedExecutionException("synthetic-reject");
+                        }
+                    };
+            try (var failingStore = new RuleAgentTaskStore(
+                    rejectingExec, blockingFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, repository, config);
+                 var failingReaper = new RuleAgentLeaseReaper(failingStore, false, 0)) {
+                assertThat(failingReaper.reapOnce().recovered()).isZero();
+                assertThat(outstandingPermits).hasValue(0);
+            }
+            var rolledBack = jdbc.queryForMap(
+                    "SELECT status, version, retry_count, lease_expires_at FROM rule_agent_task WHERE task_id = ?",
+                    dispatchFailTask.taskId());
+            assertThat(rolledBack.get("status")).isEqualTo("QUEUED");
+            assertThat(((Number) rolledBack.get("version")).longValue()).isEqualTo(2L);
+            assertThat(((Number) rolledBack.get("retry_count")).intValue()).isZero();
+            assertThat(rolledBack.get("lease_expires_at")).isNull();
+            assertThat(store.auditEvents(dispatchFailTask.taskId())).extracting(AuditEvent::eventType)
+                    .containsExactly("TASK_CREATED", "TASK_CLAIMED", "TASK_DISPATCH_RELEASED");
+
+            clockNow.set(tDispatch.plusSeconds(20));
+            assertThat(reaper.reapOnce().recovered()).isEqualTo(1);
+            awaitStatus(store, owner, dispatchFailTask.taskId(), TaskStatus.WAITING_USER);
+            awaitExecutorIdle(boundedExec, 4);
+        } finally {
+            releaseBlocker.countDown();
+            boundedExec.shutdownNow();
+            boundedExec.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void reservedExecutionSlotBlocksForegroundJumpAndExpiredQueuedReleasesQuotaOnPostgres16() throws Exception {
+        // 1. PG16 下预留执行槽同时锁定并发信号量，前台插队不能先执行；且开跑前失去租约时 Work.run 零调用。
+        try (var tightExec = new BoundedVirtualTaskExecutor(1, 1)) {
+            var permits = tightExec.tryReserveExecutionPermits(1);
+            assertThat(permits).hasSize(1);
+            assertThat(tightExec.availableConcurrencyPermits()).isZero();
+            assertThat(tightExec.availableAdmissionSlots()).isEqualTo(1);
+
+            var executionOrder = new CopyOnWriteArrayList<String>();
+            var foregroundEntered = new CountDownLatch(1);
+            var foregroundDone = new CountDownLatch(1);
+            tightExec.execute(() -> {
+                executionOrder.add("foreground");
+                foregroundEntered.countDown();
+                foregroundDone.countDown();
+            });
+            assertThat(foregroundEntered.await(60, TimeUnit.MILLISECONDS)).isFalse();
+            assertThat(executionOrder).isEmpty();
+
+            var orphanDone = new CountDownLatch(1);
+            tightExec.executeReserved(permits.getFirst(), () -> {
+                executionOrder.add("orphan-reserved");
+                orphanDone.countDown();
+            });
+            assertThat(orphanDone.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(foregroundDone.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(executionOrder).containsExactly("orphan-reserved", "foreground");
+            awaitExecutorIdle(tightExec, 2);
+            assertThat(tightExec.availableConcurrencyPermits()).isEqualTo(1);
+        }
+
+        // 开跑前租约被其他巡检回收：Work.run 必须跳过（零调用），避免重复执行旧轮。
+        var secondRepo = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+        var queue = new ArrayList<Runnable>();
+        var skippedWorkCalls = new AtomicInteger();
+        var config = new ReliabilityConfig(Duration.ofSeconds(30), 2, 16, Duration.ofSeconds(5));
+        RuleAgentTaskStore.Factory stealInFactory = (actor, task) -> {
+            clockNow.set(clockNow.get().plusSeconds(35));
+            assertThat(secondRepo.reapExpiredLeases(clockNow.get(), 16)).hasSize(1);
+            return new RuleAgentTaskStore.Work() {
+                @Override
+                public RuleAgentRunner.Outcome run(AgentRunContext ctx, RuleAgentRunner.Input in) {
+                    skippedWorkCalls.incrementAndGet();
+                    return deterministicWork(actor, task, new AtomicInteger()).run(ctx, in);
+                }
+
+                @Override
+                public boolean revalidate(ResultEnvelope previous) {
+                    return false;
+                }
+            };
+        };
+        try (var preWorkStore = new RuleAgentTaskStore(
+                queue::add, stealInFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, repository, config)) {
+            var created = preWorkStore.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                    "pg16-prework-lease", "trace-pg16-prework");
+            assertThat(queue).hasSize(1);
+            queue.removeFirst().run();
+            assertThat(skippedWorkCalls).hasValue(0);
+            var row = jdbc.queryForMap("SELECT status, retry_count FROM rule_agent_task WHERE task_id = ?",
+                    created.taskId());
+            assertThat(row.get("status")).isEqualTo("QUEUED");
+            assertThat(((Number) row.get("retry_count")).intValue()).isEqualTo(1);
+            jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", created.taskId());
+        }
+
+        // 2. PG16 真实库下背压延期留在 QUEUED 的重试任务过期后，巡检收敛 FAILED/TASK_EXPIRED 并恢复创建配额。
+        Instant t0 = clockNow.get().plusSeconds(10);
+        clockNow.set(t0);
+        var busyEntered = new CountDownLatch(1);
+        var busyRelease = new CountDownLatch(1);
+        try (var singleExec = new BoundedVirtualTaskExecutor(1, 0);
+             var quotaStore = new RuleAgentTaskStore(
+                     singleExec,
+                     (actor, task) -> {
+                         var delegate = deterministicWork(actor, task, new AtomicInteger());
+                         return new RuleAgentTaskStore.Work() {
+                             @Override
+                             public RuleAgentRunner.Outcome run(AgentRunContext ctx, RuleAgentRunner.Input in) {
+                                 busyEntered.countDown();
+                                 try {
+                                     busyRelease.await(5, TimeUnit.SECONDS);
+                                 } catch (InterruptedException interrupted) {
+                                     Thread.currentThread().interrupt();
+                                 }
+                                 return delegate.run(ctx, in);
+                             }
+
+                             @Override
+                             public boolean revalidate(ResultEnvelope previous) {
+                                 return delegate.revalidate(previous);
+                             }
+                         };
+                     },
+                     clock, new RuleAgentTaskStore.Limits(1, 1, 8), repository, config);
+             var quotaReaper = new RuleAgentLeaseReaper(quotaStore, false, 0)) {
+            var stalled = quotaStore.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                    "pg16-quota-expire-1", "trace-pg16-quota-1");
+            assertThat(busyEntered.await(5, TimeUnit.SECONDS)).isTrue();
+
+            clockNow.set(t0.plusSeconds(35));
+            assertThat(quotaReaper.reapOnce().retried()).isEqualTo(1);
+            busyRelease.countDown();
+            awaitExecutorIdle(singleExec, 1);
+
+            // 过期前：QUEUED 占用唯一的 maxTasks=1 配额。
+            assertThatThrownBy(() -> quotaStore.create(owner, new CreateTask("超限？", UUID.randomUUID()),
+                    "pg16-quota-blocked", "trace-pg16-quota-block"))
+                    .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class,
+                            f -> assertThat(f.code).isEqualTo(RuleAgentTaskStore.Code.CAPACITY));
+
+            // 超过 expires_at 后在 Reaper 巡检前依然占死配额；巡检收尾为 FAILED/TASK_EXPIRED 后立刻放行新任务。
+            clockNow.set(t0.plusMillis(RuleAgentContract.DEFAULT_BUDGET.taskTtlMillis() + 1_000L));
+            assertThatThrownBy(() -> quotaStore.create(owner, new CreateTask("未收尾仍占？", UUID.randomUUID()),
+                    "pg16-quota-still-blocked", "trace-pg16-quota-still"))
+                    .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class,
+                            f -> assertThat(f.code).isEqualTo(RuleAgentTaskStore.Code.CAPACITY));
+
+            var expiredSummary = quotaReaper.reapOnce();
+            assertThat(expiredSummary.failed()).isEqualTo(1);
+            assertThat(expiredSummary.recovered()).isZero();
+            var expiredRow = jdbc.queryForMap(
+                    "SELECT status, failure_code, finished_at FROM rule_agent_task WHERE task_id = ?",
+                    stalled.taskId());
+            assertThat(expiredRow.get("status")).isEqualTo("FAILED");
+            assertThat(expiredRow.get("failure_code")).isEqualTo("TASK_EXPIRED");
+            assertThat(expiredRow.get("finished_at")).isNotNull();
+            assertThat(quotaStore.auditEvents(stalled.taskId())).extracting(AuditEvent::eventType)
+                    .contains("QUEUED_TASK_EXPIRED");
+
+            var replacement = quotaStore.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                    "pg16-quota-expire-2", "trace-pg16-quota-2");
+            assertThat(awaitStatus(quotaStore, owner, replacement.taskId(), TaskStatus.WAITING_USER).taskStatus())
+                    .isEqualTo(TaskStatus.WAITING_USER);
+            awaitExecutorIdle(singleExec, 1);
+        } finally {
+            busyRelease.countDown();
+        }
+    }
+
+    @Test
+    void round2HardeningEnforcesPreWorkLeaseExpiryCancelHandleAndTtlOnPostgres16() throws Exception {
+        // 1. PG16 下租约巡检尚未改写行时，Clock 超过 lease_expires_at 也必须阻止 Work.run 启动。
+        Instant tLease = clockNow.get().plusSeconds(10);
+        clockNow.set(tLease);
+        var config = new ReliabilityConfig(Duration.ofSeconds(30), 2, 16, Duration.ofSeconds(5));
+        var immediateQueue = new ArrayList<Runnable>();
+        var skippedWorkRuns = new AtomicInteger();
+        RuleAgentTaskStore.Factory leaseExpiryFactory = (actor, task) -> {
+            clockNow.set(tLease.plusSeconds(31));
+            return new RuleAgentTaskStore.Work() {
+                @Override
+                public RuleAgentRunner.Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
+                    skippedWorkRuns.incrementAndGet();
+                    return deterministicWork(actor, task, new AtomicInteger()).run(context, input);
+                }
+
+                @Override
+                public boolean revalidate(ResultEnvelope previous) {
+                    return false;
+                }
+            };
+        };
+        try (var preWorkStore = new RuleAgentTaskStore(
+                immediateQueue::add, leaseExpiryFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, repository, config)) {
+            var created = preWorkStore.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                    "pg16-r2-prework-noreap", "trace-pg16-r2-prework");
+            assertThat(immediateQueue).hasSize(1);
+            immediateQueue.removeFirst().run();
+            assertThat(skippedWorkRuns).hasValue(0);
+            var row = jdbc.queryForMap("SELECT status, version FROM rule_agent_task WHERE task_id = ?", created.taskId());
+            assertThat(row.get("status")).isEqualTo("RUNNING");
+            assertThat(((Number) row.get("version")).longValue()).isEqualTo(1L);
+            jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", created.taskId());
+        }
+
+        // 2. PG16 下晚到的前台 create() 注册不得覆盖已接管运行的补捞工人取消句柄。
+        Instant tCancel = clockNow.get().plusSeconds(10);
+        clockNow.set(tCancel);
+        var reaperEntered = new CountDownLatch(1);
+        var workerInterrupted = new CountDownLatch(1);
+        var workerRelease = new CountDownLatch(1);
+        var capturedContexts = new CopyOnWriteArrayList<AgentRunContext>();
+        var workRuns = new AtomicInteger();
+        var afterCommitHook = new AtomicReference<Runnable>();
+
+        RuleAgentTaskStateRepository hookedPgRepo = new RuleAgentTaskStateRepository() {
+            @Override
+            public CreateOutcome createTask(
+                    Owner taskOwner, String question, String idempotencyKey, String requestSha256,
+                    Map<String, String> initialConditions, Instant expiresAt, int maxRetries,
+                    RuleAgentTaskStore.Limits limits, String traceId, Instant now) {
+                CreateOutcome created = repository.createTask(
+                        taskOwner, question, idempotencyKey, requestSha256, initialConditions,
+                        expiresAt, maxRetries, limits, traceId, now);
+                Runnable hook = afterCommitHook.getAndSet(null);
+                if (hook != null) {
+                    hook.run();
+                }
+                return created;
+            }
+
+            @Override
+            public Optional<ClaimedExecution> claimForExecution(
+                    UUID taskId, UUID expectedRunId, long expectedDbVersion,
+                    Duration leaseDuration, Instant now, String traceId) {
+                return repository.claimForExecution(taskId, expectedRunId, expectedDbVersion, leaseDuration, now, traceId);
+            }
+
+            @Override
+            public boolean completeExecution(
+                    UUID taskId, UUID expectedRunId, long claimedDbVersion, DbTaskStatus targetStatus,
+                    TaskSnapshot snapshot, UUID continuationToken, Instant waitingExpiresAt,
+                    int clarificationCount, int totalModelAttempts, String failureCode,
+                    String traceId, long latencyMs, String tokenUsageJson, String detailJson, Instant now) {
+                return repository.completeExecution(taskId, expectedRunId, claimedDbVersion, targetStatus,
+                        snapshot, continuationToken, waitingExpiresAt, clarificationCount,
+                        totalModelAttempts, failureCode, traceId, latencyMs, tokenUsageJson, detailJson, now);
+            }
+
+            @Override
+            public boolean completeExecution(
+                    UUID taskId, UUID expectedRunId, long claimedDbVersion, DbTaskStatus targetStatus,
+                    TaskSnapshot snapshot, UUID continuationToken, Instant waitingExpiresAt,
+                    int clarificationCount, int totalModelAttempts, String failureCode,
+                    String traceId, long latencyMs, String tokenUsageJson, String detailJson, Instant now,
+                    List<RuleAgentRunner.SupplementaryAudit> preCompletionAudits) {
+                return repository.completeExecution(taskId, expectedRunId, claimedDbVersion, targetStatus,
+                        snapshot, continuationToken, waitingExpiresAt, clarificationCount,
+                        totalModelAttempts, failureCode, traceId, latencyMs, tokenUsageJson,
+                        detailJson, now, preCompletionAudits);
+            }
+
+            @Override
+            public ClarificationPreparation prepareClarification(
+                    Owner taskOwner, UUID taskId, UUID continuationToken, long expectedSnapshotVersion,
+                    String idempotencyKey, String requestSha256, Instant now) {
+                return repository.prepareClarification(taskOwner, taskId, continuationToken,
+                        expectedSnapshotVersion, idempotencyKey, requestSha256, now);
+            }
+
+            @Override
+            public ClarificationOutcome submitClarification(
+                    Owner taskOwner, UUID taskId, UUID continuationToken, long expectedDbVersion,
+                    long expectedSnapshotVersion, String idempotencyKey, String requestSha256,
+                    Map<String, String> updatedConditions, ResultEnvelope previousResult,
+                    RuleAgentTaskStore.Limits limits, String traceId, Instant now) {
+                return repository.submitClarification(taskOwner, taskId, continuationToken, expectedDbVersion,
+                        expectedSnapshotVersion, idempotencyKey, requestSha256, updatedConditions,
+                        previousResult, limits, traceId, now);
+            }
+
+            @Override
+            public RuleAgentTaskStore.Accepted recordCancelRequest(
+                    Owner taskOwner, UUID taskId, UUID runId, long snapshotVersion,
+                    String idempotencyKey, String requestSha256, RuleAgentTaskStore.Limits limits,
+                    String traceId, Instant now) {
+                return repository.recordCancelRequest(taskOwner, taskId, runId, snapshotVersion,
+                        idempotencyKey, requestSha256, limits, traceId, now);
+            }
+
+            @Override
+            public TaskRecord findTask(Owner taskOwner, UUID taskId, Instant now) {
+                return repository.findTask(taskOwner, taskId, now);
+            }
+
+            @Override
+            public Optional<TaskRecord> findTaskForExecution(UUID taskId) {
+                return repository.findTaskForExecution(taskId);
+            }
+
+            @Override
+            public RuleAgentTaskStore.Accepted lookupIdempotency(
+                    Owner taskOwner, RuleAgentContract.RequestAction action, String idempotencyKey, Instant now) {
+                return repository.lookupIdempotency(taskOwner, action, idempotencyKey, now);
+            }
+
+            @Override
+            public List<RuleAgentTaskStateRepository.ReapedTask> reapExpiredLeases(Instant now, int batchLimit) {
+                return repository.reapExpiredLeases(now, batchLimit);
+            }
+
+            @Override
+            public List<RuleAgentTaskStateRepository.ClaimedExecution> claimOrphanQueuedTasks(
+                    Instant now, Duration minQueueAge, Duration leaseDuration, int batchLimit) {
+                return repository.claimOrphanQueuedTasks(now, minQueueAge, leaseDuration, batchLimit);
+            }
+
+            @Override
+            public boolean releaseClaimedExecutionToQueued(
+                    UUID taskId, UUID expectedRunId, long claimedDbVersion, Instant now, String traceId) {
+                return repository.releaseClaimedExecutionToQueued(taskId, expectedRunId, claimedDbVersion, now, traceId);
+            }
+
+            @Override
+            public List<AuditEvent> listAuditEvents(UUID taskId) {
+                return repository.listAuditEvents(taskId);
+            }
+        };
+
+        try (var exec = new BoundedVirtualTaskExecutor(4, 16);
+             var raceStore = new RuleAgentTaskStore(
+                     exec,
+                     (actor, task) -> new RuleAgentTaskStore.Work() {
+                         @Override
+                         public RuleAgentRunner.Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
+                             workRuns.incrementAndGet();
+                             capturedContexts.add(context);
+                             reaperEntered.countDown();
+                             try {
+                                 workerRelease.await(5, TimeUnit.SECONDS);
+                             } catch (InterruptedException interrupted) {
+                                 workerInterrupted.countDown();
+                                 Thread.currentThread().interrupt();
+                                 throw new IllegalStateException("worker stopped", interrupted);
+                             }
+                             return deterministicWork(actor, task, new AtomicInteger()).run(context, input);
+                         }
+
+                         @Override
+                         public boolean revalidate(ResultEnvelope previous) {
+                             return false;
+                         }
+                     },
+                     clock, RuleAgentTaskStore.DEFAULT_LIMITS, hookedPgRepo, config);
+             var raceReaper = new RuleAgentLeaseReaper(raceStore, false, 0)) {
+            afterCommitHook.set(() -> {
+                clockNow.set(tCancel.plusSeconds(10));
+                assertThat(raceReaper.reapOnce().recovered()).isEqualTo(1);
+                try {
+                    assertThat(reaperEntered.await(5, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+            });
+            var created = raceStore.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                    "pg16-r2-cancel-race", "trace-pg16-r2-cancel-race");
+            raceStore.cancel(owner, created.taskId(),
+                    new Cancel(created.runId(), created.version(), UUID.randomUUID()),
+                    "pg16-r2-cancel-cmd", "trace-pg16-r2-cancel-cmd");
+
+            assertThat(capturedContexts).hasSize(1);
+            assertThat(capturedContexts.getFirst().isStopRequested()).isTrue();
+            assertThat(capturedContexts.getFirst().stopReason()).isEqualTo(AgentStopReason.USER_REQUEST);
+            assertThat(workerInterrupted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(awaitStatus(raceStore, owner, created.taskId(), TaskStatus.STOPPED).taskStatus())
+                    .isEqualTo(TaskStatus.STOPPED);
+            assertThat(workRuns).hasValue(1);
+            assertThat(raceStore.history(owner, created.taskId())).hasSize(1);
+            jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", created.taskId());
+        } finally {
+            workerRelease.countDown();
+        }
+
+        // 3. PG16 下已过总有效期的 RUNNING 租约与正常 claimForExecution 均不得绕过 expires_at。
+        Instant tTtl = clockNow.get().plusSeconds(10);
+        clockNow.set(tTtl);
+        var expiredRunning = repository.createTask(
+                owner, "课程类别是什么？", "pg16-r2-running-ttl", "0".repeat(64),
+                Map.of(), tTtl.plusSeconds(60), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-pg16-r2-running-ttl", tTtl).createdTask();
+        assertThat(repository.claimForExecution(
+                expiredRunning.taskId(), expiredRunning.runId(), expiredRunning.dbVersion(),
+                Duration.ofSeconds(30), tTtl, "trace-pg16-r2-running-ttl")).isPresent();
+        var expiredQueued = repository.createTask(
+                owner, "课程类别是什么？", "pg16-r2-queued-ttl", "0".repeat(64),
+                Map.of(), tTtl.plusSeconds(60), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-pg16-r2-queued-ttl", tTtl).createdTask();
+
+        clockNow.set(tTtl.plusSeconds(65));
+        assertThat(repository.claimForExecution(
+                expiredQueued.taskId(), expiredQueued.runId(), expiredQueued.dbVersion(),
+                Duration.ofSeconds(30), clockNow.get(), "trace-pg16-r2-queued-ttl")).isEmpty();
+
+        var reaped = repository.reapExpiredLeases(clockNow.get(), 16);
+        assertThat(reaped).hasSize(2);
+        assertThat(reaped).allSatisfy(item -> assertThat(item.action())
+                .isEqualTo(RuleAgentTaskStateRepository.ReapAction.FAILED));
+
+        var runningRow = jdbc.queryForMap(
+                "SELECT status, failure_code, retry_count FROM rule_agent_task WHERE task_id = ?",
+                expiredRunning.taskId());
+        assertThat(runningRow.get("status")).isEqualTo("FAILED");
+        assertThat(runningRow.get("failure_code")).isEqualTo("TASK_EXPIRED");
+        assertThat(((Number) runningRow.get("retry_count")).intValue()).isZero();
+        assertThat(repository.listAuditEvents(expiredRunning.taskId())).extracting(AuditEvent::eventType)
+                .contains("TASK_EXPIRED_FAILED")
+                .doesNotContain("LEASE_REAPED_RETRY");
+
+        var queuedRow = jdbc.queryForMap(
+                "SELECT status, failure_code FROM rule_agent_task WHERE task_id = ?",
+                expiredQueued.taskId());
+        assertThat(queuedRow.get("status")).isEqualTo("FAILED");
+        assertThat(queuedRow.get("failure_code")).isEqualTo("TASK_EXPIRED");
+    }
+
+    @Test
+    void round3HardeningFixesObserverLeakLateMessageHistoryAndExactExpiryBoundariesOnPostgres16()
+            throws Exception {
+        // 1. PG16 下 exact now == leaseExpiresAt 开跑前 LEASE_LOST + 巡检立即回收且观察器登记全部释放。
+        Instant tObs = clockNow.get().plusSeconds(10);
+        clockNow.set(tObs);
+        var leaseConfig = new ReliabilityConfig(Duration.ofSeconds(30), 2, 16, Duration.ofSeconds(5));
+        AgentRunObservationDispatcher dispatcher = AgentRunObservationDispatcher.createOwned();
+        try {
+            var events = new CopyOnWriteArrayList<AgentRunEvent>();
+            var queue = new ArrayList<Runnable>();
+            var runs = new AtomicInteger();
+            RuleAgentTaskStore.Factory exactLeaseFactory = (actor, task) -> {
+                clockNow.set(tObs.plusSeconds(30));
+                return new RuleAgentTaskStore.Work() {
+                    @Override
+                    public RuleAgentRunner.Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
+                        runs.incrementAndGet();
+                        return deterministicWork(actor, task, new AtomicInteger()).run(context, input);
+                    }
+
+                    @Override
+                    public boolean revalidate(ResultEnvelope previous) {
+                        return false;
+                    }
+                };
+            };
+            try (var store = new RuleAgentTaskStore(
+                    queue::add, exactLeaseFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                    events::add, dispatcher, repository, leaseConfig)) {
+                var created = store.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                        "pg16-r3-obs", "trace-pg16-r3-obs");
+                queue.removeFirst().run();
+                assertThat(runs).hasValue(0);
+                awaitCondition(() -> dispatcher.status().registeredCount() == 0
+                        && dispatcher.status().inFlightCount() == 0
+                        && dispatcher.status().ticketCount() == 0);
+            }
+            assertThat(dispatcher.status().registeredCount()).isZero();
+            var reapedAtExact = repository.reapExpiredLeases(clockNow.get(), 16);
+            assertThat(reapedAtExact).hasSize(1);
+            assertThat(reapedAtExact.getFirst().action()).isEqualTo(RuleAgentTaskStateRepository.ReapAction.RETRY);
+            jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", reapedAtExact.getFirst().taskId());
+        } finally {
+            dispatcher.close(Duration.ofSeconds(1));
+            awaitCondition(() -> dispatcher.status().liveThreadCount() == 0);
+        }
+
+        // 2. PG16 下补捞先于 message() 注册并完成澄清后，history 第 2 轮保留用户回复 "A" 与 RESOLVED 状态。
+        Instant tMsg = clockNow.get().plusSeconds(10);
+        clockNow.set(tMsg);
+        var afterClarificationCommit = new AtomicReference<Runnable>();
+        RuleAgentTaskStateRepository hookedPgRepo = new RuleAgentTaskStateRepository() {
+            @Override
+            public CreateOutcome createTask(
+                    Owner taskOwner, String question, String idempotencyKey, String requestSha256,
+                    Map<String, String> initialConditions, Instant expiresAt, int maxRetries,
+                    RuleAgentTaskStore.Limits limits, String traceId, Instant now) {
+                return repository.createTask(taskOwner, question, idempotencyKey, requestSha256,
+                        initialConditions, expiresAt, maxRetries, limits, traceId, now);
+            }
+
+            @Override
+            public Optional<ClaimedExecution> claimForExecution(
+                    UUID taskId, UUID expectedRunId, long expectedDbVersion,
+                    Duration leaseDuration, Instant now, String traceId) {
+                return repository.claimForExecution(taskId, expectedRunId, expectedDbVersion, leaseDuration, now, traceId);
+            }
+
+            @Override
+            public boolean completeExecution(
+                    UUID taskId, UUID expectedRunId, long claimedDbVersion, DbTaskStatus targetStatus,
+                    TaskSnapshot snapshot, UUID continuationToken, Instant waitingExpiresAt,
+                    int clarificationCount, int totalModelAttempts, String failureCode,
+                    String traceId, long latencyMs, String tokenUsageJson, String detailJson, Instant now) {
+                return repository.completeExecution(taskId, expectedRunId, claimedDbVersion, targetStatus,
+                        snapshot, continuationToken, waitingExpiresAt, clarificationCount,
+                        totalModelAttempts, failureCode, traceId, latencyMs, tokenUsageJson, detailJson, now);
+            }
+
+            @Override
+            public boolean completeExecution(
+                    UUID taskId, UUID expectedRunId, long claimedDbVersion, DbTaskStatus targetStatus,
+                    TaskSnapshot snapshot, UUID continuationToken, Instant waitingExpiresAt,
+                    int clarificationCount, int totalModelAttempts, String failureCode,
+                    String traceId, long latencyMs, String tokenUsageJson, String detailJson, Instant now,
+                    List<RuleAgentRunner.SupplementaryAudit> preCompletionAudits) {
+                return repository.completeExecution(taskId, expectedRunId, claimedDbVersion, targetStatus,
+                        snapshot, continuationToken, waitingExpiresAt, clarificationCount,
+                        totalModelAttempts, failureCode, traceId, latencyMs, tokenUsageJson,
+                        detailJson, now, preCompletionAudits);
+            }
+
+            @Override
+            public ClarificationPreparation prepareClarification(
+                    Owner taskOwner, UUID taskId, UUID continuationToken, long expectedSnapshotVersion,
+                    String idempotencyKey, String requestSha256, Instant now) {
+                return repository.prepareClarification(taskOwner, taskId, continuationToken,
+                        expectedSnapshotVersion, idempotencyKey, requestSha256, now);
+            }
+
+            @Override
+            public ClarificationOutcome submitClarification(
+                    Owner taskOwner, UUID taskId, UUID continuationToken, long expectedDbVersion,
+                    long expectedSnapshotVersion, String idempotencyKey, String requestSha256,
+                    Map<String, String> updatedConditions, ResultEnvelope previousResult,
+                    RuleAgentTaskStore.Limits limits, String traceId, Instant now) {
+                ClarificationOutcome resumed = repository.submitClarification(taskOwner, taskId, continuationToken,
+                        expectedDbVersion, expectedSnapshotVersion, idempotencyKey, requestSha256,
+                        updatedConditions, previousResult, limits, traceId, now);
+                Runnable hook = afterClarificationCommit.getAndSet(null);
+                if (hook != null) {
+                    hook.run();
+                }
+                return resumed;
+            }
+
+            @Override
+            public RuleAgentTaskStore.Accepted recordCancelRequest(
+                    Owner taskOwner, UUID taskId, UUID runId, long snapshotVersion,
+                    String idempotencyKey, String requestSha256, RuleAgentTaskStore.Limits limits,
+                    String traceId, Instant now) {
+                return repository.recordCancelRequest(taskOwner, taskId, runId, snapshotVersion,
+                        idempotencyKey, requestSha256, limits, traceId, now);
+            }
+
+            @Override
+            public TaskRecord findTask(Owner taskOwner, UUID taskId, Instant now) {
+                return repository.findTask(taskOwner, taskId, now);
+            }
+
+            @Override
+            public Optional<TaskRecord> findTaskForExecution(UUID taskId) {
+                return repository.findTaskForExecution(taskId);
+            }
+
+            @Override
+            public RuleAgentTaskStore.Accepted lookupIdempotency(
+                    Owner taskOwner, RuleAgentContract.RequestAction action, String idempotencyKey, Instant now) {
+                return repository.lookupIdempotency(taskOwner, action, idempotencyKey, now);
+            }
+
+            @Override
+            public List<RuleAgentTaskStateRepository.ReapedTask> reapExpiredLeases(Instant now, int batchLimit) {
+                return repository.reapExpiredLeases(now, batchLimit);
+            }
+
+            @Override
+            public List<RuleAgentTaskStateRepository.ClaimedExecution> claimOrphanQueuedTasks(
+                    Instant now, Duration minQueueAge, Duration leaseDuration, int batchLimit) {
+                return repository.claimOrphanQueuedTasks(now, minQueueAge, leaseDuration, batchLimit);
+            }
+
+            @Override
+            public boolean releaseClaimedExecutionToQueued(
+                    UUID taskId, UUID expectedRunId, long claimedDbVersion, Instant now, String traceId) {
+                return repository.releaseClaimedExecutionToQueued(taskId, expectedRunId, claimedDbVersion, now, traceId);
+            }
+
+            @Override
+            public List<AuditEvent> listAuditEvents(UUID taskId) {
+                return repository.listAuditEvents(taskId);
+            }
+        };
+
+        try (var exec = new BoundedVirtualTaskExecutor(4, 16);
+             var msgStore = new RuleAgentTaskStore(
+                     exec, (actor, task) -> deterministicWork(actor, task, new AtomicInteger()),
+                     clock, RuleAgentTaskStore.DEFAULT_LIMITS, hookedPgRepo, leaseConfig);
+             var msgReaper = new RuleAgentLeaseReaper(msgStore, false, 0)) {
+            var first = msgStore.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                    "pg16-r3-msg-1", "trace-pg16-r3-msg-1");
+            TaskSnapshot waiting = awaitStatus(msgStore, owner, first.taskId(), TaskStatus.WAITING_USER);
+
+            afterClarificationCommit.set(() -> {
+                clockNow.set(tMsg.plusSeconds(10));
+                assertThat(msgReaper.reapOnce().recovered()).isEqualTo(1);
+                try {
+                    awaitStatus(msgStore, owner, first.taskId(), TaskStatus.RESOLVED);
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            });
+            msgStore.message(owner, first.taskId(),
+                    new Message("A", waiting.continuationToken(), waiting.version(), UUID.randomUUID()),
+                    "pg16-r3-msg-2", "trace-pg16-r3-msg-2");
+
+            List<RuleAgentTaskStore.Turn> history = msgStore.history(owner, first.taskId());
+            assertThat(history).hasSize(2);
+            assertThat(history.get(1).message()).isEqualTo("A");
+            assertThat(history.get(1).status()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(history.get(1).attempts()).isPositive();
+            awaitExecutorIdle(exec, 20);
+            jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", first.taskId());
+        }
+
+        // 3. PG16 下 exact now == expiresAt < leaseExpiresAt 的 RUNNING 任务立即直转 FAILED/TASK_EXPIRED，且 exact expiresAt QUEUED 两种抢占均拒绝。
+        Instant tExact = clockNow.get().plusSeconds(10);
+        clockNow.set(tExact);
+        var runningTtlEarly = repository.createTask(
+                owner, "课程类别是什么？", "pg16-r3-running-exact-ttl", "0".repeat(64),
+                Map.of(), tExact.plusSeconds(30), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-pg16-r3-running-exact", tExact).createdTask();
+        assertThat(repository.claimForExecution(
+                runningTtlEarly.taskId(), runningTtlEarly.runId(), runningTtlEarly.dbVersion(),
+                Duration.ofSeconds(120), tExact, "trace-pg16-r3-running-exact")).isPresent();
+
+        var queuedExact = repository.createTask(
+                owner, "课程类别是什么？", "pg16-r3-queued-exact-ttl", "0".repeat(64),
+                Map.of(), tExact.plusSeconds(30), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-pg16-r3-queued-exact", tExact).createdTask();
+
+        clockNow.set(tExact.plusSeconds(30));
+        assertThat(repository.claimForExecution(
+                queuedExact.taskId(), queuedExact.runId(), queuedExact.dbVersion(),
+                Duration.ofSeconds(30), clockNow.get(), "trace-pg16-r3-queued-exact")).isEmpty();
+        assertThat(repository.claimOrphanQueuedTasks(
+                clockNow.get(), Duration.ZERO, Duration.ofSeconds(30), 16)).isEmpty();
+
+        var reaped = repository.reapExpiredLeases(clockNow.get(), 16);
+        assertThat(reaped).hasSize(2);
+        assertThat(reaped).allSatisfy(item -> assertThat(item.action())
+                .isEqualTo(RuleAgentTaskStateRepository.ReapAction.FAILED));
+        var runningRow = jdbc.queryForMap(
+                "SELECT status, failure_code, retry_count FROM rule_agent_task WHERE task_id = ?",
+                runningTtlEarly.taskId());
+        assertThat(runningRow.get("status")).isEqualTo("FAILED");
+        assertThat(runningRow.get("failure_code")).isEqualTo("TASK_EXPIRED");
+        assertThat(((Number) runningRow.get("retry_count")).intValue()).isZero();
+        assertThat(repository.listAuditEvents(runningTtlEarly.taskId())).extracting(AuditEvent::eventType)
+                .contains("TASK_EXPIRED_FAILED");
+        jdbc.update("DELETE FROM rule_agent_task WHERE task_id IN (?, ?)",
+                runningTtlEarly.taskId(), queuedExact.taskId());
+    }
+
+    @Test
+    void round4HardeningFixesDispatchCancelRaceVersionHighWaterAndFactoryThrowOnPostgres16()
+            throws Exception {
+        var leaseConfig = new ReliabilityConfig(Duration.ofSeconds(30), 2, 16, Duration.ofSeconds(5));
+        AgentRunObservationDispatcher dispatcher = AgentRunObservationDispatcher.createOwned();
+        try {
+            var obsEvents = new CopyOnWriteArrayList<AgentRunEvent>();
+            var dispatchHook = new AtomicReference<Runnable>();
+            var foregroundDeferred = new CopyOnWriteArrayList<Runnable>();
+            var workRuns = new AtomicInteger();
+
+            RuleAgentTaskStore.PermitAwareExecutor rejectingPermitExecutor =
+                    new RuleAgentTaskStore.PermitAwareExecutor() {
+                        @Override
+                        public List<? extends RuleAgentTaskStore.ExecutionPermit> tryReserveExecutionPermits(
+                                int maxCount) {
+                            return List.of(() -> { });
+                        }
+
+                        @Override
+                        public void executeReserved(RuleAgentTaskStore.ExecutionPermit permit, Runnable command) {
+                            Runnable hook = dispatchHook.getAndSet(null);
+                            if (hook != null) {
+                                hook.run();
+                            }
+                            throw new RejectedExecutionException("pg16 synthetic dispatch rejection");
+                        }
+
+                        @Override
+                        public void execute(Runnable command) {
+                            foregroundDeferred.add(command);
+                        }
+                    };
+
+            // 1a (Order 1 & Order 2): PG16 下孤儿派发拒绝与 cancel() 双向交错均不得泄漏观察器。
+            Instant t0 = clockNow.get().plusSeconds(10);
+            clockNow.set(t0);
+            var orphan1 = repository.createTask(
+                    owner, "课程类别是什么？", "pg16-r4-order1", "0".repeat(64),
+                    Map.of(), t0.plusSeconds(300), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                    "trace-pg16-r4-o1", t0).createdTask();
+
+            try (var store = new RuleAgentTaskStore(
+                    rejectingPermitExecutor,
+                    (actor, task) -> {
+                        workRuns.incrementAndGet();
+                        return deterministicWork(actor, task, new AtomicInteger());
+                    },
+                    clock, RuleAgentTaskStore.DEFAULT_LIMITS, obsEvents::add, dispatcher, repository, leaseConfig);
+                 var reaper = new RuleAgentLeaseReaper(store, false, 0)) {
+                clockNow.set(t0.plusSeconds(10));
+                dispatchHook.set(() -> store.cancel(
+                        owner, orphan1.taskId(),
+                        new Cancel(orphan1.runId(), orphan1.snapshotVersion(), UUID.randomUUID()),
+                        "pg16-r4-o1-cancel", "trace-pg16-r4-o1-cancel"));
+                var summary1 = reaper.reapOnce();
+                assertThat(summary1.recovered()).isZero();
+                assertThat(summary1.stopped()).isEqualTo(1);
+                awaitCondition(() -> dispatcher.status().registeredCount() == 0
+                        && dispatcher.status().inFlightCount() == 0
+                        && dispatcher.status().ticketCount() == 0);
+                assertThat(repository.listAuditEvents(orphan1.taskId())).extracting(AuditEvent::eventType)
+                        .contains("TASK_DISPATCH_RELEASED", "TASK_STOPPED");
+
+                Instant t1 = clockNow.get().plusSeconds(10);
+                clockNow.set(t1);
+                var orphan2 = repository.createTask(
+                        owner, "课程类别是什么？", "pg16-r4-order2", "0".repeat(64),
+                        Map.of(), t1.plusSeconds(300), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                        "trace-pg16-r4-o2", t1).createdTask();
+                clockNow.set(t1.plusSeconds(10));
+                assertThat(reaper.reapOnce().recovered()).isZero();
+                store.cancel(owner, orphan2.taskId(),
+                        new Cancel(orphan2.runId(), orphan2.snapshotVersion(), UUID.randomUUID()),
+                        "pg16-r4-o2-cancel", "trace-pg16-r4-o2-cancel");
+                assertThat(dispatcher.status().registeredCount()).isZero();
+                assertThat(reaper.reapOnce().stopped()).isEqualTo(1);
+                jdbc.update("DELETE FROM rule_agent_task WHERE task_id IN (?, ?)",
+                        orphan1.taskId(), orphan2.taskId());
+            }
+
+            // 2. PG16 下派发失败清槽后，activeDbVersion 高水位阻止晚到 create(v0) 倒退版本号。
+            Instant tVer = clockNow.get().plusSeconds(10);
+            clockNow.set(tVer);
+            foregroundDeferred.clear();
+            var afterCreateHook = new AtomicReference<Runnable>();
+            RuleAgentTaskStateRepository hookedPgRepo = new RuleAgentTaskStateRepository() {
+                @Override
+                public CreateOutcome createTask(
+                        Owner taskOwner, String question, String idempotencyKey, String requestSha256,
+                        Map<String, String> initialConditions, Instant expiresAt, int maxRetries,
+                        RuleAgentTaskStore.Limits limits, String traceId, Instant now) {
+                    CreateOutcome created = repository.createTask(
+                            taskOwner, question, idempotencyKey, requestSha256,
+                            initialConditions, expiresAt, maxRetries, limits, traceId, now);
+                    Runnable hook = afterCreateHook.getAndSet(null);
+                    if (hook != null) {
+                        hook.run();
+                    }
+                    return created;
+                }
+
+                @Override
+                public Optional<ClaimedExecution> claimForExecution(
+                        UUID taskId, UUID expectedRunId, long expectedDbVersion,
+                        Duration leaseDuration, Instant now, String traceId) {
+                    return repository.claimForExecution(
+                            taskId, expectedRunId, expectedDbVersion, leaseDuration, now, traceId);
+                }
+
+                @Override
+                public boolean completeExecution(
+                        UUID taskId, UUID expectedRunId, long claimedDbVersion, DbTaskStatus targetStatus,
+                        TaskSnapshot snapshot, UUID continuationToken, Instant waitingExpiresAt,
+                        int clarificationCount, int totalModelAttempts, String failureCode,
+                        String traceId, long latencyMs, String tokenUsageJson, String detailJson, Instant now) {
+                    return repository.completeExecution(
+                            taskId, expectedRunId, claimedDbVersion, targetStatus, snapshot,
+                            continuationToken, waitingExpiresAt, clarificationCount, totalModelAttempts,
+                            failureCode, traceId, latencyMs, tokenUsageJson, detailJson, now);
+                }
+
+                @Override
+                public boolean completeExecution(
+                        UUID taskId, UUID expectedRunId, long claimedDbVersion, DbTaskStatus targetStatus,
+                        TaskSnapshot snapshot, UUID continuationToken, Instant waitingExpiresAt,
+                        int clarificationCount, int totalModelAttempts, String failureCode,
+                        String traceId, long latencyMs, String tokenUsageJson, String detailJson, Instant now,
+                        List<RuleAgentRunner.SupplementaryAudit> preCompletionAudits) {
+                    return repository.completeExecution(
+                            taskId, expectedRunId, claimedDbVersion, targetStatus, snapshot,
+                            continuationToken, waitingExpiresAt, clarificationCount, totalModelAttempts,
+                            failureCode, traceId, latencyMs, tokenUsageJson, detailJson, now, preCompletionAudits);
+                }
+
+                @Override
+                public ClarificationPreparation prepareClarification(
+                        Owner taskOwner, UUID taskId, UUID continuationToken, long expectedSnapshotVersion,
+                        String idempotencyKey, String requestSha256, Instant now) {
+                    return repository.prepareClarification(taskOwner, taskId, continuationToken,
+                            expectedSnapshotVersion, idempotencyKey, requestSha256, now);
+                }
+
+                @Override
+                public ClarificationOutcome submitClarification(
+                        Owner taskOwner, UUID taskId, UUID continuationToken, long expectedDbVersion,
+                        long expectedSnapshotVersion, String idempotencyKey, String requestSha256,
+                        Map<String, String> updatedConditions, ResultEnvelope previousResult,
+                        RuleAgentTaskStore.Limits limits, String traceId, Instant now) {
+                    return repository.submitClarification(taskOwner, taskId, continuationToken, expectedDbVersion,
+                            expectedSnapshotVersion, idempotencyKey, requestSha256, updatedConditions,
+                            previousResult, limits, traceId, now);
+                }
+
+                @Override
+                public RuleAgentTaskStore.Accepted recordCancelRequest(
+                        Owner taskOwner, UUID taskId, UUID runId, long snapshotVersion,
+                        String idempotencyKey, String requestSha256, RuleAgentTaskStore.Limits limits,
+                        String traceId, Instant now) {
+                    return repository.recordCancelRequest(taskOwner, taskId, runId, snapshotVersion,
+                            idempotencyKey, requestSha256, limits, traceId, now);
+                }
+
+                @Override
+                public TaskRecord findTask(Owner taskOwner, UUID taskId, Instant now) {
+                    return repository.findTask(taskOwner, taskId, now);
+                }
+
+                @Override
+                public Optional<TaskRecord> findTaskForExecution(UUID taskId) {
+                    return repository.findTaskForExecution(taskId);
+                }
+
+                @Override
+                public RuleAgentTaskStore.Accepted lookupIdempotency(
+                        Owner taskOwner, RuleAgentContract.RequestAction action, String idempotencyKey, Instant now) {
+                    return repository.lookupIdempotency(taskOwner, action, idempotencyKey, now);
+                }
+
+                @Override
+                public List<RuleAgentTaskStateRepository.ReapedTask> reapExpiredLeases(Instant now, int batchLimit) {
+                    return repository.reapExpiredLeases(now, batchLimit);
+                }
+
+                @Override
+                public List<RuleAgentTaskStateRepository.ClaimedExecution> claimOrphanQueuedTasks(
+                        Instant now, Duration minQueueAge, Duration leaseDuration, int batchLimit) {
+                    return repository.claimOrphanQueuedTasks(now, minQueueAge, leaseDuration, batchLimit);
+                }
+
+                @Override
+                public boolean releaseClaimedExecutionToQueued(
+                        UUID taskId, UUID expectedRunId, long claimedDbVersion, Instant now, String traceId) {
+                    return repository.releaseClaimedExecutionToQueued(
+                            taskId, expectedRunId, claimedDbVersion, now, traceId);
+                }
+
+                @Override
+                public List<AuditEvent> listAuditEvents(UUID taskId) {
+                    return repository.listAuditEvents(taskId);
+                }
+            };
+            try (var store = new RuleAgentTaskStore(
+                    rejectingPermitExecutor,
+                    (actor, task) -> {
+                        workRuns.incrementAndGet();
+                        return deterministicWork(actor, task, new AtomicInteger());
+                    },
+                    clock, RuleAgentTaskStore.DEFAULT_LIMITS, obsEvents::add, dispatcher, hookedPgRepo, leaseConfig);
+                 var reaper = new RuleAgentLeaseReaper(store, false, 0)) {
+                afterCreateHook.set(() -> {
+                    clockNow.set(tVer.plusSeconds(10));
+                    assertThat(reaper.reapOnce().recovered()).isZero();
+                });
+                var accepted = store.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                        "pg16-r4-ver-hwm", "trace-pg16-r4-ver");
+                store.cancel(owner, accepted.taskId(),
+                        new Cancel(accepted.runId(), accepted.version(), UUID.randomUUID()),
+                        "pg16-r4-ver-cancel", "trace-pg16-r4-ver-cancel");
+                assertThat(dispatcher.status().registeredCount()).isZero();
+                foregroundDeferred.forEach(Runnable::run);
+                assertThat(dispatcher.status().registeredCount()).isZero();
+                assertThat(reaper.reapOnce().stopped()).isEqualTo(1);
+                jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", accepted.taskId());
+            }
+
+            // 3. PG16 下 maxRetries=0 时 factory.open() 因巡检终态中断抛异常，必须走 LEASE_LOST 清理且不写事务 B。
+            Instant tFactoryThrow = clockNow.get().plusSeconds(10);
+            clockNow.set(tFactoryThrow);
+            var zeroRetryConfig = new ReliabilityConfig(Duration.ofSeconds(30), 0, 16, Duration.ofSeconds(5));
+            var throwQueue = new ArrayList<Runnable>();
+            var storeRef = new AtomicReference<RuleAgentTaskStore>();
+            RuleAgentTaskStore.Factory throwingFactory = (actor, task) -> {
+                clockNow.set(tFactoryThrow.plusSeconds(31));
+                assertThat(storeRef.get().reapExpiredLeases().failed()).isEqualTo(1);
+                RuleAgentRunDeadline.checkActive();
+                throw new AssertionError("unreachable");
+            };
+            try (var store = new RuleAgentTaskStore(
+                    throwQueue::add, throwingFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                    obsEvents::add, dispatcher, repository, zeroRetryConfig)) {
+                storeRef.set(store);
+                var accepted = store.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                        "pg16-r4-factory-throw", "trace-pg16-r4-factory-throw");
+                assertThat(throwQueue).hasSize(1);
+                throwQueue.removeFirst().run();
+                awaitCondition(() -> dispatcher.status().registeredCount() == 0
+                        && dispatcher.status().inFlightCount() == 0
+                        && dispatcher.status().ticketCount() == 0);
+                var row = jdbc.queryForMap(
+                        "SELECT status, failure_code FROM rule_agent_task WHERE task_id = ?",
+                        accepted.taskId());
+                assertThat(row.get("status")).isEqualTo("FAILED");
+                assertThat(row.get("failure_code")).isEqualTo("LEASE_EXPIRED_MAX_RETRIES");
+                assertThat(repository.listAuditEvents(accepted.taskId())).extracting(AuditEvent::eventType)
+                        .contains("LEASE_REAPED_FAILED")
+                        .doesNotContain("TASK_STALE_WRITE_DISCARDED");
+            }
+            assertThat(dispatcher.status().registeredCount()).isZero();
+            assertThat(workRuns).hasValue(0);
+        } finally {
+            dispatcher.close(Duration.ofSeconds(1));
+            awaitCondition(() -> dispatcher.status().liveThreadCount() == 0);
+        }
+    }
+
+    @Test
+    void round5HardeningFixesCloseOrphanRaceProbeAndErrorCleanupAndConcurrentCancelOnPostgres16()
+            throws Exception {
+        var leaseConfig = new ReliabilityConfig(Duration.ofSeconds(30), 2, 16, Duration.ofSeconds(5));
+        AgentRunObservationDispatcher dispatcher = AgentRunObservationDispatcher.createOwned();
+        ExecutorService racePool = Executors.newFixedThreadPool(2);
+        try {
+            var obsEvents = new CopyOnWriteArrayList<AgentRunEvent>();
+            var factoryCalls = new AtomicInteger();
+            var workRuns = new AtomicInteger();
+
+            // 1. PG16 下孤儿派发失败清槽后二次补捞在 claimOrphanQueuedTasks 后遇 close()：回退 QUEUED 且 0 工厂调用。
+            Instant tClose = clockNow.get().plusSeconds(10);
+            clockNow.set(tClose);
+            var orphanClose = repository.createTask(
+                    owner, "课程类别是什么？", "pg16-r5-close-race", "0".repeat(64),
+                    Map.of(), tClose.plusSeconds(300), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                    "trace-pg16-r5-close", tClose).createdTask();
+
+            var rejectOnce = new AtomicBoolean(true);
+            var hookAfterClaim = new AtomicReference<Runnable>();
+            var failProbe = new AtomicBoolean(false);
+            var deferredQueue = new CopyOnWriteArrayList<Runnable>();
+            RuleAgentTaskStateRepository hookPgRepo = new RuleAgentTaskStateRepository() {
+                @Override
+                public CreateOutcome createTask(
+                        Owner taskOwner, String question, String idempotencyKey, String requestSha256,
+                        Map<String, String> initialConditions, Instant expiresAt, int maxRetries,
+                        RuleAgentTaskStore.Limits limits, String traceId, Instant now) {
+                    return repository.createTask(taskOwner, question, idempotencyKey, requestSha256,
+                            initialConditions, expiresAt, maxRetries, limits, traceId, now);
+                }
+
+                @Override
+                public Optional<ClaimedExecution> claimForExecution(
+                        UUID taskId, UUID expectedRunId, long expectedDbVersion,
+                        Duration leaseDuration, Instant now, String traceId) {
+                    return repository.claimForExecution(
+                            taskId, expectedRunId, expectedDbVersion, leaseDuration, now, traceId);
+                }
+
+                @Override
+                public boolean completeExecution(
+                        UUID taskId, UUID expectedRunId, long claimedDbVersion, DbTaskStatus targetStatus,
+                        TaskSnapshot snapshot, UUID continuationToken, Instant waitingExpiresAt,
+                        int clarificationCount, int totalModelAttempts, String failureCode,
+                        String traceId, long latencyMs, String tokenUsageJson, String detailJson, Instant now) {
+                    return repository.completeExecution(
+                            taskId, expectedRunId, claimedDbVersion, targetStatus, snapshot,
+                            continuationToken, waitingExpiresAt, clarificationCount, totalModelAttempts,
+                            failureCode, traceId, latencyMs, tokenUsageJson, detailJson, now);
+                }
+
+                @Override
+                public boolean completeExecution(
+                        UUID taskId, UUID expectedRunId, long claimedDbVersion, DbTaskStatus targetStatus,
+                        TaskSnapshot snapshot, UUID continuationToken, Instant waitingExpiresAt,
+                        int clarificationCount, int totalModelAttempts, String failureCode,
+                        String traceId, long latencyMs, String tokenUsageJson, String detailJson, Instant now,
+                        List<RuleAgentRunner.SupplementaryAudit> preCompletionAudits) {
+                    return repository.completeExecution(
+                            taskId, expectedRunId, claimedDbVersion, targetStatus, snapshot,
+                            continuationToken, waitingExpiresAt, clarificationCount, totalModelAttempts,
+                            failureCode, traceId, latencyMs, tokenUsageJson, detailJson, now, preCompletionAudits);
+                }
+
+                @Override
+                public ClarificationPreparation prepareClarification(
+                        Owner taskOwner, UUID taskId, UUID continuationToken, long expectedSnapshotVersion,
+                        String idempotencyKey, String requestSha256, Instant now) {
+                    return repository.prepareClarification(taskOwner, taskId, continuationToken,
+                            expectedSnapshotVersion, idempotencyKey, requestSha256, now);
+                }
+
+                @Override
+                public ClarificationOutcome submitClarification(
+                        Owner taskOwner, UUID taskId, UUID continuationToken, long expectedDbVersion,
+                        long expectedSnapshotVersion, String idempotencyKey, String requestSha256,
+                        Map<String, String> updatedConditions, ResultEnvelope previousResult,
+                        RuleAgentTaskStore.Limits limits, String traceId, Instant now) {
+                    return repository.submitClarification(taskOwner, taskId, continuationToken, expectedDbVersion,
+                            expectedSnapshotVersion, idempotencyKey, requestSha256, updatedConditions,
+                            previousResult, limits, traceId, now);
+                }
+
+                @Override
+                public RuleAgentTaskStore.Accepted recordCancelRequest(
+                        Owner taskOwner, UUID taskId, UUID runId, long snapshotVersion,
+                        String idempotencyKey, String requestSha256, RuleAgentTaskStore.Limits limits,
+                        String traceId, Instant now) {
+                    return repository.recordCancelRequest(taskOwner, taskId, runId, snapshotVersion,
+                            idempotencyKey, requestSha256, limits, traceId, now);
+                }
+
+                @Override
+                public TaskRecord findTask(Owner taskOwner, UUID taskId, Instant now) {
+                    return repository.findTask(taskOwner, taskId, now);
+                }
+
+                @Override
+                public Optional<TaskRecord> findTaskForExecution(UUID taskId) {
+                    if (failProbe.compareAndSet(true, false)) {
+                        throw new IllegalStateException("pg16 synthetic probe read failure");
+                    }
+                    return repository.findTaskForExecution(taskId);
+                }
+
+                @Override
+                public RuleAgentTaskStore.Accepted lookupIdempotency(
+                        Owner taskOwner, RuleAgentContract.RequestAction action, String idempotencyKey, Instant now) {
+                    return repository.lookupIdempotency(taskOwner, action, idempotencyKey, now);
+                }
+
+                @Override
+                public List<RuleAgentTaskStateRepository.ReapedTask> reapExpiredLeases(Instant now, int batchLimit) {
+                    return repository.reapExpiredLeases(now, batchLimit);
+                }
+
+                @Override
+                public List<RuleAgentTaskStateRepository.ClaimedExecution> claimOrphanQueuedTasks(
+                        Instant now, Duration minQueueAge, Duration leaseDuration, int batchLimit) {
+                    List<RuleAgentTaskStateRepository.ClaimedExecution> claimed =
+                            repository.claimOrphanQueuedTasks(now, minQueueAge, leaseDuration, batchLimit);
+                    Runnable hook = hookAfterClaim.getAndSet(null);
+                    if (hook != null) {
+                        hook.run();
+                    }
+                    return claimed;
+                }
+
+                @Override
+                public boolean releaseClaimedExecutionToQueued(
+                        UUID taskId, UUID expectedRunId, long claimedDbVersion, Instant now, String traceId) {
+                    return repository.releaseClaimedExecutionToQueued(
+                            taskId, expectedRunId, claimedDbVersion, now, traceId);
+                }
+
+                @Override
+                public List<AuditEvent> listAuditEvents(UUID taskId) {
+                    return repository.listAuditEvents(taskId);
+                }
+            };
+
+            RuleAgentTaskStore.PermitAwareExecutor closeExec = new RuleAgentTaskStore.PermitAwareExecutor() {
+                @Override
+                public List<? extends RuleAgentTaskStore.ExecutionPermit> tryReserveExecutionPermits(int maxCount) {
+                    return List.of(() -> { });
+                }
+
+                @Override
+                public void executeReserved(RuleAgentTaskStore.ExecutionPermit permit, Runnable command) {
+                    if (rejectOnce.compareAndSet(true, false)) {
+                        throw new RejectedExecutionException("pg16 reject wave 1");
+                    }
+                    command.run();
+                }
+
+                @Override
+                public void execute(Runnable command) {
+                    deferredQueue.add(command);
+                }
+            };
+
+            try (var closeStore = new RuleAgentTaskStore(
+                    closeExec,
+                    (actor, task) -> {
+                        factoryCalls.incrementAndGet();
+                        workRuns.incrementAndGet();
+                        return deterministicWork(actor, task, new AtomicInteger());
+                    },
+                    clock, RuleAgentTaskStore.DEFAULT_LIMITS, obsEvents::add, dispatcher, hookPgRepo, leaseConfig);
+                 var closeReaper = new RuleAgentLeaseReaper(closeStore, false, 0)) {
+                clockNow.set(tClose.plusSeconds(10));
+                assertThat(closeReaper.reapOnce().recovered()).isZero();
+                clockNow.set(tClose.plusSeconds(20));
+                hookAfterClaim.set(closeStore::close);
+                assertThat(closeReaper.reapOnce().recovered()).isZero();
+            }
+            assertThat(factoryCalls).hasValue(0);
+            assertThat(workRuns).hasValue(0);
+            var rolledRow = jdbc.queryForMap(
+                    "SELECT status, version, retry_count FROM rule_agent_task WHERE task_id = ?",
+                    orphanClose.taskId());
+            assertThat(rolledRow.get("status")).isEqualTo("QUEUED");
+            assertThat(((Number) rolledRow.get("version")).longValue()).isEqualTo(4L);
+            assertThat(((Number) rolledRow.get("retry_count")).intValue()).isZero();
+            assertThat(repository.listAuditEvents(orphanClose.taskId())).extracting(AuditEvent::eventType)
+                    .contains("TASK_DISPATCH_RELEASED");
+            jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", orphanClose.taskId());
+
+            // 2a & 2b. PG16 下 factory.open() 抛取消后复查抛 RuntimeException，以及直接抛 Error，均清槽并排空观察器。
+            Instant tProbe = clockNow.get().plusSeconds(10);
+            clockNow.set(tProbe);
+            var zeroRetryConfig = new ReliabilityConfig(Duration.ofSeconds(30), 0, 16, Duration.ofSeconds(5));
+            var probeQueue = new ArrayList<Runnable>();
+            var probeStoreRef = new AtomicReference<RuleAgentTaskStore>();
+            RuleAgentTaskStore.Factory probeFactory = (actor, task) -> {
+                clockNow.set(tProbe.plusSeconds(31));
+                assertThat(probeStoreRef.get().reapExpiredLeases().failed()).isEqualTo(1);
+                failProbe.set(true);
+                RuleAgentRunDeadline.checkActive();
+                throw new AssertionError("unreachable");
+            };
+            try (var probeStore = new RuleAgentTaskStore(
+                    probeQueue::add, probeFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                    obsEvents::add, dispatcher, hookPgRepo, zeroRetryConfig)) {
+                probeStoreRef.set(probeStore);
+                var accepted = probeStore.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                        "pg16-r5-probe-throw", "trace-pg16-r5-probe");
+                Runnable queuedProbeTask = probeQueue.removeFirst();
+                queuedProbeTask.run();
+                // 显式消费 Future，确认 probe 复核抛异常路径没有向调用线程泄漏未处理异常。
+                ((Future<?>) queuedProbeTask).get();
+                assertThat(failProbe.get()).isFalse();
+                awaitCondition(() -> dispatcher.status().registeredCount() == 0
+                        && dispatcher.status().inFlightCount() == 0
+                        && dispatcher.status().ticketCount() == 0);
+                assertThat(probeStore.activeJobs()).isZero();
+                jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", accepted.taskId());
+            }
+
+            Instant tErr = clockNow.get().plusSeconds(10);
+            clockNow.set(tErr);
+            var errQueue = new ArrayList<Runnable>();
+            var errStoreRef = new AtomicReference<RuleAgentTaskStore>();
+            RuleAgentTaskStore.Factory errFactory = (actor, task) -> {
+                clockNow.set(tErr.plusSeconds(31));
+                assertThat(errStoreRef.get().reapExpiredLeases().failed()).isEqualTo(1);
+                throw new AssertionError("pg16 fatal factory error");
+            };
+            try (var errStore = new RuleAgentTaskStore(
+                    errQueue::add, errFactory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                    obsEvents::add, dispatcher, repository, zeroRetryConfig)) {
+                errStoreRef.set(errStore);
+                var accepted = errStore.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                        "pg16-r5-factory-err", "trace-pg16-r5-err");
+                Runnable queuedErrTask = errQueue.removeFirst();
+                queuedErrTask.run();
+                assertThatThrownBy(() -> ((Future<?>) queuedErrTask).get())
+                        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                        .hasCauseInstanceOf(AssertionError.class);
+                awaitCondition(() -> dispatcher.status().registeredCount() == 0
+                        && dispatcher.status().inFlightCount() == 0
+                        && dispatcher.status().ticketCount() == 0);
+                assertThat(errStore.activeJobs()).isZero();
+                jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", accepted.taskId());
+            }
+
+            // 3. PG16 下 12 轮双线程 CyclicBarrier 并发交错 cancel() 与孤儿派发拒绝，验证零观察器泄漏。
+            var barrierRef = new AtomicReference<CyclicBarrier>();
+            RuleAgentTaskStore.PermitAwareExecutor concurrentRejectExec =
+                    new RuleAgentTaskStore.PermitAwareExecutor() {
+                        @Override
+                        public List<? extends RuleAgentTaskStore.ExecutionPermit> tryReserveExecutionPermits(
+                                int maxCount) {
+                            return List.of(() -> { });
+                        }
+
+                        @Override
+                        public void executeReserved(RuleAgentTaskStore.ExecutionPermit permit, Runnable command) {
+                            CyclicBarrier barrier = barrierRef.get();
+                            if (barrier != null) {
+                                try {
+                                    barrier.await(5, TimeUnit.SECONDS);
+                                } catch (Exception e) {
+                                    throw new AssertionError(e);
+                                }
+                            }
+                            throw new RejectedExecutionException("pg16 concurrent stress reject");
+                        }
+
+                        @Override
+                        public void execute(Runnable command) {
+                            deferredQueue.add(command);
+                        }
+                    };
+
+            try (var raceStore = new RuleAgentTaskStore(
+                    concurrentRejectExec,
+                    (actor, task) -> {
+                        workRuns.incrementAndGet();
+                        return deterministicWork(actor, task, new AtomicInteger());
+                    },
+                    clock, RuleAgentTaskStore.DEFAULT_LIMITS, obsEvents::add, dispatcher, repository, leaseConfig);
+                 var raceReaper = new RuleAgentLeaseReaper(raceStore, false, 0)) {
+                for (int iter = 0; iter < 12; iter++) {
+                    Instant tIter = clockNow.get().plusSeconds(310);
+                    clockNow.set(tIter);
+                    var orphan = repository.createTask(
+                            owner, "课程类别是什么？", "pg16-r5-stress-" + iter, "0".repeat(64),
+                            Map.of(), tIter.plusSeconds(300), 2, RuleAgentTaskStore.DEFAULT_LIMITS,
+                            "trace-pg16-r5-stress-" + iter, tIter).createdTask();
+                    clockNow.set(tIter.plusSeconds(10));
+                    var gate = new CyclicBarrier(2);
+                    barrierRef.set(gate);
+                    Future<?> reapFuture = racePool.submit(() -> raceReaper.reapOnce());
+                    final int iterNum = iter;
+                    Future<?> cancelFuture = racePool.submit(() -> {
+                        try {
+                            gate.await(5, TimeUnit.SECONDS);
+                        } catch (Exception e) {
+                            throw new AssertionError(e);
+                        }
+                        return raceStore.cancel(
+                                owner, orphan.taskId(),
+                                new Cancel(orphan.runId(), orphan.snapshotVersion(), UUID.randomUUID()),
+                                "pg16-r5-stress-cancel-" + iterNum, "trace-pg16-r5-stress-cancel-" + iterNum);
+                    });
+                    reapFuture.get(5, TimeUnit.SECONDS);
+                    cancelFuture.get(5, TimeUnit.SECONDS);
+                    barrierRef.set(null);
+                    jdbc.update("DELETE FROM rule_agent_task WHERE task_id = ?", orphan.taskId());
+                }
+                awaitCondition(() -> dispatcher.status().registeredCount() == 0
+                        && dispatcher.status().inFlightCount() == 0
+                        && dispatcher.status().ticketCount() == 0);
+                assertThat(workRuns).hasValue(0);
+            }
+            assertThat(dispatcher.status().registeredCount()).isZero();
+        } finally {
+            racePool.shutdownNow();
+            dispatcher.close(Duration.ofSeconds(1));
+            awaitCondition(() -> dispatcher.status().liveThreadCount() == 0);
+        }
+    }
+
+    private static void awaitCondition(BooleanSupplier condition) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(condition.getAsBoolean()).isTrue();
+    }
+
+    private static void awaitExecutorIdle(BoundedVirtualTaskExecutor target, int expectedSlots) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            if (target.availableAdmissionSlots() == expectedSlots && target.activePermits() == 0) {
+                return;
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("执行器未归还全部许可: available="
+                + target.availableAdmissionSlots() + ", active=" + target.activePermits());
+    }
+
+    private record TaskRecordOrphanRef(UUID taskId, UUID runId, long initialDbVersion) {
     }
 
     private UUID createExpiredLease(Instant claimedAt) {

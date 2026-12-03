@@ -75,8 +75,12 @@ public class RuleAgentHttpConfiguration {
                 (long) RuleAgentContract.DEFAULT_BUDGET.maxRunMillis());
         int maxRetries = environment.getProperty("zhku.rule-agent-http.max-retries", Integer.class, 2);
         int reaperBatchSize = environment.getProperty("zhku.rule-agent-http.reaper-batch-size", Integer.class, 32);
+        long orphanGraceMs = environment.getProperty(
+                "zhku.rule-agent-http.orphan-queue-grace-ms",
+                Long.class,
+                RuleAgentTaskStateRepository.ReliabilityConfig.DEFAULT_ORPHAN_QUEUE_GRACE_PERIOD.toMillis());
         var reliability = new RuleAgentTaskStateRepository.ReliabilityConfig(
-                Duration.ofMillis(leaseDurationMs), maxRetries, reaperBatchSize);
+                Duration.ofMillis(leaseDurationMs), maxRetries, reaperBatchSize, Duration.ofMillis(orphanGraceMs));
         return new RuleAgentTaskStore(
                 executor, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, stateRepository, reliability,
                 Duration.ofMillis(maxRunMs));
