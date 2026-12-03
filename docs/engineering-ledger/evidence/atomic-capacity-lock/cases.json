@@ -1,0 +1,144 @@
+[
+  {
+    "case_id": "p0b2-global-capacity-pg16",
+    "test": "atomicCapacityLockEliminatesOversubscriptionAndDedupsAtCapacityOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2611,
+    "verification_level": "REAL_PG16",
+    "baseline_scope": "MEASURED_SAME_DB_ABLATION atomicCapacityLockEnabled=false vs true",
+    "baseline": "atomicCapacityLockEnabled=false：全局 maxTasks=3，8 轮 × 10 线程栅栏并发，8/8 轮活动行超过 3，峰值 10",
+    "candidate": "V29 + atomicCapacityLockEnabled=true：同样 8 轮 × 10 线程，0/8 轮超发，每轮活动行精确为 3，峰值 3",
+    "tags": ["GLOBAL_CAPACITY", "TOCTOU", "MEASURED_SAME_DB_ABLATION", "REAL_PG16"]
+  },
+  {
+    "case_id": "p0b2-actor-capacity-pg16",
+    "test": "atomicCapacityLockEliminatesOversubscriptionAndDedupsAtCapacityOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2611,
+    "verification_level": "REAL_PG16",
+    "baseline_scope": "MEASURED_SAME_DB_ABLATION atomicCapacityLockEnabled=false vs true",
+    "baseline": "atomicCapacityLockEnabled=false：单主体 maxTasksPerActor=2，8 轮 × 10 线程，8/8 轮超过 2，峰值 10",
+    "candidate": "V29 + atomicCapacityLockEnabled=true：0/8 轮超发，每轮主体活动行精确为 2，峰值 2",
+    "tags": ["ACTOR_CAPACITY", "TOCTOU", "MEASURED_SAME_DB_ABLATION", "REAL_PG16"]
+  },
+  {
+    "case_id": "p0b2-cross-action-create-vs-cancel-pg16",
+    "test": "atomicCapacityLockEliminatesOversubscriptionAndDedupsAtCapacityOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2611,
+    "verification_level": "REAL_PG16",
+    "hypothetical_failure_mode": "若 recordCancelRequest 只锁任务行而不先取 GLOBAL 容量锁，它会与 createTask 并发读取同一 maxRequestKeys 余量并在各自事务内插入新幂等键，导致跨动作请求键超发；该风险是设计推演，不是本轮实测的旧代码基线。",
+    "candidate": "createTask 与 recordCancelRequest 在同一栅栏起跑，共 5 轮；两者都先取 rule_agent_capacity_lock('GLOBAL')，锁内再按需取 ACTOR:<uuid> 与 rule_agent_task(task_id)，每轮严格 1 胜 1 败，cross_action_key_oversub=0，零 SQL 死锁。",
+    "tags": ["CROSS_ACTION", "SHARED_MAX_REQUEST_KEYS", "GLOBAL_LOCK", "LOCK_ORDER", "REAL_PG16"]
+  },
+  {
+    "case_id": "p0b2-cross-action-create-vs-clarify-pg16",
+    "test": "atomicCapacityLockEliminatesOversubscriptionAndDedupsAtCapacityOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2611,
+    "verification_level": "REAL_PG16",
+    "hypothetical_failure_mode": "若 submitClarification 绕过 GLOBAL 容量锁，它会与 createTask 各自看到最后一个 maxRequestKeys 键位并同时落库，形成跨动作超发；该风险是设计推演，不是本轮实测的旧代码基线。",
+    "candidate": "createTask 与 submitClarification 在同一栅栏起跑，共 5 轮；submitClarification 同样先取 GLOBAL 容量锁，再更新任务行，每轮严格 1 胜 1 败，cross_action_key_oversub=0，零 SQL 死锁。",
+    "tags": ["CROSS_ACTION", "SHARED_MAX_REQUEST_KEYS", "GLOBAL_LOCK", "LOCK_ORDER", "REAL_PG16"]
+  },
+  {
+    "case_id": "p0b2-duplicate-at-tight-capacity-pg16",
+    "test": "atomicCapacityLockEliminatesOversubscriptionAndDedupsAtCapacityOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2611,
+    "verification_level": "REAL_PG16",
+    "hypothetical_failure_mode": "若锁内先判容量再判幂等，maxTasks=1/maxTasksPerActor=1 的第 2–10 个同键请求会被误报 CAPACITY；本轮没有构造该错误顺序的对照组，这是顺序设计推演。",
+    "candidate": "锁内重查幂等先于容量：10 线程同键并发得到 dup_at_cap_created=1、dup_at_cap_reused=9、0 个误报 CAPACITY，DB 仅 1 条活动行",
+    "tags": ["IDEMPOTENCY_BEFORE_CAPACITY", "TIGHT_CAPACITY", "RETRY_STORM", "REAL_PG16"]
+  },
+  {
+    "case_id": "p0b2-idempotency-payload-mismatch-pg16",
+    "test": "atomicCapacityLockEliminatesOversubscriptionAndDedupsAtCapacityOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2611,
+    "verification_level": "REAL_PG16",
+    "hypothetical_failure_mode": "同键不同 requestSha256 若静默复用旧任务，会把不同请求误判为重复；这是失败模式推演，未构造“静默复用”旧实现做实测基线。",
+    "candidate": "同键不同指纹在同一满容量数据库上抛 RuleAgentTaskStore.Failure(Code.CONFLICT)，既不新建任务也不误报复用",
+    "tags": ["FAILURE_INTERCEPTION", "IDEMPOTENCY_CONFLICT", "REAL_PG16"]
+  },
+  {
+    "case_id": "p0b2-h2-inmemory-capacity-parity",
+    "test": "concurrentDistinctKeyBurstsEnforceGlobalAndActorCapacityOnH2AndInMemory",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityJdbcTest.java",
+    "line": 2075,
+    "verification_level": "MOCK_OR_H2",
+    "hypothetical_failure_mode": "无锁 count(*) 在 H2 与 InMemory 下同样可能超发；本轮 H2/InMemory 用例始终启用 V29 行锁与 monitor，没有关闭锁做同库消融，因此这里只记录风险推演，不构成 measured baseline。",
+    "candidate": "H2 V29 行锁与 InMemory monitor：12 线程 4 主体、全局 3/3 恰好放行 3 个并返回 9 个 CAPACITY，活动行=3；单主体 10 线程、perActor=2 恰好放行 2 个并返回 8 个 CAPACITY，主体活动行=2",
+    "tags": ["H2_POSTGRES_MODE", "IN_MEMORY_PARITY", "GLOBAL_AND_ACTOR_CAPACITY", "LOCK_ACTIVE_NOT_TOGGLED"]
+  },
+  {
+    "case_id": "p0b2-h2-inmemory-tight-capacity-dedup",
+    "test": "concurrentDuplicateRequestKeyAtTightCapacityDedupsWithoutCapacityRejectionOnH2AndInMemory",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityJdbcTest.java",
+    "line": 2149,
+    "verification_level": "MOCK_OR_H2",
+    "hypothetical_failure_mode": "满容量同键并发若先判容量，会把重试风暴误报 CAPACITY；本轮 H2/InMemory 用例没有关闭锁复现该错误顺序，属于风险推演而非实测基线。",
+    "candidate": "H2 与 InMemory 均为 10 线程同键：1 个创建 + 9 个复用同一 taskId、0 个 CAPACITY、1 条活动行；同键不同指纹抛 CONFLICT",
+    "tags": ["H2_POSTGRES_MODE", "IN_MEMORY_PARITY", "IDEMPOTENCY_BEFORE_CAPACITY", "CONFLICT", "LOCK_ACTIVE_NOT_TOGGLED"]
+  },
+  {
+    "case_id": "p0b2-h2-inmemory-cross-action-shared-keys",
+    "test": "concurrentCreateCancelAndClarifyEnforceSharedMaxRequestKeysOnH2AndInMemory",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityJdbcTest.java",
+    "line": 2210,
+    "verification_level": "MOCK_OR_H2",
+    "hypothetical_failure_mode": "若创建、取消或澄清只有部分动作取 GLOBAL 容量锁，紧容量下两个动作会同时占用最后一个 maxRequestKeys 键位并超发；H2/InMemory 用例始终启用锁与 monitor，未做关闭锁的实测基线。",
+    "candidate": "H2 与 InMemory 分别在 maxRequestKeys=2 的紧容量下运行 createTask+recordCancelRequest、createTask+submitClarification 两组竞态：每组严格 1 胜 1 败，幂等表/内存键数不超过 2，零新增跨动作键超发。",
+    "tags": ["CROSS_ACTION", "SHARED_MAX_REQUEST_KEYS", "H2_POSTGRES_MODE", "IN_MEMORY_PARITY", "LOCK_ACTIVE_NOT_TOGGLED"]
+  },
+  {
+    "case_id": "p0b2-missing-global-seed-h2",
+    "test": "missingGlobalCapacityLockSeedFailsLoudlyOnH2",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityJdbcTest.java",
+    "line": 2287,
+    "verification_level": "MOCK_OR_H2",
+    "hypothetical_failure_mode": "若 GLOBAL 锁行缺失时静默跳过，容量检查会退化为无锁 count(*)，重新引入超发；这是失败模式推演，不是关闭开关的实测基线。",
+    "candidate": "删除 GLOBAL 种子后 createTask 抛 IllegalStateException(\"rule_agent_capacity_lock 缺少 GLOBAL 种子行\")，失败显式且可定位",
+    "tags": ["FAIL_LOUD", "MISSING_SEED", "H2_POSTGRES_MODE"]
+  },
+  {
+    "case_id": "p0b2-crash1-before-schedule-pg16",
+    "test": "threeCrashPointsAndDualHostFencingRecoverWithRecordedTimingsOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2856,
+    "verification_level": "REAL_PG16",
+    "pre_p0b1_failure_mode": "已提交 QUEUED、无租约，若进程在 schedule(...) 前崩溃且没有孤儿巡拣，任务会永久滞留；Milestone 1 的 ADR-018 已在 RuleAgentTaskStore/租约回收路径加入孤儿恢复，本用例验证的是恢复生效后的实测耗时，不是关闭恢复的消融基线。",
+    "candidate": "Host B 宽限期后由孤儿巡检接管，crash1_recovery_ms=122，最终 RESOLVED、dbVersion=2、runId 不变、runCount=1、retryCount=0、TASK_COMPLETED=1",
+    "tags": ["CRASH_POINT_1", "ORPHAN_RECOVERY", "ADR_018_PRECONDITION", "RECOVERY_MS", "REAL_PG16"]
+  },
+  {
+    "case_id": "p0b2-crash2-before-claim-pg16",
+    "test": "threeCrashPointsAndDualHostFencingRecoverWithRecordedTimingsOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2856,
+    "verification_level": "REAL_PG16",
+    "pre_p0b1_failure_mode": "任务已入执行器但命令在 claimForExecution(...) 前被静默丢弃，仍是 QUEUED/v0/无租约；若没有 ADR-018 的孤儿补捞会永久滞留。该历史风险不是关闭恢复的实测基线。",
+    "candidate": "用正常 kind=A 夹具（runner 从首问文本补齐已声明条件，不再用 raw SQL 改 conditions_json）；crash2DispatchedCount=1 证明 store.create 确实调用过 schedule(...)，随后 Host B 巡检补捞，crash2_recovery_ms=96，最终 RESOLVED、dbVersion=2、原 runId 与 runCount=1、retryCount=0",
+    "tags": ["CRASH_POINT_2", "DROPPED_DISPATCH", "SCHEDULE_RECEIPT", "ADR_018_PRECONDITION", "RECOVERY_MS", "REAL_PG16"]
+  },
+  {
+    "case_id": "p0b2-crash3-lease-reset-cas-fence-pg16",
+    "test": "threeCrashPointsAndDualHostFencingRecoverWithRecordedTimingsOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2856,
+    "verification_level": "REAL_PG16",
+    "pre_p0b1_failure_mode": "Host A 抢占后僵死；租约回收重置 QUEUED 生成 retry runId 后重派再次崩溃；若缺少租约回收或在途 CAS 栅栏，Host A 旧运行仍可能迟到写回并重复终态。该历史风险不是关闭恢复的实测基线。",
+    "candidate": "Host B 在 retry runId 上完成，crash3_recovery_ms=112，dbVersion=4、retryCount=1、TASK_COMPLETED=1；Host B worker 仍处于 RUNNING 时注入两类迟到写——仅 runId 错误（staleRunId, currentDbVersion）与仅 dbVersion 落后（currentRunId, currentDbVersion-1）——两次 completeExecution 均返回 false，状态保持 RUNNING、dbVersion 不推进，TASK_STALE_WRITE_DISCARDED 累计 2 条；最终 RESOLVED 前零 corrupted writes。终态后旧 (runId_1, dbVersion=1) 写入再被拒绝并使审计累计 3 条。",
+    "tags": ["CRASH_POINT_3", "LEASE_RESET", "STALE_WRITE_FENCE", "IN_FLIGHT_RUNNING_CAS", "CAS", "REAL_PG16"]
+  },
+  {
+    "case_id": "p0b2-dual-host-contention-pg16",
+    "test": "threeCrashPointsAndDualHostFencingRecoverWithRecordedTimingsOnPostgres16",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentTaskReliabilityTempDbTest.java",
+    "line": 2856,
+    "verification_level": "REAL_PG16",
+    "pre_p0b1_failure_mode": "两个宿主同时巡检同一批 6 条无租约 QUEUED 孤儿时，若没有 FOR UPDATE SKIP LOCKED 抢占与 (runId, dbVersion) 栅栏，可能重复执行或重复写终态；该历史风险不是关闭恢复的实测基线。",
+    "candidate": "双宿主 barrier 同步 reapOnce：dual_host_batch_ms=145、dual_host_tasks=6、hostA_count=4、hostB_count=2；每任务恰好执行 1 次、TASK_COMPLETED=1。首任务 worker 在 RUNNING 时同样注入仅 runId 错误与仅 dbVersion 落后两类迟到写，均被拒绝且 dbVersion 不推进，迟到终态写在完成后继续被 CAS 拒绝并记录 TASK_STALE_WRITE_DISCARDED。",
+    "tags": ["DUAL_HOST_CONTENTION", "EXACTLY_ONCE", "IN_FLIGHT_RUNNING_CAS", "CAS_FENCE", "REAL_PG16"]
+  }
+]

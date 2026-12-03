@@ -555,6 +555,10 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
         try {
             ClarificationOutcome outcome = writeTx.execute(status -> {
+                if (atomicCapacityLockEnabled) {
+                    // 创建、澄清和取消共享幂等键配额，先锁 GLOBAL，避免并发通过容量检查后超发。
+                    acquireGlobalCapacityLock();
+                }
                 purgeExpiredIdempotency(now);
                 Optional<Accepted> duplicate = findIdempotency(owner, RequestAction.MESSAGE, idempotencyKey, requestSha256, now);
                 if (duplicate.isPresent()) {
@@ -657,6 +661,11 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
         try {
             Accepted created = writeTx.execute(status -> {
+                if (atomicCapacityLockEnabled) {
+                    // 固定顺序为容量锁 GLOBAL → 容量锁 ACTOR:<uuid>（创建时）→ 任务行。
+                    // 先锁 GLOBAL 再锁任务行及检查配额，避免跨操作超发及与创建、事务 B、租约回收形成环路。
+                    acquireGlobalCapacityLock();
+                }
                 purgeExpiredIdempotency(now);
                 Optional<Accepted> duplicate = findIdempotency(owner, RequestAction.CANCEL, idempotencyKey, requestSha256, now);
                 if (duplicate.isPresent()) {
@@ -1201,13 +1210,18 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         }
     }
 
-    private void acquireCreateCapacityLocks(Owner owner) {
-        String lockScope = "SELECT scope_key FROM rule_agent_capacity_lock WHERE scope_key = ? FOR UPDATE";
-        if (jdbc.queryForList(lockScope, String.class, "GLOBAL").isEmpty()) {
+    private void acquireGlobalCapacityLock() {
+        List<String> global = jdbc.queryForList(
+                "SELECT scope_key FROM rule_agent_capacity_lock WHERE scope_key = ? FOR UPDATE", String.class, "GLOBAL");
+        if (global.isEmpty()) {
             throw new IllegalStateException("rule_agent_capacity_lock 缺少 GLOBAL 种子行");
         }
+    }
 
+    private void acquireCreateCapacityLocks(Owner owner) {
+        acquireGlobalCapacityLock();
         // 固定先锁全局再锁主体，全局锁保证主体行首次插入时没有其他创建事务竞争。
+        String lockScope = "SELECT scope_key FROM rule_agent_capacity_lock WHERE scope_key = ? FOR UPDATE";
         String actorScope = "ACTOR:" + owner.actorId();
         if (jdbc.queryForList(lockScope, String.class, actorScope).isEmpty()) {
             jdbc.update("INSERT INTO rule_agent_capacity_lock(scope_key) VALUES (?)", actorScope);

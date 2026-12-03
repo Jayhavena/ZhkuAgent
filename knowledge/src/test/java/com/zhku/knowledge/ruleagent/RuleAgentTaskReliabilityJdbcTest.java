@@ -2065,6 +2065,409 @@ class RuleAgentTaskReliabilityJdbcTest {
         }
     }
 
+    /**
+     * P0-B-2：并发不同键突发必须同时受全局 maxTasks 与主体 maxTasksPerActor 约束。
+     *
+     * <p>H2 通过 V29 全局锁行串行化容量检查，InMemory 通过 monitor 串行化；两种实现都必须零超发，
+     * 否则会直接突破任务配额并压垮下游并发资源。</p>
+     */
+    @Test
+    void concurrentDistinctKeyBurstsEnforceGlobalAndActorCapacityOnH2AndInMemory() throws Exception {
+        // 场景 G：12 个不同键分布在 4 个主体，全局 maxTasks=3 必须恰好拦截 9 个。
+        // Limits 构造器强制 maxTasksPerActor <= maxTasks，因此不能使用题目原本的 3/5 组合；
+        // 这里取 3/3 让全局上限成为唯一绑定约束，仍能验证全局零超发。
+        for (var repo : List.<RuleAgentTaskStateRepository>of(
+                repository, new InMemoryRuleAgentTaskStateRepository())) {
+            Instant t0 = clockNow.get().plusSeconds(10);
+            clockNow.set(t0);
+            var limits = new RuleAgentTaskStore.Limits(3, 3, 64);
+            var actors = List.of(
+                    new Owner(UUID.randomUUID(), UUID.randomUUID()),
+                    new Owner(UUID.randomUUID(), UUID.randomUUID()),
+                    new Owner(UUID.randomUUID(), UUID.randomUUID()),
+                    new Owner(UUID.randomUUID(), UUID.randomUUID()));
+            var results = burst(12, index -> repo.createTask(
+                    actors.get(index % actors.size()),
+                    "课程类别是什么？",
+                    "p0b2-global-" + repo.getClass().getSimpleName() + "-" + index,
+                    "0".repeat(64),
+                    Map.of(),
+                    t0.plusSeconds(600),
+                    2,
+                    limits,
+                    "trace-p0b2-global-" + index,
+                    t0));
+
+            assertNoUnexpectedOutcome(results);
+            var accepted = acceptedOf(results);
+            var failures = capacityFailuresOf(results);
+            assertThat(accepted).as("全局容量必须只放行 3 个").hasSize(3);
+            assertThat(accepted).allSatisfy(outcome -> assertThat(outcome.accepted().duplicate()).isFalse());
+            assertThat(accepted).extracting(outcome -> outcome.accepted().taskId()).doesNotHaveDuplicates();
+            assertThat(failures).as("其余 9 个必须精确返回 CAPACITY").hasSize(9);
+            if (repo == repository) {
+                assertThat(activeTaskCount(t0)).as("H2 活动任务数必须等于配额 3").isEqualTo(3);
+                cleanOfflineReliabilityTables();
+            }
+        }
+
+        // 场景 A：同一主体 10 个不同键，perActor=2 必须恰好放行 2 个。
+        for (var repo : List.<RuleAgentTaskStateRepository>of(
+                repository, new InMemoryRuleAgentTaskStateRepository())) {
+            Instant t0 = clockNow.get().plusSeconds(10);
+            clockNow.set(t0);
+            var limits = new RuleAgentTaskStore.Limits(20, 2, 64);
+            var results = burst(10, index -> repo.createTask(
+                    owner,
+                    "课程类别是什么？",
+                    "p0b2-actor-" + repo.getClass().getSimpleName() + "-" + index,
+                    "0".repeat(64),
+                    Map.of(),
+                    t0.plusSeconds(600),
+                    2,
+                    limits,
+                    "trace-p0b2-actor-" + index,
+                    t0));
+
+            assertNoUnexpectedOutcome(results);
+            var accepted = acceptedOf(results);
+            assertThat(accepted).as("单主体容量必须只放行 2 个").hasSize(2);
+            assertThat(accepted).allSatisfy(outcome -> assertThat(outcome.accepted().duplicate()).isFalse());
+            assertThat(capacityFailuresOf(results)).as("其余 8 个必须精确返回 CAPACITY").hasSize(8);
+            if (repo == repository) {
+                assertThat(activeTaskCountForActor(owner, t0)).isEqualTo(2);
+                cleanOfflineReliabilityTables();
+            }
+        }
+    }
+
+    /**
+     * P0-B-2：紧容量（maxTasks=1, maxTasksPerActor=1）下并发同 requestKey 突发必须先判幂等再判容量，
+     * 保证重试风暴得到同一任务而不是 CAPACITY 或重复建任务。
+     */
+    @Test
+    void concurrentDuplicateRequestKeyAtTightCapacityDedupsWithoutCapacityRejectionOnH2AndInMemory()
+            throws Exception {
+        for (var repo : List.<RuleAgentTaskStateRepository>of(
+                repository, new InMemoryRuleAgentTaskStateRepository())) {
+            Instant t0 = clockNow.get().plusSeconds(10);
+            clockNow.set(t0);
+            var limits = new RuleAgentTaskStore.Limits(1, 1, 64);
+            String requestKey = "p0b2-dup-" + repo.getClass().getSimpleName();
+            String sha = "a".repeat(64);
+
+            var results = burst(10, index -> repo.createTask(
+                    owner,
+                    "课程类别是什么？",
+                    requestKey,
+                    sha,
+                    Map.of(),
+                    t0.plusSeconds(600),
+                    2,
+                    limits,
+                    "trace-p0b2-dup-" + index,
+                    t0));
+
+            assertNoUnexpectedOutcome(results);
+            var accepted = acceptedOf(results);
+            assertThat(accepted).hasSize(10);
+            assertThat(accepted.stream().filter(outcome -> !outcome.accepted().duplicate()).count())
+                    .as("同键并发只允许 1 个真正创建者").isEqualTo(1L);
+            assertThat(accepted.stream().filter(outcome -> outcome.accepted().duplicate()).count())
+                    .isEqualTo(9L);
+            assertThat(accepted).extracting(outcome -> outcome.accepted().taskId())
+                    .as("9 个重放必须共享同一个 taskId").containsOnly(accepted.getFirst().accepted().taskId());
+            assertThat(capacityFailuresOf(results)).as("满容量下同键重试不得被误判 CAPACITY").isEmpty();
+            if (repo == repository) {
+                assertThat(activeTaskCount(t0)).isEqualTo(1);
+            }
+
+            // 同键不同请求指纹必须报 CONFLICT，而不是容量失败或静默复用旧任务。
+            assertThatThrownBy(() -> repo.createTask(
+                    owner,
+                    "课程类别是什么？",
+                    requestKey,
+                    "b".repeat(64),
+                    Map.of(),
+                    t0.plusSeconds(600),
+                    2,
+                    limits,
+                    "trace-p0b2-dup-conflict",
+                    t0))
+                    .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class,
+                            failure -> assertThat(failure.code).isEqualTo(RuleAgentTaskStore.Code.CONFLICT));
+        }
+    }
+
+    /**
+     * P0-B-2：创建、取消、澄清共享同一 {@code maxRequestKeys} 配额（Codex P1 #1）。
+     *
+     * <p>只留 1 个空闲请求键时，跨动作并发必须严格一胜一败。若任一动作在“判容量”和“插入幂等键”
+     * 之间被另一动作穿透，就会突破全局请求键上限，重试风暴会直接压垮幂等表。H2 与 InMemory
+     * 都必须在同一语义下成立，否则不同部署环境的容量上限会不一致。</p>
+     */
+    @Test
+    void concurrentCreateCancelAndClarifyEnforceSharedMaxRequestKeysOnH2AndInMemory() throws Exception {
+        for (var repo : List.<RuleAgentTaskStateRepository>of(
+                repository, new InMemoryRuleAgentTaskStateRepository())) {
+            String repoTag = repo.getClass().getSimpleName();
+
+            // 场景 C：已有 1 个 QUEUED 任务（占用 1 个创建键），只留 1 个键位给“新建 vs 取消”。
+            Instant t1 = clockNow.get().plusSeconds(10);
+            clockNow.set(t1);
+            var limits = new RuleAgentTaskStore.Limits(10, 10, 2);
+            var seed = repo.createTask(
+                    owner, "课程类别是什么？", "p0b2-xkey-seed-" + repoTag, "0".repeat(64),
+                    Map.of("kind", "A"), t1.plusSeconds(600), 2, limits,
+                    "trace-p0b2-xkey-seed", t1).createdTask();
+            String createKey = "p0b2-xkey-create-cancel-" + repoTag;
+            String cancelKey = "p0b2-xkey-cancel-" + repoTag;
+            var cancelRace = burst(2, index -> {
+                if (index == 0) {
+                    return repo.createTask(
+                            owner, "课程类别是什么？", createKey, "1".repeat(64), Map.of(),
+                            t1.plusSeconds(600), 2, limits, "trace-p0b2-xkey-create", t1);
+                }
+                return repo.recordCancelRequest(
+                        owner, seed.taskId(), seed.runId(), seed.snapshotVersion(),
+                        cancelKey, "2".repeat(64), limits, "trace-p0b2-xkey-cancel", t1);
+            });
+            assertCrossActionExactlyOneWinner(cancelRace);
+            int cancelNewKeys = (idempotencyPresence(repo, t1, RequestAction.CREATE, createKey) ? 1 : 0)
+                    + (idempotencyPresence(repo, t1, RequestAction.CANCEL, cancelKey) ? 1 : 0);
+            assertThat(cancelNewKeys)
+                    .as("新建与取消竞态只能有 1 个新请求键真正落库").isEqualTo(1);
+            if (repo == repository) {
+                assertThat(idempotencyRowCount())
+                        .as("H2 幂等表不得突破 maxRequestKeys=2").isEqualTo(2);
+                cleanOfflineReliabilityTables();
+            }
+
+            // 场景 M：已有 1 个 WAITING_USER 任务（占用 1 个创建键），只留 1 个键位给“新建 vs 澄清”。
+            // InMemory 没有清库语句，场景 C 已占满 2 个键，必须换一个新实例才能复现同一紧容量前提。
+            var clarifyRepo = repo == repository
+                    ? repository
+                    : new InMemoryRuleAgentTaskStateRepository();
+            String clarifyTag = clarifyRepo.getClass().getSimpleName() + "-m";
+            Instant t2 = clockNow.get().plusSeconds(10);
+            clockNow.set(t2);
+            var waiting = createWaitingTask(clarifyRepo, t2, limits, "xkey-wait-" + clarifyTag);
+            String clarifyCreateKey = "p0b2-xkey-create-clarify-" + clarifyTag;
+            String clarifyKey = "p0b2-xkey-clarify-" + clarifyTag;
+            var clarifyRace = burst(2, index -> {
+                if (index == 0) {
+                    return clarifyRepo.createTask(
+                            owner, "课程类别是什么？", clarifyCreateKey, "3".repeat(64), Map.of(),
+                            t2.plusSeconds(600), 2, limits, "trace-p0b2-xkey-create2", t2);
+                }
+                return clarifyRepo.submitClarification(
+                        owner, waiting.taskId(), waiting.continuationToken(),
+                        waiting.dbVersion(), waiting.snapshotVersion(), clarifyKey, "4".repeat(64),
+                        Map.of("kind", "A"), waiting.snapshot().result(), limits,
+                        "trace-p0b2-xkey-clarify", t2);
+            });
+            assertCrossActionExactlyOneWinner(clarifyRace);
+            int clarifyNewKeys = (idempotencyPresence(clarifyRepo, t2, RequestAction.CREATE, clarifyCreateKey) ? 1 : 0)
+                    + (idempotencyPresence(clarifyRepo, t2, RequestAction.MESSAGE, clarifyKey) ? 1 : 0);
+            assertThat(clarifyNewKeys)
+                    .as("新建与澄清竞态只能有 1 个新请求键真正落库").isEqualTo(1);
+            if (clarifyRepo == repository) {
+                assertThat(idempotencyRowCount())
+                        .as("H2 幂等表不得突破 maxRequestKeys=2").isEqualTo(2);
+                cleanOfflineReliabilityTables();
+            }
+        }
+    }
+
+    /**
+     * P0-B-2：V29 的 GLOBAL 种子行是全局容量锁的锚点，缺失时必须显式失败，
+     * 绝不能静默退化成无锁 count(*) 检查而重新引入超发。
+     */
+    @Test
+    void missingGlobalCapacityLockSeedFailsLoudlyOnH2() {
+        Instant t0 = clock.instant();
+        jdbc.update("DELETE FROM rule_agent_capacity_lock WHERE scope_key = 'GLOBAL'");
+
+        assertThatThrownBy(() -> repository.createTask(
+                owner,
+                "课程类别是什么？",
+                "p0b2-missing-global",
+                "0".repeat(64),
+                Map.of(),
+                t0.plusSeconds(600),
+                2,
+                RuleAgentTaskStore.DEFAULT_LIMITS,
+                "trace-p0b2-missing-global",
+                t0))
+                .as("缺失 GLOBAL 锁行必须抛 IllegalStateException 而非绕过容量锁")
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @FunctionalInterface
+    private interface BurstCall {
+        Object run(int index) throws Exception;
+    }
+
+    /** 用 CountDownLatch 起始栅栏让所有调用尽量同一时刻进入仓储，暴露真实竞态。 */
+    private static List<Object> burst(int threads, BurstCall call) throws Exception {
+        var start = new CountDownLatch(1);
+        var results = new CopyOnWriteArrayList<Object>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                final int index = i;
+                futures.add(pool.submit(() -> {
+                    try {
+                        start.await(10, TimeUnit.SECONDS);
+                        results.add(call.run(index));
+                    } catch (Throwable failure) {
+                        results.add(failure);
+                    }
+                }));
+            }
+            start.countDown();
+            for (Future<?> future : futures) {
+                future.get(30, TimeUnit.SECONDS);
+            }
+        }
+        return results;
+    }
+
+    private static List<RuleAgentTaskStateRepository.CreateOutcome> acceptedOf(List<Object> results) {
+        return results.stream()
+                .filter(RuleAgentTaskStateRepository.CreateOutcome.class::isInstance)
+                .map(RuleAgentTaskStateRepository.CreateOutcome.class::cast)
+                .toList();
+    }
+
+    private static List<RuleAgentTaskStore.Failure> capacityFailuresOf(List<Object> results) {
+        List<RuleAgentTaskStore.Failure> failures = results.stream()
+                .filter(RuleAgentTaskStore.Failure.class::isInstance)
+                .map(RuleAgentTaskStore.Failure.class::cast)
+                .toList();
+        assertThat(failures).allSatisfy(failure ->
+                assertThat(failure.code).isEqualTo(RuleAgentTaskStore.Code.CAPACITY));
+        return failures;
+    }
+
+    private static void assertNoUnexpectedOutcome(List<Object> results) {
+        var unexpected = results.stream()
+                .filter(item -> !(item instanceof RuleAgentTaskStateRepository.CreateOutcome)
+                        && !(item instanceof RuleAgentTaskStore.Failure))
+                .toList();
+        assertThat(unexpected).as("并发创建不得出现 CAPACITY 之外的异常").isEmpty();
+    }
+
+    private int activeTaskCount(Instant now) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_task WHERE expires_at > ? OR status IN ('QUEUED', 'RUNNING')",
+                Integer.class, Timestamp.from(now));
+        return count == null ? 0 : count;
+    }
+
+    private int activeTaskCountForActor(Owner actor, Instant now) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_task WHERE owner_actor_id = ? "
+                        + "AND (expires_at > ? OR status IN ('QUEUED', 'RUNNING'))",
+                Integer.class, actor.actorId(), Timestamp.from(now));
+        return count == null ? 0 : count;
+    }
+
+    /** 跨动作共享容量竞态的成功结果可能是创建、取消或澄清，统一按“业务成功”归类。 */
+    private static void assertCrossActionExactlyOneWinner(List<Object> results) {
+        assertThat(results).as("并发竞态必须恰好返回两条结果，出现 SQL 死锁或其他异常说明锁顺序不一致")
+                .hasSize(2);
+        long successes = results.stream().filter(RuleAgentTaskReliabilityJdbcTest::isCrossActionSuccess).count();
+        assertThat(successes).as("跨动作共享同一请求键配额时只能有 1 个成功").isEqualTo(1);
+        Object winner = results.stream().filter(RuleAgentTaskReliabilityJdbcTest::isCrossActionSuccess).findFirst().orElseThrow();
+        boolean duplicate = winner instanceof RuleAgentTaskStateRepository.CreateOutcome created
+                ? created.accepted().duplicate()
+                : winner instanceof RuleAgentTaskStore.Accepted accepted
+                        ? accepted.duplicate()
+                        : ((RuleAgentTaskStateRepository.ClarificationOutcome) winner).accepted().duplicate();
+        assertThat(duplicate).as("胜出者必须是真正的新请求键，而不是幂等重放").isFalse();
+        var failures = results.stream()
+                .filter(RuleAgentTaskStore.Failure.class::isInstance)
+                .map(RuleAgentTaskStore.Failure.class::cast)
+                .toList();
+        assertThat(failures).as("唯一失败方必须显式返回 CAPACITY").hasSize(1);
+        assertThat(failures.getFirst().code).isEqualTo(RuleAgentTaskStore.Code.CAPACITY);
+    }
+
+    private static boolean isCrossActionSuccess(Object item) {
+        return item instanceof RuleAgentTaskStateRepository.CreateOutcome
+                || item instanceof RuleAgentTaskStore.Accepted
+                || item instanceof RuleAgentTaskStateRepository.ClarificationOutcome;
+    }
+
+    /** 幂等键存在性探针：既不依赖仓储内部结构，也能同时覆盖 H2 与 InMemory。 */
+    private boolean idempotencyPresence(
+            RuleAgentTaskStateRepository repo, Instant now, RequestAction action, String key) {
+        try {
+            repo.lookupIdempotency(owner, action, key, now);
+            return true;
+        } catch (RuleAgentTaskStore.Failure failure) {
+            if (failure.code == RuleAgentTaskStore.Code.NOT_AVAILABLE) {
+                return false;
+            }
+            throw failure;
+        }
+    }
+
+    private int idempotencyRowCount() {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_task_idempotency", Integer.class);
+        return count == null ? 0 : count;
+    }
+
+    /**
+     * 构造一个真实的 WAITING_USER 行：先创建并抢占，再用契约合法的等待快照写回。
+     *
+     * <p>直接改 SQL 或使用仓储私有字段都会绕过生产状态机，无法证明澄清竞态发生在真实行上。</p>
+     */
+    private RuleAgentTaskStateRepository.TaskRecord createWaitingTask(
+            RuleAgentTaskStateRepository repo, Instant now, RuleAgentTaskStore.Limits limits, String keySuffix) {
+        var created = repo.createTask(
+                owner, "课程类别是什么？", "p0b2-" + keySuffix, "0".repeat(64), Map.of(),
+                now.plusSeconds(600), 2, limits, "trace-p0b2-" + keySuffix, now).createdTask();
+        var claimed = repo.claimForExecution(
+                created.taskId(), created.runId(), created.dbVersion(),
+                Duration.ofSeconds(30), now, "trace-p0b2-" + keySuffix + "-claim").orElseThrow();
+        UUID token = UUID.randomUUID();
+        long nextSnapshotVersion = claimed.snapshotVersion() + 1;
+        var snapshot = new TaskSnapshot(
+                3, created.taskId(), claimed.turnId(), created.runId(), nextSnapshotVersion,
+                TaskStatus.WAITING_USER, AgentRunState.INCOMPLETE, true,
+                waitingResult(created.runId(), nextSnapshotVersion), token,
+                new Execution(Mode.ONLINE, 0, 0, false, AnswerSource.NONE, ReplayCoverage.NOT_APPLICABLE));
+        assertThat(repo.completeExecution(
+                created.taskId(), created.runId(), claimed.dbVersion(), DbTaskStatus.WAITING_USER,
+                snapshot, token, now.plusSeconds(300), 0, 0, null,
+                "trace-p0b2-" + keySuffix + "-complete", 0L, null, "{}", now))
+                .as("等待快照必须通过真实 CAS 写回").isTrue();
+        return repo.findTaskForExecution(created.taskId()).orElseThrow();
+    }
+
+    private static ResultEnvelope waitingResult(UUID runId, long version) {
+        var issue = new Issue(
+                "i1", IssueKind.CLARIFICATION, ReasonCode.MISSING_CONDITION,
+                "需要补充类别条件", "请补充课程类别");
+        var clarification = new Clarification("kind", "课程类别？", List.of("A", "B"));
+        var subquestion = new Subquestion(
+                "q1", Coverage.NONE, List.of(), List.of(issue), List.of(clarification));
+        return new ResultEnvelope(
+                version, runId, "synthetic-catalogue", "2025.9.2",
+                Coverage.NONE, List.of(subquestion), List.of(), List.of());
+    }
+
+    /** 只清业务三表与主体锁行，保留 GLOBAL 种子，避免相邻场景污染容量统计或破坏锁锚点。 */
+    private void cleanOfflineReliabilityTables() {
+        jdbc.update("DELETE FROM task_audit_events");
+        jdbc.update("DELETE FROM rule_agent_task_idempotency");
+        jdbc.update("DELETE FROM rule_agent_task");
+        jdbc.update("DELETE FROM rule_agent_capacity_lock WHERE scope_key <> 'GLOBAL'");
+    }
+
     private static void awaitCondition(
             BooleanSupplier condition,
             java.util.function.Supplier<String> message) throws Exception {

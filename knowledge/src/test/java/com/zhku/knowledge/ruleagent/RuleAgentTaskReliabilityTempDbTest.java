@@ -20,18 +20,29 @@ import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.TimedRetrie
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.AnswerSource;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Ask;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Cancel;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Claim;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ConditionSource;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Coverage;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.CreateTask;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Evidence;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.EvidenceRelation;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.EvidenceRole;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Execution;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Finish;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Message;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Mode;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.NextAction;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Proposal;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Read;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.ReasonCode;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ReplayCoverage;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.ResultEnvelope;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Search;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Subquestion;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskSnapshot;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskStatus;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.AuditEvent;
@@ -184,10 +195,12 @@ class RuleAgentTaskReliabilityTempDbTest {
     void setUp() {
         clockNow.set(Instant.parse("2026-11-27T08:00:00Z"));
         owner = new Owner(UUID.randomUUID(), UUID.randomUUID());
-        // 仅清理 P0 三张表，保留 V1-V27 迁移结构与 flyway_schema_history 以隔离各用例数据。
+        // 仅清理 P0 业务表与主体容量锁行，保留 V1-V29 迁移结构、flyway_schema_history
+        // 以及 GLOBAL 锁种子行；删除 GLOBAL 会让后续创建显式失败而不是验证真实并发语义。
         jdbc.update("DELETE FROM task_audit_events");
         jdbc.update("DELETE FROM rule_agent_task_idempotency");
         jdbc.update("DELETE FROM rule_agent_task");
+        jdbc.update("DELETE FROM rule_agent_capacity_lock WHERE scope_key <> 'GLOBAL'");
 
         txManager = new DataSourceTransactionManager(dataSource);
         repository = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
@@ -224,18 +237,30 @@ class RuleAgentTaskReliabilityTempDbTest {
                 Integer.class);
         assertThat(v28Applied).as("Flyway V28 孤儿排队索引迁移必须在 PG16 上成功落盘").isEqualTo(1);
 
+        Integer v29Applied = jdbc.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE version = '29' AND success = TRUE",
+                Integer.class);
+        assertThat(v29Applied).as("Flyway V29 容量锁迁移必须在 PG16 上成功落盘").isEqualTo(1);
+
         Integer versionedCount = jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE version IS NOT NULL AND success = TRUE",
                 Integer.class);
-        assertThat(versionedCount).as("完整 V1-V27 版本化迁移记录应全部成功").isGreaterThanOrEqualTo(22);
+        assertThat(versionedCount).as("完整 V1-V29 版本化迁移记录应全部成功").isGreaterThanOrEqualTo(22);
 
         List<String> tables = jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables "
                         + "WHERE table_schema = 'public' "
-                        + "AND table_name IN ('rule_agent_task', 'rule_agent_task_idempotency', 'task_audit_events')",
+                        + "AND table_name IN ('rule_agent_task', 'rule_agent_task_idempotency', "
+                        + "'task_audit_events', 'rule_agent_capacity_lock')",
                 String.class);
         assertThat(tables).containsExactlyInAnyOrder(
-                "rule_agent_task", "rule_agent_task_idempotency", "task_audit_events");
+                "rule_agent_task", "rule_agent_task_idempotency", "task_audit_events",
+                "rule_agent_capacity_lock");
+
+        Integer globalLockSeed = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_capacity_lock WHERE scope_key = 'GLOBAL'",
+                Integer.class);
+        assertThat(globalLockSeed).as("V29 必须植入 GLOBAL 容量锁种子行").isEqualTo(1);
 
         List<String> taskV26Cols = jdbc.queryForList(
                 "SELECT column_name FROM information_schema.columns "
@@ -2575,6 +2600,732 @@ class RuleAgentTaskReliabilityTempDbTest {
         }
     }
 
+    /**
+     * P0-B-2：在真实 PG16 上同一数据库、同一数据量对比 V29 原子容量锁（开关 false/true）。
+     *
+     * <p>旧基线依赖 READ COMMITTED 下的 count(*) 先查后插，天然存在超发窗口；V29 通过 GLOBAL +
+     * ACTOR 锁行把“判容量 + 插入”串行化。基线只记录事实不强行断言必然超发（调度可能偶然不撞车），
+     * 候选则必须每轮零超发，否则说明锁没有真正覆盖插入事务。</p>
+     */
+    @Test
+    void atomicCapacityLockEliminatesOversubscriptionAndDedupsAtCapacityOnPostgres16() throws Exception {
+        var baselineRepo = new JdbcRuleAgentTaskStateRepository(dataSource, txManager, false);
+        var lockedRepo = repository;
+        int rounds = 8;
+        int threads = 10;
+        var actors = List.of(
+                new Owner(UUID.randomUUID(), UUID.randomUUID()),
+                new Owner(UUID.randomUUID(), UUID.randomUUID()),
+                new Owner(UUID.randomUUID(), UUID.randomUUID()),
+                new Owner(UUID.randomUUID(), UUID.randomUUID()));
+        // Limits 强制 maxTasksPerActor <= maxTasks：题目原本的 3/10 非法，这里取 3/3，
+        // 让全局上限成为唯一绑定约束；场景 A 保持 50/2 以单独验证主体上限。
+        var globalLimits = new RuleAgentTaskStore.Limits(3, 3, 4096);
+        var actorLimits = new RuleAgentTaskStore.Limits(50, 2, 4096);
+        var candidateLatenciesMs = new CopyOnWriteArrayList<Long>();
+
+        int baselineGlobalOversubscribedRounds = 0;
+        int baselineGlobalMaxActive = 0;
+        int lockedGlobalMaxActive = 0;
+        int baselineActorOversubscribedRounds = 0;
+        int baselineActorMaxActive = 0;
+        int lockedActorMaxActive = 0;
+        int crossActionKeyOversub = 0;
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(Math.max(threads, 12))) {
+            for (int round = 0; round < rounds; round++) {
+                Instant t0 = Instant.parse("2026-11-27T09:00:00Z").plusSeconds(round * 120L);
+                final int roundIndex = round;
+                final Instant roundStart = t0;
+                clockNow.set(t0);
+
+                // 场景 G 基线：无锁 10 并发、4 主体、10 个不同键，观察是否突破全局 3。
+                cleanReliabilityTables();
+                var baselineGlobal = barrierBurst(pool, threads, new CyclicBarrier(threads), index ->
+                        timedCreate(baselineRepo, actors.get(index % actors.size()),
+                                "p0b2-baseline-global-" + roundIndex + "-" + index, roundStart, globalLimits,
+                                "trace-p0b2-baseline-global", candidateLatenciesMs, false));
+                assertNoNonCapacityFailure(baselineGlobal);
+                int baselineActive = countActiveRows(t0);
+                baselineGlobalMaxActive = Math.max(baselineGlobalMaxActive, baselineActive);
+                if (baselineActive > globalLimits.maxTasks()) {
+                    baselineGlobalOversubscribedRounds++;
+                }
+
+                // 场景 G 候选：V29 锁必须每轮恰好放行 3 个。
+                cleanReliabilityTables();
+                var lockedGlobal = barrierBurst(pool, threads, new CyclicBarrier(threads), index ->
+                        timedCreate(lockedRepo, actors.get(index % actors.size()),
+                                "p0b2-locked-global-" + roundIndex + "-" + index, roundStart, globalLimits,
+                                "trace-p0b2-locked-global", candidateLatenciesMs, true));
+                assertCapacityBurst(lockedGlobal, 3);
+                int lockedActive = countActiveRows(t0);
+                assertThat(lockedActive).as("全局锁候选每轮活动任务数必须恰好为 3").isEqualTo(3);
+                lockedGlobalMaxActive = Math.max(lockedGlobalMaxActive, lockedActive);
+
+                // 场景 A 基线：单主体 10 并发、perActor=2，记录是否超发。
+                cleanReliabilityTables();
+                var baselineActor = barrierBurst(pool, threads, new CyclicBarrier(threads), index ->
+                        timedCreate(baselineRepo, owner,
+                                "p0b2-baseline-actor-" + roundIndex + "-" + index, roundStart, actorLimits,
+                                "trace-p0b2-baseline-actor", candidateLatenciesMs, false));
+                assertNoNonCapacityFailure(baselineActor);
+                int baselineActorActive = countActiveRowsForActor(owner, t0);
+                baselineActorMaxActive = Math.max(baselineActorMaxActive, baselineActorActive);
+                if (baselineActorActive > actorLimits.maxTasksPerActor()) {
+                    baselineActorOversubscribedRounds++;
+                }
+
+                // 场景 A 候选：V29 锁必须每轮恰好放行 2 个。
+                cleanReliabilityTables();
+                var lockedActor = barrierBurst(pool, threads, new CyclicBarrier(threads), index ->
+                        timedCreate(lockedRepo, owner,
+                                "p0b2-locked-actor-" + roundIndex + "-" + index, roundStart, actorLimits,
+                                "trace-p0b2-locked-actor", candidateLatenciesMs, true));
+                assertCapacityBurst(lockedActor, 2);
+                int lockedActorActive = countActiveRowsForActor(owner, t0);
+                assertThat(lockedActorActive).as("主体锁候选每轮主体活动任务数必须恰好为 2")
+                        .isEqualTo(2);
+                lockedActorMaxActive = Math.max(lockedActorMaxActive, lockedActorActive);
+            }
+
+            // 紧容量（1/1）下 10 个线程发送完全相同的幂等键，必须全部拿到同一任务且零 CAPACITY。
+            cleanReliabilityTables();
+            Instant dupNow = clockNow.get().plusSeconds(10);
+            clockNow.set(dupNow);
+            var dupLimits = new RuleAgentTaskStore.Limits(1, 1, 64);
+            String dupKey = "p0b2-dup-cap-pg16";
+            String dupSha = "c".repeat(64);
+            var dupResults = barrierBurst(pool, threads, new CyclicBarrier(threads), index -> lockedRepo.createTask(
+                    owner, "课程类别是什么？", dupKey, dupSha, Map.of(),
+                    dupNow.plusSeconds(600), 2, dupLimits, "trace-p0b2-dup-" + index, dupNow));
+            assertNoNonCapacityFailure(dupResults);
+            var dupAccepted = acceptedOutcomes(dupResults);
+            assertThat(dupAccepted).hasSize(threads);
+            assertThat(dupAccepted.stream().filter(outcome -> !outcome.accepted().duplicate()).count())
+                    .as("紧容量同键并发只允许 1 个创建者").isEqualTo(1L);
+            assertThat(dupAccepted.stream().filter(outcome -> outcome.accepted().duplicate()).count())
+                    .isEqualTo(9L);
+            assertThat(dupAccepted).extracting(outcome -> outcome.accepted().taskId())
+                    .containsOnly(dupAccepted.getFirst().accepted().taskId());
+            assertThat(capacityFailures(dupResults)).as("满容量同键重放不得被误判 CAPACITY").isEmpty();
+            assertThat(countActiveRows(dupNow)).isEqualTo(1);
+            assertThatThrownBy(() -> lockedRepo.createTask(
+                    owner, "课程类别是什么？", dupKey, "d".repeat(64), Map.of(),
+                    dupNow.plusSeconds(600), 2, dupLimits, "trace-p0b2-dup-conflict", dupNow))
+                    .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class,
+                            failure -> assertThat(failure.code).isEqualTo(RuleAgentTaskStore.Code.CONFLICT));
+
+            // 混合突发：3 主体 x 12 线程，前 6 个共享同主体幂等键，后 6 个使用不同键。
+            cleanReliabilityTables();
+            Instant mixedNow = clockNow.get().plusSeconds(10);
+            clockNow.set(mixedNow);
+            var mixedLimits = new RuleAgentTaskStore.Limits(4, 2, 64);
+            var mixedActors = List.of(
+                    new Owner(UUID.randomUUID(), UUID.randomUUID()),
+                    new Owner(UUID.randomUUID(), UUID.randomUUID()),
+                    new Owner(UUID.randomUUID(), UUID.randomUUID()));
+            var taskIdByKey = new ConcurrentHashMap<String, UUID>();
+            var mixedResults = barrierBurst(pool, 12, new CyclicBarrier(12), index -> {
+                int actorIndex = index % mixedActors.size();
+                String key = index < 6
+                        ? "p0b2-mix-dup-" + actorIndex
+                        : "p0b2-mix-dist-" + index;
+                Object outcome = lockedRepo.createTask(
+                        mixedActors.get(actorIndex), "课程类别是什么？", key, "e".repeat(64), Map.of(),
+                        mixedNow.plusSeconds(600), 2, mixedLimits, "trace-p0b2-mix-" + index, mixedNow);
+                if (outcome instanceof RuleAgentTaskStateRepository.CreateOutcome created) {
+                    UUID existing = taskIdByKey.putIfAbsent(key, created.accepted().taskId());
+                    if (existing != null) {
+                        assertThat(existing).as("同幂等键并发必须复用同一 taskId").isEqualTo(created.accepted().taskId());
+                    }
+                }
+                return outcome;
+            });
+            assertNoNonCapacityFailure(mixedResults);
+            long mixedCreated = acceptedOutcomes(mixedResults).stream()
+                    .filter(outcome -> !outcome.accepted().duplicate())
+                    .count();
+            int mixedActive = countActiveRows(mixedNow);
+            assertThat(mixedActive).as("全局 maxTasks=4 必须限制混合突发").isLessThanOrEqualTo(4);
+            assertThat((long) mixedActive).as("去重后的真实新建数必须等于活动行数").isEqualTo(mixedCreated);
+            for (var actor : mixedActors) {
+                assertThat(countActiveRowsForActor(actor, mixedNow))
+                        .as("每个主体都不得超过 maxTasksPerActor=2").isLessThanOrEqualTo(2);
+            }
+
+            // P1 #1：跨动作（新建 vs 取消 / 澄清）共享同一 maxRequestKeys。每轮预置 1 个键，
+            // 只留 1 个键位，两个动作同栅栏起跑；必须严格 1 胜 1 败且零 SQL 死锁。
+            var crossLimits = new RuleAgentTaskStore.Limits(10, 10, 2);
+            var crossConfig = new ReliabilityConfig(Duration.ofSeconds(30), 2, 32, Duration.ofSeconds(5));
+            int crossActionRounds = 5;
+            for (int round = 0; round < crossActionRounds; round++) {
+                final int roundIndex = round;
+                Instant now = clockNow.get().plusSeconds(10);
+                clockNow.set(now);
+
+                cleanReliabilityTables();
+                var seeded = lockedRepo.createTask(
+                        owner, "课程类别是什么？", "p0b2-xkey-cancel-seed-" + roundIndex, "0".repeat(64),
+                        Map.of("kind", "A"), now.plusSeconds(600), 2, crossLimits,
+                        "trace-p0b2-xkey-cancel-seed", now).createdTask();
+                var cancelResults = barrierBurst(pool, 2, new CyclicBarrier(2), index -> {
+                    if (index == 0) {
+                        return lockedRepo.createTask(
+                                owner, "课程类别是什么？", "p0b2-xkey-create-cancel-" + roundIndex,
+                                "1".repeat(64), Map.of(), now.plusSeconds(600), 2, crossLimits,
+                                "trace-p0b2-xkey-create-cancel", now);
+                    }
+                    return lockedRepo.recordCancelRequest(
+                            owner, seeded.taskId(), seeded.runId(), seeded.snapshotVersion(),
+                            "p0b2-xkey-cancel-" + roundIndex, "2".repeat(64), crossLimits,
+                            "trace-p0b2-xkey-cancel", now);
+                });
+                assertCrossActionExactlyOneWinner(cancelResults);
+                int cancelRows = idempotencyRowCount();
+                assertThat(cancelRows).as("新建 vs 取消不得突破 maxRequestKeys=2")
+                        .isLessThanOrEqualTo(crossLimits.maxRequestKeys());
+                if (cancelRows > crossLimits.maxRequestKeys()) {
+                    crossActionKeyOversub++;
+                }
+
+                cleanReliabilityTables();
+                final TaskSnapshot waitingSnapshot;
+                try (var waitingStore = new RuleAgentTaskStore(
+                        executor,
+                        (actor, task) -> deterministicWork(actor, task, new AtomicInteger()),
+                        clock, crossLimits, repository, crossConfig)) {
+                    var waitingAccepted = waitingStore.create(
+                            owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                            "p0b2-xkey-wait-" + roundIndex, "trace-p0b2-xkey-wait");
+                    waitingSnapshot = awaitStatus(
+                            waitingStore, owner, waitingAccepted.taskId(), TaskStatus.WAITING_USER);
+                }
+                final var waitingRow = repository.findTaskForExecution(waitingSnapshot.taskId()).orElseThrow();
+                var clarifyResults = barrierBurst(pool, 2, new CyclicBarrier(2), index -> {
+                    if (index == 0) {
+                        return lockedRepo.createTask(
+                                owner, "课程类别是什么？", "p0b2-xkey-create-clarify-" + roundIndex,
+                                "3".repeat(64), Map.of(), now.plusSeconds(600), 2, crossLimits,
+                                "trace-p0b2-xkey-create-clarify", now);
+                    }
+                    return lockedRepo.submitClarification(
+                            owner, waitingRow.taskId(), waitingRow.continuationToken(),
+                            waitingRow.dbVersion(), waitingRow.snapshotVersion(),
+                            "p0b2-xkey-clarify-" + roundIndex, "4".repeat(64),
+                            Map.of("kind", "A"), waitingSnapshot.result(), crossLimits,
+                            "trace-p0b2-xkey-clarify", now);
+                });
+                assertCrossActionExactlyOneWinner(clarifyResults);
+                int clarifyRows = idempotencyRowCount();
+                assertThat(clarifyRows).as("新建 vs 澄清不得突破 maxRequestKeys=2")
+                        .isLessThanOrEqualTo(crossLimits.maxRequestKeys());
+                if (clarifyRows > crossLimits.maxRequestKeys()) {
+                    crossActionKeyOversub++;
+                }
+            }
+        }
+
+        var sortedLatencies = candidateLatenciesMs.stream().sorted().toList();
+        assertThat(sortedLatencies).isNotEmpty();
+        long candidateP50 = percentileMillis(sortedLatencies, 0.50);
+        long candidateP95 = percentileMillis(sortedLatencies, 0.95);
+        long candidateMax = sortedLatencies.getLast();
+
+        System.out.printf(
+                "P0B2_CAPACITY_METRIC baseline_global_oversub_rounds=%d baseline_global_max_active=%d "
+                        + "baseline_actor_oversub_rounds=%d baseline_actor_max_active=%d "
+                        + "candidate_global_oversub_rounds=0 candidate_global_max_active=%d "
+                        + "candidate_actor_oversub_rounds=0 candidate_actor_max_active=%d "
+                        + "dup_at_cap_created=1 dup_at_cap_reused=9 cross_action_key_oversub=%d "
+                        + "candidate_p50_ms=%d candidate_p95_ms=%d candidate_max_ms=%d%n",
+                baselineGlobalOversubscribedRounds, baselineGlobalMaxActive,
+                baselineActorOversubscribedRounds, baselineActorMaxActive,
+                lockedGlobalMaxActive, lockedActorMaxActive,
+                crossActionKeyOversub,
+                candidateP50, candidateP95, candidateMax);
+    }
+
+    /**
+     * P0-B-2：三个真实崩溃点 + 双宿主竞争必须最终只完成一次，并用 (runId, dbVersion) CAS 栅栏拦截迟到写。
+     *
+     * <p>崩溃点分别覆盖提交后未入队、已入队未抢占、抢占后租约过期重排但重派再次崩溃；
+     * 任何一步若缺少孤儿补捞或缺少双栅栏，都会表现为永久 QUEUED/RUNNING 或重复终态。</p>
+     */
+    @Test
+    void threeCrashPointsAndDualHostFencingRecoverWithRecordedTimingsOnPostgres16() throws Exception {
+        var config = new ReliabilityConfig(Duration.ofSeconds(30), 2, 32, Duration.ofSeconds(5));
+        // 本用例同一 owner 会依次产生 3 个崩溃任务 + 6 个双宿主任务，默认 perActor=8 会在批量阶段误报 CAPACITY。
+        var crashLimits = new RuleAgentTaskStore.Limits(64, 64, 512);
+        RuleAgentTaskStore.Factory factory = (actor, task) -> deterministicWork(actor, task, new AtomicInteger());
+        var hostBRepo = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+        var hostBExecutor = new BoundedVirtualTaskExecutor(4, 16);
+        // Crash 2 的任务由 store.create 从首问文本建行，conditions_json 为空；用真实 Runner 夹具补齐
+        // 用户已声明的 kind=A，避免再用 raw SQL 改库把“执行器未派发”验证变成测试夹具造假。
+        var crash2TaskRef = new AtomicReference<UUID>();
+        // Crash 3 需要在恢复任务真正处于 RUNNING 时注入迟到写，门闩只对该任务生效。
+        var crash3Gate = new RunningGate();
+        RuleAgentTaskStore.Factory hostBFactory = (actor, task) -> {
+            if (task.equals(crash2TaskRef.get())) {
+                return seededKindAWork(deterministicWork(actor, task, new AtomicInteger()));
+            }
+            if (task.equals(crash3Gate.taskId.get())) {
+                return gatedWork(deterministicWork(actor, task, new AtomicInteger()), crash3Gate);
+            }
+            return deterministicWork(actor, task, new AtomicInteger());
+        };
+        long crash1RecoveryMs;
+        long crash2RecoveryMs;
+        long crash3RecoveryMs;
+
+        try (var hostBStore = new RuleAgentTaskStore(
+                hostBExecutor, hostBFactory, clock, crashLimits, hostBRepo, config);
+             var hostBReaper = new RuleAgentLeaseReaper(hostBStore, false, 0)) {
+
+            // 崩溃点 1：createTask 已提交 QUEUED，但进程在 store.schedule(...) 前崩溃，DB 无租约。
+            Instant c1 = clock.instant();
+            var crash1Task = repository.createTask(
+                    owner, "课程类别是什么？", "p0b2-crash1", "0".repeat(64), Map.of("kind", "A"),
+                    c1.plusSeconds(600), 2, crashLimits, "trace-p0b2-crash1", c1)
+                    .createdTask();
+            var crash1Before = repository.findTaskForExecution(crash1Task.taskId()).orElseThrow();
+            assertThat(crash1Before.status()).isEqualTo(DbTaskStatus.QUEUED);
+            assertThat(crash1Before.dbVersion()).isZero();
+            assertThat(crash1Before.leaseExpiresAt()).isNull();
+            assertThat(crash1Before.runId()).isEqualTo(crash1Task.runId());
+
+            clockNow.set(c1.plusSeconds(6));
+            long crash1StartedNs = System.nanoTime();
+            var crash1Summary = hostBReaper.reapOnce();
+            var crash1Snapshot = awaitStatus(hostBStore, owner, crash1Task.taskId(), TaskStatus.RESOLVED);
+            crash1RecoveryMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - crash1StartedNs);
+            assertThat(crash1Summary.recovered()).isEqualTo(1);
+            assertThat(crash1Snapshot.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            var crash1Row = repository.findTaskForExecution(crash1Task.taskId()).orElseThrow();
+            assertThat(crash1Row.status()).isEqualTo(DbTaskStatus.RESOLVED);
+            assertThat(crash1Row.dbVersion()).as("孤儿抢占 + 完成各推进一次版本").isEqualTo(2L);
+            assertThat(crash1Row.runId()).isEqualTo(crash1Task.runId());
+            assertThat(crash1Row.runCount()).isEqualTo(1);
+            assertThat(crash1Row.retryCount()).isZero();
+            assertThat(auditEventCount(crash1Task.taskId(), "TASK_COMPLETED")).isEqualTo(1L);
+
+            // 崩溃点 2：任务已提交并交给执行器，但执行器在 claimForExecution 前丢弃命令，仍是无租约 QUEUED。
+            Instant c2 = clock.instant().plusSeconds(10);
+            clockNow.set(c2);
+            RuleAgentTaskStore.Accepted crash2Accepted;
+            var crash2DispatchedCount = new AtomicInteger();
+            var droppingExecutor = (Executor) command -> {
+                // 模拟进程/线程池在真正 claim 前丢失任务：命令被静默丢弃，但必须留下“确实调度过”的证据。
+                crash2DispatchedCount.incrementAndGet();
+            };
+            var hostARepo = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+            try (var hostAStore = new RuleAgentTaskStore(
+                    droppingExecutor, factory, clock, crashLimits, hostARepo, config)) {
+                crash2Accepted = hostAStore.create(
+                        owner, new CreateTask("课程类别是什么？", UUID.randomUUID()),
+                        "p0b2-crash2", "trace-p0b2-crash2");
+            }
+            crash2TaskRef.set(crash2Accepted.taskId());
+            // 必须在 Host B 回收前证明 store.create 真的调用了 schedule；否则“已入队未抢占”退化成 Crash 1。
+            assertThat(crash2DispatchedCount.get())
+                    .as("store.create 必须真实调用 schedule 并提交到执行器一次").isEqualTo(1);
+            var crash2Before = repository.findTaskForExecution(crash2Accepted.taskId()).orElseThrow();
+            assertThat(crash2Before.status()).isEqualTo(DbTaskStatus.QUEUED);
+            assertThat(crash2Before.dbVersion()).isZero();
+            assertThat(crash2Before.leaseExpiresAt()).isNull();
+            assertThat(crash2Before.runId()).isEqualTo(crash2Accepted.runId());
+
+            clockNow.set(c2.plusSeconds(6));
+            long crash2StartedNs = System.nanoTime();
+            var crash2Summary = hostBReaper.reapOnce();
+            var crash2Snapshot = awaitStatus(hostBStore, owner, crash2Accepted.taskId(), TaskStatus.RESOLVED);
+            crash2RecoveryMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - crash2StartedNs);
+            assertThat(crash2Summary.recovered()).isEqualTo(1);
+            assertThat(crash2Snapshot.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            var crash2Row = repository.findTaskForExecution(crash2Accepted.taskId()).orElseThrow();
+            assertThat(crash2Row.status()).isEqualTo(DbTaskStatus.RESOLVED);
+            assertThat(crash2Row.dbVersion()).isEqualTo(2L);
+            assertThat(crash2Row.runId()).isEqualTo(crash2Accepted.runId());
+            assertThat(crash2Row.runCount()).isEqualTo(1);
+            assertThat(crash2Row.retryCount()).isZero();
+
+            // 崩溃点 3：Host A 抢占后僵死，租约回收把行重置为 QUEUED（retry 新 runId）但重派再次崩溃；
+            // Host B 从孤儿队列补捞完成，Host A 的旧 (runId, dbVersion) 迟到写必须被 CAS 拒绝。
+            Instant c3 = clock.instant().plusSeconds(10);
+            clockNow.set(c3);
+            var crash3Task = repository.createTask(
+                    owner, "课程类别是什么？", "p0b2-crash3", "0".repeat(64), Map.of("kind", "A"),
+                    c3.plusSeconds(600), 2, crashLimits, "trace-p0b2-crash3", c3)
+                    .createdTask();
+            var crash3Claim = repository.claimForExecution(
+                    crash3Task.taskId(), crash3Task.runId(), crash3Task.dbVersion(),
+                    Duration.ofSeconds(30), c3, "trace-p0b2-crash3-claim").orElseThrow();
+
+            clockNow.set(c3.plusSeconds(35));
+            var crash3Reaped = repository.reapExpiredLeases(clock.instant(), 32);
+            assertThat(crash3Reaped).hasSize(1);
+            assertThat(crash3Reaped.getFirst().action()).isEqualTo(RuleAgentTaskStateRepository.ReapAction.RETRY);
+            UUID crash3RetryRunId = crash3Reaped.getFirst().newRunId();
+            assertThat(crash3RetryRunId).isNotEqualTo(crash3Task.runId());
+            var crash3Queued = repository.findTaskForExecution(crash3Task.taskId()).orElseThrow();
+            assertThat(crash3Queued.status()).isEqualTo(DbTaskStatus.QUEUED);
+            assertThat(crash3Queued.dbVersion()).isEqualTo(2L);
+            assertThat(crash3Queued.runId()).isEqualTo(crash3RetryRunId);
+            assertThat(crash3Queued.retryCount()).isEqualTo(1);
+            assertThat(crash3Queued.leaseExpiresAt()).isNull();
+
+            // 不再调度重试，模拟重派前进程再次崩溃；Host B 在宽限期后补捞同一 retry run。
+            clockNow.set(c3.plusSeconds(42));
+            crash3Gate.taskId.set(crash3Task.taskId());
+            long crash3StartedNs = System.nanoTime();
+            var crash3Summary = hostBReaper.reapOnce();
+            // 在 Host B 已抢占、worker 仍处于 RUNNING 时注入两类迟到写，验证栅栏不是只在终态后才生效。
+            assertThat(crash3Gate.arrived.await(10, TimeUnit.SECONDS))
+                    .as("Host B worker 必须真正进入 RUNNING 后再注入迟到写").isTrue();
+            var crash3Running = repository.findTaskForExecution(crash3Task.taskId()).orElseThrow();
+            assertThat(crash3Running.status()).isEqualTo(DbTaskStatus.RUNNING);
+            assertThat(crash3Running.runId()).isEqualTo(crash3RetryRunId);
+            UUID crash3ActiveRunId = crash3Running.runId();
+            long crash3ActiveDbVersion = crash3Running.dbVersion();
+            long crash3ActiveSnapshotVersion = crash3Running.snapshotVersion();
+            try {
+                boolean wrongRunStale = repository.completeExecution(
+                        crash3Task.taskId(), UUID.randomUUID(), crash3ActiveDbVersion,
+                        DbTaskStatus.RESOLVED,
+                        staleWriteSnapshot(crash3Task.taskId(), crash3Running.turnId(),
+                                UUID.randomUUID(), crash3ActiveSnapshotVersion + 1),
+                        null, null, 0, 0, null, "trace-p0b2-crash3-wrong-run",
+                        1L, null, "{}", clock.instant());
+                assertThat(wrongRunStale)
+                        .as("RUNNING 中仅 runId 错误、dbVersion 精确的写回也必须被拒绝").isFalse();
+                assertThat(repository.findTaskForExecution(crash3Task.taskId()).orElseThrow().status())
+                        .as("迟到写被拒绝后状态必须保持 RUNNING").isEqualTo(DbTaskStatus.RUNNING);
+                assertThat(auditEventCount(crash3Task.taskId(), "TASK_STALE_WRITE_DISCARDED"))
+                        .as("第一次迟到写必须留下消歧审计").isEqualTo(1L);
+
+                boolean staleVersionStale = repository.completeExecution(
+                        crash3Task.taskId(), crash3ActiveRunId, crash3ActiveDbVersion - 1,
+                        DbTaskStatus.RESOLVED,
+                        staleWriteSnapshot(crash3Task.taskId(), crash3Running.turnId(),
+                                crash3ActiveRunId, crash3ActiveSnapshotVersion + 1),
+                        null, null, 0, 0, null, "trace-p0b2-crash3-stale-version",
+                        1L, null, "{}", clock.instant());
+                assertThat(staleVersionStale)
+                        .as("RUNNING 中仅 dbVersion 落后、runId 精确的写回也必须被拒绝").isFalse();
+                assertThat(repository.findTaskForExecution(crash3Task.taskId()).orElseThrow().status())
+                        .as("第二次迟到写被拒绝后状态必须保持 RUNNING").isEqualTo(DbTaskStatus.RUNNING);
+                assertThat(auditEventCount(crash3Task.taskId(), "TASK_STALE_WRITE_DISCARDED"))
+                        .as("第二次迟到写必须再追加一条消歧审计").isEqualTo(2L);
+            } finally {
+                crash3Gate.release.countDown();
+            }
+            var crash3Snapshot = awaitStatus(hostBStore, owner, crash3Task.taskId(), TaskStatus.RESOLVED);
+            crash3RecoveryMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - crash3StartedNs);
+            assertThat(crash3Summary.recovered()).isEqualTo(1);
+            assertThat(crash3Snapshot.result()).as("正常完成后必须有有效结果快照").isNotNull();
+            var crash3Final = repository.findTaskForExecution(crash3Task.taskId()).orElseThrow();
+            assertThat(crash3Final.status()).isEqualTo(DbTaskStatus.RESOLVED);
+            assertThat(crash3Final.runId()).as("Host B 必须在 reaper 生成的 retry run 上完成")
+                    .isEqualTo(crash3RetryRunId);
+            assertThat(crash3Final.dbVersion())
+                    .as("被拒绝的迟到写不得推进版本，正常完成只推进一次")
+                    .isEqualTo(crash3ActiveDbVersion + 1);
+            assertThat(crash3Final.runCount()).isEqualTo(1);
+            assertThat(crash3Final.retryCount()).isEqualTo(1);
+            assertThat(auditEventCount(crash3Task.taskId(), "TASK_COMPLETED")).isEqualTo(1L);
+
+            boolean staleCommitted = repository.completeExecution(
+                    crash3Task.taskId(), crash3Claim.runId(), crash3Claim.dbVersion(),
+                    DbTaskStatus.RESOLVED, crash3Snapshot, null, null, 0, 0,
+                    null, "trace-p0b2-crash3-stale", 1L, null, "{}", clock.instant());
+            assertThat(staleCommitted).as("旧 runId + 旧 dbVersion 的迟到写必须被 CAS 栅栏拒绝").isFalse();
+            assertThat(auditEventCount(crash3Task.taskId(), "TASK_STALE_WRITE_DISCARDED"))
+                    .as("终态后的迟到写继续追加审计").isEqualTo(3L);
+            assertThat(repository.findTaskForExecution(crash3Task.taskId()).orElseThrow().status())
+                    .isEqualTo(DbTaskStatus.RESOLVED);
+
+            // 双宿主竞争：一批无租约 QUEUED 孤儿由两个宿主同时巡检，每个任务只能完成一次。
+            Instant c4 = clock.instant().plusSeconds(10);
+            clockNow.set(c4);
+            int batchSize = 6;
+            List<TaskRecordOrphanRef> batch = new ArrayList<>();
+            for (int i = 0; i < batchSize; i++) {
+                var created = repository.createTask(
+                        owner, "课程类别是什么？", "p0b2-dual-" + i, "0".repeat(64), Map.of("kind", "A"),
+                        c4.plusSeconds(600), 2, crashLimits,
+                        "trace-p0b2-dual-" + i, c4).createdTask();
+                batch.add(new TaskRecordOrphanRef(created.taskId(), created.runId(), created.dbVersion()));
+            }
+            clockNow.set(c4.plusSeconds(6));
+
+            var repoA = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+            var repoB = new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+            var execA = new BoundedVirtualTaskExecutor(4, 4);
+            var execB = new BoundedVirtualTaskExecutor(4, 4);
+            var executionsPerTask = new ConcurrentHashMap<UUID, AtomicInteger>();
+            final var firstRef = batch.getFirst();
+            // 双宿主也必须验证“RUNNING 中”的迟到写，而不是只靠任务完成后的终态拒绝。
+            var dualGate = new RunningGate();
+            dualGate.taskId.set(firstRef.taskId());
+            RuleAgentTaskStore.Factory countingFactory = (actor, task) -> {
+                executionsPerTask.computeIfAbsent(task, ignored -> new AtomicInteger()).incrementAndGet();
+                var work = deterministicWork(actor, task, new AtomicInteger());
+                return task.equals(dualGate.taskId.get()) ? gatedWork(work, dualGate) : work;
+            };
+            int hostACount;
+            int hostBCount;
+            long dualHostBatchMs;
+            try (var storeA = new RuleAgentTaskStore(
+                    execA, countingFactory, clock, crashLimits, repoA, config);
+                 var storeB = new RuleAgentTaskStore(
+                         execB, countingFactory, clock, crashLimits, repoB, config);
+                 var reaperA = new RuleAgentLeaseReaper(storeA, false, 0);
+                 var reaperB = new RuleAgentLeaseReaper(storeB, false, 0);
+                 var callers = Executors.newFixedThreadPool(2)) {
+                var barrier = new CyclicBarrier(2);
+                long dualStartedNs = System.nanoTime();
+                var futureA = callers.submit(() -> {
+                    barrier.await(10, TimeUnit.SECONDS);
+                    return reaperA.reapOnce();
+                });
+                var futureB = callers.submit(() -> {
+                    barrier.await(10, TimeUnit.SECONDS);
+                    return reaperB.reapOnce();
+                });
+                var summaryA = futureA.get(15, TimeUnit.SECONDS);
+                var summaryB = futureB.get(15, TimeUnit.SECONDS);
+                hostACount = summaryA.recovered();
+                hostBCount = summaryB.recovered();
+
+                assertThat(dualGate.arrived.await(10, TimeUnit.SECONDS))
+                        .as("双宿主抢占后 worker 必须真正进入 RUNNING 才能验证在途栅栏").isTrue();
+                var dualRunning = repository.findTaskForExecution(firstRef.taskId()).orElseThrow();
+                assertThat(dualRunning.status()).isEqualTo(DbTaskStatus.RUNNING);
+                assertThat(dualRunning.runId()).isEqualTo(firstRef.runId());
+                UUID dualActiveRunId = dualRunning.runId();
+                long dualActiveDbVersion = dualRunning.dbVersion();
+                long dualActiveSnapshotVersion = dualRunning.snapshotVersion();
+                try {
+                    boolean dualWrongRunStale = repoB.completeExecution(
+                            firstRef.taskId(), UUID.randomUUID(), dualActiveDbVersion,
+                            DbTaskStatus.RESOLVED,
+                            staleWriteSnapshot(firstRef.taskId(), dualRunning.turnId(),
+                                    UUID.randomUUID(), dualActiveSnapshotVersion + 1),
+                            null, null, 0, 0, null, "trace-p0b2-dual-wrong-run",
+                            1L, null, "{}", clock.instant());
+                    assertThat(dualWrongRunStale)
+                            .as("双宿主 RUNNING 中仅 runId 错误的写回必须被拒绝").isFalse();
+                    assertThat(repository.findTaskForExecution(firstRef.taskId()).orElseThrow().status())
+                            .isEqualTo(DbTaskStatus.RUNNING);
+                    assertThat(auditEventCount(firstRef.taskId(), "TASK_STALE_WRITE_DISCARDED"))
+                            .isEqualTo(1L);
+
+                    boolean dualStaleVersion = repoB.completeExecution(
+                            firstRef.taskId(), dualActiveRunId, dualActiveDbVersion - 1,
+                            DbTaskStatus.RESOLVED,
+                            staleWriteSnapshot(firstRef.taskId(), dualRunning.turnId(),
+                                    dualActiveRunId, dualActiveSnapshotVersion + 1),
+                            null, null, 0, 0, null, "trace-p0b2-dual-stale-version",
+                            1L, null, "{}", clock.instant());
+                    assertThat(dualStaleVersion)
+                            .as("双宿主 RUNNING 中仅 dbVersion 落后的写回必须被拒绝").isFalse();
+                    assertThat(repository.findTaskForExecution(firstRef.taskId()).orElseThrow().status())
+                            .isEqualTo(DbTaskStatus.RUNNING);
+                    assertThat(auditEventCount(firstRef.taskId(), "TASK_STALE_WRITE_DISCARDED"))
+                            .isEqualTo(2L);
+                } finally {
+                    dualGate.release.countDown();
+                }
+
+                for (var ref : batch) {
+                    awaitStatus(storeA, owner, ref.taskId(), TaskStatus.RESOLVED);
+                }
+                dualHostBatchMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - dualStartedNs);
+                awaitExecutorIdle(execA, 8);
+                awaitExecutorIdle(execB, 8);
+
+                assertThat(hostACount + hostBCount).as("两宿主补捞总数必须等于批次大小").isEqualTo(batchSize);
+                for (var ref : batch) {
+                    assertThat(executionsPerTask.get(ref.taskId())).hasValue(1);
+                    assertThat(auditEventCount(ref.taskId(), "TASK_COMPLETED")).isEqualTo(1L);
+                }
+                assertThat(repository.findTaskForExecution(firstRef.taskId()).orElseThrow().dbVersion())
+                        .as("双宿主在途迟到写不得推进版本，正常完成只推进一次")
+                        .isEqualTo(dualActiveDbVersion + 1);
+
+                boolean dualStaleWrite = repoB.completeExecution(
+                        firstRef.taskId(), firstRef.runId(), firstRef.initialDbVersion() + 1,
+                        DbTaskStatus.FAILED, storeA.snapshot(owner, firstRef.taskId()),
+                        null, null, 0, 0, "LATE_DUAL_HOST", "trace-p0b2-dual-stale",
+                        1L, null, "{}", clock.instant());
+                assertThat(dualStaleWrite).as("双宿主迟到写同样必须被 (runId, dbVersion) 栅栏拒绝").isFalse();
+                assertThat(auditEventCount(firstRef.taskId(), "TASK_STALE_WRITE_DISCARDED"))
+                        .as("终态后迟到写继续追加审计").isEqualTo(3L);
+            } finally {
+                execA.shutdownNow();
+                execB.shutdownNow();
+                execA.awaitTermination(5, TimeUnit.SECONDS);
+                execB.awaitTermination(5, TimeUnit.SECONDS);
+            }
+
+            System.out.printf(
+                    "P0B2_CRASH_METRIC crash1_recovery_ms=%d crash2_recovery_ms=%d crash3_recovery_ms=%d "
+                            + "dual_host_batch_ms=%d dual_host_tasks=%d hostA_count=%d hostB_count=%d%n",
+                    crash1RecoveryMs, crash2RecoveryMs, crash3RecoveryMs,
+                    dualHostBatchMs, batchSize, hostACount, hostBCount);
+        } finally {
+            hostBExecutor.shutdownNow();
+            hostBExecutor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @FunctionalInterface
+    private interface BarrierBurstCall {
+        Object run(int index) throws Exception;
+    }
+
+    private static List<Object> barrierBurst(
+            ExecutorService pool, int threads, CyclicBarrier barrier, BarrierBurstCall call) throws Exception {
+        List<Future<Object>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            final int index = i;
+            futures.add(pool.submit(() -> {
+                barrier.await(15, TimeUnit.SECONDS);
+                try {
+                    return call.run(index);
+                } catch (Throwable failure) {
+                    return failure;
+                }
+            }));
+        }
+        List<Object> results = new ArrayList<>(threads);
+        for (Future<Object> future : futures) {
+            results.add(future.get(30, TimeUnit.SECONDS));
+        }
+        return results;
+    }
+
+    /**
+     * 计时包装：候选延迟样本只取 V29 锁路径（包含成功与 CAPACITY 失败），
+     * 避免把旧基线也算进去而虚高 p50/p95。
+     */
+    private static Object timedCreate(
+            RuleAgentTaskStateRepository repo, Owner actor, String key, Instant now,
+            RuleAgentTaskStore.Limits limits, String traceId,
+            List<Long> latenciesMs, boolean recordLatency) {
+        long startedNs = System.nanoTime();
+        try {
+            return repo.createTask(actor, "课程类别是什么？", key, "0".repeat(64), Map.of(),
+                    now.plusSeconds(600), 2, limits, traceId, now);
+        } catch (RuleAgentTaskStore.Failure failure) {
+            return failure;
+        } finally {
+            if (recordLatency) {
+                latenciesMs.add(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs));
+            }
+        }
+    }
+
+    private static List<RuleAgentTaskStateRepository.CreateOutcome> acceptedOutcomes(List<Object> results) {
+        return results.stream()
+                .filter(RuleAgentTaskStateRepository.CreateOutcome.class::isInstance)
+                .map(RuleAgentTaskStateRepository.CreateOutcome.class::cast)
+                .toList();
+    }
+
+    private static List<RuleAgentTaskStore.Failure> capacityFailures(List<Object> results) {
+        List<RuleAgentTaskStore.Failure> failures = results.stream()
+                .filter(RuleAgentTaskStore.Failure.class::isInstance)
+                .map(RuleAgentTaskStore.Failure.class::cast)
+                .toList();
+        assertThat(failures).allSatisfy(failure ->
+                assertThat(failure.code).isEqualTo(RuleAgentTaskStore.Code.CAPACITY));
+        return failures;
+    }
+
+    private static void assertNoNonCapacityFailure(List<Object> results) {
+        var unexpected = results.stream()
+                .filter(item -> !(item instanceof RuleAgentTaskStateRepository.CreateOutcome)
+                        && !(item instanceof RuleAgentTaskStore.Failure))
+                .toList();
+        assertThat(unexpected).as("并发创建不得出现 SQL 死锁或其他非 CAPACITY 异常").isEmpty();
+        capacityFailures(results);
+    }
+
+    private static void assertCapacityBurst(List<Object> results, int expectedCreated) {
+        assertNoNonCapacityFailure(results);
+        assertThat(acceptedOutcomes(results)).hasSize(expectedCreated);
+        assertThat(capacityFailures(results)).hasSize(results.size() - expectedCreated);
+    }
+
+    /** 跨动作共享容量竞态的成功结果可能是创建、取消或澄清，统一按“业务成功”归类。 */
+    private static void assertCrossActionExactlyOneWinner(List<Object> results) {
+        assertThat(results).as("并发竞态必须恰好返回两条结果，出现 SQL 死锁或其他异常说明锁顺序不一致")
+                .hasSize(2);
+        long successes = results.stream().filter(RuleAgentTaskReliabilityTempDbTest::isCrossActionSuccess).count();
+        assertThat(successes).as("跨动作共享同一请求键配额时只能有 1 个成功").isEqualTo(1);
+        Object winner = results.stream().filter(RuleAgentTaskReliabilityTempDbTest::isCrossActionSuccess).findFirst().orElseThrow();
+        boolean duplicate = winner instanceof RuleAgentTaskStateRepository.CreateOutcome created
+                ? created.accepted().duplicate()
+                : winner instanceof RuleAgentTaskStore.Accepted accepted
+                        ? accepted.duplicate()
+                        : ((RuleAgentTaskStateRepository.ClarificationOutcome) winner).accepted().duplicate();
+        assertThat(duplicate).as("胜出者必须是真正的新请求键，而不是幂等重放").isFalse();
+        var failures = results.stream()
+                .filter(RuleAgentTaskStore.Failure.class::isInstance)
+                .map(RuleAgentTaskStore.Failure.class::cast)
+                .toList();
+        assertThat(failures).as("唯一失败方必须显式返回 CAPACITY").hasSize(1);
+        assertThat(failures.getFirst().code).isEqualTo(RuleAgentTaskStore.Code.CAPACITY);
+    }
+
+    private static boolean isCrossActionSuccess(Object item) {
+        return item instanceof RuleAgentTaskStateRepository.CreateOutcome
+                || item instanceof RuleAgentTaskStore.Accepted
+                || item instanceof RuleAgentTaskStateRepository.ClarificationOutcome;
+    }
+
+    private int idempotencyRowCount() {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_task_idempotency", Integer.class);
+        return count == null ? 0 : count;
+    }
+
+    private static long percentileMillis(List<Long> sortedSamples, double percentile) {
+        int rank = (int) Math.ceil(percentile * sortedSamples.size());
+        int index = Math.min(sortedSamples.size() - 1, Math.max(0, rank - 1));
+        return sortedSamples.get(index);
+    }
+
+    private int countActiveRows(Instant now) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_task WHERE expires_at > ? OR status IN ('QUEUED', 'RUNNING')",
+                Integer.class, Timestamp.from(now));
+        return count == null ? 0 : count;
+    }
+
+    private int countActiveRowsForActor(Owner actor, Instant now) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM rule_agent_task WHERE owner_actor_id = ? "
+                        + "AND (expires_at > ? OR status IN ('QUEUED', 'RUNNING'))",
+                Integer.class, actor.actorId(), Timestamp.from(now));
+        return count == null ? 0 : count;
+    }
+
+    /** 只清业务三表与主体锁行，保留 GLOBAL 种子，避免清空后把“缺种子失败”误当成容量回归。 */
+    private void cleanReliabilityTables() {
+        jdbc.update("DELETE FROM task_audit_events");
+        jdbc.update("DELETE FROM rule_agent_task_idempotency");
+        jdbc.update("DELETE FROM rule_agent_task");
+        jdbc.update("DELETE FROM rule_agent_capacity_lock WHERE scope_key <> 'GLOBAL'");
+    }
+
+    private long auditEventCount(UUID taskId, String eventType) {
+        return repository.listAuditEvents(taskId).stream()
+                .filter(event -> eventType.equals(event.eventType()))
+                .count();
+    }
+
     private static void awaitCondition(BooleanSupplier condition) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
@@ -2622,6 +3373,83 @@ class RuleAgentTaskReliabilityTempDbTest {
             Thread.sleep(20);
         }
         throw new AssertionError("等待状态超时，期望=" + expectedStatus + "，实际=" + latest);
+    }
+
+    /**
+     * 把指定任务卡在“已被抢占、DB 状态为 RUNNING”的窗口里，供测试注入在途迟到写。
+     * 只对该任务生效，避免拖慢同一批次中的其他孤儿恢复。
+     */
+    private static final class RunningGate {
+        private final AtomicReference<UUID> taskId = new AtomicReference<>();
+        private final CountDownLatch arrived = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+    }
+
+    private static RuleAgentTaskStore.Work gatedWork(
+            RuleAgentTaskStore.Work delegate, RunningGate gate) {
+        return new RuleAgentTaskStore.Work() {
+            @Override
+            public RuleAgentRunner.Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
+                gate.arrived.countDown();
+                try {
+                    if (!gate.release.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("等待在途迟到写注入超时");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("在途迟到写注入被中断", interrupted);
+                }
+                return delegate.run(context, input);
+            }
+
+            @Override
+            public boolean revalidate(ResultEnvelope previous) {
+                return delegate.revalidate(previous);
+            }
+        };
+    }
+
+    /**
+     * 仅在测试夹具层补齐“用户已声明 kind=A”，不修改数据库行。
+     * 这样 store.create 建出的空条件任务仍能通过真实 Runner 正常完成，聚焦验证调度与崩溃点。
+     */
+    private static RuleAgentTaskStore.Work seededKindAWork(RuleAgentTaskStore.Work delegate) {
+        return new RuleAgentTaskStore.Work() {
+            @Override
+            public RuleAgentRunner.Outcome run(AgentRunContext context, RuleAgentRunner.Input input) {
+                var merged = new java.util.HashMap<>(input.userConditions());
+                merged.putIfAbsent("kind", "A");
+                var seeded = new RuleAgentRunner.Input(
+                        input.owner(), input.taskId(), input.version(),
+                        input.question(), input.questions(), Map.copyOf(merged));
+                return delegate.run(context, seeded);
+            }
+
+            @Override
+            public boolean revalidate(ResultEnvelope previous) {
+                return delegate.revalidate(previous);
+            }
+        };
+    }
+
+    /** 构造与目标任务同身份的合法终态快照，用于验证 CAS 拒绝时不会写入错误内容。 */
+    private static TaskSnapshot staleWriteSnapshot(
+            UUID taskId, UUID turnId, UUID runId, long version) {
+        String quote = "synthetic-stale-evidence";
+        var claim = new Claim("c1", "fact", "合成确认内容", Map.of(), ConditionSource.USER_DECLARED);
+        var subquestion = new Subquestion("q1", Coverage.COMPLETE, List.of(claim), List.of(), List.of());
+        var evidence = new Evidence(
+                "e1", UUID.randomUUID(), UUID.randomUUID(), "2025.9.2", "a".repeat(64),
+                0, quote.length(), quote, UUID.randomUUID());
+        var relation = new EvidenceRelation("e1", "q1", EvidenceRole.CLAIM, "c1");
+        var result = new ResultEnvelope(
+                version, runId, "synthetic-catalogue", "2025.9.2", Coverage.COMPLETE,
+                List.of(subquestion), List.of(evidence), List.of(relation));
+        return new TaskSnapshot(
+                3, taskId, turnId, runId, version, TaskStatus.RESOLVED,
+                AgentRunState.SUCCEEDED, true, result, null,
+                new Execution(Mode.ONLINE, 1, 1, false,
+                        AnswerSource.VERIFIED_RULE_ONLY, ReplayCoverage.NOT_APPLICABLE));
     }
 
     private RuleAgentTaskStore.Work deterministicWork(Owner actor, UUID task, AtomicInteger decisions) {
