@@ -68,9 +68,19 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
     private final JdbcTemplate jdbc;
     private final TransactionTemplate writeTx;
     private final TransactionTemplate readTx;
+    // 供 PG16 在同一数据库上对比旧基线与 V29 锁策略，生产构造默认启用锁。
+    private final boolean atomicCapacityLockEnabled;
 
     public JdbcRuleAgentTaskStateRepository(DataSource dataSource, PlatformTransactionManager transactionManager) {
+        this(dataSource, transactionManager, true);
+    }
+
+    JdbcRuleAgentTaskStateRepository(
+            DataSource dataSource,
+            PlatformTransactionManager transactionManager,
+            boolean atomicCapacityLockEnabled) {
         this.jdbc = new JdbcTemplate(Objects.requireNonNull(dataSource, "dataSource 不能为空"));
+        this.atomicCapacityLockEnabled = atomicCapacityLockEnabled;
         Objects.requireNonNull(transactionManager, "transactionManager 不能为空");
         this.writeTx = new TransactionTemplate(transactionManager);
         this.writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -115,7 +125,11 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
         try {
             CreateOutcome created = writeTx.execute(status -> {
+                if (atomicCapacityLockEnabled) {
+                    acquireCreateCapacityLocks(owner);
+                }
                 purgeExpiredIdempotency(now);
+                // 在锁内重查幂等键，确保满容量时同键重试仍能取得原结果。
                 Optional<Accepted> existing = findIdempotency(owner, RequestAction.CREATE, idempotencyKey, requestSha256, now);
                 if (existing.isPresent()) {
                     return new CreateOutcome(existing.get(), null);
@@ -171,7 +185,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             }
         }
 
-        // 并发同键触发唯一约束回滚后，在全新只读事务中加载已提交的幂等结果并返回 duplicate=true。
+        // 关闭容量锁时，并发同键仍可能触发唯一约束，回滚后用新事务读取已提交的幂等结果。
         Accepted winner = readTx.execute(status ->
                 findIdempotency(owner, RequestAction.CREATE, idempotencyKey, requestSha256, now)
                         .orElseThrow(() -> new Failure(Code.CONFLICT)));
@@ -1184,6 +1198,19 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 Long.class, Timestamp.from(now));
         if (count != null && count >= limits.maxRequestKeys()) {
             throw new Failure(Code.CAPACITY);
+        }
+    }
+
+    private void acquireCreateCapacityLocks(Owner owner) {
+        String lockScope = "SELECT scope_key FROM rule_agent_capacity_lock WHERE scope_key = ? FOR UPDATE";
+        if (jdbc.queryForList(lockScope, String.class, "GLOBAL").isEmpty()) {
+            throw new IllegalStateException("rule_agent_capacity_lock 缺少 GLOBAL 种子行");
+        }
+
+        // 固定先锁全局再锁主体，全局锁保证主体行首次插入时没有其他创建事务竞争。
+        String actorScope = "ACTOR:" + owner.actorId();
+        if (jdbc.queryForList(lockScope, String.class, actorScope).isEmpty()) {
+            jdbc.update("INSERT INTO rule_agent_capacity_lock(scope_key) VALUES (?)", actorScope);
         }
     }
 
