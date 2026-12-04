@@ -1,8 +1,11 @@
 package com.zhku.knowledge.retrieval;
 
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -32,9 +35,35 @@ public interface RetrievalIndexRepository {
         return Map.of();
     }
 
+    record EmbeddingReuseKey(String contentChecksum, String contextKey) {}
+
     default Map<String, float[]> findReusableVectorsByChecksumAndModel(
             String provider, String embeddingModel, int dimensions, Collection<String> contentChecksums) {
         return Map.of();
+    }
+
+    /** 按正文哈希与上下文键查找同空间已完成运行的向量，防止跨文档/跨章节误复用。 */
+    default Map<EmbeddingReuseKey, float[]> findReusableVectorsByContext(
+            String provider, String embeddingModel, int dimensions, Collection<EmbeddingReuseKey> keys) {
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        Set<String> checksums = new LinkedHashSet<>();
+        for (EmbeddingReuseKey key : keys) {
+            checksums.add(key.contentChecksum());
+        }
+        Map<String, float[]> byChecksum = findReusableVectorsByChecksumAndModel(
+                provider, embeddingModel, dimensions, checksums);
+        Map<EmbeddingReuseKey, float[]> result = new HashMap<>();
+        for (EmbeddingReuseKey key : keys) {
+            if (key.contextKey().isEmpty()) {
+                float[] vector = byChecksum.get(key.contentChecksum());
+                if (vector != null) {
+                    result.put(key, vector);
+                }
+            }
+        }
+        return result;
     }
 
     default void completeRunAndActivateSources(

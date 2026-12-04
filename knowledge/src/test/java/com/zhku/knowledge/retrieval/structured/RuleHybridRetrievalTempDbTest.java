@@ -409,14 +409,34 @@ class RuleHybridRetrievalTempDbTest {
         return new EmbeddingClient() {
             @Override
             public float[] embed(String text) {
+                // 统一向量输入为 "[标题 | 版本/年级 | 路径]\n正文"。头里的章节名只是弱上下文，
+                // 真正决定语义主题的是正文；否则共享章节名会让不同条款在饱和权重下打成平手。
+                String header = "";
+                String body = text;
+                if (text.startsWith("[")) {
+                    int newline = text.indexOf('\n');
+                    if (newline > 0) {
+                        header = text.substring(0, newline);
+                        body = text.substring(newline + 1);
+                    }
+                }
                 float[] v = new float[1024];
                 v[0] = 0.05f;
-                if (text.contains("重修")) v[10] += 1.0f;
-                if (text.contains("补考")) v[20] += 1.0f;
-                if (text.contains("旷考")) v[30] += 1.0f;
-                if (text.contains("缓考")) v[40] += 1.0f;
-                if (text.contains("学分") || text.contains("上限")) v[50] += 1.0f;
-                if (text.contains("第二十四条") || text.contains("第24条")) v[60] += 0.8f;
+                v[10] += topicWeight(header, body, "重修", 1.0f);
+                v[20] += topicWeight(header, body, "补考", 1.0f);
+                v[30] += topicWeight(header, body, "旷考", 1.0f);
+                v[40] += topicWeight(header, body, "缓考", 1.0f);
+                if (body.contains("学分") || body.contains("上限")) {
+                    v[50] += 1.0f;
+                } else if (header.contains("学分") || header.contains("上限")) {
+                    v[50] += 0.2f;
+                }
+                if (body.contains("第二十四条") || body.contains("第24条")) {
+                    v[60] += 0.8f;
+                } else if (header.contains("第二十四条") || header.contains("第24条")) {
+                    v[60] += 0.2f;
+                }
+                // 年级只用于同族多版本区分，正文和头里都按同一强度保留。
                 if (text.contains("2022")) v[70] += 0.3f;
                 if (text.contains("2024")) v[71] += 0.3f;
                 double norm = 0.0;
@@ -428,6 +448,13 @@ class RuleHybridRetrievalTempDbTest {
                     v[i] *= inv;
                 }
                 return v;
+            }
+
+            private float topicWeight(String header, String body, String keyword, float bodyWeight) {
+                if (body.contains(keyword)) {
+                    return bodyWeight;
+                }
+                return header.contains(keyword) ? 0.2f : 0.0f;
             }
 
             @Override

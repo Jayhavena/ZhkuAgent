@@ -1,0 +1,38 @@
+[
+  {
+    "case_id": "step2-unit-unified-header-all-roles-and-supplementary-utf16-spans",
+    "test": "formatterCoversParentChildAndStandaloneChunksWithoutTouchingRawContent / chunkerNeverWritesEmbeddingHeaderIntoContentAndSpansStayOnRawUtf16Offsets",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/EmbeddingTextFormatterAndSpanInvariantTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "PARENT, CHILD, standalone chunks and IndexableChunk all format [title | version / cohorts | hierarchyPath]\\n<body> with child duplicate [hierarchyPath] prefix stripped only for embedding, leaving chunk.content() and supplementary UTF-16 PassageSpanIndexer offsets ('𠮷') exact.",
+    "observed": "6/6 offline tests passed; supplementary char span cuts at exact UTF-16 offsets (length-based, distinct from codePointCount).",
+    "tags": ["UNIFIED_EMBEDDING_HEADER", "SPAN_UTF16_INVARIANT", "IMMUTABLE_COHORTS"]
+  },
+  {
+    "case_id": "step2-unit-tokenizer-protected-tokens-and-adjacent-forms",
+    "test": "numericVersionAndClauseLexemesStaySingleAlignedUnitOnIndexAndQuerySides / alphanumericCodesStaySingleUnitOnIndexSideAndAddLegacyFallbackOnQuerySide / prefixedVersionsTrailingPunctuationAndAdjacentDecimalsDoNotSplitIncorrectly",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/AcademicLexicalTokenizerProtectionTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "3.5, 2.0, 0.75, 1.2.3, v1.2.3, V2.0, 第3.2条, 第24-1条, CS-101, ERR_404, GB/T-1234, ZK-2025-01 and GPA-3.50 are protected without leaking bare fragments ('3', '5', 'cs', '101', '50', 'gpa-3') or raw PG-unsafe characters ('/', '?', '!').",
+    "observed": "26/26 tests passed cleanly.",
+    "tags": ["TOKEN_PROTECTION", "ADJACENT_VERSION_REGEX", "PG_TSQUERY_SAFETY"]
+  },
+  {
+    "case_id": "step2-pg16-exact-protected-matching-and-legacy-compat",
+    "test": "realPg16TsQueryMatchesOnlyExactProtectedToken / punctuationHeavyMixedQueryCompilesCleanlyInPg16 / legacyPreStep2CodeRowsAndAdjacentFormsMatchAccuratelyInPg16",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/StructuredLexicalTokenProtectionTempDbTest.java",
+    "verification_level": "REAL_PG16",
+    "expected": "PG16 to_tsvector('simple') @@ to_tsquery('simple') compiles cleanly with zero syntax error, matches exact protected tokens and legacy 'cs 101 重修' / 'gb t 1234 考核' rows, rejects all 10 distractors and post-Step-2 'CS-102' / '学分达到 50' / 'v1.2.4'.",
+    "observed": "14/14 TempDB tests passed in isolated pgvector:0.8.6-pg16-bookworm container.",
+    "tags": ["REAL_PG16", "TOKEN_PROTECTION", "LEGACY_BACKWARD_COMPAT"]
+  },
+  {
+    "case_id": "step2-pg16-context-scoped-vector-reuse-and-ingest-recall",
+    "test": "endToEndIngestAndRetrievalKeepHeaderOutOfStoredContentAndRecallTargetTopOne / pg16VectorReuseDistinguishesContextsWhileReusingSameContextVersionBump",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/StructuredLexicalTokenProtectionTempDbTest.java",
+    "verification_level": "REAL_PG16 + SYNTHETIC_VECTOR",
+    "expected": "Ingested knowledge_chunk rows preserve exact pre-ingest content and content_checksum without headers; CS-101/3.5/第3.2条 and GB/T-1234 recall target clause Top-1; PG16 incremental reuse reuses same-context v1->v2 bump (0 embed) and recomputes cross-title identical body (1 embed with [手册B | ...]).",
+    "observed": "All persisted rows matched pre-ingest pairs identically; Top-1 recalled target; cross-title identical body called embed() once with [手册B | v1 / 2025 | 第一章 总则 > 第一条].",
+    "tags": ["REAL_PG16", "CONTEXT_SCOPED_REUSE", "TOP1_RECALL", "REVIEW_ACCEPTED_FIX"]
+  }
+]

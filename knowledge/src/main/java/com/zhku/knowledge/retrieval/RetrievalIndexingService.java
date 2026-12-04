@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.retrieval.structured.EmbeddingTextFormatter;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -117,16 +119,22 @@ public final class RetrievalIndexingService {
 
     private int indexMissingChunks(
             UUID runId, EmbeddingProfile profile, String chunkingVersion, List<IndexableChunk> missing) {
-        Set<String> checksums = new LinkedHashSet<>();
-        missing.forEach(chunk -> checksums.add(chunk.contentChecksum()));
-        Map<String, float[]> vectors = new HashMap<>(
-                repository.findReusableVectorsByChecksumAndModel(
-                        profile.provider(), profile.model(), profile.dimensions(), checksums));
-        int indexed = 0;
-        // 仓储读写各自结束后才调用模型，且同一批内相同内容只需向量化一次。
+        Set<RetrievalIndexRepository.EmbeddingReuseKey> reuseKeys = new LinkedHashSet<>();
         for (IndexableChunk chunk : missing) {
-            float[] embedding = vectors.computeIfAbsent(chunk.contentChecksum(),
-                    ignored -> embeddingClient.embed(chunk.content()));
+            reuseKeys.add(new RetrievalIndexRepository.EmbeddingReuseKey(
+                    chunk.contentChecksum(), EmbeddingTextFormatter.contextReuseKey(chunk)));
+        }
+        Map<RetrievalIndexRepository.EmbeddingReuseKey, float[]> vectors = new HashMap<>(
+                repository.findReusableVectorsByContext(
+                        profile.provider(), profile.model(), profile.dimensions(), reuseKeys));
+        int indexed = 0;
+        // 仓储读写各自结束后才调用模型；向量复用同时约束正文校验和与稳定上下文（标题/年级/路径），
+        // 既避免跨文档或跨章节误复用，又保留同上下文版本递增（v1 -> v2）时未变条款的增量复用。
+        for (IndexableChunk chunk : missing) {
+            RetrievalIndexRepository.EmbeddingReuseKey reuseKey = new RetrievalIndexRepository.EmbeddingReuseKey(
+                    chunk.contentChecksum(), EmbeddingTextFormatter.contextReuseKey(chunk));
+            float[] embedding = vectors.computeIfAbsent(reuseKey,
+                    ignored -> embeddingClient.embed(EmbeddingTextFormatter.format(chunk)));
             if (embedding == null || embedding.length != profile.dimensions()) {
                 throw new IllegalStateException(
                         "embedding 实际长度与 profile 声明不符：声明 " + profile.dimensions()

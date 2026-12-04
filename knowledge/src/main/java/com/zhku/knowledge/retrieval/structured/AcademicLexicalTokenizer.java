@@ -1,6 +1,8 @@
 package com.zhku.knowledge.retrieval.structured;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +27,12 @@ public final class AcademicLexicalTokenizer {
     private static final Pattern CLAUSE_PATTERN =
             Pattern.compile("第([0-9]{1,3}|[一二三四五六七八九十百零〇]{1,7})条");
 
+    private static final Pattern DECIMAL_OR_VERSION = Pattern.compile("[0-9]+(?:\\.[0-9]+)+");
+    private static final Pattern PROTECTED_TOKEN = Pattern.compile(
+            "第[0-9]+(?:[.-][0-9]+)+条"
+                    + "|(?<![A-Za-z0-9])(?<![0-9]\\.)[Vv][0-9]+(?:\\.[0-9]+)+(?![A-Za-z0-9]|\\.[0-9])"
+                    + "|(?<![A-Za-z0-9])(?<![0-9]\\.)" + DECIMAL_OR_VERSION.pattern() + "(?![A-Za-z0-9]|\\.[0-9])"
+                    + "|(?<![A-Za-z0-9])(?<![A-Za-z0-9][._/-])(?=[0-9_/-]*[A-Za-z])[A-Za-z0-9]+(?:[-_/][A-Za-z0-9]+)+(?![A-Za-z0-9_-]|/[A-Za-z0-9]|\\.[0-9])");
     private static final Pattern SPLIT_PATTERN = Pattern.compile("[^\\p{IsHan}A-Za-z0-9]+");
 
     private static final String[] ZH_DIGITS = {"零", "一", "二", "三", "四", "五", "六", "七", "八", "九"};
@@ -180,6 +188,7 @@ public final class AcademicLexicalTokenizer {
         String normalized = normalizeText(text);
         Set<String> tokens = new LinkedHashSet<>();
         addClauseVariants(normalized, tokens);
+        protectedTokens(normalized).stream().map(AcademicLexicalTokenizer::sanitizeTsLexeme).forEach(tokens::add);
         addAcademicTerms(normalized, tokens);
         addSegments(normalized, tokens, false);
         return String.join(" ", tokens);
@@ -193,6 +202,7 @@ public final class AcademicLexicalTokenizer {
         String normalized = normalizeText(query);
         Set<String> nonFillers = new LinkedHashSet<>();
         addClauseVariants(normalized, nonFillers);
+        nonFillers.addAll(protectedTokens(normalized));
         addAcademicTerms(normalized, nonFillers);
 
         Set<String> segmentTokens = new LinkedHashSet<>();
@@ -218,9 +228,9 @@ public final class AcademicLexicalTokenizer {
         }
         List<String> safe = new ArrayList<>();
         for (String term : terms) {
-            String cleaned = sanitizeTsLexeme(term);
-            if (!cleaned.isEmpty() && !safe.contains(cleaned)) {
-                safe.add(cleaned);
+            String clause = toTsQueryClause(term);
+            if (!clause.isEmpty() && !safe.contains(clause)) {
+                safe.add(clause);
             }
         }
         return safe.isEmpty() ? Optional.empty() : Optional.of(String.join(" | ", safe));
@@ -265,6 +275,11 @@ public final class AcademicLexicalTokenizer {
                 groups.add("(" + zh + " | " + ar + ")");
             }
         }
+
+        protectedTokens(normalized).stream()
+                .map(AcademicLexicalTokenizer::toTsQueryClause)
+                .filter(clause -> !clause.isEmpty())
+                .forEach(groups::add);
 
         String lower = normalized.toLowerCase(Locale.ROOT);
         List<String> matchedTerms = new ArrayList<>();
@@ -333,7 +348,18 @@ public final class AcademicLexicalTokenizer {
         }
     }
 
+    private static Set<String> protectedTokens(String normalized) {
+        Set<String> tokens = new LinkedHashSet<>();
+        Matcher matcher = PROTECTED_TOKEN.matcher(normalized);
+        while (matcher.find()) {
+            tokens.add(matcher.group().toLowerCase(Locale.ROOT));
+        }
+        return tokens;
+    }
+
     private static void addSegments(String normalized, Set<String> out, boolean filterStopBigrams) {
+        // 跳过已完整收录的词形，避免 OR 召回把课程代码或小数的任意一段当成精确命中。
+        normalized = PROTECTED_TOKEN.matcher(normalized).replaceAll(" ");
         for (String segment : SPLIT_PATTERN.split(normalized)) {
             if (segment.isEmpty()) {
                 continue;
@@ -365,7 +391,45 @@ public final class AcademicLexicalTokenizer {
         }
     }
 
+    private static String toTsQueryClause(String token) {
+        String lexeme = sanitizeTsLexeme(token);
+        if (lexeme.isEmpty()) {
+            return "";
+        }
+        if (!DECIMAL_OR_VERSION.matcher(token).matches()
+                && PROTECTED_TOKEN.matcher(token).matches()) {
+            // 兼容 Step 2 前已入库的旧 lexical_tokens：旧分词把 CS-101/ERR_404/GB/T-1234 拆为 >=2 字符的 ASCII 段。
+            // 新数据不再写入拆分段，因此新数据 CS-102 仍严格不命中，同时旧数据 CS-101 不静默丢召回。
+            List<String> legacyParts = extractLegacyAsciiCodeParts(token);
+            if (legacyParts.size() >= 2) {
+                return "(" + lexeme + " | (" + String.join(" & ", legacyParts) + "))";
+            }
+        }
+        return lexeme;
+    }
+
+    private static List<String> extractLegacyAsciiCodeParts(String token) {
+        List<String> parts = new ArrayList<>();
+        for (String part : SPLIT_PATTERN.split(token.toLowerCase(Locale.ROOT))) {
+            if (part.length() >= 2
+                    && part.chars().allMatch(c -> (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) {
+                if (!parts.contains(part)) {
+                    parts.add(part);
+                }
+            }
+        }
+        return parts;
+    }
+
     private static String sanitizeTsLexeme(String token) {
+        if (DECIMAL_OR_VERSION.matcher(token).matches()) {
+            return token;
+        }
+        if (PROTECTED_TOKEN.matcher(token).matches()) {
+            // PG simple 会拆开代码的连接符，斜杠还会干扰 tsquery 解析；索引和查询须使用同一个完整词形。
+            return "zhkucode" + HexFormat.of().formatHex(token.toLowerCase(Locale.ROOT)
+                    .getBytes(StandardCharsets.UTF_8));
+        }
         StringBuilder cleaned = new StringBuilder(token.length());
         token.codePoints().forEach(cp -> {
             if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN

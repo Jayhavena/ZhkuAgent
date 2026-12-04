@@ -1,0 +1,66 @@
+{
+  "topic": "step2-embedding-header-and-tokenizer",
+  "verification_level": "REAL_PG16 + SYNTHETIC_VECTOR + MOCK_OR_H2 + PENDING_ONLINE_EVAL",
+  "embedding_mode": "DETERMINISTIC_STUB_1024_AND_3D",
+  "online_eval_status": "PENDING_ONLINE_EVAL",
+  "base_commit": "cd96e1dc",
+  "sample_size": {
+    "step2_targeted_offline_tests": 46,
+    "pg16_tempdb_classes": 3,
+    "pg16_tempdb_tests": 21,
+    "full_offline_gate_agent_runtime": 42,
+    "full_offline_gate_knowledge": 1816,
+    "full_offline_gate_total": 1858,
+    "core_regression_tests": 348,
+    "core_regression_criteria": 21
+  },
+  "baseline": {
+    "description": "Pre-Step 2 ingest, incremental indexing and lexical tokenizer at cd96e1dc",
+    "standalone_and_indexable_chunk_embed_has_unified_header": false,
+    "decimal_and_version_tokens_preserved": false,
+    "alphanumeric_code_exact_pg_lexeme": false,
+    "cross_context_identical_body_reuse_isolated": false
+  },
+  "candidates": {
+    "step2_header_and_tokenizer": {
+      "unified_header_on_parent_child_standalone": true,
+      "child_duplicate_hierarchy_prefix_stripped_in_embed_only": true,
+      "stored_content_and_checksum_preserved_exact": true,
+      "utf16_span_offsets_invariant_including_supplementary_chars": true,
+      "indexable_chunk_applicable_cohorts_immutable": true,
+      "cross_context_identical_body_reuse_blocked": true,
+      "same_context_v1_to_v2_reuse_preserved": true,
+      "protected_tokens_pg16_match_without_syntax_error": 10,
+      "protected_tokens_distractors_rejected": 10,
+      "legacy_pre_step2_cs101_query_compatible": true,
+      "prefixed_version_and_gpa_adjacent_forms_exact": true,
+      "pg16_container_cleanup_confirmed": true
+    }
+  },
+  "commands": [
+    {
+      "command": "mvn -B -pl knowledge -am -Dtest=EmbeddingTextFormatterAndSpanInvariantTest,AcademicLexicalTokenizerProtectionTest,StructuredRuleChunkerTest,RetrievalIndexingDiffAndAtomicFlipTest,RetrievalIndexingRepeatTest -Dsurefire.failIfNoSpecifiedTests=false test",
+      "exit_code": 0,
+      "passed": 46
+    },
+    {
+      "command": "python3 knowledge/scripts/run_tempdb_suite.py --classes StructuredLexicalTokenProtectionTempDbTest,RuleHybridRetrievalTempDbTest,JdbcAtomicPublishAndIndexingTempDbTest",
+      "exit_code": 0,
+      "passed_classes": 3,
+      "passed_tests": 21,
+      "cleanup_confirmed": true
+    },
+    {
+      "command": "mvn -B -pl knowledge -am test",
+      "exit_code": 0,
+      "agent_runtime_passed": 42,
+      "knowledge_passed": 1816
+    },
+    {
+      "command": "python3 knowledge/scripts/verify_core_regression.py --reports knowledge/target/surefire-reports",
+      "exit_code": 0,
+      "tests": 348,
+      "criteria": 21
+    }
+  ]
+}

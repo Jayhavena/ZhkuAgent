@@ -1,5 +1,6 @@
 package com.zhku.knowledge.retrieval;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -15,6 +16,10 @@ import java.util.UUID;
  * @param sourceVersion 来源版本（如"学生手册 2026 版"）
  * @param source 来源资格状态快照
  * @param targetVisibilityScope 待索引来源完成后申请的可见范围
+ * @param sourceTitle 来源标题，用于向量输入
+ * @param applicableCohorts 来源适用年级，用于向量输入
+ * @param hierarchyPath 切片章节路径
+ * @param sectionTitle 缺少完整路径时使用的节标题
  */
 public record IndexableChunk(
         UUID chunkId,
@@ -22,12 +27,21 @@ public record IndexableChunk(
         String contentChecksum,
         String sourceVersion,
         SourceEligibilitySnapshot source,
-        String targetVisibilityScope
+        String targetVisibilityScope,
+        String sourceTitle,
+        List<String> applicableCohorts,
+        String hierarchyPath,
+        String sectionTitle
 ) {
 
     public IndexableChunk(UUID chunkId, String content, String contentChecksum, String sourceVersion,
                           SourceEligibilitySnapshot source) {
         this(chunkId, content, contentChecksum, sourceVersion, source, "INTERNAL_ONLY");
+    }
+
+    public IndexableChunk(UUID chunkId, String content, String contentChecksum, String sourceVersion,
+                          SourceEligibilitySnapshot source, String targetVisibilityScope) {
+        this(chunkId, content, contentChecksum, sourceVersion, source, targetVisibilityScope, null, null, null, null);
     }
 
     public IndexableChunk {
@@ -37,5 +51,9 @@ public record IndexableChunk(
         Objects.requireNonNull(sourceVersion, "来源版本不能为空");
         Objects.requireNonNull(source, "来源状态快照不能为空");
         Objects.requireNonNull(targetVisibilityScope, "目标可见范围不能为空");
+        // 对外暴露的适用年级必须不可变，避免调用方在嵌入前修改快照列表。
+        applicableCohorts = applicableCohorts == null
+                ? null
+                : applicableCohorts.stream().filter(Objects::nonNull).toList();
     }
 }

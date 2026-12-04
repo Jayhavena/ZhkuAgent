@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.retrieval.structured.EmbeddingTextFormatter;
+
 import javax.sql.DataSource;
 import java.sql.Array;
 import java.sql.Connection;
@@ -7,6 +9,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -15,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -180,6 +184,66 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
             return vectors;
         } catch (SQLException exception) {
             throw new IllegalStateException("无法批量读取可复用向量", exception);
+        }
+    }
+
+    @Override
+    public Map<EmbeddingReuseKey, float[]> findReusableVectorsByContext(
+            String provider, String embeddingModel, int dimensions, Collection<EmbeddingReuseKey> keys) {
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        Set<EmbeddingReuseKey> requestedKeys = new LinkedHashSet<>(keys);
+        Set<String> distinctChecksums = new LinkedHashSet<>();
+        for (EmbeddingReuseKey key : requestedKeys) {
+            distinctChecksums.add(key.contentChecksum());
+        }
+        List<String> checksums = List.copyOf(distinctChecksums);
+        Map<EmbeddingReuseKey, float[]> vectors = new HashMap<>();
+        try (Connection connection = dataSource.getConnection()) {
+            for (int start = 0; start < checksums.size(); start += LOOKUP_BATCH_SIZE) {
+                List<String> batch = checksums.subList(start, Math.min(start + LOOKUP_BATCH_SIZE, checksums.size()));
+                // 按同供应商/模型/维度及稳定上下文（标题、年级、路径）复核，防止同正文跨文档误复用。
+                String sql = """
+                        SELECT e.content_checksum, s.title AS source_title, s.applicable_cohorts,
+                               c.hierarchy_path, c.section_title, CAST(e.embedding AS TEXT) AS vector_text
+                        FROM retrieval_index_entry e
+                        JOIN embedding_profile p ON p.profile_id = e.profile_id
+                        JOIN retrieval_index_run r ON r.id = e.run_id
+                        JOIN knowledge_chunk c ON c.id = e.chunk_id
+                        JOIN knowledge_source s ON s.id = c.source_id
+                        WHERE p.provider = ? AND p.model = ? AND p.dimensions = ? AND r.status = 'COMPLETED'
+                          AND e.content_checksum IN (%s)
+                          AND e.embedding IS NOT NULL AND vector_dims(e.embedding) = p.dimensions
+                        ORDER BY e.content_checksum, e.id
+                        """.formatted(placeholders(batch.size(), "CAST(? AS CHAR(64))"));
+                try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                    statement.setString(1, provider);
+                    statement.setString(2, embeddingModel);
+                    statement.setInt(3, dimensions);
+                    for (int index = 0; index < batch.size(); index++) {
+                        statement.setString(index + 4, batch.get(index));
+                    }
+                    try (ResultSet result = statement.executeQuery()) {
+                        while (result.next()) {
+                            String checksum = result.getString("content_checksum").stripTrailing();
+                            String contextKey = EmbeddingTextFormatter.contextReuseKey(
+                                    result.getString("source_title"),
+                                    readApplicableCohorts(result),
+                                    result.getString("hierarchy_path"),
+                                    result.getString("section_title"));
+                            EmbeddingReuseKey rowKey = new EmbeddingReuseKey(checksum, contextKey);
+                            if (requestedKeys.contains(rowKey) && !vectors.containsKey(rowKey)) {
+                                parseVector(result.getString("vector_text"), dimensions)
+                                        .ifPresent(vector -> vectors.put(rowKey, vector));
+                            }
+                        }
+                    }
+                }
+            }
+            return vectors;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("无法按上下文批量读取可复用向量", exception);
         }
     }
 
@@ -515,7 +579,8 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
                 SELECT chunk.id AS chunk_id, chunk.content, chunk.content_checksum,
                        source.id AS source_id, source.source_version, source.publication_status,
                        source.visibility_scope, source.sharing_rights_confirmed, source.knowledge_scope,
-                       source.target_visibility_scope
+                       source.target_visibility_scope, source.title AS source_title, source.applicable_cohorts,
+                       chunk.hierarchy_path, chunk.section_title
                 FROM knowledge_chunk chunk
                 JOIN knowledge_source source ON source.id = chunk.source_id
                 ORDER BY source.id, chunk.chunk_index, chunk.id
@@ -542,12 +607,35 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
                                 null,
                                 null
                         ),
-                        result.getString("target_visibility_scope")
+                        result.getString("target_visibility_scope"),
+                        result.getString("source_title"),
+                        readApplicableCohorts(result),
+                        result.getString("hierarchy_path"),
+                        result.getString("section_title")
                 ));
             }
             return List.copyOf(chunks);
         } catch (SQLException exception) {
             throw new IllegalStateException("无法读取待索引片段", exception);
+        }
+    }
+
+    private static List<String> readApplicableCohorts(ResultSet result) throws SQLException {
+        Array cohorts = result.getArray("applicable_cohorts");
+        if (cohorts == null) {
+            return null;
+        }
+        try {
+            Object raw = cohorts.getArray();
+            if (raw instanceof Object[] array) {
+                return Arrays.stream(array)
+                        .filter(Objects::nonNull)
+                        .map(Object::toString)
+                        .toList();
+            }
+            return List.of();
+        } finally {
+            cohorts.free();
         }
     }
 

@@ -201,7 +201,8 @@ class JdbcAtomicPublishAndIndexingTempDbTest {
         IndexRunResult retried = retryService.indexAndActivatePendingSources(
                 PROFILE_ID, CHUNKING_VERSION, SCOPE, true);
 
-        assertThat(healthy.embeddedTexts).containsExactly(C3_V2);
+        assertThat(healthy.embeddedTexts).containsExactly(
+                "[学生手册（原子发布测试） | 学生手册 2026 版 v2 / ALL | 公共选修课学分管理 第3节]\n" + C3_V2);
         assertThat(retried.indexedEntries()).isEqualTo(3);
 
         assertThat(sourceString(SOURCE_V1, "publication_status")).isEqualTo("ARCHIVED");
@@ -296,7 +297,10 @@ class JdbcAtomicPublishAndIndexingTempDbTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("ACTIVE");
         // 不同供应商同名模型不得跨供应商复用 v1 的 C1/C2 向量：本轮应自己计算全部条目（含同批去重后的 C1, C2, C3_V2）后再因非 ACTIVE 回滚。
-        assertThat(otherProviderClient.embeddedTexts).containsExactlyInAnyOrder(C1, C2, C3_V2);
+        assertThat(otherProviderClient.embeddedTexts).containsExactlyInAnyOrder(
+                "[学生手册（原子发布测试） | 学生手册 2026 版 v1 / ALL | 公共选修课学分管理 第1节]\n" + C1,
+                "[学生手册（原子发布测试） | 学生手册 2026 版 v1 / ALL | 公共选修课学分管理 第2节]\n" + C2,
+                "[学生手册（原子发布测试） | 学生手册 2026 版 v2 / ALL | 公共选修课学分管理 第2节]\n" + C3_V2);
         assertThat(sourceString(SOURCE_V1, "publication_status")).isEqualTo("PUBLISHED");
         assertThat(sourceString(SOURCE_V2, "publication_status")).isEqualTo("INDEXING");
         assertThat(latestRunStatus()).isEqualTo("FAILED");
@@ -469,7 +473,7 @@ class JdbcAtomicPublishAndIndexingTempDbTest {
 
         @Override
         public float[] embed(String text) {
-            if (failingContent.equals(text)) {
+            if (failingContent.equals(text.substring(text.indexOf('\n') + 1))) {
                 throw new IllegalStateException(message);
             }
             return super.embed(text);
