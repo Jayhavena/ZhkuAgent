@@ -80,11 +80,15 @@ final class RuleAgentTraceInspection {
     }
 
     void preview(String system, String user) {
-        preview = new Prompt(system, user);
+        preview(system, user, null, null);
+    }
+
+    void preview(String system, String user, Long estimatedTokens, Boolean overBudget) {
+        preview = new Prompt(system, user, estimatedTokens, overBudget);
     }
 
     void submitted(ChatRequest value) {
-        submitted.add(new Prompt(value.systemPrompt(), value.userPrompt()));
+        submitted.add(new Prompt(value.systemPrompt(), value.userPrompt(), null, null));
     }
 
     void verified(int round, VerificationResult result) {
@@ -212,6 +216,10 @@ final class RuleAgentTraceInspection {
 
     private static void renderPrompt(StringBuilder report, String title, Prompt prompt) {
         line(report, "### " + title);
+        if (prompt.estimatedTokens() != null && prompt.overBudget() != null) {
+            line(report, "prompt_budget_estimated_tokens=" + prompt.estimatedTokens()
+                    + " | prompt_budget_over_limit=" + prompt.overBudget());
+        }
         line(report, "System Prompt");
         block(report, prompt.system());
         line(report, "User Prompt");
@@ -303,7 +311,7 @@ final class RuleAgentTraceInspection {
         return value == null ? "—" : value.toString();
     }
 
-    private record Prompt(String system, String user) {
+    private record Prompt(String system, String user, Long estimatedTokens, Boolean overBudget) {
     }
 
     private record Verification(int round, VerificationResult result) {

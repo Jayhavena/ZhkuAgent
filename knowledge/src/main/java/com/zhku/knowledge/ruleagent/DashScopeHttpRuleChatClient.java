@@ -64,6 +64,11 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
     }
 
     @Override
+    public int maxOutputTokens() {
+        return config.maxTokens();
+    }
+
+    @Override
     public ChatResponse complete(ChatRequest request) {
         Objects.requireNonNull(request, "request 不能为空");
         if (TransactionSynchronizationManager.isActualTransactionActive()) {

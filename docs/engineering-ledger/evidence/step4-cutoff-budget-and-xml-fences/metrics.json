@@ -1,0 +1,84 @@
+{
+  "topic": "step4-cutoff-budget-and-xml-fences",
+  "verification_level": "MOCK_OR_H2 + PENDING_ONLINE_EVAL",
+  "embedding_mode": "STUB_IN_MEMORY_OFFLINE_ONLY",
+  "online_eval_status": "PENDING_ONLINE_EVAL",
+  "base_commit": "392f6a14",
+  "sample_size": {
+    "step4_new_unit_tests": 49,
+    "step4_targeted_offline_classes": 7,
+    "step4_targeted_offline_tests": 130,
+    "p1b_comparison_cases": 10,
+    "full_offline_gate_agent_runtime": 42,
+    "full_offline_gate_knowledge": 1879,
+    "full_offline_gate_total": 1921,
+    "core_regression_tests": 348,
+    "core_regression_criteria": 21
+  },
+  "baseline": {
+    "description": "Pre-Step 4 pipeline at 392f6a14 without relative rerank drop-off, RRF fallback cutoff, Lost-in-the-Middle reordering, unified PromptTokenBudget ledger, or XML boundary escaping",
+    "p1b_baseline_total_prompt_chars": 51891,
+    "p1b_baseline_total_prompt_tokens": 34594,
+    "p1b_baseline_total_grand_tokens": 37135,
+    "p1b_baseline_all_hit_at_8": 0.0,
+    "p1b_baseline_subq_coverage": 0.6875
+  },
+  "candidates": {
+    "step4_cutoff_budget_and_xml_fences": {
+      "rerank_relative_drop_ratio_default": 0.39,
+      "rrf_fallback_relative_floor_default": 0.5,
+      "rrf_fallback_max_passages_default": 8,
+      "max_total_prompt_tokens_default": 12000,
+      "reserved_output_tokens_default": 1500,
+      "p1b_candidate_total_prompt_chars": 39287,
+      "p1b_candidate_total_prompt_tokens": 26191,
+      "p1b_candidate_total_grand_tokens": 29375,
+      "p1b_candidate_all_hit_at_8": 1.0,
+      "p1b_planner_subq_coverage": 1.0,
+      "p1b_proviso_preservation_rate": 1.0,
+      "p1b_single_question_extra_calls": 0,
+      "p1b_single_question_regression": 0,
+      "verified_published_evidence_offsets": "71/71",
+      "prompt_injection_raw_utf16_citation_intact": true,
+      "rrf_cap_preserves_version_conflict_gate": true,
+      "post_assembly_failsafe_excludes_evicted_passages": true,
+      "one_ulp_decimal_tie_preserved": true,
+      "per_message_unit_rounding_exact_match": true,
+      "all_eight_codex_review_findings_fixed": true,
+      "pending_online_eval": [
+        "Real DashScope qwen-plus/qwen3.7-text-rerank accuracy, token savings, and latency impact under dynamic cutoff and U-shaped ordering",
+        "Production multi-turn conversation history pressure testing once history turns are populated upstream"
+      ]
+    }
+  },
+  "commands": [
+    {
+      "command": "mvn -B -pl knowledge -am -Dtest=EvidencePromptAssemblerAndBudgetTest,RuleAgentCutoffAndPromptHardeningTest,HybridOnlineRuleAgentPipelineTest,RuleAgentBudgetedRetrievalAndPackingTest,RuleAgentTraceInspectCliTest,RuleAgentReviewPayloadBudgetTest,RuleAgentOnlineFactoryTest -Dsurefire.failIfNoSpecifiedTests=false test",
+      "exit_code": 0,
+      "passed_classes": 7,
+      "passed_tests": 130,
+      "skipped": 0
+    },
+    {
+      "command": "rm -rf agent-runtime/target/surefire-reports knowledge/target/surefire-reports && mvn -B -pl knowledge -am test",
+      "exit_code": 0,
+      "agent_runtime_passed": 42,
+      "knowledge_passed": 1879,
+      "total_passed": 1921,
+      "skipped": 0
+    },
+    {
+      "command": "python3 knowledge/scripts/verify_core_regression.py --reports knowledge/target/surefire-reports",
+      "exit_code": 0,
+      "passed": true,
+      "tests": 348,
+      "criteria": 21
+    },
+    {
+      "command": "python3 knowledge/scripts/verify_offline_gate.py --agent-runtime-reports agent-runtime/target/surefire-reports --knowledge-reports knowledge/target/surefire-reports --min-agent-runtime 42 --min-knowledge 1700",
+      "exit_code": 0,
+      "passed": true,
+      "total_tests": 1921
+    }
+  ]
+}

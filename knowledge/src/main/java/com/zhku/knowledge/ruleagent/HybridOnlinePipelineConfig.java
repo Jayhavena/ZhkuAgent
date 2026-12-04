@@ -17,7 +17,12 @@ public record HybridOnlinePipelineConfig(
         boolean supplementaryRetrievalEnabled,
         int maxSupplementaryQueries,
         boolean evidencePackingEnabled,
-        int maxPackedEvidenceChars
+        int maxPackedEvidenceChars,
+        double rerankRelativeDropRatio,
+        double rrfFallbackRelativeFloor,
+        int rrfFallbackMaxPassages,
+        int maxTotalPromptTokens,
+        int reservedOutputTokens
 ) {
 
     public static final String ABSTAIN_THRESHOLD_PROPERTY = "zhku.rule-agent.online.abstain-rerank-threshold";
@@ -39,6 +44,18 @@ public record HybridOnlinePipelineConfig(
     public static final boolean DEFAULT_EVIDENCE_PACKING_ENABLED = true;
     public static final String MAX_PACKED_EVIDENCE_CHARS_PROPERTY = "zhku.rule-agent.online.max-packed-evidence-chars";
     public static final int DEFAULT_MAX_PACKED_EVIDENCE_CHARS = 3600;
+
+    // 保留 0.75 门槛上的 0.30 边界证据，只有领先分较高时才收紧弱尾。
+    public static final String RERANK_RELATIVE_DROP_RATIO_PROPERTY = "zhku.rule-agent.online.rerank-relative-drop-ratio";
+    public static final double DEFAULT_RERANK_RELATIVE_DROP_RATIO = 0.39;
+    public static final String RRF_FALLBACK_RELATIVE_FLOOR_PROPERTY = "zhku.rule-agent.online.rrf-fallback-relative-floor";
+    public static final double DEFAULT_RRF_FALLBACK_RELATIVE_FLOOR = 0.50;
+    public static final String RRF_FALLBACK_MAX_PASSAGES_PROPERTY = "zhku.rule-agent.online.rrf-fallback-max-passages";
+    public static final int DEFAULT_RRF_FALLBACK_MAX_PASSAGES = DEFAULT_TOP_K;
+    public static final String MAX_TOTAL_PROMPT_TOKENS_PROPERTY = "zhku.rule-agent.online.max-total-prompt-tokens";
+    public static final int DEFAULT_MAX_TOTAL_PROMPT_TOKENS = 12_000;
+    public static final String RESERVED_OUTPUT_TOKENS_PROPERTY = "zhku.rule-agent.online.reserved-output-tokens";
+    public static final int DEFAULT_RESERVED_OUTPUT_TOKENS = 1_500;
 
     public HybridOnlinePipelineConfig {
         if (Double.isNaN(abstainRerankThreshold) || abstainRerankThreshold < 0.0 || abstainRerankThreshold > 1.0) {
@@ -62,6 +79,18 @@ public record HybridOnlinePipelineConfig(
         if (maxPackedEvidenceChars < 600 || maxPackedEvidenceChars > 32768) {
             throw new IllegalArgumentException("maxPackedEvidenceChars 必须位于 600..32768: " + maxPackedEvidenceChars);
         }
+        if (!(rerankRelativeDropRatio >= 0.0 && rerankRelativeDropRatio <= 1.0)) {
+            throw new IllegalArgumentException("rerankRelativeDropRatio 必须位于 [0, 1]");
+        }
+        if (!(rrfFallbackRelativeFloor >= 0.0 && rrfFallbackRelativeFloor <= 1.0)) {
+            throw new IllegalArgumentException("rrfFallbackRelativeFloor 必须位于 [0, 1]");
+        }
+        if (rrfFallbackMaxPassages < 1 || rrfFallbackMaxPassages > 8) {
+            throw new IllegalArgumentException("rrfFallbackMaxPassages 必须位于 1..8");
+        }
+        if (maxTotalPromptTokens < 1 || reservedOutputTokens < 0 || reservedOutputTokens >= maxTotalPromptTokens) {
+            throw new IllegalArgumentException("Prompt 总预算须为正数，且输出预留须小于总预算");
+        }
         Objects.requireNonNull(catalogueVersion, "catalogueVersion 不能为空");
         Objects.requireNonNull(defaultReferenceRevision, "defaultReferenceRevision 不能为空");
     }
@@ -83,24 +112,63 @@ public record HybridOnlinePipelineConfig(
                 DEFAULT_EVIDENCE_PACKING_ENABLED, DEFAULT_MAX_PACKED_EVIDENCE_CHARS);
     }
 
+    public HybridOnlinePipelineConfig(double abstainRerankThreshold, double minPassageRerankScore,
+                                      int candidateLimit, int topK, int maxRewriteAttempts,
+                                      String catalogueVersion, String defaultReferenceRevision,
+                                      boolean qualificationPublishingConstraintEnabled,
+                                      boolean supplementaryRetrievalEnabled, int maxSupplementaryQueries,
+                                      boolean evidencePackingEnabled, int maxPackedEvidenceChars) {
+        this(abstainRerankThreshold, minPassageRerankScore, candidateLimit, topK, maxRewriteAttempts,
+                catalogueVersion, defaultReferenceRevision, qualificationPublishingConstraintEnabled,
+                supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
+                DEFAULT_RERANK_RELATIVE_DROP_RATIO, DEFAULT_RRF_FALLBACK_RELATIVE_FLOOR,
+                DEFAULT_RRF_FALLBACK_MAX_PASSAGES, DEFAULT_MAX_TOTAL_PROMPT_TOKENS, DEFAULT_RESERVED_OUTPUT_TOKENS);
+    }
+
     public HybridOnlinePipelineConfig withQualificationPublishingConstraint(boolean enabled) {
         return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore,
                 candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultReferenceRevision, enabled,
-                supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars);
+                supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
+                rerankRelativeDropRatio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages,
+                maxTotalPromptTokens, reservedOutputTokens);
     }
 
     public HybridOnlinePipelineConfig withSupplementaryRetrieval(boolean enabled, int maxQueries) {
         return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore,
                 candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultReferenceRevision,
                 qualificationPublishingConstraintEnabled, enabled, maxQueries, evidencePackingEnabled,
-                maxPackedEvidenceChars);
+                maxPackedEvidenceChars, rerankRelativeDropRatio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages,
+                maxTotalPromptTokens, reservedOutputTokens);
     }
 
     public HybridOnlinePipelineConfig withEvidencePacking(boolean enabled, int maxChars) {
         return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore,
                 candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultReferenceRevision,
                 qualificationPublishingConstraintEnabled, supplementaryRetrievalEnabled, maxSupplementaryQueries,
-                enabled, maxChars);
+                enabled, maxChars, rerankRelativeDropRatio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages,
+                maxTotalPromptTokens, reservedOutputTokens);
+    }
+
+    public HybridOnlinePipelineConfig withRerankRelativeDropRatio(double ratio) {
+        return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore, candidateLimit, topK,
+                maxRewriteAttempts, catalogueVersion, defaultReferenceRevision, qualificationPublishingConstraintEnabled,
+                supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
+                ratio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages, maxTotalPromptTokens, reservedOutputTokens);
+    }
+
+    public HybridOnlinePipelineConfig withRrfFallbackCutoff(double relativeFloor, int maxPassages) {
+        return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore, candidateLimit, topK,
+                maxRewriteAttempts, catalogueVersion, defaultReferenceRevision, qualificationPublishingConstraintEnabled,
+                supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
+                rerankRelativeDropRatio, relativeFloor, maxPassages, maxTotalPromptTokens, reservedOutputTokens);
+    }
+
+    public HybridOnlinePipelineConfig withPromptTokenBudget(int maxTotalTokens, int reservedOutputTokens) {
+        return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore, candidateLimit, topK,
+                maxRewriteAttempts, catalogueVersion, defaultReferenceRevision, qualificationPublishingConstraintEnabled,
+                supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
+                rerankRelativeDropRatio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages,
+                maxTotalTokens, reservedOutputTokens);
     }
 
     public static HybridOnlinePipelineConfig defaults() {
