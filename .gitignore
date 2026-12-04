@@ -51,3 +51,6 @@ build/
 
 # 插件生成的本地工作区配置（每台机器各自一份，含 backend 选择），不进版本库。
 /docs/agents/workspace.yaml
+
+# DeepSeek 离线批处理产物（可能含原文片段），不进版本库。
+artifacts/deepseek-batch-*/
