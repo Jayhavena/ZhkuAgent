@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "datasetSplit": "holdout",
+  "cases": [
+    {
+      "caseId": "holdout-table-lab",
+      "datasetSplit": "holdout",
+      "slice": "table_numeric",
+      "question": "实验课程每门计多少学分？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["22222222-2222-4222-8222-222222222201"],
+      "expectedCitations": ["22222222-2222-4222-8222-222222222201"],
+      "numericAssertions": [
+        {"field": "每门实验学分", "expected": "0.5学分"}
+      ],
+      "offline": {
+        "coarseChunkIds": ["22222222-2222-4222-8222-222222222201", "22222222-2222-4222-8222-222222222291"],
+        "rerankedChunkIds": ["22222222-2222-4222-8222-222222222201", "22222222-2222-4222-8222-222222222291"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "22222222-2222-4222-8222-222222222201",
+            "clauseNo": "附表2",
+            "content": "附表2（实验学分）规定：每门实验课计0.5学分。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "每门实验课计0.5学分。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "holdout-table-fee",
+      "datasetSplit": "holdout",
+      "slice": "table_numeric",
+      "question": "补考一门课程需要交多少钱？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["22222222-2222-4222-8222-222222222202"],
+      "expectedCitations": ["22222222-2222-4222-8222-222222222202"],
+      "numericAssertions": [
+        {"field": "每门补考费", "expected": "20元"}
+      ],
+      "offline": {
+        "coarseChunkIds": ["22222222-2222-4222-8222-222222222202", "22222222-2222-4222-8222-222222222292"],
+        "rerankedChunkIds": ["22222222-2222-4222-8222-222222222202", "22222222-2222-4222-8222-222222222292"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "22222222-2222-4222-8222-222222222202",
+            "clauseNo": "收费通知第2条",
+            "content": "收费通知规定：补考每门课程收取20元。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "补考每门课程收取20元。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "holdout-refuse-loan",
+      "datasetSplit": "holdout",
+      "slice": "must_refuse",
+      "question": "学校如何办理国家助学贷款申请？",
+      "expectRefusal": true,
+      "expectedChunkIds": [],
+      "expectedCitations": [],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": [],
+        "rerankedChunkIds": [],
+        "passages": [],
+        "answer": {
+          "decision": "ABSTAIN",
+          "claims": [],
+          "unaddressed_gaps": ["当前资料未包含助学贷款办理流程。"],
+          "abstain_reason": "资料不足，无法确认助学贷款申请流程。"
+        }
+      }
+    },
+    {
+      "caseId": "holdout-refuse-dorm",
+      "datasetSplit": "holdout",
+      "slice": "must_refuse",
+      "question": "学生宿舍调整需要哪些审批材料？",
+      "expectRefusal": true,
+      "expectedChunkIds": [],
+      "expectedCitations": [],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": [],
+        "rerankedChunkIds": [],
+        "passages": [],
+        "answer": {
+          "decision": "ABSTAIN",
+          "claims": [],
+          "unaddressed_gaps": ["当前资料未说明宿舍调整材料。"],
+          "abstain_reason": "资料不足，无法确认宿舍调整审批材料。"
+        }
+      }
+    },
+    {
+      "caseId": "holdout-clause-appeal",
+      "datasetSplit": "holdout",
+      "slice": "clause_exact",
+      "question": "学生对成绩有异议时如何申请复核？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["22222222-2222-4222-8222-222222222203"],
+      "expectedCitations": ["22222222-2222-4222-8222-222222222203"],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": ["22222222-2222-4222-8222-222222222203", "22222222-2222-4222-8222-222222222293"],
+        "rerankedChunkIds": ["22222222-2222-4222-8222-222222222203", "22222222-2222-4222-8222-222222222293"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "22222222-2222-4222-8222-222222222203",
+            "clauseNo": "第21条",
+            "content": "第21条规定：学生对成绩有异议的，须在成绩公布后五个工作日内提出复核申请。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "学生对成绩有异议的，须在成绩公布后五个工作日内提出复核申请。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "holdout-clause-suspension",
+      "datasetSplit": "holdout",
+      "slice": "clause_exact",
+      "question": "休学时间累计最长可以是多久？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["22222222-2222-4222-8222-222222222204"],
+      "expectedCitations": ["22222222-2222-4222-8222-222222222204"],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": ["22222222-2222-4222-8222-222222222204", "22222222-2222-4222-8222-222222222294"],
+        "rerankedChunkIds": ["22222222-2222-4222-8222-222222222204", "22222222-2222-4222-8222-222222222294"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "22222222-2222-4222-8222-222222222204",
+            "clauseNo": "第22条",
+            "content": "第22条规定：休学期限累计不得超过两年。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "休学期限累计不得超过两年。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "holdout-multi-graduation",
+      "datasetSplit": "holdout",
+      "slice": "multi_condition",
+      "question": "毕业需要修满多少学分，申请学位还要满足什么绩点条件？",
+      "expectRefusal": false,
+      "expectedChunkIds": [
+        "22222222-2222-4222-8222-222222222205",
+        "22222222-2222-4222-8222-222222222206"
+      ],
+      "expectedCitations": [
+        "22222222-2222-4222-8222-222222222205",
+        "22222222-2222-4222-8222-222222222206"
+      ],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": [
+          "22222222-2222-4222-8222-222222222205",
+          "22222222-2222-4222-8222-222222222206",
+          "22222222-2222-4222-8222-222222222295"
+        ],
+        "rerankedChunkIds": [
+          "22222222-2222-4222-8222-222222222205",
+          "22222222-2222-4222-8222-222222222206",
+          "22222222-2222-4222-8222-222222222295"
+        ],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "22222222-2222-4222-8222-222222222205",
+            "clauseNo": "第25条",
+            "content": "第25条规定：毕业前须修满160学分。"
+          },
+          {
+            "label": "P2",
+            "chunkId": "22222222-2222-4222-8222-222222222206",
+            "clauseNo": "第26条",
+            "content": "第26条规定：学位授予还须平均绩点不低于2.0。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "毕业前须修满160学分，学位授予还须平均绩点不低于2.0。",
+              "spanIds": ["P1-S1", "P2-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "holdout-multi-scholarship",
+      "datasetSplit": "holdout",
+      "slice": "multi_condition",
+      "question": "申请奖学金需要满足哪些成绩和纪律条件？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["22222222-2222-4222-8222-222222222207"],
+      "expectedCitations": ["22222222-2222-4222-8222-222222222207"],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": ["22222222-2222-4222-8222-222222222207", "22222222-2222-4222-8222-222222222297"],
+        "rerankedChunkIds": ["22222222-2222-4222-8222-222222222207", "22222222-2222-4222-8222-222222222297"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "22222222-2222-4222-8222-222222222207",
+            "clauseNo": "第28条",
+            "content": "第28条规定：申请奖学金须无违纪记录，且学业成绩排名前百分之三十。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "申请奖学金须无违纪记录，且学业成绩排名前百分之三十。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    }
+  ]
+}

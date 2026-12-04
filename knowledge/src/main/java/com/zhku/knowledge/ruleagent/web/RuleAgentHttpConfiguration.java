@@ -1,5 +1,9 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.feedback.AnswerFeedbackRepository;
+import com.zhku.knowledge.feedback.AnswerFeedbackService;
+import com.zhku.knowledge.feedback.InMemoryAnswerFeedbackRepository;
+import com.zhku.knowledge.feedback.JdbcAnswerFeedbackRepository;
 import com.zhku.knowledge.ruleagent.BoundedVirtualTaskExecutor;
 import com.zhku.knowledge.ruleagent.InMemoryRuleAgentTaskStateRepository;
 import com.zhku.knowledge.ruleagent.JdbcRuleAgentTaskStateRepository;
@@ -30,7 +34,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 /** 显式开关且依赖外部提供真实Factory/原文端口；缺配置启动失败，不加载测试替身。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "zhku.rule-agent-http.enabled", havingValue = "true")
-@Import({RuleAgentTaskController.class, RuleAgentOnlineHttpConfiguration.class, RuleAgentReviewedToolsConfiguration.class})
+@Import({RuleAgentTaskController.class, RuleAgentAnswerFeedbackController.class,
+        RuleAgentOnlineHttpConfiguration.class, RuleAgentReviewedToolsConfiguration.class})
 public class RuleAgentHttpConfiguration {
 
     @Bean(name = "ruleAgentHttpExecutor", destroyMethod = "shutdown")
@@ -61,6 +66,26 @@ public class RuleAgentHttpConfiguration {
         flyways.getIfAvailable();
         PlatformTransactionManager txManager = txManagers.getIfAvailable(() -> new DataSourceTransactionManager(dataSource));
         return new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(AnswerFeedbackRepository.class)
+    AnswerFeedbackRepository answerFeedbackRepository(
+            ObjectProvider<DataSource> dataSources, ObjectProvider<Flyway> flyways) {
+        DataSource dataSource = dataSources.getIfAvailable();
+        if (dataSource == null) {
+            return new InMemoryAnswerFeedbackRepository();
+        }
+        // 复用规则库迁移的初始化顺序，保证 JDBC 反馈端口启用时 V33 已执行。
+        flyways.getIfAvailable();
+        return new JdbcAnswerFeedbackRepository(dataSource);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(AnswerFeedbackService.class)
+    AnswerFeedbackService answerFeedbackService(
+            AnswerFeedbackRepository repository, ObjectProvider<Clock> clocks) {
+        return new AnswerFeedbackService(repository, clocks.getIfAvailable(Clock::systemUTC));
     }
 
     @Bean(destroyMethod = "close")

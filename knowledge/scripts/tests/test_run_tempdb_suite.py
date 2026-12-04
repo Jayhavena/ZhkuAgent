@@ -356,8 +356,15 @@ class DiscoveryTests(unittest.TestCase):
     def test_real_repository_discovery_matches_tempdb_profile(self):
         discovered = runner.discover_tempdb_classes(
             REPO_ROOT / "knowledge/src/test/java")
-        self.assertEqual(len(discovered), 74)
+        # Step 1–5 已增加四个实库测试类；Step 6 增加回答反馈实库测试。
+        # 保留总量和类名断言以防发现器静默漏跑。
+        self.assertEqual(len(discovered), 79)
         for suffix in (
+                "com.zhku.knowledge.feedback.AnswerFeedbackTempDbTest",
+                "com.zhku.knowledge.retrieval.JdbcAtomicPublishAndIndexingTempDbTest",
+                "com.zhku.knowledge.retrieval.structured.PgHybridParallelRetrievalAndTtftTempDbTest",
+                "com.zhku.knowledge.retrieval.structured.StructuredLexicalTokenProtectionTempDbTest",
+                "com.zhku.knowledge.retrieval.structured.TableDualViewRetrievalTempDbTest",
                 "com.zhku.knowledge.controlled.ControlledManualDemoTest",
                 "com.zhku.knowledge.governance.web.ZhkuLocalAdminApplicationTest",
                 "com.zhku.knowledge.retrieval.RuleCheckDualPostgresRememberMeRestartTest",

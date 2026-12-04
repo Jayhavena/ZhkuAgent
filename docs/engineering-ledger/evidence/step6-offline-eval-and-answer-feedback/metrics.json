@@ -1,0 +1,133 @@
+{
+  "verification_level": "REAL_PG16 + MOCK_OR_H2 + LOOPBACK_CONTRACT + SYNTHETIC_FIXTURE + PENDING_ONLINE_EVAL",
+  "embedding_mode": "FIXED_REPLAY_FOR_SLICE_EVAL + SYNTHETIC_VECTOR_FOR_PG16_RETRIEVAL",
+  "sample_size": {
+    "offline_agent_runtime_tests": 42,
+    "offline_knowledge_tests": 1922,
+    "python_tests": 212,
+    "frontend_tests": 238,
+    "pg16_classes": 6,
+    "pg16_tests": 32,
+    "dev_cases": 8,
+    "holdout_cases": 8,
+    "synthetic_calibration_cli_pairs": 2,
+    "synthetic_asymmetric_calibration_unit_pairs": 23
+  },
+  "baseline": {
+    "source_sha": "f6395f437f111d2daf332c3ba036bc62d08b21c4",
+    "offline_agent_runtime_tests": 42,
+    "offline_knowledge_tests": 1903,
+    "core_tests": 348,
+    "core_criteria": 21,
+    "tempdb_discovery_classes": 78,
+    "comparable_slice_eval": "NOT_AVAILABLE"
+  },
+  "candidates": {
+    "step6": {
+      "verification_source_manifest_sha256": "f9e50854cda01a4dd692ef033e8eb7e978cb2eca78b0f56f136b7c0aae2bbfc9",
+      "core_classes": 25,
+      "core_tests": 349,
+      "core_criteria": 21,
+      "positive_slice_gate_exit_code": 0,
+      "negative_slice_gate_exit_code": 1,
+      "offline_fixture": {
+        "verification_level": "MOCK_OR_H2 + SYNTHETIC_FIXTURE + PENDING_ONLINE_EVAL",
+        "onlineApiCalls": 0,
+        "slices": {
+          "dev.table_numeric": {
+            "sampleCount": 2,
+            "metrics": {
+              "recall_at_5": 1.0,
+              "rerank_top5_retention": 1.0,
+              "context_precision": 1.0,
+              "citation_precision": 1.0,
+              "citation_recall": 1.0
+            }
+          },
+          "dev.must_refuse": {
+            "sampleCount": 2,
+            "metrics": {
+              "refusal_accuracy": 1.0
+            }
+          },
+          "dev.clause_exact": {
+            "sampleCount": 2,
+            "metrics": {
+              "recall_at_5": 1.0,
+              "rerank_top5_retention": 1.0,
+              "context_precision": 1.0,
+              "citation_precision": 1.0,
+              "citation_recall": 1.0
+            }
+          },
+          "dev.multi_condition": {
+            "sampleCount": 2,
+            "metrics": {
+              "recall_at_5": 1.0,
+              "rerank_top5_retention": 1.0,
+              "context_precision": 1.0,
+              "citation_precision": 1.0,
+              "citation_recall": 1.0
+            }
+          },
+          "holdout.table_numeric": {
+            "sampleCount": 2,
+            "metrics": {
+              "recall_at_5": 1.0,
+              "rerank_top5_retention": 1.0,
+              "context_precision": 1.0,
+              "citation_precision": 1.0,
+              "citation_recall": 1.0
+            }
+          },
+          "holdout.must_refuse": {
+            "sampleCount": 2,
+            "metrics": {
+              "refusal_accuracy": 1.0
+            }
+          },
+          "holdout.clause_exact": {
+            "sampleCount": 2,
+            "metrics": {
+              "recall_at_5": 1.0,
+              "rerank_top5_retention": 1.0,
+              "context_precision": 1.0,
+              "citation_precision": 1.0,
+              "citation_recall": 1.0
+            }
+          },
+          "holdout.multi_condition": {
+            "sampleCount": 2,
+            "metrics": {
+              "recall_at_5": 1.0,
+              "rerank_top5_retention": 1.0,
+              "context_precision": 1.0,
+              "citation_precision": 1.0,
+              "citation_recall": 1.0
+            }
+          }
+        }
+      },
+      "tempdb_image": "pgvector/pgvector:0.8.6-pg16-bookworm",
+      "tempdb_tests_by_class": {
+        "AnswerFeedbackTempDbTest": 3,
+        "TableDualViewRetrievalTempDbTest": 4,
+        "KnowledgeSchemaTest": 1,
+        "RetrievalSchemaTest": 1,
+        "RuleHybridRetrievalTempDbTest": 4,
+        "RuleAgentTaskReliabilityTempDbTest": 19
+      },
+      "tempdb_cleanup_confirmed": true,
+      "tempdb_discovery_classes": 79,
+      "replay_css": {
+        "passed": true,
+        "replayCssBytes": 6685,
+        "replayCssSha256": "49bc675b49d3c7bb1cb178558f02f5c10e57da92531392ee859b2c7044d7127f",
+        "sharedIndexCssBytes": 10592,
+        "sharedIndexCssSha256": "03007656504ede70bd3acfebe4750af3b2e5ee92b9af6fb7a39304dcc6c23dcc"
+      },
+      "online_judge": "PENDING_ONLINE_EVAL",
+      "human_blind_review": "PENDING_ONLINE_EVAL"
+    }
+  }
+}

@@ -33,12 +33,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: 核对开发集与留出集隔离
+        run: python3 knowledge/scripts/validate_cases.py --slices-dir knowledge/src/test/resources/eval/slices --summary target/slice-validation-summary.json
       # 不加 -Dtest：显式传 -Dtest 会让 knowledge/pom.xml 中由 `!test` 激活的默认排除
       # Profile 失效，测试选择完全落到显式 -Dtest 选择器上（并不会自动带上被排除的实库/
       # 在线/人工租约测试）；本步骤要保留默认排除语义，因此不传 -Dtest，也不要传
-      # zhku.rulecheck.evidenceDir。
+      # zhku.rulecheck.evidenceDir。仅透出切片评测报告路径并由后续 Python 门禁负责阈值裁决与脱敏摘要上传。
       - name: ADR-017 默认离线全门禁（无数据库及供应商）
-        run: mvn -B -pl knowledge -am test
+        run: mvn -B -pl knowledge -am -Dzhku.eval.sliceReportOut="$PWD/target/slice-eval-report.json" -Dzhku.eval.enforceThresholds=false test
       - name: 核对所有核心类和21条固定要求均已执行
         if: always()
         run: python3 knowledge/scripts/verify_core_regression.py --reports knowledge/target/surefire-reports --summary target/core-regression-summary.json
@@ -46,13 +48,16 @@ jobs:
       - name: 核对离线层执行量为有效绿色
         if: always()
         run: python3 knowledge/scripts/verify_offline_gate.py --agent-runtime-reports agent-runtime/target/surefire-reports --knowledge-reports knowledge/target/surefire-reports --min-agent-runtime 42 --min-knowledge 1700 --summary target/offline-gate-summary.json
-      - name: 证据绑定与门禁负例（纯标准库）
-        run: |
-          python3 -m unittest discover -s knowledge/scripts/tests -p "test_bind_m2_suite.py" -v
-          python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_core_regression.py" -v
-          python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_offline_gate.py" -v
-          python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_replay_css.py" -v
-          python3 -m unittest discover -s knowledge/scripts/tests -p "test_run_tempdb_suite.py" -v
+      - name: 切片离线评测逐项门禁
+        id: slice_eval
+        if: ${{ !cancelled() }}
+        run: python3 knowledge/scripts/verify_slice_eval_gate.py --report target/slice-eval-report.json --thresholds knowledge/src/test/resources/eval/slices/baseline-thresholds.json --summary target/slice-eval-gate-summary.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.slice_eval.outcome != 'skipped' }}
+        with:
+          name: slice-eval-gate-summary
+          path: target/slice-eval-gate-summary.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,6 +70,18 @@ jobs:
           name: offline-gate-summary
           path: target/offline-gate-summary.json
           if-no-files-found: error
+      - name: 证据绑定与门禁负例（纯标准库）
+        run: |
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_bind_m2_suite.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_core_regression.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_offline_gate.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_replay_css.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_run_tempdb_suite.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_extract_regulation_tables.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_validate_cases.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_offline_llm_judge.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_slice_eval_gate.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_export_weekly_bad_cases.py" -v
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

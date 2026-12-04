@@ -576,6 +576,30 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 new Execution(Mode.ONLINE, 0, 0, false, AnswerSource.NONE, ReplayCoverage.NOT_APPLICABLE));
     }
 
+    /** 已终止且归属当前会话的回答定位元数据，供反馈入口解析服务端权威运行 traceId。 */
+    public record TerminalAnswerTarget(UUID taskId, UUID runId, String traceId) { }
+
+    /** 校验任务归属、终态与运行版本一致，并返回对应运行的服务端权威 traceId。 */
+    public TerminalAnswerTarget terminalAnswerTarget(Owner owner, UUID taskId, UUID expectedRunId) {
+        ensureOpen();
+        Objects.requireNonNull(owner);
+        Objects.requireNonNull(taskId);
+        Objects.requireNonNull(expectedRunId);
+
+        TaskRecord row = stateRepository.findTask(owner, taskId, clock.instant());
+        TaskSnapshot snap = row.snapshot();
+        // 等待澄清也会结束当前运行，但任务还没有可评价的终态回答。
+        if (snap == null || !snap.terminated() || snap.taskStatus() == TaskStatus.WAITING_USER
+                || !snap.runId().equals(expectedRunId)) {
+            throw new Failure(Code.CONFLICT);
+        }
+        String resolvedTrace = row.traceId();
+        if (resolvedTrace == null || resolvedTrace.isBlank()) {
+            throw new IllegalStateException("终态任务缺少运行 traceId");
+        }
+        return new TerminalAnswerTarget(row.taskId(), snap.runId(), resolvedTrace);
+    }
+
     public Accepted lookup(Owner owner, RequestAction action, UUID key) {
         Objects.requireNonNull(key);
         return lookup(owner, action, key.toString());

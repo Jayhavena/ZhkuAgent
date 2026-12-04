@@ -1,6 +1,8 @@
 package com.zhku.knowledge.ruleagent.web;
 
 import com.fasterxml.jackson.databind.*;
+import com.zhku.knowledge.feedback.AnswerFeedbackRating;
+import com.zhku.knowledge.feedback.AnswerFeedbackRepository;
 import com.zhku.knowledge.ruleagent.*;
 import com.zhku.knowledge.rulecheck.*;
 import com.zhku.knowledge.security.*;
@@ -96,8 +98,7 @@ class RuleAgentTaskHttpTest {
         }
         @Bean RuleCheckOriginalEvidenceService locator(){return new RuleCheckOriginalEvidenceService((s,c)->Optional.of(new RuleCheckLocatedEvidence(new RuleCheckEvidenceSnapshot("current",SOURCE,CHUNK,"2025.9.2",HASH,QUOTE,originalCurrent.get()),"合成手册",null,"合成条款",null,null)),"2025.9.2",Set.of());}
     }
-    @Test void actualHttpLifecycleIdentityVersionsOriginalsAndExit()throws Exception{
-        runs.set(0);queue.clear();exchanges.clear();originalCurrent.set(true);
+    private static SpringApplication application() {
         var app=new SpringApplication(App.class);app.setAdditionalProfiles("zhku-rule-check-preview");
         var settings=new HashMap<String,Object>();
         settings.put("server.port","0");settings.put("server.address","127.0.0.1");settings.put("server.servlet.context-path","/api");
@@ -107,8 +108,13 @@ class RuleAgentTaskHttpTest {
         settings.put("zhku.rule-check-preview.enabled","true");settings.put("zhku.rule-agent-http.enabled","true");settings.put("logging.level.root","ERROR");settings.put("spring.main.allow-bean-definition-overriding","true");
         settings.put("spring.config.location","optional:classpath:/http-fixture-no-config.yml");
         app.setDefaultProperties(settings);
+        return app;
+    }
+
+    @Test void actualHttpLifecycleIdentityVersionsOriginalsAndExit()throws Exception{
+        runs.set(0);queue.clear();exchanges.clear();originalCurrent.set(true);
         int port;
-        try(var context=(ServletWebServerApplicationContext)app.run()){
+        try(var context=(ServletWebServerApplicationContext)application().run()){
             port=context.getWebServer().getPort();var a=new User(port);var b=new User(port);var admin=new User(port);var anonymous=new User(port);
             assertThat(anonymous.get("/tasks/capabilities").statusCode()).isEqualTo(401);
             a.login("student-a");b.login("student-b");admin.login("maintainer");
@@ -131,6 +137,12 @@ class RuleAgentTaskHttpTest {
             assertThat(JSON.readTree(a.get("/tasks/"+task).body()).path("terminated").asBoolean()).isFalse();
             assertThat(runs.get()).isZero();queue.remove().run();assertThat(runs.get()).isEqualTo(1);
             var waiting=JSON.readTree(a.get("/tasks/"+task).body());assertThat(waiting.path("taskStatus").asText()).isEqualTo("WAITING_USER");
+            assertThat(waiting.path("terminated").asBoolean()).isTrue();
+            var pendingFeedback = a.post("/tasks/" + task + "/feedback",
+                    Map.of("runId", waiting.path("runId").asText(),
+                            "rating", "INACCURATE", "reason", "OTHER"), true);
+            assertThat(pendingFeedback.statusCode()).isEqualTo(409);
+            assertThat(JSON.readTree(pendingFeedback.body()).path("code").asText()).isEqualTo("TASK_CONFLICT");
             var message=new HashMap<String,Object>();message.put("message","PUBLIC");message.put("continuationToken",waiting.path("continuationToken").asText());message.put("expectedVersion",1);message.put("clientRequestId",UUID.randomUUID());
             assertThat(a.post("/tasks/"+task+"/messages",message,true).statusCode()).isEqualTo(409);
             message.put("expectedVersion",1.5);assertThat(a.post("/tasks/"+task+"/messages",message,true).statusCode()).isEqualTo(400);
@@ -171,6 +183,92 @@ class RuleAgentTaskHttpTest {
         try(var socket=new java.net.Socket()){assertThatThrownBy(()->socket.connect(new InetSocketAddress("127.0.0.1",port),500)).isInstanceOf(java.io.IOException.class);}
         String directory=System.getProperty("zhku.rulecheck.evidenceDir","");if(!directory.isBlank())JSON.writerWithDefaultPrettyPrinter().writeValue(java.nio.file.Path.of(directory,"http-exchanges.json").toFile(),Map.of("schemaVersion",3,"executionMode","TEST_SIMULATION_NO_PROVIDER","sourceSha",System.getProperty("zhku.sourceSha","5ee26d897d21b9639eae6852d1fbfd14f0e3afd4"),"providerCalls",0,"databaseCalls",0,"resourcesExited",true,"exchanges",exchanges));
     }
+    @Test void answerFeedbackRequiresOwnedTerminalRunAndDeduplicatesByRun() throws Exception {
+        queue.clear();
+        originalCurrent.set(true);
+        try (var context = (ServletWebServerApplicationContext) application().run()) {
+            int port = context.getWebServer().getPort();
+            var owner = new User(port);
+            var other = new User(port);
+            var maintainer = new User(port);
+            owner.login("student-a");
+            other.login("student-b");
+            maintainer.login("maintainer");
+
+            var created = owner.post("/tasks", Map.of("question", "合成条款", "clientRequestId", UUID.randomUUID()), true);
+            assertThat(created.statusCode()).isEqualTo(202);
+            String runTrace = created.headers().firstValue("X-Trace-Id").orElseThrow();
+            var task = JSON.readTree(created.body());
+            String taskId = task.get("taskId").asText();
+            String runId = task.get("runId").asText();
+            String path = "/tasks/" + taskId + "/feedback";
+            var payload = Map.of("runId", runId, "rating", "HELPFUL");
+
+            assertThat(owner.post(path, payload, false).statusCode()).isEqualTo(403);
+            assertThat(maintainer.post(path, payload, true).statusCode()).isEqualTo(403);
+            assertThat(other.post(path, payload, true).statusCode()).isEqualTo(404);
+            var active = owner.post(path, payload, true);
+            assertThat(active.statusCode()).isEqualTo(409);
+            assertThat(JSON.readTree(active.body()).get("code").asText()).isEqualTo("TASK_CONFLICT");
+            queue.remove().run();
+
+            assertThat(owner.post(path, Map.of("rating", "HELPFUL"), true).statusCode()).isEqualTo(400);
+            assertThat(owner.post(path, Map.of("runId", runId, "traceId", "spoofed-trace", "rating", "HELPFUL"), true)
+                    .statusCode()).isEqualTo(400);
+            assertThat(owner.post(path, Map.of("runId", runId, "rating", "HELPFUL", "comment", "合成文本"), true)
+                    .statusCode()).isEqualTo(400);
+            assertThat(owner.post(path, Map.of("runId", runId, "rating", "INACCURATE"), true).statusCode()).isEqualTo(400);
+            assertThat(owner.post(path, Map.of("rating", "HELPFUL", "runId", UUID.randomUUID()), true)
+                    .statusCode()).isEqualTo(409);
+
+            var createdFeedback = owner.post(path, payload, true);
+            assertThat(createdFeedback.statusCode()).isEqualTo(201);
+            assertThat(createdFeedback.headers().firstValue("Cache-Control")).hasValue("no-store");
+            assertThat(createdFeedback.headers().firstValue("X-Trace-Id")).isPresent();
+            var createdJson = JSON.readTree(createdFeedback.body());
+            assertThat(createdJson.get("traceId").asText()).isEqualTo(runTrace);
+            assertThat(createdJson.get("rating").asText()).isEqualTo("HELPFUL");
+            assertThat(createdJson.get("reason").isNull()).isTrue();
+            assertThat(createdJson.get("duplicate").asBoolean()).isFalse();
+
+            // 模拟刷新页面后 GET 快照带回不同 HTTP X-Trace-Id，再次提交仍按服务端 runId 幂等保留首次 HELPFUL。
+            var reloadedGet = owner.get("/tasks/" + taskId);
+            assertThat(reloadedGet.statusCode()).isEqualTo(200);
+            var duplicate = owner.post(path, Map.of("runId", runId, "rating", "INACCURATE", "reason", "OTHER"), true);
+            assertThat(duplicate.statusCode()).isEqualTo(200);
+            var duplicateJson = JSON.readTree(duplicate.body());
+            assertThat(duplicateJson.get("duplicate").asBoolean()).isTrue();
+            assertThat(duplicateJson.get("traceId").asText()).isEqualTo(runTrace);
+            assertThat(duplicateJson.get("rating").asText()).isEqualTo("HELPFUL");
+            assertThat(duplicateJson.get("reason").isNull()).isTrue();
+
+            var secondCreated = owner.post("/tasks", Map.of("question", "合成条款", "clientRequestId", UUID.randomUUID()), true);
+            assertThat(secondCreated.statusCode()).isEqualTo(202);
+            String secondRunTrace = secondCreated.headers().firstValue("X-Trace-Id").orElseThrow();
+            var secondTask = JSON.readTree(secondCreated.body());
+            queue.remove().run();
+            var secondFeedback = owner.post(
+                    "/tasks/" + secondTask.get("taskId").asText() + "/feedback",
+                    Map.of("runId", secondTask.get("runId").asText(), "rating", "INACCURATE", "reason", "OTHER"),
+                    true);
+            assertThat(secondFeedback.statusCode()).isEqualTo(201);
+            assertThat(JSON.readTree(secondFeedback.body()).get("traceId").asText()).isEqualTo(secondRunTrace);
+
+            var repository = context.getBean(AnswerFeedbackRepository.class);
+            var events = repository.findByRatingBetween(AnswerFeedbackRating.HELPFUL, Instant.EPOCH, Instant.MAX);
+            assertThat(events).singleElement().satisfies(event -> {
+                assertThat(event.traceId()).isEqualTo(runTrace);
+                assertThat(event.runId().toString()).isEqualTo(runId);
+                assertThat(event.actorHash()).isEqualTo(sha(A.userId().toString()));
+            });
+            assertThat(repository.findByRatingBetween(AnswerFeedbackRating.INACCURATE, Instant.EPOCH, Instant.MAX))
+                    .singleElement().satisfies(event -> {
+                        assertThat(event.traceId()).isEqualTo(secondRunTrace);
+                        assertThat(event.runId().toString()).isEqualTo(secondTask.get("runId").asText());
+                    });
+        }
+    }
+
     static class User{
         final HttpClient client;final int port;JsonNode csrf;
         // 本机Vite代理只协商HTTP/1.1；禁止Java默认h2c Upgrade被WebSocket升级处理挂起。

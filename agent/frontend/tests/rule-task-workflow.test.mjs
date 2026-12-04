@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {createControlledSession} from '../src/state/controlled-session.js'
 import {createRuleTaskWorkflow} from '../src/state/rule-task-workflow.js'
-import {createRuleTaskClient,validateAccepted} from '../src/api/rule-task.js'
+import { createRuleTaskClient, validateAccepted, validateAnswerFeedbackReceipt } from '../src/api/rule-task.js'
 const data=JSON.parse(await readFile(new URL('../../../knowledge/src/test/resources/ruleagent/contract-v3-fixtures.json',import.meta.url),'utf8'))
 const sample=name=>structuredClone(data.snapshots.find(x=>x.name===name).value)
 const ID='22222222-2222-4222-8222-222222222222'
@@ -185,5 +185,124 @@ test('same-task original selection uses the latest evidence even if an earlier r
   assert.equal(flow.state.originalToken, second.originalToken)
   assert.deepEqual(flow.state.original, latest)
   assert.equal(flow.state.originalBusy, false)
+  flow.dispose()
+})
+
+test('feedback transport requires runId without client traceId and aligns stored duplicate receipt', async () => {
+  const session = createControlledSession()
+  session.csrf = { headerName: 'X-CSRF-TOKEN', token: 'test' }
+  const receipt = { accepted: true, duplicate: false, traceId: 'trace-abcdefgh', rating: 'HELPFUL', reason: null }
+  assert.equal(validateAnswerFeedbackReceipt(receipt), receipt)
+  let reply = receipt
+  const seen = []
+  const client = createRuleTaskClient({
+    session,
+    fetchImpl: async (url, options) => {
+      seen.push([url, options])
+      return { ok: true, status: 201, json: async () => reply }
+    }
+  })
+  assert.deepEqual(await client.feedback(ID, { runId: ID, rating: 'HELPFUL' }), receipt)
+  assert.match(seen[0][0], new RegExp(`/tasks/${ID}/feedback$`))
+  assert.deepEqual(JSON.parse(seen[0][1].body), { runId: ID, rating: 'HELPFUL' })
+  await assert.rejects(() => client.feedback(ID, { rating: 'HELPFUL' }), error => error.code === 'INVALID_TASK_REQUEST')
+  await assert.rejects(() => client.feedback(ID, { runId: ID, traceId: 'trace-abcdefgh', rating: 'HELPFUL' }), error => error.code === 'INVALID_TASK_REQUEST')
+  await assert.rejects(() => client.feedback(ID, { runId: ID, rating: 'INACCURATE' }), error => error.code === 'INVALID_TASK_REQUEST')
+  await assert.rejects(() => client.feedback(ID, { runId: ID, rating: 'HELPFUL', reason: 'OTHER' }), error => error.code === 'INVALID_TASK_REQUEST')
+  for (const bad of [
+    { ...receipt, accepted: 'yes' },
+    { ...receipt, traceId: 'short' },
+    { ...receipt, reason: 'OTHER' },
+    { ...receipt, rating: 'INACCURATE', reason: null },
+    { ...receipt, extra: true }
+  ]) {
+    reply = bad
+    await assert.rejects(() => client.feedback(ID, { runId: ID, rating: 'HELPFUL' }), error => error.code === 'BAD_RESPONSE')
+  }
+})
+
+test('terminal feedback submits runId without client traceId, aligns duplicate stored rating, and clears on reset/identity change', async () => {
+  const sent = []
+  let duplicateStoredReply = false
+  const { flow, session, timers } = setup({
+    feedback: async (task, body) => {
+      sent.push([task, body])
+      if (duplicateStoredReply) {
+        return { accepted: true, duplicate: true, traceId: 'trace-stored-run', rating: 'HELPFUL', reason: null }
+      }
+      return { accepted: true, duplicate: false, traceId: 'trace-stored-run', rating: body.rating, reason: body.reason ?? null }
+    }
+  })
+  await flow.start('问题')
+  await timers.shift()()
+  await flow.submitFeedback('HELPFUL')
+  assert.deepEqual(sent, [[ID, { runId: sample('complete').runId, rating: 'HELPFUL' }]])
+  assert.equal(flow.state.feedbackStatus, 'submitted')
+  assert.equal(flow.state.feedbackRating, 'HELPFUL')
+  await flow.submitFeedback('HELPFUL')
+  assert.equal(sent.length, 1)
+  flow.reset()
+  assert.equal(flow.state.feedbackStatus, 'idle')
+  assert.equal(flow.state.feedbackRating, '')
+  assert.equal(flow.state.feedbackReason, '')
+  assert.equal(flow.state.feedbackError, '')
+
+  duplicateStoredReply = true
+  await flow.start('问题')
+  await timers.shift()()
+  await flow.submitFeedback('INACCURATE', 'OTHER')
+  assert.equal(flow.state.feedbackStatus, 'submitted')
+  // 服务端重复幂等回传首次已保存的 HELPFUL 时，前端显示必须同步收口为已保存评价而非误显报错。
+  assert.equal(flow.state.feedbackRating, 'HELPFUL')
+  assert.equal(flow.state.feedbackReason, '')
+  session.clear('AUTH_EXPIRED')
+  assert.equal(flow.state.feedbackStatus, 'idle')
+  flow.dispose()
+})
+
+test('a completed clarification turn cannot be rated before the final answer', async () => {
+  const sent = []
+  const { flow, timers } = setup({
+    snapshot: async () => sample('partial-and-clarification'),
+    feedback: async (...args) => sent.push(args)
+  })
+  await flow.start('问题')
+  await timers.shift()()
+  assert.equal(flow.state.snapshot.terminated, true)
+  assert.equal(flow.state.snapshot.taskStatus, 'WAITING_USER')
+  await flow.submitFeedback('INACCURATE', 'OTHER')
+  assert.equal(sent.length, 0)
+  assert.equal(flow.state.feedbackStatus, 'idle')
+  flow.dispose()
+})
+
+test('inaccurate feedback rejects free-form reasons and a failed submit stays retryable', async () => {
+  let fail = true
+  const sent = []
+  const { flow, timers } = setup({
+    feedback: async (task, body) => {
+      sent.push(body)
+      if (fail) {
+        fail = false
+        throw { status: 503 }
+      }
+      return { accepted: true, duplicate: false, traceId: 'trace-abcdefgh', rating: body.rating, reason: body.reason }
+    }
+  })
+  await flow.start('问题')
+  await timers.shift()()
+  await flow.submitFeedback('INACCURATE')
+  await flow.submitFeedback('INACCURATE', 'FREE_TEXT')
+  assert.equal(sent.length, 0)
+  assert.match(flow.state.feedbackError, /有效的反馈选项/)
+  await flow.submitFeedback('INACCURATE', 'TABLE_NUMBER_ERROR')
+  assert.equal(flow.state.feedbackStatus, 'error')
+  assert.equal(flow.state.feedbackError, '反馈暂未提交，请稍后重试。')
+  await flow.submitFeedback('INACCURATE', 'TABLE_NUMBER_ERROR')
+  assert.equal(flow.state.feedbackStatus, 'submitted')
+  assert.equal(flow.state.feedbackRating, 'INACCURATE')
+  assert.equal(flow.state.feedbackReason, 'TABLE_NUMBER_ERROR')
+  assert.equal(sent.length, 2)
+  assert.deepEqual(sent[1], { runId: sample('complete').runId, rating: 'INACCURATE', reason: 'TABLE_NUMBER_ERROR' })
   flow.dispose()
 })

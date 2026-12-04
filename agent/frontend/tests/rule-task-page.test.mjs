@@ -124,6 +124,42 @@ test('zero-evidence results omit empty evidence folds while keeping no-claim and
   }
 })
 
+test('terminal answers expose enum-only feedback without free-text inputs', async () => {
+  const snapshot = data.snapshots.find(row => row.name === 'complete').value
+  const html = await render(snapshot, { role: 'USER' })
+  assert.match(html, /data-testid="answer-feedback"/)
+  assert.match(html, /data-testid="feedback-helpful"[^>]*>[\s\S]*?lucide-thumbs-up[\s\S]*?<\/svg>[\s\S]*?有帮助/)
+  assert.match(html, /data-testid="feedback-inaccurate"[^>]*>[\s\S]*?lucide-flag[\s\S]*?<\/svg>[\s\S]*?报错/)
+  const section = html.match(/<section[^>]*data-testid="answer-feedback"[^>]*>[\s\S]*?<\/section>/)?.[0]
+  assert.ok(section, '缺少回答反馈区')
+  assert.match(section, /这条查证结果有帮助吗？/)
+  assert.doesNotMatch(section, /<textarea|<input/)
+  assert.doesNotMatch(section, /[↑↗⌄]/)
+  // 原因选择器默认收起；只有用户点“报错”后才展开，SSR 首屏不应出现提交控件。
+  assert.doesNotMatch(section, /data-testid="feedback-reasons"/)
+  assert.doesNotMatch(section, /data-testid="feedback-submit"/)
+})
+
+test('feedback is absent while active, waiting for clarification or withdrawn', async () => {
+  const active = data.snapshots.find(row => row.name === 'cancel-request-is-not-termination').value
+  assert.doesNotMatch(await render(active, { role: 'USER' }), /data-testid="answer-feedback"/)
+  const waiting = data.snapshots.find(row => row.name === 'partial-and-clarification').value
+  assert.doesNotMatch(await render(waiting, { role: 'USER' }), /data-testid="answer-feedback"/)
+  const complete = data.snapshots.find(row => row.name === 'complete').value
+  assert.doesNotMatch(await render(complete, { role: 'USER' }, { evidenceUnavailable: true }), /data-testid="answer-feedback"/)
+})
+
+test('submitted feedback collapses to a concise confirmation', async () => {
+  const snapshot = data.snapshots.find(row => row.name === 'complete').value
+  const helpful = await render(snapshot, { role: 'USER' }, { feedbackStatus: 'submitted', feedbackRating: 'HELPFUL' })
+  assert.match(helpful, /data-testid="feedback-submitted"/)
+  assert.match(helpful, /已收到反馈（有帮助）/)
+  assert.doesNotMatch(helpful, /data-testid="feedback-helpful"/)
+  const inaccurate = await render(snapshot, { role: 'USER' }, { feedbackStatus: 'submitted', feedbackRating: 'INACCURATE', feedbackReason: 'OTHER' })
+  assert.match(inaccurate, /已收到反馈（已报错）/)
+  assert.doesNotMatch(inaccurate, /data-testid="feedback-inaccurate"/)
+})
+
 test('header exposes new-question only in conversation and keeps the identity panel closed by default', async () => {
   const home = await render(null, { role: 'USER' }, { question: '' })
   assert.doesNotMatch(home, />新提问</)
