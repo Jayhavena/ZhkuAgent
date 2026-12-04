@@ -165,7 +165,13 @@ public interface RuleAgentTaskStateRepository {
             Long latencyMs,
             String tokenUsageJson,
             String detailJson,
-            Instant createdAt) {
+            Instant createdAt,
+            Long ttftMs) {
+        public AuditEvent(UUID id, UUID taskId, String traceId, String eventType, String fromStatus,
+                          String toStatus, Long latencyMs, String tokenUsageJson, String detailJson, Instant createdAt) {
+            this(id, taskId, traceId, eventType, fromStatus, toStatus, latencyMs, tokenUsageJson, detailJson, createdAt,
+                    null);
+        }
     }
 
     CreateOutcome createTask(
@@ -306,4 +312,19 @@ public interface RuleAgentTaskStateRepository {
             String traceId);
 
     List<AuditEvent> listAuditEvents(UUID taskId);
+
+    default List<AuditEvent> listAuditEventsByTraceId(String traceId) {
+        throw new UnsupportedOperationException("当前任务仓储未提供按 trace_id 查询审计");
+    }
+
+    // TTFT 沿既有完成审计载荷传入，只在当前运行 CAS 写回成功后提取。
+    static Long ttftFromAuditDetail(String detailJson) {
+        try {
+            var ttft = RuleAgentJson.readTreeStrict(detailJson).path("ttft_ms");
+            return ttft.isIntegralNumber() && ttft.canConvertToLong() && ttft.longValue() >= 0
+                    ? ttft.longValue() : null;
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
 }

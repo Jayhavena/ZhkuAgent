@@ -2,6 +2,9 @@ package com.zhku.knowledge.web.streaming;
 
 import com.zhku.knowledge.conversation.ConversationStore;
 import com.zhku.knowledge.web.LocalPreviewConversationFacade;
+import com.zhku.knowledge.web.ZhkuLocalPreviewConfiguration;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -11,6 +14,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.time.Clock;
+import javax.sql.DataSource;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -77,16 +81,25 @@ public class ZhkuLocalPreviewStreamingConfiguration {
     SseConversationStreamer zhkuLocalPreviewConversationStreamer(
             ConversationStreamProcessor zhkuLocalPreviewConversationStreamProcessor,
             ExecutorService zhkuLocalPreviewStreamingExecutor,
+            @Qualifier("controlledDataSource") ObjectProvider<DataSource> controlledDataSource,
+            ObjectProvider<ZhkuLocalPreviewConfiguration.LocalPreviewDatabase> localPreviewDatabase,
+            ObjectProvider<DataSource> dataSources,
             @Value("${zhku.streaming.timeout-millis:30000}") long timeoutMillis,
             @Value("${zhku.streaming.heartbeat-interval-millis:10000}") long heartbeatIntervalMillis,
             @Value("${zhku.streaming.send-timeout-millis:5000}") long sendTimeoutMillis
     ) {
+        // 受控入口优先用已校准的池；本机预览不暴露 DataSource bean，通过 LocalPreviewDatabase 显式接线。
+        DataSource source = controlledDataSource.getIfAvailable(() -> {
+            var previewDb = localPreviewDatabase.getIfAvailable();
+            return previewDb != null ? previewDb.source() : dataSources.getIfUnique();
+        });
         return new SseConversationStreamer(
                 zhkuLocalPreviewConversationStreamProcessor,
                 zhkuLocalPreviewStreamingExecutor,
                 timeoutMillis,
                 heartbeatIntervalMillis,
-                sendTimeoutMillis
+                sendTimeoutMillis,
+                source == null ? null : new JdbcSseStreamAuditRepository(source)
         );
     }
 

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.agent.agent.runtime.AgentStopReason;
+import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
 import com.zhku.knowledge.retrieval.structured.AcademicLexicalTokenizer;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.CandidateScore;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.RetrievalTelemetry;
@@ -62,6 +63,9 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
@@ -78,7 +82,6 @@ import java.util.concurrent.TimeoutException;
 public final class HybridOnlineRuleAgentPipeline {
 
     private static final long MIN_SUPPLEMENTARY_REMAINING_MS = 15_000L;
-    private static final int MIN_SUPPLEMENTARY_CALL_BUDGET = 3;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String BASELINE_SYSTEM_PROMPT = """
             你是仲恺农业工程学院本科教务与学生管理规章查证助手。你只能依据本轮提供的权威检索原文片段（P1..Pn）严格作答，绝不允许凭记忆补充任何数字、条款号、办理部门或未在原文出现的前提条件。
@@ -360,7 +363,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 retrievalResult = new RuleRetrievalResult(passages, conflicts,
                         retrievalResult.vectorAvailable(), retrievalResult.lexicalAvailable(),
                         true, retrievalResult.rerankDegraded(), retrievalResult.rerankFallbackReason(),
-                        retrievalResult.vectorFallbackReason());
+                        retrievalResult.vectorFallbackReason(), retrievalResult.lexicalFallbackReason());
             }
             if (trace != null) {
                 trace.effectiveRetrieval(retrievalResult);
@@ -466,6 +469,10 @@ public final class HybridOnlineRuleAgentPipeline {
                         trace.submitted(chatRequest);
                     }
                     chatResponse = chatClient.complete(chatRequest);
+                    // 当前生成端口返回完整响应，TTFT 取首次响应抵达管线的时间，包含客户端重试。
+                    if (turn.ttftMs == null) {
+                        turn.ttftMs = toElapsedMs(System.nanoTime() - chatStartedNs);
+                    }
                     providerResponseReceived = true;
                     attemptUsage = chatResponse.usage() == null ? TokenUsage.ZERO : chatResponse.usage();
                     attemptModel = safeNonBlank(chatResponse.model(), chatClient.model());
@@ -1335,9 +1342,10 @@ public final class HybridOnlineRuleAgentPipeline {
         List<List<RulePassage>> batches = new ArrayList<>();
         List<VersionConflict> batchConflicts = new ArrayList<>();
         long mergeConflictMs = 0L;
-        for (SubquestionSpec spec : uncovered.stream().limit(config.maxSupplementaryQueries()).toList()) {
+        int maxQueries = Math.min(config.maxSupplementaryQueries(), uncovered.size());
+        boolean rejected = false;
+        while (queries.size() < maxQueries && !rejected) {
             RuleAgentRunDeadline.checkActive();
-            // 一次补检索可能消耗向量和重排两次调用，优先为生成阶段预留一次调用。
             long outerRemainingMs = RuleAgentRunDeadline.remainingMillis();
             if (outerRemainingMs <= MIN_SUPPLEMENTARY_REMAINING_MS) {
                 audit.put("supplementary_skipped_reason", "INSUFFICIENT_DEADLINE_BUDGET");
@@ -1346,34 +1354,60 @@ public final class HybridOnlineRuleAgentPipeline {
             long subWindowMs = Math.min(MIN_SUPPLEMENTARY_REMAINING_MS,
                     outerRemainingMs - MIN_SUPPLEMENTARY_REMAINING_MS);
             var budget = callBudget.snapshot();
-            if (budget.bounded() && budget.remaining() < MIN_SUPPLEMENTARY_CALL_BUDGET) {
+            // 仅并发派发有足够额度完成两次外调的子问。额度紧张时按原序逐批重算，避免后序子问抢占前序预算。
+            int waveSize = maxQueries - queries.size();
+            if (budget.bounded()) {
+                waveSize = Math.min(waveSize, Math.max(0, budget.remaining() - 1) / 2);
+            }
+            if (waveSize == 0) {
                 audit.put("supplementary_skipped_reason", "INSUFFICIENT_CALL_BUDGET");
                 break;
             }
-            String query = SubquestionRetrievalPlanner.buildSupplementaryQuery(spec, subquestions, conditions, reRetrieved);
-            var focusedRequest = new RuleRetrievalRequest(query, request.cohort(), request.docFamilyId(), request.candidateLimit(),
-                    request.topK(), request.traceId(), request.deferRerankedConflicts());
-            queries.add(query);
-            audit.put("supplementary_retrieval_triggered", true);
-            audit.put("supplementary_queries_count", queries.size());
-            audit.put("supplementary_queries", List.copyOf(queries));
-
-            long started = System.nanoTime();
-            try {
-                TimedRetrievalResult timed;
-                // 子窗口只约束补检索，退出作用域后生成可使用预留的时间和调用额度。
-                try (var ignoredBudget = callBudget.enterSupplementaryScope(1, 2);
-                     var ignoredTime = RuleAgentRunDeadline.capWindow(Duration.ofMillis(subWindowMs))) {
-                    timed = retriever.retrieveWithTelemetry(focusedRequest);
+            List<RuleRetrievalRequest> focusedRequests = new ArrayList<>(waveSize);
+            for (SubquestionSpec spec : uncovered.subList(queries.size(), queries.size() + waveSize)) {
+                String query = SubquestionRetrievalPlanner.buildSupplementaryQuery(
+                        spec, subquestions, conditions, reRetrieved);
+                focusedRequests.add(new RuleRetrievalRequest(query, request.cohort(), request.docFamilyId(),
+                        request.candidateLimit(), request.topK(), request.traceId(), request.deferRerankedConflicts()));
+                queries.add(query);
+            }
+            List<SupplementaryOutcome> outcomes = retrieveSupplementaryBatch(focusedRequests, subWindowMs);
+            boolean stopBusinessMerge = false;
+            for (int i = 0; i < outcomes.size(); i++) {
+                var outcome = outcomes.get(i);
+                if (outcome.failure() != null) {
+                    turn.recordSupplementaryFailure(outcome.failure(), outcome.elapsedMs());
+                    audit.put("supplementary_degraded", true);
+                    batches.add(List.of());
+                    rejected = true;
+                    // 严格对齐串行“遇错即停”语义：后续同批结果的审计保留，但不得再改写业务证据或冲突状态。
+                    stopBusinessMerge = true;
+                    continue;
                 }
-                turn.recordSupplementaryRetrieval(queries.size(), timed);
+
+                var timed = outcome.timed();
+                turn.recordSupplementaryRetrieval(batches.size() + 1, timed);
                 RuleRetrievalResult result = timed.result();
+                if (result.fullyDegraded() || result.rerankDegraded() || !result.vectorAvailable()
+                        || !result.lexicalAvailable() || result.vectorFallbackReason() != null
+                        || result.lexicalFallbackReason() != null) {
+                    audit.put("supplementary_degraded", true);
+                }
+                boolean itemRejected = TurnTelemetry.retrievalRejected(result, "CALL_BUDGET_EXHAUSTED")
+                        || TurnTelemetry.retrievalRejected(result, "TIMEOUT");
+                if (stopBusinessMerge) {
+                    batches.add(List.of());
+                    rejected |= itemRejected;
+                    continue;
+                }
+
                 List<RulePassage> candidates = result.fullyDegraded() ? List.of() : result.passages();
                 if (result.rerankApplied()) {
                     candidates = candidates.stream().filter(p -> p.rerankScore() != null
                             && p.rerankScore() >= config.minPassageRerankScore()).toList();
                 }
                 batches.add(candidates);
+                var focusedRequest = focusedRequests.get(i);
                 if (!candidates.isEmpty()) {
                     if (result.rerankApplied() && focusedRequest.deferRerankedConflicts()) {
                         long conflictStarted = System.nanoTime();
@@ -1383,22 +1417,16 @@ public final class HybridOnlineRuleAgentPipeline {
                         batchConflicts.addAll(result.versionConflicts());
                     }
                 }
-                if (result.fullyDegraded() || result.rerankDegraded() || !result.vectorAvailable()
-                        || !result.lexicalAvailable() || result.vectorFallbackReason() != null) {
-                    audit.put("supplementary_degraded", true);
+                if (itemRejected) {
+                    rejected = true;
+                    stopBusinessMerge = true;
                 }
-                if (TurnTelemetry.retrievalRejected(result, "CALL_BUDGET_EXHAUSTED")
-                        || TurnTelemetry.retrievalRejected(result, "TIMEOUT")) {
-                    break;
-                }
-            } catch (CancellationException stopped) {
-                throw stopped;
-            } catch (RuntimeException failure) {
-                // 可选检索失败时沿用主证据。若整轮确已停止，后续主动检查仍会终止发布。
-                turn.recordSupplementaryFailure(failure, toElapsedMs(System.nanoTime() - started));
-                audit.put("supplementary_degraded", true);
-                break;
             }
+        }
+        if (!queries.isEmpty()) {
+            audit.put("supplementary_retrieval_triggered", true);
+            audit.put("supplementary_queries_count", queries.size());
+            audit.put("supplementary_queries", List.copyOf(queries));
         }
         RuleAgentRunDeadline.checkActive();
         boolean hasCandidates = batches.stream().anyMatch(batch -> !batch.isEmpty());
@@ -1424,8 +1452,66 @@ public final class HybridOnlineRuleAgentPipeline {
         }
         return new RuleRetrievalResult(merged, conflicts, primary.vectorAvailable(), primary.lexicalAvailable(),
                 primary.rerankApplied(), primary.rerankDegraded(), primary.rerankFallbackReason(),
-                primary.vectorFallbackReason());
+                primary.vectorFallbackReason(), primary.lexicalFallbackReason());
     }
+
+    private List<SupplementaryOutcome> retrieveSupplementaryBatch(
+            List<RuleRetrievalRequest> requests, long subWindowMs) {
+        long started = System.nanoTime();
+        long deadline = started + TimeUnit.MILLISECONDS.toNanos(subWindowMs);
+        List<FutureTask<SupplementaryOutcome>> tasks = new ArrayList<>(requests.size());
+        // 一批共享子截止点；每个子问独享两次外调上限，并把该子额度传至其分路线程。
+        try (var ignoredTime = RuleAgentRunDeadline.capWindow(Duration.ofMillis(subWindowMs))) {
+            for (RuleRetrievalRequest request : requests) {
+                try (var ignoredBudget = callBudget.enterSupplementaryScope(1, 2)) {
+                    var task = new FutureTask<>(RuleAgentExecutionContext.capture().wrap(() -> {
+                        long queryStarted = System.nanoTime();
+                        try {
+                            var timed = retriever.retrieveWithTelemetry(request);
+                            RuleAgentRunDeadline.limit(Duration.ofMillis(subWindowMs));
+                            return new SupplementaryOutcome(timed, null, 0L);
+                        } catch (CancellationException stopped) {
+                            throw stopped;
+                        } catch (RuntimeException failure) {
+                            return new SupplementaryOutcome(null, failure,
+                                    toElapsedMs(System.nanoTime() - queryStarted));
+                        }
+                    }));
+                    tasks.add(task);
+                    Thread.ofVirtual().name("zhku-rule-supplement").start(task);
+                }
+            }
+            List<SupplementaryOutcome> outcomes = new ArrayList<>(tasks.size());
+            // 按原始子问位置收集，包括失败占位；快返回的后序结果不能抢占合并配额。
+            for (var task : tasks) {
+                try {
+                    outcomes.add(task.get(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS));
+                } catch (TimeoutException timeout) {
+                    RuleAgentRunDeadline.checkActive();
+                    task.cancel(true);
+                    outcomes.add(new SupplementaryOutcome(null, timeout, subWindowMs));
+                }
+            }
+            return outcomes;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            RuleAgentRunDeadline.checkActive();
+            throw new CancellationException("补充检索已中断");
+        } catch (ExecutionException failure) {
+            RuleAgentRunDeadline.checkActive();
+            if (failure.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (failure.getCause() instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("补充检索任务失败", failure.getCause());
+        } finally {
+            tasks.forEach(task -> task.cancel(true));
+        }
+    }
+
+    private record SupplementaryOutcome(TimedRetrievalResult timed, Throwable failure, long elapsedMs) {}
 
     private static List<VersionConflict> mergeSupplementaryConflicts(
             List<VersionConflict> detected, List<VersionConflict> batchConflicts, List<RulePassage> merged) {
@@ -1573,6 +1659,9 @@ public final class HybridOnlineRuleAgentPipeline {
                     ((Number) primaryAndMerge).longValue() + turn.supplementaryConflictMs);
         }
         detail.put("llm_ms", turn.llmMs);
+        if (turn.ttftMs != null) {
+            detail.put("ttft_ms", turn.ttftMs);
+        }
         detail.put("verify_ms", turn.verifyMs);
         detail.put("stage_durations_ms", Map.of(
                 "slot_analyze", turn.slotAnalyzeMs,
@@ -1738,6 +1827,7 @@ public final class HybridOnlineRuleAgentPipeline {
         long rerankMs;
         long supplementaryConflictMs;
         long llmMs;
+        Long ttftMs;
         long verifyMs;
         int contextChars;
         boolean budgetRejected;
@@ -1774,18 +1864,23 @@ public final class HybridOnlineRuleAgentPipeline {
                 boolean embeddingBudgetRejected = "CALL_BUDGET_EXHAUSTED".equals(result.vectorFallbackReason());
                 budgetRejected = rerankBudgetRejected || embeddingBudgetRejected;
                 boolean embeddingTimedOut = "TIMEOUT".equals(result.vectorFallbackReason());
-                timeoutRejected = "TIMEOUT".equals(fallbackReason) || embeddingTimedOut;
-                // 词法候选为空时不会调用重排，向量路的拒绝仍须写入本轮审计。
+                boolean lexicalTimedOut = "TIMEOUT".equals(result.lexicalFallbackReason());
+                timeoutRejected = "TIMEOUT".equals(fallbackReason) || embeddingTimedOut || lexicalTimedOut;
+                // 词法候选为空时不会调用重排，向量路或词法路的拒绝/超时仍须写入本轮审计。
                 if (embeddingBudgetRejected && !rerankBudgetRejected) {
                     degradationReason = "EMBEDDING_CALL_BUDGET_EXHAUSTED";
                 } else if (fallbackReason != null) {
                     degradationReason = "RERANK_" + fallbackReason;
                 } else if (embeddingTimedOut) {
                     degradationReason = "EMBEDDING_TIMEOUT";
+                } else if (lexicalTimedOut) {
+                    degradationReason = "LEXICAL_TIMEOUT";
                 } else if (result.rerankDegraded()) {
                     degradationReason = "RERANK_DEGRADED";
                 } else if (!result.vectorAvailable()) {
                     degradationReason = "VECTOR_DEGRADED";
+                } else if (!result.lexicalAvailable()) {
+                    degradationReason = "LEXICAL_DEGRADED";
                 }
             }
 
@@ -1863,10 +1958,12 @@ public final class HybridOnlineRuleAgentPipeline {
         }
 
         private static boolean retrievalRejected(RuleRetrievalResult result, String reason) {
-            return reason.equals(result.rerankFallbackReason()) || reason.equals(result.vectorFallbackReason());
+            return reason.equals(result.rerankFallbackReason())
+                    || reason.equals(result.vectorFallbackReason())
+                    || reason.equals(result.lexicalFallbackReason());
         }
 
-        void recordSupplementaryFailure(RuntimeException failure, long elapsedMs) {
+        void recordSupplementaryFailure(Throwable failure, long elapsedMs) {
             retrievalMs += elapsedMs;
             boolean rejected = RuleAgentProviderCallBudget.isExhaustion(failure);
             boolean timedOut = false;
@@ -1874,6 +1971,10 @@ public final class HybridOnlineRuleAgentPipeline {
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                 timedOut |= cause instanceof TimeoutException || cause instanceof java.net.http.HttpTimeoutException
                         || cause instanceof java.net.SocketTimeoutException
+                        || cause instanceof java.sql.SQLTimeoutException
+                        || (cause instanceof java.sql.SQLException sql && "57014".equals(sql.getSQLState()))
+                        || (cause instanceof RetrieverUnavailableException
+                        && cause.getMessage() != null && cause.getMessage().contains("超时"))
                         || cause instanceof RuleAgentRunDeadline.SubBudgetExceededException;
                 interrupted |= cause instanceof InterruptedException;
             }

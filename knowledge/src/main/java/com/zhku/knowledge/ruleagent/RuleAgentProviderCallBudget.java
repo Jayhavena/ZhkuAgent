@@ -8,7 +8,7 @@ import org.springframework.core.env.Environment;
 
 /** 在线工厂共享的供应商 HTTP 外发额度。 */
 public final class RuleAgentProviderCallBudget {
-    private final ThreadLocal<SupplementaryScope> supplementaryScope = new ThreadLocal<>();
+    private static final ThreadLocal<SupplementaryScope> SUPPLEMENTARY_SCOPE = new ThreadLocal<>();
     private final int limit;
     private final AtomicInteger remaining;
     private final AtomicInteger consumed = new AtomicInteger();
@@ -50,14 +50,34 @@ public final class RuleAgentProviderCallBudget {
         void close();
     }
 
-    private static final class SupplementaryScope {
+    static final class SupplementaryScope {
+        private final RuleAgentProviderCallBudget budget;
+        private final SupplementaryScope previous;
         private final int minRemainingAfterAcquire;
         private final int maxCalls;
-        private int used;
+        private final AtomicInteger used = new AtomicInteger();
 
-        private SupplementaryScope(int minRemainingAfterAcquire, int maxCalls) {
+        private SupplementaryScope(RuleAgentProviderCallBudget budget, SupplementaryScope previous,
+                                   int minRemainingAfterAcquire, int maxCalls) {
+            this.budget = budget;
+            this.previous = previous;
             this.minRemainingAfterAcquire = minRemainingAfterAcquire;
             this.maxCalls = maxCalls;
+        }
+
+        private boolean reserveCall() {
+            int current;
+            do {
+                current = used.get();
+                if (current >= maxCalls) {
+                    return false;
+                }
+            } while (!used.compareAndSet(current, current + 1));
+            return true;
+        }
+
+        private void releaseCall() {
+            used.updateAndGet(current -> Math.max(0, current - 1));
         }
     }
 
@@ -65,51 +85,69 @@ public final class RuleAgentProviderCallBudget {
         if (minRemainingAfterAcquire < 0 || maxCallsInScope < 0) {
             throw new IllegalArgumentException("补充检索调用预算不能为负数");
         }
-        var previous = supplementaryScope.get();
-        supplementaryScope.set(new SupplementaryScope(minRemainingAfterAcquire, maxCallsInScope));
-        return () -> {
-            if (previous == null) {
-                supplementaryScope.remove();
-            } else {
-                supplementaryScope.set(previous);
-            }
-        };
+        return bindSupplementaryScope(new SupplementaryScope(
+                this, snapshotSupplementaryScope(), minRemainingAfterAcquire, maxCallsInScope));
+    }
+
+    static SupplementaryScope snapshotSupplementaryScope() {
+        return SUPPLEMENTARY_SCOPE.get();
+    }
+
+    static Scope bindSupplementaryScope(SupplementaryScope scope) {
+        var previous = snapshotSupplementaryScope();
+        restoreSupplementaryScope(scope);
+        return () -> restoreSupplementaryScope(previous);
+    }
+
+    private static void restoreSupplementaryScope(SupplementaryScope scope) {
+        if (scope == null) {
+            SUPPLEMENTARY_SCOPE.remove();
+        } else {
+            SUPPLEMENTARY_SCOPE.set(scope);
+        }
+    }
+
+    private SupplementaryScope currentScope() {
+        var scope = snapshotSupplementaryScope();
+        while (scope != null && scope.budget != this) {
+            scope = scope.previous;
+        }
+        return scope;
     }
 
     public void acquire(String operation) {
-        var scope = supplementaryScope.get();
-        // 重试也受单次补检索上限约束，包括全局额度无上限的环境。
-        if (scope != null && scope.used >= scope.maxCalls) {
+        var scope = currentScope();
+        // 先占用子额度，防止并发重试穿透单个补查上限；全局拒绝时归还这次占用。
+        if (scope != null && !scope.reserveCall()) {
             throw new ExhaustedException(operation, limit, snapshot().consumed(), rejected.incrementAndGet());
         }
         if (limit < 0) {
             consumed.incrementAndGet();
-        } else {
-            int floor = scope == null ? 0 : scope.minRemainingAfterAcquire;
-            // 在同一次 CAS 内检查生成预留额度，避免并发扣减使预检查失效。
-            int current;
-            do {
-                current = remaining.get();
-                if (current <= floor) {
-                    throw new ExhaustedException(operation, limit, limit - current, rejected.incrementAndGet());
+            return;
+        }
+        int floor = scope == null ? 0 : scope.minRemainingAfterAcquire;
+        int current;
+        do {
+            current = remaining.get();
+            if (current <= floor) {
+                if (scope != null) {
+                    scope.releaseCall();
                 }
-            } while (!remaining.compareAndSet(current, current - 1));
-        }
-        if (scope != null) {
-            scope.used++;
-        }
+                throw new ExhaustedException(operation, limit, limit - current, rejected.incrementAndGet());
+            }
+        } while (!remaining.compareAndSet(current, current - 1));
     }
 
     void refundUnused() {
-        var scope = supplementaryScope.get();
-        if (scope != null) {
-            scope.used = Math.max(0, scope.used - 1);
-        }
         // 有界额度从剩余量推导已用量，退还也只更新同一个原子值。
         if (limit >= 0) {
             remaining.updateAndGet(left -> left < limit ? left + 1 : left);
         } else {
             consumed.updateAndGet(used -> Math.max(0, used - 1));
+        }
+        var scope = currentScope();
+        if (scope != null) {
+            scope.releaseCall();
         }
     }
 

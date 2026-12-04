@@ -113,7 +113,8 @@ class RuleAgentProviderBudgetAndTailLatencyTest {
                 new ClassPathResource("db/migration/V26__add_rule_agent_observability_columns.sql"),
                 new ClassPathResource("db/migration/V27__persist_rule_agent_cancel_intent.sql"),
                 new ClassPathResource("db/migration/V28__add_rule_agent_orphan_queued_index.sql"),
-                new ClassPathResource("db/migration/V29__add_rule_agent_capacity_lock.sql"))
+                new ClassPathResource("db/migration/V29__add_rule_agent_capacity_lock.sql"),
+                new ClassPathResource("db/migration/V31__add_ttft_ms_and_sse_stream_audit.sql"))
                 .execute(hikari);
         trackingDataSource = new TrackingDataSource(hikari);
         repository = new JdbcRuleAgentTaskStateRepository(trackingDataSource,

@@ -15,7 +15,8 @@ public record RuleRetrievalResult(
         boolean rerankApplied,
         boolean rerankDegraded,
         String rerankFallbackReason,
-        String vectorFallbackReason
+        String vectorFallbackReason,
+        String lexicalFallbackReason
 ) {
 
     public RuleRetrievalResult {
@@ -27,7 +28,15 @@ public record RuleRetrievalResult(
                                boolean vectorAvailable, boolean lexicalAvailable, boolean rerankApplied,
                                boolean rerankDegraded, String rerankFallbackReason) {
         this(passages, versionConflicts, vectorAvailable, lexicalAvailable, rerankApplied,
-                rerankDegraded, rerankFallbackReason, null);
+                rerankDegraded, rerankFallbackReason, null, null);
+    }
+
+    public RuleRetrievalResult(List<RulePassage> passages, List<VersionConflict> versionConflicts,
+                               boolean vectorAvailable, boolean lexicalAvailable, boolean rerankApplied,
+                               boolean rerankDegraded, String rerankFallbackReason,
+                               String vectorFallbackReason) {
+        this(passages, versionConflicts, vectorAvailable, lexicalAvailable, rerankApplied,
+                rerankDegraded, rerankFallbackReason, vectorFallbackReason, null);
     }
 
     public boolean hasVersionConflict() {

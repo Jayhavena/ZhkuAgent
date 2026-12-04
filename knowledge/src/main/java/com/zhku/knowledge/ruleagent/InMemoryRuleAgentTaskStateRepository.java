@@ -213,8 +213,10 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
                         audit.toStatus(), audit.latencyMs(), audit.tokenUsageJson(),
                         serializeMap(audit.detail()), now);
             }
-            appendAudit(taskId, resolvedTrace, "TASK_" + targetStatus.name(), DbTaskStatus.RUNNING.name(),
-                    targetStatus.name(), safeLatency, tokenUsageJson, detailJson == null ? "{}" : detailJson, now);
+            auditEvents.add(new AuditEvent(UUID.randomUUID(), taskId, resolvedTrace,
+                    "TASK_" + targetStatus.name(), DbTaskStatus.RUNNING.name(), targetStatus.name(),
+                    safeLatency, tokenUsageJson, detailJson == null ? "{}" : detailJson, now,
+                    RuleAgentTaskStateRepository.ttftFromAuditDetail(detailJson)));
             return true;
         }
     }
@@ -564,6 +566,14 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
     public List<AuditEvent> listAuditEvents(UUID taskId) {
         synchronized (monitor) {
             return auditEvents.stream().filter(e -> e.taskId().equals(taskId)).toList();
+        }
+    }
+
+    @Override
+    public List<AuditEvent> listAuditEventsByTraceId(String traceId) {
+        Objects.requireNonNull(traceId);
+        synchronized (monitor) {
+            return auditEvents.stream().filter(e -> traceId.equals(e.traceId())).toList();
         }
     }
 

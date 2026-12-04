@@ -259,6 +259,6 @@ public class ZhkuLocalPreviewConfiguration {
         ));
     }
 
-    // 本机预览的直接源不注册为DataSource，避免影响宿主的自动装配。
-    record LocalPreviewDatabase(DataSource source) {}
+    // 本机预览的直接源不注册为DataSource，避免影响宿主的自动装配；公开给流式配置接入 SSE 审计。
+    public record LocalPreviewDatabase(DataSource source) {}
 }

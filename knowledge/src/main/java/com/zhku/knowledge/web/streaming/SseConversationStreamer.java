@@ -5,18 +5,23 @@ import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.agent.agent.runtime.AgentRunTask;
 import com.zhku.agent.agent.runtime.AgentStopReason;
 import com.zhku.knowledge.conversation.ConversationRunGuard;
+import com.zhku.knowledge.ruleagent.RuleAgentTraceContext;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -24,10 +29,13 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -36,6 +44,7 @@ import java.util.function.Supplier;
 /** Spring MVC SSE 适配器，统一管理作答、心跳和传输的生命周期。 */
 public final class SseConversationStreamer implements AutoCloseable {
 
+    private static final Logger LOG = LoggerFactory.getLogger(SseConversationStreamer.class);
     public static final long DEFAULT_HEARTBEAT_INTERVAL_MILLIS = 10_000L;
     public static final long DEFAULT_SEND_TIMEOUT_MILLIS = 5_000L;
     private static final String ASYNC_DISPATCH_GATE_ATTRIBUTE =
@@ -48,6 +57,9 @@ public final class SseConversationStreamer implements AutoCloseable {
     private final long sendTimeoutMillis;
     private final EventSender eventSender;
     private final Consumer<StreamRunOutcome> runObserver;
+    private final SseStreamAuditRepository auditRepository;
+    private final ThreadPoolExecutor auditExecutor;
+    private final AtomicLong droppedAuditCount = new AtomicLong();
     private final ScheduledThreadPoolExecutor watchdogScheduler;
     private final ConcurrentHashMap<UUID, Set<StreamHandle>> activeStreams = new ConcurrentHashMap<>();
     private final Object lifecycleLock = new Object();
@@ -59,12 +71,25 @@ public final class SseConversationStreamer implements AutoCloseable {
 
     public SseConversationStreamer(ConversationStreamProcessor processor, Executor executor, long timeoutMillis,
             long heartbeatIntervalMillis, long sendTimeoutMillis) {
-        this(processor, executor, timeoutMillis, heartbeatIntervalMillis, sendTimeoutMillis, SseEmitter::send, null);
+        this(processor, executor, timeoutMillis, heartbeatIntervalMillis, sendTimeoutMillis, null);
+    }
+
+    public SseConversationStreamer(ConversationStreamProcessor processor, Executor executor, long timeoutMillis,
+            long heartbeatIntervalMillis, long sendTimeoutMillis, SseStreamAuditRepository auditRepository) {
+        this(processor, executor, timeoutMillis, heartbeatIntervalMillis, sendTimeoutMillis,
+                SseEmitter::send, null, auditRepository);
     }
 
     SseConversationStreamer(ConversationStreamProcessor processor, Executor executor, long timeoutMillis,
             long heartbeatIntervalMillis, long sendTimeoutMillis, EventSender eventSender,
             Consumer<StreamRunOutcome> runObserver) {
+        this(processor, executor, timeoutMillis, heartbeatIntervalMillis, sendTimeoutMillis,
+                eventSender, runObserver, null);
+    }
+
+    SseConversationStreamer(ConversationStreamProcessor processor, Executor executor, long timeoutMillis,
+            long heartbeatIntervalMillis, long sendTimeoutMillis, EventSender eventSender,
+            Consumer<StreamRunOutcome> runObserver, SseStreamAuditRepository auditRepository) {
         this.processor = Objects.requireNonNull(processor, "会话流处理器不能为空");
         this.executor = Objects.requireNonNull(executor, "流式执行器不能为空");
         this.eventSender = Objects.requireNonNull(eventSender, "事件发送器不能为空");
@@ -75,12 +100,33 @@ public final class SseConversationStreamer implements AutoCloseable {
         this.heartbeatIntervalMillis = heartbeatIntervalMillis;
         this.sendTimeoutMillis = sendTimeoutMillis;
         this.runObserver = runObserver;
+        this.auditRepository = auditRepository;
+        if (auditRepository == null) {
+            this.auditExecutor = null;
+        } else {
+            this.auditExecutor = new ThreadPoolExecutor(
+                    4,
+                    4,
+                    30L,
+                    TimeUnit.SECONDS,
+                    new ArrayBlockingQueue<>(64),
+                    Thread.ofPlatform().daemon().name("zhku-sse-audit-", 0).factory(),
+                    new ThreadPoolExecutor.AbortPolicy()
+            );
+            // 保持核心数与并发上限一致，才能让 4 路并发写作满后再进队列；同时允许空闲核心线程按 keepAlive 回收。
+            this.auditExecutor.allowCoreThreadTimeOut(true);
+        }
         watchdogScheduler = new ScheduledThreadPoolExecutor(1,
                 Thread.ofPlatform().daemon().name("zhku-sse-watchdog").factory());
         watchdogScheduler.setRemoveOnCancelPolicy(true);
     }
 
     public SseEmitter stream(UUID sessionId, String message) {
+        return stream(sessionId, message, RuleAgentTraceContext.currentOrGenerate());
+    }
+
+    public SseEmitter stream(UUID sessionId, String message, String traceId) {
+        long started = System.nanoTime();
         StreamHandle handle;
         Runnable task;
         AsyncDispatchGate dispatchGate = currentAsyncDispatchGate();
@@ -91,7 +137,7 @@ public final class SseConversationStreamer implements AutoCloseable {
             // 给应用层超时事件留出发送窗口，Servlet 超时只作为外层兜底。
             SseEmitter emitter = new SseEmitter(saturatingAdd(timeoutMillis, 1_000L));
             handle = new StreamHandle(Objects.requireNonNull(sessionId), AgentRunContext.create(message), emitter,
-                    Thread.currentThread(), dispatchGate);
+                    Thread.currentThread(), dispatchGate, RuleAgentTraceContext.resolveOrGenerate(traceId), started);
             task = AgentRunTask.create(handle.context, () -> runStream(handle, message));
             emitter.onCompletion(() -> transportEnded(handle, AgentStopReason.CLIENT_DISCONNECTED));
             emitter.onTimeout(() -> transportEnded(handle, AgentStopReason.SSE_TIMEOUT));
@@ -131,7 +177,8 @@ public final class SseConversationStreamer implements AutoCloseable {
     private void runStream(StreamHandle handle, String message) {
         AgentRunContext context = handle.context;
         boolean succeeded = false;
-        try (var ignored = ConversationRunGuard.bind(context)) {
+        try (var ignored = ConversationRunGuard.bind(context);
+             var ignoredTrace = RuleAgentTraceContext.bind(handle.traceId)) {
             if (context.start() && handle.awaitDispatch()) {
                 processor.process(handle.sessionId, message,
                         (name, payload) -> writeFrame(handle, name, payload), context);
@@ -315,6 +362,8 @@ public final class SseConversationStreamer implements AutoCloseable {
             if (!sentInTime || handle.transportBroken.get()) {
                 throw new IOException("SSE_SEND_TIMEOUT");
             }
+            // 只有看门狗确认发送成功后才计时，心跳或错误帧不能算作答案首帧。
+            handle.recordFrame(eventName);
             switch (eventName) {
                 case "accepted" -> handle.accepted.set(true);
                 case "heartbeat" -> handle.heartbeatsSent.incrementAndGet();
@@ -380,10 +429,38 @@ public final class SseConversationStreamer implements AutoCloseable {
         }
         handle.context.signalTermination();
         handle.context.publishTermination();
+        persistAudit(handle);
         if (runObserver != null) {
             runObserver.accept(new StreamRunOutcome(handle.sessionId, handle.context.runId(), handle.context.state(),
                     handle.context.stopReason(), handle.cleanupCount.get(), handle.heartbeatsSent.get(),
                     handle.errorEventSent.get()));
+        }
+    }
+
+    private void persistAudit(StreamHandle handle) {
+        if (auditExecutor == null) {
+            return;
+        }
+        FrameTiming timing = handle.frameTiming.get();
+        AgentStopReason stopReason = handle.context.stopReason();
+        String terminalStatus = handle.framesCompleted.get() ? "COMPLETED"
+                : stopReason != AgentStopReason.NONE ? stopReason.name() : handle.context.state().name();
+        var event = new SseStreamAuditRepository.AuditEvent(handle.context.runId(), handle.traceId,
+                handle.sessionId.toString(), timing.ttftMs(), timing.firstEventMs(), handle.elapsedMs(),
+                terminalStatus, Instant.now());
+        // 审计在传输收尾后通过有界队列异步写入，队列饱和或停机拒绝时计入丢弃指标而不阻塞流释放。
+        try {
+            auditExecutor.execute(() -> {
+                try {
+                    auditRepository.append(event);
+                } catch (RuntimeException failure) {
+                    LOG.warn("SSE 审计写入失败: trace_id={}, error={}",
+                            handle.traceId, failure.getClass().getSimpleName());
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            long dropped = droppedAuditCount.incrementAndGet();
+            LOG.warn("SSE 审计队列已满或正在关闭: trace_id={}, dropped={}", handle.traceId, dropped);
         }
     }
 
@@ -469,6 +546,10 @@ public final class SseConversationStreamer implements AutoCloseable {
         return activeStreams.values().stream().mapToInt(Set::size).sum();
     }
 
+    public long droppedAuditCount() {
+        return droppedAuditCount.get();
+    }
+
     @Override
     public void close() {
         synchronized (lifecycleLock) {
@@ -479,6 +560,20 @@ public final class SseConversationStreamer implements AutoCloseable {
             activeStreams.values().forEach(streams -> streams.forEach(handle ->
                     markTransportBrokenAndStop(handle, AgentStopReason.CLIENT_DISCONNECTED, "SSE_TRANSPORT_CLOSED")));
             watchdogScheduler.shutdown();
+            if (auditExecutor != null) {
+                auditExecutor.shutdown();
+            }
+        }
+        // 锁外限时排空审计队列，确保数据源关闭前完成已提交事件落库。
+        if (auditExecutor != null) {
+            try {
+                if (!auditExecutor.awaitTermination(2, TimeUnit.SECONDS)) {
+                    auditExecutor.shutdownNow();
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                auditExecutor.shutdownNow();
+            }
         }
     }
 
@@ -600,10 +695,15 @@ public final class SseConversationStreamer implements AutoCloseable {
         }
     }
 
+    private record FrameTiming(Long firstEventMs, Long ttftMs) {}
+
     private static final class StreamHandle {
         private final UUID sessionId;
         private final AgentRunContext context;
         private final SseEmitter emitter;
+        private final String traceId;
+        private final long started;
+        private final AtomicReference<FrameTiming> frameTiming = new AtomicReference<>(new FrameTiming(null, null));
         private final Thread callerThread;
         private final AsyncDispatchGate dispatchGate;
         private final ReentrantLock sendLock = new ReentrantLock();
@@ -619,12 +719,29 @@ public final class SseConversationStreamer implements AutoCloseable {
         private ScheduledFuture<?> deadline;
 
         private StreamHandle(UUID sessionId, AgentRunContext context, SseEmitter emitter,
-                Thread callerThread, AsyncDispatchGate dispatchGate) {
+                Thread callerThread, AsyncDispatchGate dispatchGate, String traceId, long started) {
+            this.traceId = traceId;
+            this.started = started;
             this.sessionId = sessionId;
             this.context = context;
             this.emitter = emitter;
             this.callerThread = callerThread;
             this.dispatchGate = dispatchGate;
+        }
+
+        private long elapsedMs() {
+            return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        }
+
+        private void recordFrame(String name) {
+            Long elapsed = elapsedMs();
+            boolean content = switch (name) {
+                case "reply", "answer", "content", "token", "delta" -> true;
+                default -> false;
+            };
+            frameTiming.updateAndGet(timing -> new FrameTiming(
+                    timing.firstEventMs() == null ? elapsed : timing.firstEventMs(),
+                    content && timing.ttftMs() == null ? elapsed : timing.ttftMs()));
         }
 
         private boolean requiresDispatchBarrier() {

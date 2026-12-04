@@ -445,7 +445,8 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                         safeLatency,
                         tokenUsageJson,
                         safeDetail,
-                        now);
+                        now,
+                        RuleAgentTaskStateRepository.ttftFromAuditDetail(safeDetail));
                 return Boolean.TRUE;
             }
 
@@ -965,30 +966,35 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
 
     @Override
     public List<AuditEvent> listAuditEvents(UUID taskId) {
-        Objects.requireNonNull(taskId);
+        return listAuditEvents("task_id = ?", Objects.requireNonNull(taskId));
+    }
+
+    @Override
+    public List<AuditEvent> listAuditEventsByTraceId(String traceId) {
+        return listAuditEvents("trace_id = ?", Objects.requireNonNull(traceId));
+    }
+
+    private List<AuditEvent> listAuditEvents(String filter, Object key) {
         return readTx.execute(status -> jdbc.query("""
                 SELECT id, task_id, trace_id, event_type, from_status, to_status,
-                       latency_ms, token_usage_json, detail_json, created_at
+                       latency_ms, token_usage_json, detail_json, created_at, ttft_ms
                 FROM task_audit_events
-                WHERE task_id = ?
+                WHERE %s
                 ORDER BY created_at ASC, seq ASC
-                """,
-                (rs, idx) -> {
-                    long latencyRaw = rs.getLong("latency_ms");
-                    Long latency = rs.wasNull() ? null : latencyRaw;
-                    return new AuditEvent(
-                            rs.getObject("id", UUID.class),
-                            rs.getObject("task_id", UUID.class),
-                            rs.getString("trace_id"),
-                            rs.getString("event_type"),
-                            rs.getString("from_status"),
-                            rs.getString("to_status"),
-                            latency,
-                            rs.getString("token_usage_json"),
-                            rs.getString("detail_json"),
-                            rs.getTimestamp("created_at").toInstant());
-                },
-                taskId));
+                """.formatted(filter),
+                (rs, idx) -> new AuditEvent(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("task_id", UUID.class),
+                        rs.getString("trace_id"),
+                        rs.getString("event_type"),
+                        rs.getString("from_status"),
+                        rs.getString("to_status"),
+                        rs.getObject("latency_ms", Long.class),
+                        rs.getString("token_usage_json"),
+                        rs.getString("detail_json"),
+                        rs.getTimestamp("created_at").toInstant(),
+                        rs.getObject("ttft_ms", Long.class)),
+                key));
     }
 
     private ReapedTask reapSingle(TaskRecord candidate, Instant now) {
@@ -1279,11 +1285,28 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             String tokenUsageJson,
             String detailJson,
             Instant now) {
+        insertAuditEvent(taskId, turnId, runId, traceId, eventType, fromStatus, toStatus, latencyMs,
+                tokenUsageJson, detailJson, now, null);
+    }
+
+    private void insertAuditEvent(
+            UUID taskId,
+            UUID turnId,
+            UUID runId,
+            String traceId,
+            String eventType,
+            String fromStatus,
+            String toStatus,
+            Long latencyMs,
+            String tokenUsageJson,
+            String detailJson,
+            Instant now,
+            Long ttftMs) {
         jdbc.update("""
                 INSERT INTO task_audit_events(
                     id, task_id, turn_id, run_id, trace_id, event_type, from_status, to_status,
-                    latency_ms, token_usage_json, detail_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    latency_ms, token_usage_json, detail_json, created_at, ttft_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, ps -> {
             ps.setObject(1, UUID.randomUUID());
             ps.setObject(2, taskId);
@@ -1317,6 +1340,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             }
             ps.setString(11, detailJson == null ? "{}" : detailJson);
             ps.setTimestamp(12, Timestamp.from(now));
+            ps.setObject(13, ttftMs, Types.BIGINT);
         });
     }
 
