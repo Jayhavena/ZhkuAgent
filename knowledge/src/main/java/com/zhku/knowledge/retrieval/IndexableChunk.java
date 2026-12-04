@@ -20,6 +20,7 @@ import java.util.UUID;
  * @param applicableCohorts 来源适用年级，用于向量输入
  * @param hierarchyPath 切片章节路径
  * @param sectionTitle 缺少完整路径时使用的节标题
+ * @param retrievalText 独立的检索文本，缺省时使用正文
  */
 public record IndexableChunk(
         UUID chunkId,
@@ -31,7 +32,8 @@ public record IndexableChunk(
         String sourceTitle,
         List<String> applicableCohorts,
         String hierarchyPath,
-        String sectionTitle
+        String sectionTitle,
+        String retrievalText
 ) {
 
     public IndexableChunk(UUID chunkId, String content, String contentChecksum, String sourceVersion,
@@ -42,6 +44,17 @@ public record IndexableChunk(
     public IndexableChunk(UUID chunkId, String content, String contentChecksum, String sourceVersion,
                           SourceEligibilitySnapshot source, String targetVisibilityScope) {
         this(chunkId, content, contentChecksum, sourceVersion, source, targetVisibilityScope, null, null, null, null);
+    }
+
+    public IndexableChunk(UUID chunkId, String content, String contentChecksum, String sourceVersion,
+                          SourceEligibilitySnapshot source, String targetVisibilityScope, String sourceTitle,
+                          List<String> applicableCohorts, String hierarchyPath, String sectionTitle) {
+        this(chunkId, content, contentChecksum, sourceVersion, source, targetVisibilityScope, sourceTitle,
+                applicableCohorts, hierarchyPath, sectionTitle, null);
+    }
+
+    public String effectiveRetrievalText() {
+        return retrievalText == null || retrievalText.isBlank() ? content : retrievalText;
     }
 
     public IndexableChunk {

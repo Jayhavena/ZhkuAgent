@@ -633,7 +633,8 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                          + CASE WHEN CAST(? AS VARCHAR) IS NOT NULL AND chunk.lexical_tsv @@ to_tsquery('simple', CAST(? AS VARCHAR)) THEN 6.0 ELSE 0.0 END
                          + CASE WHEN CAST(? AS VARCHAR) IS NOT NULL THEN ts_rank_cd(chunk.lexical_tsv, to_tsquery('simple', CAST(? AS VARCHAR)), 16) * 4.0 ELSE 0.0 END
                          + CASE WHEN CAST(? AS VARCHAR) IS NOT NULL THEN ts_rank_cd(chunk.lexical_tsv, to_tsquery('simple', CAST(? AS VARCHAR)), 16) * 2.0 ELSE 0.0 END
-                         + COALESCE(word_similarity(CAST(? AS VARCHAR), chunk.content), 0.0) * 5.0
+                         + GREATEST(COALESCE(word_similarity(CAST(? AS VARCHAR), chunk.content), 0.0),
+                                    COALESCE(word_similarity(CAST(? AS VARCHAR), chunk.retrieval_text), 0.0)) * 5.0
                        ) AS lexical_score
                 FROM knowledge_chunk chunk
                 JOIN knowledge_source source ON source.id = chunk.source_id
@@ -643,7 +644,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                   AND source.effective_status = 'ACTIVE'
                   AND chunk.effective_status = 'ACTIVE'
                   AND (
-                        chunk.chunk_role = 'CHILD'
+                        chunk.chunk_role IN ('CHILD', 'TABLE')
                         OR NOT EXISTS (SELECT 1 FROM knowledge_chunk child WHERE child.parent_chunk_id = chunk.id)
                       )
                   AND (CAST(? AS VARCHAR) IS NULL OR chunk.doc_family_id = CAST(? AS VARCHAR))
@@ -656,6 +657,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                         (CAST(? AS VARCHAR) IS NOT NULL AND chunk.clause_no = CAST(? AS VARCHAR))
                         OR (CAST(? AS VARCHAR) IS NOT NULL AND chunk.lexical_tsv @@ to_tsquery('simple', CAST(? AS VARCHAR)))
                         OR CAST(? AS VARCHAR) <% chunk.content
+                        OR (chunk.retrieval_text IS NOT NULL AND CAST(? AS VARCHAR) <% chunk.retrieval_text)
                       )
                 ORDER BY lexical_score DESC, chunk.id ASC
                 LIMIT ?
@@ -679,16 +681,18 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                     setNullableVarchar(ps, 7, broadTsQuery);
                     setNullableVarchar(ps, 8, broadTsQuery);
                     ps.setString(9, normalizedQuery);
-                    setNullableVarchar(ps, 10, request.docFamilyId());
+                    ps.setString(10, normalizedQuery);
                     setNullableVarchar(ps, 11, request.docFamilyId());
-                    setNullableVarchar(ps, 12, request.cohort());
+                    setNullableVarchar(ps, 12, request.docFamilyId());
                     setNullableVarchar(ps, 13, request.cohort());
-                    setNullableVarchar(ps, 14, clauseNo);
+                    setNullableVarchar(ps, 14, request.cohort());
                     setNullableVarchar(ps, 15, clauseNo);
-                    setNullableVarchar(ps, 16, broadTsQuery);
+                    setNullableVarchar(ps, 16, clauseNo);
                     setNullableVarchar(ps, 17, broadTsQuery);
-                    ps.setString(18, normalizedQuery);
-                    ps.setInt(19, request.candidateLimit());
+                    setNullableVarchar(ps, 18, broadTsQuery);
+                    ps.setString(19, normalizedQuery);
+                    ps.setString(20, normalizedQuery);
+                    ps.setInt(21, request.candidateLimit());
 
                     List<ScoredMatch> matches = new ArrayList<>();
                     try (ResultSet rs = ps.executeQuery()) {
@@ -850,8 +854,9 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                        COALESCE(parent.hierarchy_path, leaf.hierarchy_path) AS hierarchy_path,
                        COALESCE(parent.source_locator, leaf.source_locator) AS source_locator,
                        COALESCE(parent.page_number, leaf.page_number) AS page_number,
-                       COALESCE(parent.content, leaf.content) AS parent_content,
-                       leaf.content AS leaf_snippet,
+                       COALESCE(parent.generation_content, parent.content,
+                                leaf.generation_content, leaf.content) AS parent_content,
+                       COALESCE(leaf.retrieval_text, leaf.content) AS leaf_snippet,
                        COALESCE(parent.content_checksum, leaf.content_checksum) AS parent_checksum
                 FROM knowledge_chunk leaf
                 LEFT JOIN knowledge_chunk parent ON parent.id = leaf.parent_chunk_id

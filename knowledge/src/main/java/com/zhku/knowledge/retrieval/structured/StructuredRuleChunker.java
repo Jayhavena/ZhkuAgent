@@ -109,6 +109,27 @@ public final class StructuredRuleChunker {
         return chunkLines(extractPdfLines(pages), metadata, true);
     }
 
+    /** 显式追加已提取的表格，正文切分入口与父子键保持原样。 */
+    public StructuredRuleDocument withTableChunks(StructuredRuleDocument document, List<StructuredRuleChunk> tables) {
+        List<StructuredRuleChunk> combined = new ArrayList<>(document.chunks());
+        Set<String> keys = new HashSet<>();
+        Set<Integer> indices = new HashSet<>();
+        for (StructuredRuleChunk chunk : combined) {
+            keys.add(chunk.chunkKey());
+            indices.add(chunk.chunkIndex());
+        }
+        for (StructuredRuleChunk table : tables) {
+            if (table.chunkRole() != ChunkRole.TABLE || !keys.add(table.chunkKey()) || !indices.add(table.chunkIndex())) {
+                throw new IllegalArgumentException("追加表格需要 TABLE 角色以及唯一的切片键与序号");
+            }
+            combined.add(table);
+        }
+        return new StructuredRuleDocument(document.schemaVersion(), document.docFamilyId(), document.docVersion(),
+                document.title(), document.sourceType(), document.knowledgeScope(), document.applicableCohorts(),
+                document.effectiveStatus(), document.sourceFileName(), document.sourceSha256(),
+                document.chunkingVersion(), combined);
+    }
+
     /**
      * PDF 提取页噪声清洗：跳过目录页、消除奇数页眉/页脚及跨多页重复边界行，防止跨页条款正文夹杂页眉。
      */

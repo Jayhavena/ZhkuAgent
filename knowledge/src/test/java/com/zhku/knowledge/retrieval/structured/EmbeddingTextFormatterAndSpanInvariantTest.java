@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval.structured;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.zhku.knowledge.retrieval.EmbeddingClient;
 import com.zhku.knowledge.retrieval.EmbeddingProfile;
 import com.zhku.knowledge.retrieval.IndexRunResult;
@@ -51,6 +53,54 @@ class EmbeddingTextFormatterAndSpanInvariantTest {
             （一）因教学计划调整停开原选修课程的，可经学院审核办理同等学分替代；
             （二）毕业班最后一学期仅缺公共选修学分的，经教务处批准可安排一次重修替代考核。
             """;
+
+    @Test
+    void legacyChunkJsonStillDeserializesWithStrictUnknownFieldChecking() throws Exception {
+        var mapper = new ObjectMapper();
+        var document = testDocument();
+        var json = mapper.valueToTree(document);
+        for (var chunk : json.path("chunks")) {
+            ((ObjectNode) chunk).remove(List.of("retrievalText", "generationContent"));
+        }
+        assertThat(mapper.treeToValue(json, StructuredRuleDocument.class)).isEqualTo(document);
+    }
+
+    @Test
+    void tableSummaryFeedsEmbeddingAndReuseKeyWhileMarkdownRemainsTheCitationAnchor() {
+        var document = testDocument();
+        var table = TableSummaryGenerator.parseMarkdownTable("""
+                附表1 百分制成绩与绩点
+                | 百分制成绩 | 课程绩点 | 课程代码 |
+                | :--- | ---: | --- |
+                | 85-89 | 3.50 | CS-101\\|必修 |
+                """);
+        var chunk = TableSummaryGenerator.buildTableChunk("table-1", document.chunks().size(), "成绩换算", null,
+                "课程考核", 12, 13, "第12–13页", table);
+        assertThat(chunk.parentChunkKey()).isNull();
+        assertThat(chunk.content()).isEqualTo(chunk.effectiveGenerationContent()).contains("CS-101\\|必修");
+        assertThat(chunk.contentChecksum()).isEqualTo(StructuredRuleChunker.sha256(chunk.content()));
+        assertThat(chunk.retrievalText()).contains("百分制成绩=85-89", "课程绩点=3.50", "课程代码=CS-101|必修");
+        assertThat(chunk.lexicalTokens().split("\\s+"))
+                .contains("3.50", AcademicLexicalTokenizer.toIndexableTokens("CS-101"));
+        assertThat(EmbeddingTextFormatter.format(document, chunk))
+                .endsWith("\n" + chunk.retrievalText()).doesNotContain(chunk.content());
+        var combined = new StructuredRuleChunker().withTableChunks(document, List.of(chunk));
+        assertThat(combined.chunks()).startsWith(document.chunks().toArray(StructuredRuleChunk[]::new)).endsWith(chunk);
+
+        String legacyKey = EmbeddingTextFormatter.contextReuseKey(TITLE, COHORTS, "课程考核", null);
+        assertThat(EmbeddingTextFormatter.contextReuseKey(TITLE, COHORTS, "课程考核", null, chunk.content(), null))
+                .isEqualTo(legacyKey);
+        String tableKey = EmbeddingTextFormatter.contextReuseKey(
+                TITLE, COHORTS, "课程考核", null, chunk.content(), chunk.retrievalText());
+        assertThat(tableKey).isNotEqualTo(legacyKey).isNotEqualTo(EmbeddingTextFormatter.contextReuseKey(
+                TITLE, COHORTS, "课程考核", null, chunk.content(), chunk.retrievalText() + "更新"));
+        var indexed = new IndexableChunk(UUID.randomUUID(), chunk.content(), chunk.contentChecksum(), VERSION,
+                new SourceEligibilitySnapshot(UUID.randomUUID(), "PUBLISHED", "STUDENT_VISIBLE", true, false,
+                        "ACADEMIC_RULES", null, null),
+                "STUDENT_VISIBLE", TITLE, COHORTS, "课程考核", null, chunk.retrievalText());
+        assertThat(EmbeddingTextFormatter.format(indexed)).isEqualTo(EmbeddingTextFormatter.format(document, chunk));
+        assertThat(EmbeddingTextFormatter.contextReuseKey(indexed)).isEqualTo(tableKey);
+    }
 
     @Test
     void formatterCoversParentChildAndStandaloneChunksWithoutTouchingRawContent() {

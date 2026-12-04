@@ -107,11 +107,14 @@ public final class RetrievalIndexingService {
         // 先检查全批是否漂移，避免发现不一致前已经花费模型调用并写入部分条目。
         for (IndexableChunk chunk : candidates) {
             var fingerprint = existing.get(chunk.chunkId());
+            String expectedRetrievalSha = EmbeddingTextFormatter.retrievalTextSha256(
+                    chunk.content(), chunk.retrievalText());
             if (fingerprint == null) {
                 missing.add(chunk);
             } else if (!chunk.sourceVersion().equals(fingerprint.sourceVersion())
-                    || !chunk.contentChecksum().equals(fingerprint.contentChecksum())) {
-                throw new IllegalStateException("同一 profile/切分版本的片段内容已变化，请新建切分版本");
+                    || !chunk.contentChecksum().equals(fingerprint.contentChecksum())
+                    || !Objects.equals(expectedRetrievalSha, fingerprint.retrievalTextSha256())) {
+                throw new IllegalStateException("同一 profile/切分版本的片段内容已变化（或检索摘要已更新），请新建切分版本");
             }
         }
         return missing;

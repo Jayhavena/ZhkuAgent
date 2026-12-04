@@ -28,7 +28,11 @@ public interface RetrievalIndexRepository {
     /** 同版本同哈希的重复索引返回 false；内容漂移必须失败，不能静默复用旧向量。 */
     boolean appendEntry(UUID runId, String profileId, IndexableChunk chunk, String chunkingVersion, float[] embedding);
 
-    record ExistingEntryFingerprint(String sourceVersion, String contentChecksum) {}
+    record ExistingEntryFingerprint(String sourceVersion, String contentChecksum, String retrievalTextSha256) {
+        public ExistingEntryFingerprint(String sourceVersion, String contentChecksum) {
+            this(sourceVersion, contentChecksum, null);
+        }
+    }
 
     default Map<UUID, ExistingEntryFingerprint> findExistingEntriesForProfile(
             String profileId, String chunkingVersion, Collection<UUID> chunkIds) {

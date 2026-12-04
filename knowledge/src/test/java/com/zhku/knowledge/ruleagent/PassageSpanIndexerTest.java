@@ -30,6 +30,32 @@ class PassageSpanIndexerTest {
     }
 
     @Test
+    void tableRowsPreserveUtf16CitationsAndMidPassageHeaderSurvivesPacking() {
+        String intro = "𠮷字所在段落引出换算规定。\r\n";
+        String header = "附表1 课程规则\r\n| 项目 | 规定 |\r\n| --- | --- |\r\n";
+        String firstRow = "| CS-101 | (1) 计入绩点。保留三位！；|\r\n";
+        String secondRow = "| A | B |\r\n| CS-102 | 绩点为 3.50 |\r\n| C | D |\r\n";
+        String suffix = "以上成绩纳入学籍管理系统。";
+        String content = intro + header + firstRow + secondRow + suffix;
+        var passages = Map.of("P1", passage("第十条", content));
+        var spans = PassageSpanIndexer.index(passages);
+        assertThat(spans.values()).extracting(span -> span.text(content))
+                .containsExactly(intro, header, firstRow, secondRow, suffix);
+        assertThat(spans.get("P1-S2").start()).isEqualTo(intro.length());
+
+        var packed = EvidenceContextPacker.pack("绩点", List.of(), Map.of(), passages, spans,
+                intro.length() + header.length(), true);
+        assertThat(packed.spans().keySet()).containsExactly("P1-S1", "P1-S2");
+
+        var citation = verify(passages, "\"spanIds\":[\"P1-S3\"]");
+        assertThat(citation.passed()).isTrue();
+        assertThat(citation.verifiedClaims().getFirst().citations()).singleElement().satisfies(proof -> {
+            assertThat(proof.startInclusive()).isEqualTo(intro.length() + header.length());
+            assertThat(proof.verbatimQuote()).isEqualTo(firstRow);
+        });
+    }
+
+    @Test
     void mergesAdjacentSpansButPreservesDisjointAndCrossPassageCitations() {
         String first = "学生应向所在学院提出申请。";
         String second = "\n经所在学院审核后报教务部审批。";

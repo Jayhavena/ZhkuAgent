@@ -179,7 +179,7 @@ public class RuleAgentOnlineHttpConfiguration {
                 }
                 List<Map<String, Object>> rows = new JdbcTemplate(dataSource).queryForList(
                         """
-                        SELECT chunk.content, chunk.content_checksum, source.doc_version
+                        SELECT COALESCE(chunk.generation_content, chunk.content) AS content, chunk.content_checksum, source.doc_version
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
                         WHERE chunk.id = ?
@@ -242,7 +242,7 @@ public class RuleAgentOnlineHttpConfiguration {
                         SELECT chunk.id AS chunk_id,
                                chunk.source_id AS source_id,
                                chunk.doc_version AS doc_version,
-                               chunk.content AS content,
+                               COALESCE(chunk.generation_content, chunk.content) AS content,
                                chunk.content_checksum AS content_checksum,
                                chunk.effective_status AS chunk_status,
                                chunk.hierarchy_path AS hierarchy_path,

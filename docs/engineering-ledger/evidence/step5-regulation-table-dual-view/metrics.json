@@ -1,0 +1,49 @@
+{
+  "verification_level": "REAL_PG16 + MOCK_OR_H2 + SYNTHETIC_FIXTURE + PENDING_ONLINE_EVAL",
+  "embedding_mode": "OFFLINE_TEST_STUBS",
+  "sample_size": {
+    "baseline_offline_gate": 1921,
+    "candidate_offline_gate": 1945,
+    "step5_python_tests": 20,
+    "step5_java_offline_tests": 48,
+    "pg16_tempdb_classes": 6,
+    "pg16_tempdb_tests": 27,
+    "extractor_smoke_cases": 3
+  },
+  "baseline": {
+    "revision": "b498c4f5",
+    "offline_gate_agent_runtime": 42,
+    "offline_gate_knowledge": 1879,
+    "offline_gate_total": 1921,
+    "core_regression_tests": 348,
+    "core_regression_criteria": 21,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "table_extractor": null
+  },
+  "candidates": {
+    "dual_view_table": {
+      "offline_gate_agent_runtime": 42,
+      "offline_gate_knowledge": 1903,
+      "offline_gate_total": 1945,
+      "core_regression_tests": 348,
+      "core_regression_criteria": 21,
+      "step5_python_tests_passed": 20,
+      "step5_java_offline_tests_passed": 48,
+      "pg16_tempdb_6_classes_passed": 27,
+      "pg16_table_dual_view_post_fix_passed": 4,
+      "pg16_cleanup_confirmed": true,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "json_logical_tables": 2,
+      "json_chunks_with_repeated_headers": 4,
+      "json_ragged_row_warnings": 1,
+      "markdown_logical_tables": 1,
+      "markdown_rows_after_merge": 3,
+      "pdf_missing_dependency_exit_code": 1
+    }
+  },
+  "pending": ["REAL_PDF_EXTRACTION", "PENDING_ONLINE_EVAL"]
+}

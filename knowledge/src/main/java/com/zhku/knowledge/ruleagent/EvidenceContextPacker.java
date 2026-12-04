@@ -21,6 +21,8 @@ final class EvidenceContextPacker {
 
     private static final Pattern ENUMERATED_ITEM = Pattern.compile(
             "^\\s*(?:[（(][一二三四五六七八九十百0-9]{1,3}[）)]|[一二三四五六七八九十百0-9]{1,3}[、.．])");
+    private static final Pattern TABLE_FOOTNOTE = Pattern.compile(
+            "^\\s*(?:\\|\\s*)?(?:注|附注|说明|备注)[0-9一二三四五六七八九十]*[：:]");
 
     record PackedEvidence(Map<String, Span> spans, boolean packingApplied, int rawEvidenceChars,
                           int packedEvidenceChars, int droppedSpanCount, int preservedProvisoSpanCount,
@@ -40,12 +42,40 @@ final class EvidenceContextPacker {
         int rawChars = allSpans.values().stream().mapToInt(EvidenceContextPacker::length).sum();
         Set<String> mandatory = new HashSet<>();
         Set<String> provisos = new HashSet<>();
+        Set<String> passagesWithTables = new HashSet<>();
+        for (var entry : entries) {
+            Span span = entry.getValue();
+            if (PassageSpanIndexer.isMarkdownTableHeaderSpan(span.text(labeledPassages.get(span.passageLabel()).content()))) {
+                passagesWithTables.add(span.passageLabel());
+            }
+        }
         for (int i = 0; i < entries.size(); i++) {
             var entry = entries.get(i);
             Span span = entry.getValue();
             String text = span.text(labeledPassages.get(span.passageLabel()).content()).stripTrailing();
-            if (span.start() == 0 || APPLICABILITY.matcher(text).find()) {
+            // 表头与表格脚注（即使不含"但/除外"等词）共同解释数值口径，含表片段一律保留。
+            if (span.start() == 0 || APPLICABILITY.matcher(text).find()
+                    || PassageSpanIndexer.isMarkdownTableHeaderSpan(text)) {
                 mandatory.add(entry.getKey());
+            } else if (passagesWithTables.contains(span.passageLabel()) && TABLE_FOOTNOTE.matcher(text).find()) {
+                mandatory.add(entry.getKey());
+                // 多句脚注在同行内继续拆分时，整行其余句段共享同一口径说明，须一并保留。
+                String prevRaw = span.text(labeledPassages.get(span.passageLabel()).content());
+                for (int j = i + 1; j < entries.size(); j++) {
+                    var next = entries.get(j);
+                    Span nextSpan = next.getValue();
+                    if (!span.passageLabel().equals(nextSpan.passageLabel())) {
+                        break;
+                    }
+                    String nextRaw = nextSpan.text(labeledPassages.get(nextSpan.passageLabel()).content());
+                    if (prevRaw.endsWith("\n") || prevRaw.endsWith("\r")
+                            || nextRaw.startsWith("\n") || nextRaw.startsWith("\r")
+                            || PassageSpanIndexer.isMarkdownTableHeaderSpan(nextRaw)) {
+                        break;
+                    }
+                    mandatory.add(next.getKey());
+                    prevRaw = nextRaw;
+                }
             }
             if (PROVISO.matcher(text).find()) {
                 provisos.add(entry.getKey());

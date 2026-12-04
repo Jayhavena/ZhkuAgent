@@ -117,7 +117,7 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
             for (int start = 0; start < ids.size(); start += LOOKUP_BATCH_SIZE) {
                 List<UUID> batch = ids.subList(start, Math.min(start + LOOKUP_BATCH_SIZE, ids.size()));
                 String sql = """
-                        SELECT e.chunk_id, e.source_version, e.content_checksum
+                        SELECT e.chunk_id, e.source_version, e.content_checksum, e.retrieval_text_sha256
                         FROM retrieval_index_entry e JOIN retrieval_index_run r ON r.id = e.run_id
                         WHERE e.profile_id = ? AND e.chunking_version = ?
                           AND r.status = 'COMPLETED' AND e.chunk_id IN (%s)
@@ -130,9 +130,14 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
                     }
                     try (ResultSet result = statement.executeQuery()) {
                         while (result.next()) {
+                            String rawRetrievalSha = result.getString("retrieval_text_sha256");
+                            String retrievalSha = rawRetrievalSha == null || rawRetrievalSha.isBlank()
+                                    ? null
+                                    : rawRetrievalSha.stripTrailing();
                             fingerprints.put(result.getObject("chunk_id", UUID.class),
                                     new ExistingEntryFingerprint(result.getString("source_version"),
-                                            result.getString("content_checksum").stripTrailing()));
+                                            result.getString("content_checksum").stripTrailing(),
+                                            retrievalSha));
                         }
                     }
                 }
@@ -203,10 +208,11 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
         try (Connection connection = dataSource.getConnection()) {
             for (int start = 0; start < checksums.size(); start += LOOKUP_BATCH_SIZE) {
                 List<String> batch = checksums.subList(start, Math.min(start + LOOKUP_BATCH_SIZE, checksums.size()));
-                // 按同供应商/模型/维度及稳定上下文（标题、年级、路径）复核，防止同正文跨文档误复用。
+                // 按同供应商/模型/维度及稳定上下文（标题、年级、路径与条目生成时摘要 SHA）复核，防止同正文或原地改写摘要后误复用。
                 String sql = """
                         SELECT e.content_checksum, s.title AS source_title, s.applicable_cohorts,
-                               c.hierarchy_path, c.section_title, CAST(e.embedding AS TEXT) AS vector_text
+                               c.hierarchy_path, c.section_title, e.retrieval_text_sha256,
+                               CAST(e.embedding AS TEXT) AS vector_text
                         FROM retrieval_index_entry e
                         JOIN embedding_profile p ON p.profile_id = e.profile_id
                         JOIN retrieval_index_run r ON r.id = e.run_id
@@ -227,11 +233,12 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
                     try (ResultSet result = statement.executeQuery()) {
                         while (result.next()) {
                             String checksum = result.getString("content_checksum").stripTrailing();
-                            String contextKey = EmbeddingTextFormatter.contextReuseKey(
+                            String contextKey = EmbeddingTextFormatter.contextReuseKeyWithRetrievalSha(
                                     result.getString("source_title"),
                                     readApplicableCohorts(result),
                                     result.getString("hierarchy_path"),
-                                    result.getString("section_title"));
+                                    result.getString("section_title"),
+                                    result.getString("retrieval_text_sha256"));
                             EmbeddingReuseKey rowKey = new EmbeddingReuseKey(checksum, contextKey);
                             if (requestedKeys.contains(rowKey) && !vectors.containsKey(rowKey)) {
                                 parseVector(result.getString("vector_text"), dimensions)
@@ -282,13 +289,14 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
             float[] embedding
     ) {
         Objects.requireNonNull(embedding, "向量不能为空");
+        String retrievalTextSha = EmbeddingTextFormatter.retrievalTextSha256(chunk.content(), chunk.retrievalText());
         String sql = """
                 INSERT INTO retrieval_index_entry (
                     id, run_id, profile_id, chunk_id, source_version,
-                    chunking_version, content_checksum, embedding,
+                    chunking_version, content_checksum, retrieval_text_sha256, embedding,
                     doc_family_id, doc_version, applicable_cohorts, effective_status, embedding_1024
                 )
-                SELECT ?, ?, ?, c.id, ?, ?, ?, CAST(? AS vector),
+                SELECT ?, ?, ?, c.id, ?, ?, ?, ?, CAST(? AS vector),
                        c.doc_family_id, c.doc_version, c.applicable_cohorts, c.effective_status, CAST(? AS vector(1024))
                 FROM knowledge_chunk c WHERE c.id = ?
                 ON CONFLICT (profile_id, chunk_id, chunking_version) DO NOTHING
@@ -301,21 +309,22 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
             statement.setString(4, chunk.sourceVersion());
             statement.setString(5, chunkingVersion);
             statement.setString(6, chunk.contentChecksum());
+            statement.setString(7, retrievalTextSha);
             // 同步填充 HNSW 定维列，异维 profile 仍沿用原通用向量列。
             String vector = toVectorLiteral(embedding);
-            statement.setString(7, vector);
-            statement.setString(8, embedding.length == 1024 ? vector : null);
-            statement.setObject(9, chunk.chunkId());
+            statement.setString(8, vector);
+            statement.setString(9, embedding.length == 1024 ? vector : null);
+            statement.setObject(10, chunk.chunkId());
             if (statement.executeUpdate() == 1) {
                 return true;
             }
         } catch (SQLException exception) {
             throw new IllegalStateException("无法写入索引条目", exception);
         }
-        // 重跑可以跳过完全相同的条目；同 ID 内容若变化，必须新切分版本重建。
+        // 重跑可以跳过完全相同的条目；同 ID 内容或摘要若变化，必须新切分版本重建。
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("""
-                     SELECT e.source_version, e.content_checksum, r.status, r.id AS run_id
+                     SELECT e.source_version, e.content_checksum, e.retrieval_text_sha256, r.status, r.id AS run_id
                      FROM retrieval_index_entry e JOIN retrieval_index_run r ON r.id = e.run_id
                      WHERE e.profile_id = ? AND e.chunk_id = ? AND e.chunking_version = ?
                      """)) {
@@ -325,15 +334,21 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
             try (ResultSet result = statement.executeQuery()) {
                 if (result.next() && chunk.sourceVersion().equals(result.getString(1))
                         && chunk.contentChecksum().equals(result.getString(2).stripTrailing())) {
-                    // 另一轮仍在运行时，它的条目可能随失败回滚，不能视为本轮已完成。
-                    if ("COMPLETED".equals(result.getString("status"))
-                            || runId.equals(result.getObject("run_id", UUID.class))) {
-                        return false;
+                    String rawExistingSha = result.getString(3);
+                    String existingSha = rawExistingSha == null || rawExistingSha.isBlank()
+                            ? null
+                            : rawExistingSha.stripTrailing();
+                    if (Objects.equals(retrievalTextSha, existingSha)) {
+                        // 另一轮仍在运行时，它的条目可能随失败回滚，不能视为本轮已完成。
+                        if ("COMPLETED".equals(result.getString("status"))
+                                || runId.equals(result.getObject("run_id", UUID.class))) {
+                            return false;
+                        }
+                        throw new IllegalStateException("片段正在由另一轮索引写入，请待其结束后重试");
                     }
-                    throw new IllegalStateException("片段正在由另一轮索引写入，请待其结束后重试");
                 }
             }
-            throw new IllegalStateException("同一 profile/切分版本的片段内容已变化，请新建切分版本");
+            throw new IllegalStateException("同一 profile/切分版本的片段内容已变化（或检索摘要已更新），请新建切分版本");
         } catch (SQLException exception) {
             throw new IllegalStateException("无法核对重复索引条目", exception);
         }
@@ -580,7 +595,7 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
                        source.id AS source_id, source.source_version, source.publication_status,
                        source.visibility_scope, source.sharing_rights_confirmed, source.knowledge_scope,
                        source.target_visibility_scope, source.title AS source_title, source.applicable_cohorts,
-                       chunk.hierarchy_path, chunk.section_title
+                       chunk.hierarchy_path, chunk.section_title, chunk.retrieval_text
                 FROM knowledge_chunk chunk
                 JOIN knowledge_source source ON source.id = chunk.source_id
                 ORDER BY source.id, chunk.chunk_index, chunk.id
@@ -611,7 +626,8 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
                         result.getString("source_title"),
                         readApplicableCohorts(result),
                         result.getString("hierarchy_path"),
-                        result.getString("section_title")
+                        result.getString("section_title"),
+                        result.getString("retrieval_text")
                 ));
             }
             return List.copyOf(chunks);
