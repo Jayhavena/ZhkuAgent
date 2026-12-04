@@ -1,5 +1,6 @@
 package com.zhku.knowledge.web;
 
+import com.zhku.agent.agent.runtime.AgentStopReason;
 import com.zhku.knowledge.web.streaming.SseConversationStreamer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -120,6 +121,11 @@ public class ZhkuLocalPreviewConversationController {
     @PostMapping("/{sessionId}/cancel")
     public ResponseEntity<?> cancel(@PathVariable UUID sessionId) {
         try {
+            // 先阻止在途作答继续写入，再持久化会话取消状态。
+            SseConversationStreamer streamer = streamerProvider.getIfAvailable();
+            if (streamer != null) {
+                streamer.cancelSession(sessionId, AgentStopReason.USER_REQUEST);
+            }
             return ResponseEntity.ok()
                     .contentType(JSON_UTF8)
                     .body(facade.cancelConversation(sessionId));

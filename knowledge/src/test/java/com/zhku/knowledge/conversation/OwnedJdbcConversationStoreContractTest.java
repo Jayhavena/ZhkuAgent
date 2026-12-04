@@ -1,5 +1,7 @@
 package com.zhku.knowledge.conversation;
 
+import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.agent.agent.runtime.AgentStopReason;
 import com.zhku.knowledge.testing.TestLayers;
 
 import com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase;
@@ -196,6 +198,83 @@ class OwnedJdbcConversationStoreContractTest {
             blocker.commit();
             assertThat(fixture.a.clearExpired(CLOCK)).isZero();
             assertThat(fixture.a.find(id,CLOCK).state().revision()).isEqualTo(1);
+        }
+    }
+
+    @Test void shouldBlockOwnedPendingWriteWhenRunStoppedWhileAllowingOwnedCancel() throws Exception {
+        try (var fixture = new Fixture();
+             var blocker = fixture.source.getConnection();
+             var observer = fixture.source.getConnection()) {
+            UUID id = fixture.create();
+            AgentRunContext context = AgentRunContext.create("选修课重修");
+            assertThat(context.start()).isTrue();
+
+            blocker.setAutoCommit(false);
+            try (PreparedStatement lock = blocker.prepareStatement(
+                    "SELECT session_id FROM conversation_session WHERE session_id = ? FOR UPDATE")) {
+                lock.setObject(1, id);
+                try (ResultSet locked = lock.executeQuery()) {
+                    assertThat(locked.next()).isTrue();
+                }
+            }
+
+            var workerStarted = new CountDownLatch(1);
+            var workerOutcome = new CompletableFuture<StoreResult>();
+            Thread worker = Thread.ofPlatform().name("owned-jdbc-lock-wait-worker").start(() -> {
+                try (var ignored = ConversationRunGuard.bind(context)) {
+                    workerStarted.countDown();
+                    workerOutcome.complete(fixture.a.savePending(
+                            id, 0, PendingIntent.ELECTIVE_RETAKE_AFTER_FAILURE, PendingField.COURSE_TYPE,
+                            NOW.plusSeconds(600), CLOCK));
+                } catch (Throwable failure) {
+                    workerOutcome.completeExceptionally(failure);
+                }
+            });
+
+            try {
+                assertThat(workerStarted.await(5, TimeUnit.SECONDS)).isTrue();
+                boolean blockedOnLock = false;
+                long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+                try (PreparedStatement inspect = observer.prepareStatement("""
+                        SELECT 1 FROM pg_stat_activity
+                        WHERE state = 'active'
+                          AND wait_event_type = 'Lock'
+                          AND application_name = ?
+                          AND query LIKE '%conversation_session%FOR UPDATE%'
+                        """)) {
+                    inspect.setString(1, fixture.applicationName);
+                    while (System.nanoTime() < deadlineNanos) {
+                        try (ResultSet rows = inspect.executeQuery()) {
+                            if (rows.next()) {
+                                blockedOnLock = true;
+                                break;
+                            }
+                        }
+                        Thread.sleep(5);
+                    }
+                }
+                assertThat(blockedOnLock).as("受控更新必须在 PostgreSQL 行锁上等待后才观察到停流").isTrue();
+                // 仅通过上下文停止（不中断线程），验证跨线程 captureCheck() 在解锁后拒绝提交并回滚。
+                assertThat(context.requestStop(AgentStopReason.SSE_TIMEOUT)).isTrue();
+            } finally {
+                blocker.commit();
+            }
+
+            worker.join(TimeUnit.SECONDS.toMillis(5));
+            assertThatThrownBy(workerOutcome::get)
+                    .isInstanceOf(CancellationException.class);
+
+            ConversationState untouched = fixture.a.find(id, CLOCK).state();
+            assertThat(untouched.revision()).isZero();
+            assertThat(untouched.pendingIntent()).isNull();
+
+            try (var ignored = ConversationRunGuard.bind(context)) {
+                // 取消本身必须在已请求停止后仍可落库并明确返回 CANCELLED。
+                StoreResult cancelled = fixture.a.cancel(id, 0, CLOCK);
+                assertThat(cancelled.outcome()).isEqualTo(StoreResult.Outcome.CANCELLED);
+                assertThat(cancelled.state().status()).isEqualTo(ConversationStatus.CANCELLED);
+                assertThat(cancelled.state().revision()).isEqualTo(1L);
+            }
         }
     }
 

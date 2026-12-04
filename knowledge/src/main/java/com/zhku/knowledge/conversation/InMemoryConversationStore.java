@@ -144,6 +144,8 @@ public final class InMemoryConversationStore implements ConversationStore {
             }
 
             ConversationState updated = transition.apply(current);
+            // 每次 CAS 前重查运行状态，防止读到旧快照后提交迟到作答。
+            ConversationRunGuard.requireActiveRun();
             if (conversations.replace(sessionId, current, updated)) {
                 return new StoreResult(StoreResult.Outcome.UPDATED, updated);
             }

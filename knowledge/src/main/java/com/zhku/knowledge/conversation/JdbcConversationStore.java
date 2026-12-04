@@ -101,6 +101,7 @@ public final class JdbcConversationStore implements ConversationStore {
             Instant nextExpiresAt,
             Clock clock
     ) {
+        ConversationRunGuard.requireActiveRun();
         Objects.requireNonNull(pendingIntent, "待补意图不能为空");
         Objects.requireNonNull(pendingField, "待补字段不能为空");
         Objects.requireNonNull(nextExpiresAt, "过期时间不能为空");
@@ -110,6 +111,7 @@ public final class JdbcConversationStore implements ConversationStore {
                 sessionId,
                 expectedRevision,
                 clock,
+                StoreResult.Outcome.UPDATED,
                 """
                         UPDATE conversation_session
                         SET pending_intent = ?, pending_field = ?, expires_at = ?,
@@ -136,6 +138,7 @@ public final class JdbcConversationStore implements ConversationStore {
             Instant nextExpiresAt,
             Clock clock
     ) {
+        ConversationRunGuard.requireActiveRun();
         Objects.requireNonNull(nextExpiresAt, "过期时间不能为空");
         validateWriteArguments(sessionId, expectedRevision, clock);
         if (access != null) return ownedUpdate(sessionId, expectedRevision, null, null, clock, Mutation.CLEAR);
@@ -143,6 +146,7 @@ public final class JdbcConversationStore implements ConversationStore {
                 sessionId,
                 expectedRevision,
                 clock,
+                StoreResult.Outcome.UPDATED,
                 """
                         UPDATE conversation_session
                         SET pending_intent = NULL, pending_field = NULL, expires_at = ?,
@@ -174,6 +178,7 @@ public final class JdbcConversationStore implements ConversationStore {
                 sessionId,
                 expectedRevision,
                 clock,
+                StoreResult.Outcome.CANCELLED,
                 """
                         UPDATE conversation_session
                         SET status = 'CANCELLED', pending_intent = NULL, pending_field = NULL,
@@ -245,50 +250,66 @@ public final class JdbcConversationStore implements ConversationStore {
 
     private StoreResult ownedUpdate(UUID id, long expectedRevision, PendingIntent intent, PendingField field,
             Clock clock, Mutation mutation) {
-        return owned(ConversationJdbcAccess.WriteKind.WRITE, transaction -> {
-            requireCurrentUser(transaction);
-            ConversationState locked = ownedState(transaction, id, true);
-            // 锁等待可能跨过TTL，必须锁成功后重新取时间；身份锁固定在Session行锁之前。
-            Instant now = clock.instant();
-            StoreResult visible = visibleResult(locked, Clock.fixed(now, clock.getZone()));
-            if (visible.outcome() != StoreResult.Outcome.FOUND) return visible;
-            if (locked.revision() != expectedRevision || expectedRevision == Long.MAX_VALUE
-                    || (mutation == Mutation.CLEAR && locked.pendingIntent() == null))
-                return new StoreResult(StoreResult.Outcome.STALE_WRITE, locked);
+        Runnable checkRun = ConversationRunGuard.captureCheck();
+        try {
+            return owned(ConversationJdbcAccess.WriteKind.WRITE, transaction -> {
+                requireCurrentUser(transaction);
+                ConversationState locked = ownedState(transaction, id, true);
+                // 锁等待可能跨过TTL，必须锁成功后重新取时间；身份锁固定在Session行锁之前。
+                Instant now = clock.instant();
+                StoreResult visible = visibleResult(locked, Clock.fixed(now, clock.getZone()));
+                if (visible.outcome() != StoreResult.Outcome.FOUND) return visible;
+                if (locked.revision() != expectedRevision || expectedRevision == Long.MAX_VALUE
+                        || (mutation == Mutation.CLEAR && locked.pendingIntent() == null))
+                    return new StoreResult(StoreResult.Outcome.STALE_WRITE, locked);
 
-            String assignments = switch (mutation) {
-                case SAVE -> "pending_intent = ?, pending_field = ?, expires_at = ?, revision = revision + 1";
-                case CLEAR -> "pending_intent = NULL, pending_field = NULL, expires_at = ?, revision = revision + 1";
-                case CANCEL -> "status = 'CANCELLED', pending_intent = NULL, pending_field = NULL, revision = revision + 1";
-            };
-            String sql = "UPDATE conversation_session SET " + assignments + " WHERE session_id = ? AND "
-                    + OWNED_PERMISSION + " AND status = 'ACTIVE' AND revision = ? AND expires_at > ?"
-                    + " AND revision < 9223372036854775807"
-                    + (mutation == Mutation.CLEAR ? " AND pending_intent IS NOT NULL" : "")
-                    + " RETURNING " + COLUMNS;
-            try (PreparedStatement statement = transaction.prepare(sql)) {
-                int parameter = 1;
-                if (mutation == Mutation.SAVE) {
-                    statement.setString(parameter++, intent.name());
-                    statement.setString(parameter++, field.name());
+                String assignments = switch (mutation) {
+                    case SAVE -> "pending_intent = ?, pending_field = ?, expires_at = ?, revision = revision + 1";
+                    case CLEAR -> "pending_intent = NULL, pending_field = NULL, expires_at = ?, revision = revision + 1";
+                    case CANCEL -> "status = 'CANCELLED', pending_intent = NULL, pending_field = NULL, revision = revision + 1";
+                };
+                String sql = "UPDATE conversation_session SET " + assignments + " WHERE session_id = ? AND "
+                        + OWNED_PERMISSION + " AND status = 'ACTIVE' AND revision = ? AND expires_at > ?"
+                        + " AND revision < 9223372036854775807"
+                        + (mutation == Mutation.CLEAR ? " AND pending_intent IS NOT NULL" : "")
+                        + " RETURNING " + COLUMNS;
+                try (PreparedStatement statement = transaction.prepare(sql)) {
+                    int parameter = 1;
+                    if (mutation == Mutation.SAVE) {
+                        statement.setString(parameter++, intent.name());
+                        statement.setString(parameter++, field.name());
+                    }
+                    // 原接口保留nextExpiresAt参数；owned路径固定由锁后服务端时钟滑动10分钟。
+                    if (mutation != Mutation.CANCEL) statement.setTimestamp(parameter++, Timestamp.from(now.plus(OWNED_TTL)));
+                    statement.setObject(parameter++, id);
+                    parameter = bindPermission(statement, parameter);
+                    statement.setLong(parameter++, expectedRevision);
+                    statement.setTimestamp(parameter, Timestamp.from(now));
+                    // 锁等待期间仍可能收到停止请求，取消本身必须可以落库。
+                    if (mutation != Mutation.CANCEL) checkRun.run();
+                    transaction.writeIssued();
+                    try (ResultSet result = statement.executeQuery()) {
+                        if (result.next()) {
+                            ConversationState updated = stateOf(result);
+                            // SQL 等待期间若已停止，提交前再次校验并交由外层执行器回滚事务。
+                            if (mutation != Mutation.CANCEL) checkRun.run();
+                            return new StoreResult(mutation == Mutation.CANCEL
+                                    ? StoreResult.Outcome.CANCELLED : StoreResult.Outcome.UPDATED, updated);
+                        }
+                    }
                 }
-                // 原接口保留nextExpiresAt参数；owned路径固定由锁后服务端时钟滑动10分钟。
-                if (mutation != Mutation.CANCEL) statement.setTimestamp(parameter++, Timestamp.from(now.plus(OWNED_TTL)));
-                statement.setObject(parameter++, id);
-                parameter = bindPermission(statement, parameter);
-                statement.setLong(parameter++, expectedRevision);
-                statement.setTimestamp(parameter, Timestamp.from(now));
-                transaction.writeIssued();
-                try (ResultSet result = statement.executeQuery()) {
-                    if (result.next()) return new StoreResult(mutation == Mutation.CANCEL
-                            ? StoreResult.Outcome.CANCELLED : StoreResult.Outcome.UPDATED, stateOf(result));
-                }
+                ConversationState current = ownedState(transaction, id, false);
+                StoreResult diagnostic = visibleResult(current, clock);
+                return diagnostic.outcome() == StoreResult.Outcome.FOUND
+                        ? new StoreResult(StoreResult.Outcome.STALE_WRITE, current) : diagnostic;
+            });
+        } catch (ConversationStoreFailure aborted) {
+            // 仅在底层尚未确认写入且失败归类为不可用时才按运行停止语义转为取消；WRITE_UNCONFIRMED 等精确语义必须保留。
+            if (mutation != Mutation.CANCEL && aborted.code() == ConversationStoreFailure.Code.STORE_UNAVAILABLE) {
+                checkRun.run();
             }
-            ConversationState current = ownedState(transaction, id, false);
-            StoreResult diagnostic = visibleResult(current, clock);
-            return diagnostic.outcome() == StoreResult.Outcome.FOUND
-                    ? new StoreResult(StoreResult.Outcome.STALE_WRITE, current) : diagnostic;
-        });
+            throw aborted;
+        }
     }
 
     private int ownedClearExpired(Clock clock) {
@@ -375,21 +396,85 @@ public final class JdbcConversationStore implements ConversationStore {
             UUID sessionId,
             long expectedRevision,
             Clock clock,
+            StoreResult.Outcome successOutcome,
             String sql,
             StatementBinder binder
     ) {
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            // 状态、版本和到期时间必须由同一条 SQL 校验，否则取消与晚到写入间会留下会话复活窗口。
-            binder.bind(statement);
-            try (ResultSet result = statement.executeQuery()) {
-                if (result.next()) {
-                    return new StoreResult(StoreResult.Outcome.UPDATED, stateOf(result));
+        try (Connection connection = dataSource.getConnection()) {
+            boolean guardWrite = successOutcome != StoreResult.Outcome.CANCELLED;
+            boolean previousAutoCommit = connection.getAutoCommit();
+            boolean transactionEnded = !guardWrite || !previousAutoCommit;
+            if (guardWrite && previousAutoCommit) {
+                // 等待行锁期间可能发生取消或超时，必须显式事务以便提交前拦截并回滚。
+                connection.setAutoCommit(false);
+            }
+            boolean completed = false;
+            try {
+                try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                    // 状态、版本和到期时间必须由同一条 SQL 校验，否则取消与晚到写入间会留下会话复活窗口。
+                    binder.bind(statement);
+                    // 获取连接期间也可能停止，发出更新前再检查一次。
+                    if (guardWrite) {
+                        ConversationRunGuard.requireActiveRun();
+                    }
+                    try (ResultSet result = statement.executeQuery()) {
+                        if (result.next()) {
+                            ConversationState updated = stateOf(result);
+                            if (guardWrite) {
+                                // 若 PostgreSQL 行锁等待期间运行已被停止，必须回滚未提交变更而非提交脏写。
+                                ConversationRunGuard.requireActiveRun();
+                                if (!connection.getAutoCommit()) {
+                                    connection.commit();
+                                }
+                                transactionEnded = true;
+                            }
+                            completed = true;
+                            return new StoreResult(successOutcome, updated);
+                        }
+                    }
+                }
+                StoreResult diagnostic = failedWriteResult(connection, sessionId, clock);
+                if (guardWrite) {
+                    if (!connection.getAutoCommit()) {
+                        connection.rollback();
+                    }
+                    transactionEnded = true;
+                }
+                completed = true;
+                return diagnostic;
+            } catch (Throwable failure) {
+                if (guardWrite) {
+                    transactionEnded = rollbackQuietly(connection, failure);
+                }
+                throw failure;
+            } finally {
+                if (guardWrite && previousAutoCommit && transactionEnded) {
+                    if (completed) {
+                        connection.setAutoCommit(true);
+                    } else {
+                        try {
+                            connection.setAutoCommit(true);
+                        } catch (SQLException ignored) {
+                            // 事务已确定结束，清理自动提交标志时保留主异常。
+                        }
+                    }
                 }
             }
-            return failedWriteResult(connection, sessionId, clock);
         } catch (SQLException exception) {
             throw databaseFailure("更新会话", exception);
+        }
+    }
+
+    private static boolean rollbackQuietly(Connection connection, Throwable primary) {
+        try {
+            if (!connection.getAutoCommit()) {
+                connection.rollback();
+            }
+            return true;
+        } catch (SQLException suppressed) {
+            // 回滚失败后事务可能仍未结束，调用方严禁再切换 autoCommit 以免触发隐式提交。
+            primary.addSuppressed(suppressed);
+            return false;
         }
     }
 

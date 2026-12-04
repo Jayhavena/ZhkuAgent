@@ -7,6 +7,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.time.Clock;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -66,7 +68,7 @@ public class ZhkuLocalPreviewStreamingConfiguration {
         );
     }
 
-    @Bean
+    @Bean(destroyMethod = "close")
     @ConditionalOnProperty(
             prefix = "zhku.streaming",
             name = "enabled",
@@ -75,12 +77,33 @@ public class ZhkuLocalPreviewStreamingConfiguration {
     SseConversationStreamer zhkuLocalPreviewConversationStreamer(
             ConversationStreamProcessor zhkuLocalPreviewConversationStreamProcessor,
             ExecutorService zhkuLocalPreviewStreamingExecutor,
-            @Value("${zhku.streaming.timeout-millis:30000}") long timeoutMillis
+            @Value("${zhku.streaming.timeout-millis:30000}") long timeoutMillis,
+            @Value("${zhku.streaming.heartbeat-interval-millis:10000}") long heartbeatIntervalMillis,
+            @Value("${zhku.streaming.send-timeout-millis:5000}") long sendTimeoutMillis
     ) {
         return new SseConversationStreamer(
                 zhkuLocalPreviewConversationStreamProcessor,
                 zhkuLocalPreviewStreamingExecutor,
-                timeoutMillis
+                timeoutMillis,
+                heartbeatIntervalMillis,
+                sendTimeoutMillis
         );
+    }
+
+    @Bean
+    @ConditionalOnProperty(
+            prefix = "zhku.streaming",
+            name = "enabled",
+            havingValue = "true"
+    )
+    WebMvcConfigurer zhkuLocalPreviewStreamingMvcConfigurer() {
+        return new WebMvcConfigurer() {
+            @Override
+            public void addInterceptors(InterceptorRegistry registry) {
+                // 等待 ResponseBodyEmitter.initialize 完成后再写出首批帧，防止落入 earlySendAttempts 绕过发送看门狗。
+                registry.addInterceptor(SseConversationStreamer.asyncDispatchInterceptor())
+                        .addPathPatterns("/zhku/local-preview/conversations/*/messages");
+            }
+        };
     }
 }

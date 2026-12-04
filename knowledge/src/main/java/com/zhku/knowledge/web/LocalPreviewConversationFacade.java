@@ -1,5 +1,6 @@
 package com.zhku.knowledge.web;
 
+import com.zhku.knowledge.conversation.ConversationRunGuard;
 import com.zhku.knowledge.conversation.ConversationState;
 import com.zhku.knowledge.conversation.ConversationStore;
 import com.zhku.knowledge.conversation.StoreResult;
@@ -118,7 +119,10 @@ public final class LocalPreviewConversationFacade {
         }
         // 会话存在性由门面保证（未知 ID 不得被一条消息隐式创建），作答顺序交给回答链路。
         long startedNanos = System.nanoTime();
+        ConversationRunGuard.requireActiveRun();
         LocalPreviewAnswerChain.RoutedReply routed = answerChain.reply(sessionId, message);
+        // 下游可能忽略中断并返回，停止后不得再将这轮作答计入遥测。
+        ConversationRunGuard.requireActiveRun();
         long elapsedNanos = System.nanoTime() - startedNanos;
         recordTelemetry(routed, elapsedNanos);
         return ConversationReply.from(routed, guideCardFor(routed));
