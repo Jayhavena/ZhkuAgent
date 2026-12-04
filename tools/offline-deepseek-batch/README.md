@@ -52,3 +52,33 @@ python3 tools/offline-deepseek-batch/tests/mock_deepseek_server.py --port 18080 
 DEEPSEEK_BASE_URL=http://127.0.0.1:18080 DEEPSEEK_API_KEY=mock \
 python3 tools/offline-deepseek-batch/batch_runner.py --input retry_tasks.jsonl ...
 ```
+
+## 4. 阶段 2：评测集扩充
+
+```bash
+# 1) 从 chunks 采样构造三组任务（固定 seed，可重复）
+python3 tools/offline-deepseek-batch/build_stage2_inputs.py
+
+# 2) 先 1 条预热前缀缓存，再 5 条冒烟
+python3 tools/offline-deepseek-batch/batch_runner.py \
+  --input artifacts/deepseek-batch-20261204/inputs/stage2a_warmup_tasks.jsonl \
+  --output artifacts/deepseek-batch-20261204/outputs/stage2a_smoke.jsonl \
+  --failures artifacts/deepseek-batch-20261204/outputs/stage2a_smoke_failures.jsonl \
+  --summary artifacts/deepseek-batch-20261204/logs/stage2a_warmup_summary.json \
+  --concurrency 1 --json-mode --temperature 0.4 --max-tokens 2400
+
+# 3) 全量
+python3 tools/offline-deepseek-batch/batch_runner.py \
+  --input artifacts/deepseek-batch-20261204/inputs/stage2a_colloquial_proviso.jsonl \
+  --output artifacts/deepseek-batch-20261204/outputs/stage2a_full.jsonl \
+  --failures artifacts/deepseek-batch-20261204/outputs/stage2a_full_failures.jsonl \
+  --summary artifacts/deepseek-batch-20261204/logs/stage2a_full_summary.json \
+  --concurrency 8 --json-mode --temperature 0.4 --max-tokens 2400 \
+  --budget-max-tokens 2000000
+
+# 4) 四道确定性清洗 + 抽检表
+python3 tools/offline-deepseek-batch/post_filter.py
+```
+
+阶段 2 的引用锚点统一使用 `chunkId + 整数句子下标`；`clauseId` 仅作可读展示，
+不能单独作为唯一键。报告集隔离按 `chunkId` 或同规章 `(chapterTitle, clauseId)` 组合判定。
