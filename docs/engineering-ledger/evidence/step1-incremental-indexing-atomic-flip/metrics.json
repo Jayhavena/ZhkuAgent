@@ -1,0 +1,68 @@
+{
+  "topic": "step1-incremental-indexing-atomic-flip",
+  "verification_level": "REAL_PG16 + MOCK_OR_H2 + PENDING_ONLINE_EVAL",
+  "embedding_mode": "DETERMINISTIC_STUB_1024_AND_3D",
+  "online_eval_status": "PENDING_ONLINE_EVAL",
+  "base_commit": "6e00fd6ddb868cb06aec3cf5e692b7650d683d55",
+  "sample_size": {
+    "offline_unit_tests": 9,
+    "pg16_tempdb_classes": 3,
+    "pg16_tempdb_tests": 14,
+    "full_offline_gate_agent_runtime": 42,
+    "full_offline_gate_knowledge": 1784,
+    "full_offline_gate_total": 1826,
+    "core_regression_tests": 348,
+    "core_regression_criteria": 21
+  },
+  "baseline": {
+    "description": "Pre-Step 1 RetrievalIndexingService and ReviewedKnowledgePublisher at 6e00fd6d",
+    "repeat_run_embed_calls_for_3_unchanged_chunks": 3,
+    "cross_version_embed_calls_for_1_changed_of_3_chunks": 3,
+    "staged_unpublished_visible_to_online_before_index": true,
+    "mid_index_failure_can_leave_published_source_without_vectors": true
+  },
+  "candidates": {
+    "step1_diff_filter_and_atomic_flip": {
+      "repeat_run_embed_calls_for_3_unchanged_chunks": 0,
+      "repeat_run_indexed_entries": 0,
+      "cross_version_embed_calls_for_1_changed_of_3_chunks": 1,
+      "intra_batch_duplicate_checksum_embed_calls": 1,
+      "drift_precheck_embed_calls": 0,
+      "cross_provider_vector_reuse_blocked": true,
+      "building_profile_activation_rejected": true,
+      "duplicate_scope_activation_rejected": true,
+      "archived_source_restaging_rejected": true,
+      "staged_v2_visible_before_index": false,
+      "staged_v2_visible_after_mid_index_failure": false,
+      "v1_kept_visible_during_v2_failure": true,
+      "v2_atomic_visible_and_v1_archived_after_retry": true,
+      "pg16_container_cleanup_confirmed": true
+    }
+  },
+  "commands": [
+    {
+      "command": "mvn -B -pl knowledge -am -Dtest=RetrievalIndexingDiffAndAtomicFlipTest,RetrievalIndexingRepeatTest -Dsurefire.failIfNoSpecifiedTests=false test",
+      "exit_code": 0,
+      "passed": 9
+    },
+    {
+      "command": "python3 knowledge/scripts/run_tempdb_suite.py --classes JdbcAtomicPublishAndIndexingTempDbTest,JdbcRetrievalIndexingTest,ReviewedKnowledgePublisherTest",
+      "exit_code": 0,
+      "passed_classes": 3,
+      "passed_tests": 14,
+      "cleanup_confirmed": true
+    },
+    {
+      "command": "mvn -B -pl knowledge -am test",
+      "exit_code": 0,
+      "agent_runtime_passed": 42,
+      "knowledge_passed": 1784
+    },
+    {
+      "command": "python3 knowledge/scripts/verify_core_regression.py --reports knowledge/target/surefire-reports",
+      "exit_code": 0,
+      "tests": 348,
+      "criteria": 21
+    }
+  ]
+}

@@ -54,4 +54,18 @@ public final class RetrievalEligibilityFilter {
         }
         return EligibilityDecision.accepted();
     }
+
+    public EligibilityDecision evaluateForStagingIndex(
+            SourceEligibilitySnapshot snapshot, String requiredScope, String targetVisibilityScope) {
+        Objects.requireNonNull(snapshot, "资料快照不能为空");
+        if (!"INDEXING".equals(snapshot.publicationStatus())) {
+            return evaluate(snapshot, requiredScope);
+        }
+        // 仅在索引准入时用计划发布的状态评估，共用正式检索的权限和时态判断。
+        String visibility = "STUDENT_VISIBLE".equals(targetVisibilityScope) ? "STUDENT_VISIBLE" : "INTERNAL_ONLY";
+        return evaluate(new SourceEligibilitySnapshot(
+                snapshot.sourceId(), "PUBLISHED", visibility, snapshot.sharingRightsConfirmed(),
+                snapshot.superseded(), snapshot.knowledgeScope(), snapshot.validFrom(), snapshot.validUntil()),
+                requiredScope);
+    }
 }

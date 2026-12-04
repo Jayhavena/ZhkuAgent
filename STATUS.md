@@ -1,5 +1,9 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-04 检索与评测链路六步加固（`feat/rag-hardening-step1-6`）
+
+- **Step 1（[ADR-024](docs/engineering-ledger/adr/ADR-024-incremental-embedding-diff-and-atomic-publish-flip.md)）**：完成增量 Embedding 差量过滤与发布/索引原子翻牌。新增 `V30`（`INDEXING` 状态、`target_visibility_scope`、`idx_retrieval_index_entry_checksum`）；`RetrievalIndexingService` 在 `embed()` 前按 `(profile, chunk, chunkingVersion)` 与 `(provider, model, dimensions, content_checksum)` 跳过未变切片并安全复用同供应商向量；`ReviewedKnowledgePublisher.publishAsIndexing` 暂存期间保持 `INTERNAL_ONLY` 对线上检索零泄漏，`JdbcRetrievalIndexRepository.completeRunAndActivateSources` 在单 PG 事务内校验 `ACTIVE` profile、防同范围多目标同时激活与全量切片覆盖后原子归档旧版并发布新版。定向单测 `9/9`（重跑 `embed()=0`、3 改 1 `embed()=1`）、PG16 临时库 `3/3` 类 `14/14`（`JdbcAtomicPublishAndIndexingTempDbTest` 3、`JdbcRetrievalIndexingTest` 3、`ReviewedKnowledgePublisherTest` 8，`cleanupConfirmed=true`）、默认离线门禁 `42 + 1,784 = 1,826` 与核心 `348/21` 全过；真实 DashScope Embedding 标 `PENDING_ONLINE_EVAL`。
+
 ## 2026-12-04 六里程碑工程加固收尾检查点（P0-B-1 至 P2 / ADR-018 至 ADR-023）
 
 本检查点按 M0 → M5 汇总本轮工程加固的提交、验收数字与未验证边界。所有数字均来自已执行的门禁或一次性 PG16 实测；未调用公网模型的项一律保留 `PENDING_ONLINE_EVAL`。

@@ -1,6 +1,8 @@
 package com.zhku.knowledge.retrieval;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -22,6 +24,24 @@ public interface RetrievalIndexRepository {
 
     /** 同版本同哈希的重复索引返回 false；内容漂移必须失败，不能静默复用旧向量。 */
     boolean appendEntry(UUID runId, String profileId, IndexableChunk chunk, String chunkingVersion, float[] embedding);
+
+    record ExistingEntryFingerprint(String sourceVersion, String contentChecksum) {}
+
+    default Map<UUID, ExistingEntryFingerprint> findExistingEntriesForProfile(
+            String profileId, String chunkingVersion, Collection<UUID> chunkIds) {
+        return Map.of();
+    }
+
+    default Map<String, float[]> findReusableVectorsByChecksumAndModel(
+            String provider, String embeddingModel, int dimensions, Collection<String> contentChecksums) {
+        return Map.of();
+    }
+
+    default void completeRunAndActivateSources(
+            UUID runId, String profileId, String chunkingVersion, Collection<UUID> indexingSourceIds,
+            boolean archivePreviousInScope, int indexedEntries) {
+        completeRun(runId, indexedEntries);
+    }
 
     /** 标记运行成功完成。 */
     void completeRun(UUID runId, int indexedEntries);

@@ -14,14 +14,21 @@ import java.util.UUID;
  * @param contentChecksum 片段内容哈希，写入索引条目供过期审计比对
  * @param sourceVersion 来源版本（如"学生手册 2026 版"）
  * @param source 来源资格状态快照
+ * @param targetVisibilityScope 待索引来源完成后申请的可见范围
  */
 public record IndexableChunk(
         UUID chunkId,
         String content,
         String contentChecksum,
         String sourceVersion,
-        SourceEligibilitySnapshot source
+        SourceEligibilitySnapshot source,
+        String targetVisibilityScope
 ) {
+
+    public IndexableChunk(UUID chunkId, String content, String contentChecksum, String sourceVersion,
+                          SourceEligibilitySnapshot source) {
+        this(chunkId, content, contentChecksum, sourceVersion, source, "INTERNAL_ONLY");
+    }
 
     public IndexableChunk {
         Objects.requireNonNull(chunkId, "片段标识不能为空");
@@ -29,5 +36,6 @@ public record IndexableChunk(
         Objects.requireNonNull(contentChecksum, "片段哈希不能为空");
         Objects.requireNonNull(sourceVersion, "来源版本不能为空");
         Objects.requireNonNull(source, "来源状态快照不能为空");
+        Objects.requireNonNull(targetVisibilityScope, "目标可见范围不能为空");
     }
 }
