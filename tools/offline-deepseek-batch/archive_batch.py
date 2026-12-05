@@ -207,6 +207,63 @@ def is_aggregate_summary(name: str) -> bool:
     return stem == "run_summary" or stem.endswith("_generation_summary")
 
 
+EXT_FINAL_OUTPUTS = (
+    "e1_raw.jsonl",
+    "e2_raw.jsonl",
+    "e3a_shard_01.jsonl",
+    "e3a_shard_02.jsonl",
+    "e3a_shard_03.jsonl",
+    "e3a_shard_04.jsonl",
+    "e3b_raw.jsonl",
+    "e4_shard_01.jsonl",
+    "e4_shard_02.jsonl",
+    "e4_shard_03.jsonl",
+    "e4_shard_04.jsonl",
+    "e5a_raw.jsonl",
+    "e5b_raw.jsonl",
+    "e6_raw.jsonl",
+)
+
+
+def build_ext_output_ledger(batch_dir: Path) -> dict[str, int]:
+    """从最终 E1–E6 输出行统计 OpenCode Go 实际成功调用的 Token。"""
+    totals = {key: 0 for key in TOKEN_KEYS}
+    output_dir = batch_dir / "outputs" / "ext"
+    for name in EXT_FINAL_OUTPUTS:
+        path = output_dir / name
+        if not path.is_file():
+            continue
+        try:
+            with path.open(encoding="utf-8") as handle:
+                for line in handle:
+                    if not line.strip():
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    usage = row.get("usage") if isinstance(row, dict) else None
+                    if not isinstance(usage, dict):
+                        continue
+                    for key in TOKEN_KEYS:
+                        totals[key] += _as_int(usage.get(key))
+        except OSError:
+            continue
+    return totals
+
+
+def summary_channel(rel: str) -> str:
+    """区分官方 402 半成品、限流重试与 OpenCode Go 最终账本。"""
+    lowered = rel.casefold()
+    if "_official_402_partial" in lowered:
+        return "official402Partial"
+    if "_rate_limit_attempt" in lowered:
+        return "rateLimitAttempts"
+    if "/ext/" in lowered:
+        return "opencodeGoFinal"
+    return "stage1To4Legacy"
+
+
 def build_token_ledger(log_dir: Path, batch_dir: Path) -> dict[str, Any]:
     totals = {key: 0 for key in TOKEN_KEYS}
     summary_files: list[dict[str, Any]] = []
@@ -228,6 +285,7 @@ def build_token_ledger(log_dir: Path, batch_dir: Path) -> dict[str, Any]:
                     "usage_occurrences": 0,
                     "error": type(exc).__name__,
                     "family": summary_family(path.name),
+                    "channel": summary_channel(rel),
                     "aggregateSnapshot": is_aggregate_summary(path.name),
                     "countedInDeduplicatedTotals": False,
                     "deduplicationReason": "PARSE_ERROR",
@@ -246,6 +304,7 @@ def build_token_ledger(log_dir: Path, batch_dir: Path) -> dict[str, Any]:
                 "usage_totals": usage,
                 "usage_occurrences": len(occurrences),
                 "family": summary_family(path.name),
+                "channel": summary_channel(rel),
                 "aggregateSnapshot": is_aggregate_summary(path.name),
             }
             if not occurrences:
@@ -285,6 +344,19 @@ def build_token_ledger(log_dir: Path, batch_dir: Path) -> dict[str, Any]:
             for key in TOKEN_KEYS:
                 deduplicated_totals[key] += entry["usage_totals"][key]
 
+    by_channel: dict[str, dict[str, int]] = {}
+    for entry in entries:
+        channel = entry.get("channel", "unknown")
+        bucket = by_channel.setdefault(channel, {key: 0 for key in TOKEN_KEYS})
+        for key in TOKEN_KEYS:
+            bucket[key] += entry["usage_totals"][key]
+
+    # 最终账本以 E1–E6 输出行的 usage 为准：重试 summary 只覆盖最后一段，
+    # 会把前几轮已成功落盘的 Token 漏掉。
+    ext_output_totals = build_ext_output_ledger(batch_dir)
+    if any(ext_output_totals.values()):
+        by_channel["opencodeGoFinal"] = ext_output_totals
+
     note = (
         "totals 按 logs 下所有 *summary*.json 中出现的 usage_totals 字面累计；"
         "聚合快照（如 run_summary.json、stage2_generation_summary.json）"
@@ -295,6 +367,9 @@ def build_token_ledger(log_dir: Path, batch_dir: Path) -> dict[str, Any]:
     return {
         "totals": totals,
         "deduplicatedTotals": deduplicated_totals,
+        "byChannel": by_channel,
+        "opencodeGoFinal": by_channel.get("opencodeGoFinal", {}),
+        "official402Partial": by_channel.get("official402Partial", {}),
         "summaryFiles": summary_files,
         "errors": errors,
         "note": note,
@@ -456,6 +531,9 @@ def build_handoff(
         "- `tokenLedger` 按 summary 文件字面累计；聚合快照和重试摘要可能重复计入，"
         "审计时请以 `summaryFiles` 逐文件明细为准。mock smoke 的 usage 也会被计入（若存在）。",
         "- 缺失分片时合并脚本会显式报 `PARTIAL`/缺失清单；部分合并不得当作 1,281 条全量资产。",
+        "- 3B 最终聚类 9 条对应 7 个唯一题目：`PR4-S08/S08`、`PR4-X07/X07` 是同题不同失败侧面，不能按 9 个独立题目计算分母。",
+        "- `tokenLedger.byChannel` 将官方 DeepSeek 402 半成品、限流重试和 OpenCode Go 最终账本分开列示；"
+        "`opencodeGoFinal` 才是本轮 E1–E6 的最终账本。",
         "",
         "## 关键文件索引",
         "",
@@ -500,6 +578,22 @@ def build_handoff(
     ledger = manifest["tokenLedger"]
     summary_files = ledger.get("summaryFiles") or []
     if summary_files:
+        by_channel = ledger.get("byChannel") or {}
+        if by_channel:
+            lines += [
+                "### 分通道合计",
+                "",
+                "| 通道 | prompt_tokens | completion_tokens | total_tokens | prompt_cache_hit_tokens |",
+                "| --- | ---: | ---: | ---: | ---: |",
+            ]
+            for channel in sorted(by_channel):
+                usage = by_channel[channel]
+                lines.append(
+                    f"| `{channel}` | {usage.get('prompt_tokens', 0):,} | "
+                    f"{usage.get('completion_tokens', 0):,} | {usage.get('total_tokens', 0):,} | "
+                    f"{usage.get('prompt_cache_hit_tokens', 0):,} |"
+                )
+            lines += [""]
         lines += [
             "| Summary 文件 | prompt_tokens | completion_tokens | total_tokens | prompt_cache_hit_tokens |",
             "| --- | ---: | ---: | ---: | ---: |",
