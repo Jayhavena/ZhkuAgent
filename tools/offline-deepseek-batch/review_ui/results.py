@@ -65,6 +65,103 @@ def build_report(queue, items, decisions, digest, mode):
     return report
 
 
+def rate(numerator, denominator):
+    return (numerator / denominator) if denominator else None
+
+
+def build_generic_report(items, decisions, gold_by_id, digest, source_path):
+    counts = Counter(decisions[item["id"]]["rating"] for item in items)
+    p, f, u = counts["PASS"], counts["FAIL"], counts["UNJUDGEABLE"]
+    d_all = p + f + u
+    d_judged = p + f
+    report = {
+        "queue": "generic",
+        "sha256": digest,
+        "source": str(source_path),
+        "reviewer": "SELF_REVIEWED_SINGLE_REVIEWER",
+        "goldCount": 0,
+        "badge": "单文件试标复盘 · 非独立双人金标",
+        "triageMode": "GENERIC_SINGLE_FILE",
+        "dualDenominators": {
+            "PASS": p,
+            "FAIL": f,
+            "UNJUDGEABLE": u,
+            "D_all": d_all,
+            "D_judged": d_judged,
+            "pass_all": rate(p, d_all),
+            "pass_judged": rate(p, d_judged),
+            "unjudgeable_rate": rate(u, d_all),
+        },
+        "rows": [],
+    }
+    decision_matched = 0
+    decision_total = 0
+    label_exact_matched = 0
+    label_total = 0
+    label_tp = 0
+    label_fp = 0
+    label_fn = 0
+
+    for item in items:
+        decision = decisions[item["id"]]
+        selected_labels = sorted(set((decision.get("tags") or {}).get("answer") or []))
+        gold = gold_by_id.get(item["id"]) or {}
+        row = {
+            "caseId": item["caseId"],
+            "kind": "generic",
+            "question": item.get("question", ""),
+            "decision": decision,
+            "selectedLabels": selected_labels,
+        }
+        has_gold = False
+        if gold.get("expectedDecision") is not None:
+            has_gold = True
+            expected_decision = gold["expectedDecision"]
+            decision_total += 1
+            matched = decision["rating"] == expected_decision
+            if matched:
+                decision_matched += 1
+            row["expectedDecision"] = expected_decision
+            row["decisionMatched"] = matched
+        if "expectedLabels" in gold:
+            has_gold = True
+            expected_labels = sorted(set(gold.get("expectedLabels") or []))
+            label_total += 1
+            matched_labels = selected_labels == expected_labels
+            if matched_labels:
+                label_exact_matched += 1
+            sel_set, exp_set = set(selected_labels), set(expected_labels)
+            label_tp += len(sel_set & exp_set)
+            label_fp += len(sel_set - exp_set)
+            label_fn += len(exp_set - sel_set)
+            row["expectedLabels"] = expected_labels
+            row["labelsMatched"] = matched_labels
+        if gold.get("expectedOutcome") is not None:
+            row["expectedOutcome"] = gold["expectedOutcome"]
+        if gold.get("rationale"):
+            row["rationale"] = gold["rationale"]
+        if has_gold:
+            report["goldCount"] += 1
+        report["rows"].append(row)
+
+    if report["goldCount"] > 0:
+        report["genericCalibration"] = {
+            "goldCount": report["goldCount"],
+            "decisionMatched": decision_matched,
+            "decisionTotal": decision_total,
+            "decisionAgreementRate": rate(decision_matched, decision_total),
+            "labelExactMatched": label_exact_matched,
+            "labelTotal": label_total,
+            "labelExactMatchRate": rate(label_exact_matched, label_total),
+            "labelTp": label_tp,
+            "labelFp": label_fp,
+            "labelFn": label_fn,
+            "labelPrecision": rate(label_tp, label_tp + label_fp),
+            "labelRecall": rate(label_tp, label_tp + label_fn),
+        }
+    return report
+
+
 def metric(value):
     return "—" if value is None else f"{value:.3f}"
 
@@ -72,9 +169,34 @@ def metric(value):
 def markdown(report):
     lines = [f"# 本机人工审阅 · {report['queue']}", "", f"**{report['badge']}**", "",
              f"- 决策 SHA-256：`{report['sha256']}`",
-             f"- `{report['reviewer']}` · 裁判模式 `{report['triageMode']}` · 合格独立金标 0 条",
+             f"- `{report['reviewer']}` · 裁判模式 `{report['triageMode']}` · 对照参照集 {report['goldCount']} 条",
              f"- 本队列已锁定 {len(report['rows'])} 题。",
              "- ADR-030：TNR ≥90%、TPR ≥85%、κ ≥0.75、合格金标 ≥50 条。"]
+    if "dualDenominators" in report:
+        d = report["dualDenominators"]
+        lines += [
+            "",
+            "## ADR-030 双分母汇总",
+            "",
+            "| 指标 | 数值 |",
+            "| --- | ---: |",
+            f"| `PASS` / `FAIL` / `UNJUDGEABLE` | {d['PASS']} / {d['FAIL']} / {d['UNJUDGEABLE']} |",
+            f"| `D_all` / `D_judged` | {d['D_all']} / {d['D_judged']} |",
+            f"| `pass_all` / `pass_judged` / `unjudgeable_rate` | {metric(d['pass_all'])} / {metric(d['pass_judged'])} / {metric(d['unjudgeable_rate'])} |",
+        ]
+    if "genericCalibration" in report:
+        c = report["genericCalibration"]
+        lines += [
+            "",
+            "## 试标与参考标签一致率复盘",
+            "",
+            "| 裁决一致率 | 标签完全匹配率 | 标签 TP / FP / FN | 标签精确率 / 召回率 |",
+            "| ---: | ---: | --- | --- |",
+            f"| {metric(c['decisionAgreementRate'])} ({c['decisionMatched']}/{c['decisionTotal']}) "
+            f"| {metric(c['labelExactMatchRate'])} ({c['labelExactMatched']}/{c['labelTotal']}) "
+            f"| {c['labelTp']} / {c['labelFp']} / {c['labelFn']} "
+            f"| {metric(c['labelPrecision'])} / {metric(c['labelRecall'])} |",
+        ]
     if "calibration" in report:
         lines += ["", "项目 TPR = 裁判判 PASS / 人工 PASS。项目 TNR = 裁判判 FAIL / 人工带关键标签的 FAIL。"
                   "κ 与混淆矩阵使用双方 PASS/FAIL 的交集。未判定在 TPR/TNR 分母中保留。",
@@ -98,6 +220,14 @@ def markdown(report):
             summary = "、".join(f"{label} → {name} / {decision['ratings'][label]}"
                                for label, name in row["mapping"].items())
             summary += f"，最优 {row['winner'] or '无'}"
+        elif row.get("kind") == "generic":
+            labels = "、".join(row.get("selectedLabels") or []) or "无标签"
+            summary = f"{decision['rating']} · 标签 [{labels}]"
+            if decision.get("outcome"):
+                summary += f" · 终态 {decision['outcome']}"
+            if "expectedDecision" in row or "expectedLabels" in row:
+                exp_labels = "、".join(row.get("expectedLabels") or []) or "无标签"
+                summary += f"（参考：{row.get('expectedDecision', '—')} / [{exp_labels}]）"
         else:
             summary = str(decision["rating"])
         lines.append(f"- {row['caseId']} · {summary}")
