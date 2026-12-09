@@ -59,3 +59,7 @@ artifacts/deepseek-batch-*/
 tools/offline-deepseek-batch/kb_enrichment/inputs/
 tools/offline-deepseek-batch/kb_enrichment/outputs/*.json
 tools/offline-deepseek-batch/kb_enrichment/outputs/*.jsonl
+
+# Python 字节码缓存，避免脚本执行污染工作树与 S02 环境指纹 dirtyDiffHash。
+__pycache__/
+*.pyc
