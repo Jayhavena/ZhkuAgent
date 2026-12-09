@@ -4,11 +4,11 @@
 - **日期**：2026-12-04
 - **决策范围**：校园规则查证（rule-check）离线评测与受控试点的数据分层、终态判定、S01–S10 执行链路、L1/L2/L3 门禁与防假绿规则；不改变在线回答契约、数据库迁移和发布流程。
 - **关联文档**：
-  - [ADR-029 分层离线评测与答案反馈事件](../engineering-ledger/adr/ADR-029-offline-eval-and-answer-feedback.md)
-  - [ADR-017 知识测试分层与离线门禁](../engineering-ledger/adr/ADR-017-knowledge-test-layering-and-offline-gate.md)
-  - [校园规则查证 Eval 约定](../product/rule-check-eval-contract.md)
-  - [2025 版查证评估准备](../product/rule-check-2025-eval-preparation.md)
-  - [DeepSeek 离线批处理 README](../../tools/offline-deepseek-batch/README.md)
+  - [ADR-029 分层离线评测与答案反馈事件](ADR-029-offline-eval-and-answer-feedback.md)
+  - [ADR-017 知识测试分层与离线门禁](ADR-017-knowledge-test-layering-and-offline-gate.md)
+  - [校园规则查证 Eval 约定](../../product/rule-check-eval-contract.md)
+  - [2025 版查证评估准备](../../product/rule-check-2025-eval-preparation.md)
+  - [DeepSeek 离线批处理 README](../../../tools/offline-deepseek-batch/README.md)
 - **当前基线**：分支 `feat/deepseek-offline-batch-stage1`，提交 `8e2e2980`；`2A 180 + 2B 130 + 2C 150 = 460` 条已清洗候选，全部为 `AI_DRAFT_PENDING_HUMAN_REVIEW`，尚未构成人工金标、裁判校准或产品成绩。
 
 ## 1. Context & Constraints
@@ -405,12 +405,12 @@ unjudgeable_rate = UNJUDGEABLE / D_all
 
 本 ADR 是 **Proposed 架构决策**，不新增实证包，也不报告产品成功率。以下链接只用于口径和基线追溯：
 
-- [ADR-029 分层离线评测与答案反馈事件](../engineering-ledger/adr/ADR-029-offline-eval-and-answer-feedback.md)
-- [ADR-017 知识测试分层与离线门禁](../engineering-ledger/adr/ADR-017-knowledge-test-layering-and-offline-gate.md)
-- [Step 6 离线评测实证报告](../engineering-ledger/evidence/step6-offline-eval-and-answer-feedback/report.md)
-- [校园规则查证 Eval 约定](../product/rule-check-eval-contract.md)
-- [2025 版查证评估准备](../product/rule-check-2025-eval-preparation.md)
-- [DeepSeek 离线批处理 README](../../tools/offline-deepseek-batch/README.md)
+- [ADR-029 分层离线评测与答案反馈事件](ADR-029-offline-eval-and-answer-feedback.md)
+- [ADR-017 知识测试分层与离线门禁](ADR-017-knowledge-test-layering-and-offline-gate.md)
+- [Step 6 离线评测实证报告](../evidence/step6-offline-eval-and-answer-feedback/report.md)
+- [校园规则查证 Eval 约定](../../product/rule-check-eval-contract.md)
+- [2025 版查证评估准备](../../product/rule-check-2025-eval-preparation.md)
+- [DeepSeek 离线批处理 README](../../../tools/offline-deepseek-batch/README.md)
 - 当前基线提交：`8e2e29808440accc8163d433f6153e6080c7dcda`（`feat/deepseek-offline-batch-stage1`）
 
 只读复核命令（不调用任何 API、不写数据库）：
