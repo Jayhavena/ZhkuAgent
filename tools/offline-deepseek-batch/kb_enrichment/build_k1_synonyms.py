@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""构建 K1「校园口语 ↔ 官方条文同义词典」任务与 4 个分片。
+
+本脚本纯本地执行，不调用模型、数据库或网络。输入是只读的 1,040 行学生问法和
+1,281 条 2025 版章程切片；目标 chunkId 必须全部存在且为 PARENT 角色。任务按
+chunkId 确定性排序后再切分，保证：
+* task_id 从 k1-0001 连续到 k1-1040，无重复、无遗漏；
+* 4 个分片各 260 行，分片内 system_prompt 逐字一致，便于供应商缓存命中；
+* 统计文件记录输入/输出 SHA-256 与过滤原因，避免后续无法复核。
+
+任何数量或角色不符合基线时直接失败，不生成“看起来完整”的分片。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PROMPT_PATH = REPO_ROOT / "tools/offline-deepseek-batch/prompts/kb_enrichment/extract_campus_synonyms.txt"
+QUERIES_PATH = REPO_ROOT / "artifacts/deepseek-batch-20261204/outputs/offline_retrieval_queries_2025.jsonl"
+CHUNKS_PATH = REPO_ROOT / "artifacts/deepseek-batch-20261204/inputs/chunks_2025.jsonl"
+SHARD_DIR = REPO_ROOT / "tools/offline-deepseek-batch/kb_enrichment/inputs"
+STATS_PATH = REPO_ROOT / "artifacts/deepseek-batch-20261204/kb_enrichment/logs/k1_build_stats.json"
+
+EXPECTED_TASKS = 1_040
+SHARD_COUNT = 4
+TASK_ID_PREFIX = "k1"
+
+
+class BuildError(RuntimeError):
+    """输入基线或产物校验不通过；消息应足够定位问题。"""
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def iter_jsonl(path: Path) -> Iterable[tuple[int, Any]]:
+    """逐行解析 JSONL；空白行跳过，损坏行立即报错而不是静默丢弃。"""
+    if not path.is_file():
+        raise BuildError(f"输入文件不存在：{path}")
+    with path.open(encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                yield line_number, json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise BuildError(f"{path} 第 {line_number} 行不是合法 JSON：{exc.msg}") from None
+
+
+def load_prompt() -> tuple[str, bytes]:
+    """按字节读取 system prompt，避免换行/编码归一化破坏“逐字一致”。"""
+    raw = PROMPT_PATH.read_bytes()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise BuildError(f"提示词不是 UTF-8：{exc}") from None
+    if not text.strip():
+        raise BuildError("提示词为空")
+    return text, raw
+
+
+def load_queries() -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for line_number, row in iter_jsonl(QUERIES_PATH):
+        if not isinstance(row, dict):
+            raise BuildError(f"问法第 {line_number} 行不是 JSON 对象")
+        chunk_id = row.get("chunkId")
+        queries = row.get("queries")
+        if not isinstance(chunk_id, str) or not chunk_id:
+            raise BuildError(f"问法第 {line_number} 行缺少非空 chunkId")
+        if chunk_id in seen:
+            raise BuildError(f"问法文件 chunkId 重复：{chunk_id}")
+        seen.add(chunk_id)
+        if not isinstance(queries, list) or len(queries) != 3:
+            raise BuildError(f"问法 {chunk_id} 必须恰好包含 3 条 query")
+        if any(not isinstance(q, str) or not q.strip() for q in queries):
+            raise BuildError(f"问法 {chunk_id} 存在空 query 或非字符串 query")
+        rows.append(row)
+    if len(rows) != EXPECTED_TASKS:
+        raise BuildError(f"问法行数应为 {EXPECTED_TASKS}，实际 {len(rows)}")
+    # 按 chunkId 排序是全部下游 task_id、分片和断点续跑稳定性的前提。
+    rows.sort(key=lambda item: item["chunkId"])
+    return rows
+
+
+def load_chunks() -> dict[str, dict[str, Any]]:
+    chunks: dict[str, dict[str, Any]] = {}
+    for line_number, chunk in iter_jsonl(CHUNKS_PATH):
+        if not isinstance(chunk, dict):
+            raise BuildError(f"切片第 {line_number} 行不是 JSON 对象")
+        chunk_id = chunk.get("chunkId")
+        if not isinstance(chunk_id, str) or not chunk_id:
+            raise BuildError(f"切片第 {line_number} 行缺少非空 chunkId")
+        if chunk_id in chunks:
+            raise BuildError(f"切片 chunkId 重复：{chunk_id}")
+        chunks[chunk_id] = chunk
+    if not chunks:
+        raise BuildError("切片文件为空")
+    return chunks
+
+
+def build_user_prompt(chunk_id: str, chunk: dict[str, Any], queries: list[str]) -> str:
+    hierarchy = chunk.get("hierarchyPath") or chunk.get("chapterTitle") or ""
+    lines = [
+        "【任务】从下面 1 条条款正文中，抽取与 3 条学生问法对应的“学生口语表达 ↔ 条款正式术语”同义映射。",
+        "",
+        f"【chunkId】{chunk_id}",
+        f"【条款位置】{hierarchy}",
+        "【条款正文】",
+        "<clause>",
+        chunk["text"],
+        "</clause>",
+        "",
+        "【学生问法】",
+        f"1. {queries[0]}",
+        f"2. {queries[1]}",
+        f"3. {queries[2]}",
+        "",
+        "硬检查：formalTerm 必须是条款中逐字出现的术语（≤30 个汉字，不是整句/半句，不含句子标点或条款序号）；"
+        "colloquialTerm 必须是问法中的连续片段（≤20 个汉字）。先做字符串恒等检查，含 U盘→U盘、危害国家安全→危害国家安全、"
+        "GPA→GPA 等英文/数字/缩写；禁止只加“学生/资助/移动”等泛化词而没有形成官方类别的伪映射"
+        "（如 成绩单→学生成绩单、分档→分档资助、硬盘→移动硬盘）；禁止纯疑问/评价框架"
+        "（如 绝对不能干的、分档是怎么定的→合理分档资助），但“违法的事→违法犯罪活动”这类明确指向制度行为的口语评价可以保留；"
+        "条件描述→官方身份/类别（如 家里经济困难→家庭经济困难学生）可以保留；具体机构/额度泛称不得硬映射到另一具体值。"
+        "最后逐条做一次忽略大小写和首尾空白的字符串比较，c 与 f 相同的一律删除，不得以专有名词/英文缩写/条款原词为由保留；"
+        "若 f 去掉开头/结尾的“学生/学校/资助/移动/相关/活动/管理/工作/情况/问题/事情/方面”之一后正好等于 c，也删除；"
+        "U盘、硬盘、移动硬盘、光盘等具体设备/工具名不作为制度术语输出。"
+        "没有可靠映射输出 []，不要硬凑。",
+        f"只输出 JSON，不要输出 Markdown 代码块或任何解释。chunkId 必须原样回填为 \"{chunk_id}\"；"
+        "没有可靠映射时 mappings 为 []。JSON 结构必须为：",
+        '{"chunkId":"' + chunk_id + '","mappings":[{"colloquialTerm":"...","formalTerm":"...",'
+        '"category":"...","evidenceInQuery":"...","evidenceInClause":"..."}]}',
+    ]
+    return "\n".join(lines)
+
+
+def collect_tasks(rows: list[dict[str, Any]], chunks: dict[str, dict[str, Any]], system_prompt: str) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    tasks: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+    per_shard = EXPECTED_TASKS // SHARD_COUNT
+
+    for row in rows:
+        chunk_id = row["chunkId"]
+        chunk = chunks.get(chunk_id)
+        if chunk is None:
+            skipped.append({"chunkId": chunk_id, "reason": "MISSING_IN_CHUNKS"})
+            continue
+        if chunk.get("chunkRole") != "PARENT":
+            skipped.append({"chunkId": chunk_id, "reason": f"NOT_PARENT:{chunk.get('chunkRole')}"})
+            continue
+        text = chunk.get("text")
+        if not isinstance(text, str) or not text.strip():
+            skipped.append({"chunkId": chunk_id, "reason": "EMPTY_CLAUSE_TEXT"})
+            continue
+
+        ordinal = len(tasks) + 1
+        shard = (ordinal - 1) // per_shard + 1
+        tasks.append(
+            {
+                "task_id": f"{TASK_ID_PREFIX}-{ordinal:04d}",
+                "system_prompt": system_prompt,
+                "user_prompt": build_user_prompt(chunk_id, chunk, row["queries"]),
+                "meta": {
+                    "chunkId": chunk_id,
+                    "clauseId": chunk.get("clauseId"),
+                    "chapterTitle": chunk.get("chapterTitle"),
+                    "hierarchyPath": chunk.get("hierarchyPath"),
+                    "shard": shard,
+                },
+            }
+        )
+    return tasks, skipped
+
+
+def validate_tasks(tasks: list[dict[str, Any]], system_prompt: str) -> dict[str, Any]:
+    expected_ids = [f"{TASK_ID_PREFIX}-{index:04d}" for index in range(1, EXPECTED_TASKS + 1)]
+    actual_ids = [task["task_id"] for task in tasks]
+    duplicates = sorted({task_id for task_id in actual_ids if actual_ids.count(task_id) > 1})
+    missing = [task_id for task_id in expected_ids if task_id not in set(actual_ids)]
+    unexpected = [task_id for task_id in actual_ids if task_id not in set(expected_ids)]
+    prompt_mismatch = [task["task_id"] for task in tasks if task["system_prompt"] != system_prompt]
+    shard_counts: dict[int, int] = {}
+    for task in tasks:
+        shard = task["meta"]["shard"]
+        shard_counts[shard] = shard_counts.get(shard, 0) + 1
+
+    errors: list[str] = []
+    if len(tasks) != EXPECTED_TASKS:
+        errors.append(f"任务数 {len(tasks)} != {EXPECTED_TASKS}")
+    if actual_ids != expected_ids:
+        errors.append("task_id 不是从 k1-0001 到 k1-1040 的连续序列")
+    if duplicates:
+        errors.append(f"task_id 重复：{duplicates[:5]}")
+    if missing:
+        errors.append(f"task_id 缺失：{missing[:5]}")
+    if unexpected:
+        errors.append(f"task_id 越界：{unexpected[:5]}")
+    if prompt_mismatch:
+        errors.append(f"system_prompt 与提示词文件不一致：{prompt_mismatch[:5]}")
+    expected_per_shard = EXPECTED_TASKS // SHARD_COUNT
+    if shard_counts != {index: expected_per_shard for index in range(1, SHARD_COUNT + 1)}:
+        errors.append(f"分片行数异常：{shard_counts}")
+    if errors:
+        raise BuildError("；".join(errors))
+    return {
+        "task_ids_contiguous": True,
+        "task_ids_unique": True,
+        "duplicate_task_ids": duplicates,
+        "missing_task_ids": missing,
+        "system_prompt_shared_across_all_tasks": True,
+        "shard_counts": {str(key): value for key, value in sorted(shard_counts.items())},
+    }
+
+
+def write_shards(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    SHARD_DIR.mkdir(parents=True, exist_ok=True)
+    per_shard = EXPECTED_TASKS // SHARD_COUNT
+    shard_stats: list[dict[str, Any]] = []
+    for shard_index in range(1, SHARD_COUNT + 1):
+        shard_tasks = tasks[(shard_index - 1) * per_shard: shard_index * per_shard]
+        path = SHARD_DIR / f"k1_shard_{shard_index:02d}.jsonl"
+        payload = "".join(
+            json.dumps(task, ensure_ascii=False, separators=(",", ":")) + "\n" for task in shard_tasks
+        ).encode("utf-8")
+        path.write_bytes(payload)
+        shard_stats.append(
+            {
+                "shard": shard_index,
+                "path": str(path.relative_to(REPO_ROOT)),
+                "lines": len(shard_tasks),
+                "bytes": len(payload),
+                "sha256": sha256_bytes(payload),
+                "task_id_first": shard_tasks[0]["task_id"],
+                "task_id_last": shard_tasks[-1]["task_id"],
+                "chunk_id_first": shard_tasks[0]["meta"]["chunkId"],
+                "chunk_id_last": shard_tasks[-1]["meta"]["chunkId"],
+            }
+        )
+    return shard_stats
+
+
+def main() -> int:
+    try:
+        system_prompt, prompt_raw = load_prompt()
+        rows = load_queries()
+        chunks = load_chunks()
+        tasks, skipped = collect_tasks(rows, chunks, system_prompt)
+        validation = validate_tasks(tasks, system_prompt)
+    except BuildError as exc:
+        print(f"[build-k1] 失败：{exc}", file=sys.stderr)
+        return 2
+
+    shard_stats = write_shards(tasks)
+    all_tasks_payload = b"".join(
+        json.dumps(task, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+        for task in tasks
+    )
+
+    stats = {
+        "status": "OK",
+        "generated_at": utc_now(),
+        "builder": str(Path(__file__).resolve().relative_to(REPO_ROOT)),
+        "task_schema_fields": ["task_id", "system_prompt", "user_prompt", "meta"],
+        "inputs": {
+            "queries": {
+                "path": str(QUERIES_PATH.relative_to(REPO_ROOT)),
+                "rows": len(rows),
+                "sha256": sha256_file(QUERIES_PATH),
+            },
+            "chunks": {
+                "path": str(CHUNKS_PATH.relative_to(REPO_ROOT)),
+                "rows": len(chunks),
+                "sha256": sha256_file(CHUNKS_PATH),
+            },
+            "system_prompt": {
+                "path": str(PROMPT_PATH.relative_to(REPO_ROOT)),
+                "bytes": len(prompt_raw),
+                "sha256": sha256_bytes(prompt_raw),
+                "verbatim_in_all_tasks": validation["system_prompt_shared_across_all_tasks"],
+            },
+        },
+        "expected_tasks": EXPECTED_TASKS,
+        "tasks_total": len(tasks),
+        "shards_total": SHARD_COUNT,
+        "shard_size": EXPECTED_TASKS // SHARD_COUNT,
+        "task_id_range": {
+            "first": tasks[0]["task_id"],
+            "last": tasks[-1]["task_id"],
+        },
+        "all_tasks": {
+            "bytes": len(all_tasks_payload),
+            "sha256": sha256_bytes(all_tasks_payload),
+        },
+        "shards": shard_stats,
+        "filters": {
+            "expected_targets": EXPECTED_TASKS,
+            "selected": len(tasks),
+            "skipped_total": len(skipped),
+            "skip_reasons": skipped,
+        },
+        "validation": validation,
+        "notes": [
+            "任务按 chunkId 字典序确定性排序后连续编号，分片 1..4 各 260 行。",
+            "system_prompt 按字节读取提示词文件，所有任务逐字共用同一字符串。",
+            "目标 chunk 全部为 PARENT；未对条款正文做任何截断或清洗。",
+            "本次仅构建与分片，未调用模型；冒烟结果见 artifacts 下 smoke_k1_* 文件。",
+        ],
+    }
+    STATS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    STATS_PATH.write_text(json.dumps(stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    print(
+        f"[build-k1] tasks={len(tasks)} shards={SHARD_COUNT} "
+        f"size={EXPECTED_TASKS // SHARD_COUNT} task_range={tasks[0]['task_id']}..{tasks[-1]['task_id']}"
+    )
+    for item in shard_stats:
+        print(f"[build-k1] shard {item['shard']}: lines={item['lines']} sha256={item['sha256'][:16]}")
+    print(f"[build-k1] stats -> {STATS_PATH}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
