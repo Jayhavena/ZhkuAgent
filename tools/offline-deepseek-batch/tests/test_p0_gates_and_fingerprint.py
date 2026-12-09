@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""ADR-030 P0-1 scope-lock、P0 门禁校验器与 P0-2 环境指纹采集器单元测试。"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+BATCH_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = BATCH_DIR.parents[1]
+P0_DIR = BATCH_DIR / "p0"
+for path in (str(P0_DIR), str(BATCH_DIR)):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import collect_env_fingerprint  # noqa: E402
+import validate_p0_gates  # noqa: E402
+
+
+class P0GatesAndFingerprintTest(unittest.TestCase):
+    def test_committed_p0_gates_pass_default_validation(self) -> None:
+        summary = validate_p0_gates.validate_all(p0_dir=P0_DIR)
+        self.assertTrue(summary["passed"], summary["errors"])
+        self.assertIs(summary["frozen"], False)
+        self.assertEqual(summary["questionListStatus"], "PENDING_P0_6_FREEZE")
+        self.assertEqual(summary["reviewerMode"], "SELF_REVIEWED_SINGLE_REVIEWER")
+
+    def test_validate_p0_gates_rejects_broken_scope_locks_and_accepts_48_unique_ids(self) -> None:
+        with TemporaryDirectory(prefix="test_p0_gates_") as temporary:
+            temp_p0 = Path(temporary) / "p0"
+            shutil.copytree(P0_DIR, temp_p0)
+            lock_path = temp_p0 / "scope-lock.json"
+            base = json.loads(lock_path.read_text(encoding="utf-8"))
+
+            # 1. frozen=true 但题号为空必须报错。
+            bad_frozen = json.loads(json.dumps(base))
+            bad_frozen["frozen"] = True
+            bad_frozen["questionListStatus"] = "FROZEN"
+            lock_path.write_text(json.dumps(bad_frozen, ensure_ascii=False), encoding="utf-8")
+            self.assertFalse(validate_p0_gates.validate_all(p0_dir=temp_p0)["passed"])
+
+            # 2. --require-frozen 在 frozen=false 时报错。
+            lock_path.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+            self.assertFalse(validate_p0_gates.validate_all(p0_dir=temp_p0, require_frozen=True)["passed"])
+
+            # 3. 含废弃标签 WRONG_RULE_VERSION 必须报错。
+            bad_label = json.loads(json.dumps(base))
+            bad_label["zeroToleranceLabels"][0] = "WRONG_RULE_VERSION"
+            lock_path.write_text(json.dumps(bad_label, ensure_ascii=False), encoding="utf-8")
+            self.assertFalse(validate_p0_gates.validate_all(p0_dir=temp_p0)["passed"])
+
+            # 4. 缺双分母定义必须报错。
+            bad_denom = json.loads(json.dumps(base))
+            del bad_denom["dualDenominators"]["unjudgeable_rate"]
+            lock_path.write_text(json.dumps(bad_denom, ensure_ascii=False), encoding="utf-8")
+            self.assertFalse(validate_p0_gates.validate_all(p0_dir=temp_p0)["passed"])
+
+            # 5. 填满 3x16=48 唯一题号后，frozen=true 与 --require-frozen 通过。
+            valid_frozen = json.loads(json.dumps(base))
+            valid_frozen["frozen"] = True
+            valid_frozen["questionListStatus"] = "FROZEN"
+            for t_idx, topic in enumerate(valid_frozen["l2EvaluationPlan"]["topics"], start=1):
+                topic["questionListStatus"] = "FROZEN"
+                topic["questionIds"] = [f"L2-T{t_idx}-{q_idx:02d}" for q_idx in range(1, 17)]
+            lock_path.write_text(json.dumps(valid_frozen, ensure_ascii=False), encoding="utf-8")
+            ok_summary = validate_p0_gates.validate_all(p0_dir=temp_p0, require_frozen=True)
+            self.assertTrue(ok_summary["passed"], ok_summary["errors"])
+
+    def test_collect_env_fingerprint_non_strict_records_missing_artifacts(self) -> None:
+        with TemporaryDirectory(prefix="test_s02_fp_") as temporary:
+            out_dir = Path(temporary) / "s02"
+            fp, manifest, exit_code = collect_env_fingerprint.build_env_and_manifest(
+                output_dir=out_dir,
+                repo_root=REPO_ROOT,
+                p0_dir=P0_DIR,
+                strict=False,
+                run_id="20261209-S02-TEST",
+            )
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(fp["seed"], 20261209)
+            self.assertEqual(fp["dbSchemaVersion"]["latestVersion"], "V34")
+            self.assertGreater(fp["promptAndRubricHashes"]["fileCount"], 5)
+            self.assertEqual(fp["modelProviderConfig"]["provider"], "OFFLINE_NO_MODEL")
+            for key in validate_p0_gates.REQUIRED_ENV_FINGERPRINT_FIELDS:
+                self.assertIn(key, fp)
+
+            fp_file = out_dir / "env-fingerprint.json"
+            manifest_file = out_dir / "manifest.json"
+            self.assertTrue(fp_file.is_file() and manifest_file.is_file())
+            self.assertEqual(
+                manifest["envFingerprintSha256"],
+                hashlib.sha256(fp_file.read_bytes()).hexdigest(),
+            )
+            gate_result = validate_p0_gates.validate_all(
+                p0_dir=P0_DIR,
+                env_fingerprint_path=fp_file,
+                manifest_path=manifest_file,
+                strict=False,
+            )
+            self.assertTrue(gate_result["passed"], gate_result["errors"])
+
+    def test_collect_env_fingerprint_strict_enforces_jar_and_chunks(self) -> None:
+        with TemporaryDirectory(prefix="test_s02_strict_") as temporary:
+            temp_root = Path(temporary)
+            out_missing = temp_root / "missing"
+            fp_fail, manifest_fail, fail_code = collect_env_fingerprint.build_env_and_manifest(
+                output_dir=out_missing,
+                repo_root=REPO_ROOT,
+                p0_dir=P0_DIR,
+                jar_path=temp_root / "absent.jar",
+                chunks_path=temp_root / "absent.jsonl",
+                strict=True,
+                run_id="20261209-S02-STRICT-FAIL",
+            )
+            self.assertEqual(fail_code, 2)
+            self.assertEqual(fp_fail["jarSha256"], "NOT_BUILT")
+            self.assertEqual(fp_fail["chunksExportHash"], "MISSING")
+            self.assertEqual(manifest_fail["status"], "INCOMPLETE_MISSING_ARTIFACTS")
+            self.assertFalse(
+                validate_p0_gates.validate_all(
+                    p0_dir=P0_DIR,
+                    env_fingerprint_path=out_missing / "env-fingerprint.json",
+                    manifest_path=out_missing / "manifest.json",
+                    strict=True,
+                )["passed"]
+            )
+
+            fake_jar = temp_root / "knowledge-test.jar"
+            fake_jar.write_bytes(b"fake-jar-binary-payload")
+            fake_chunks = temp_root / "chunks_2025.jsonl"
+            fake_chunks.write_text('{"chunkId":"c1","text":"第一条"}\n', encoding="utf-8")
+
+            out_ready = temp_root / "ready"
+            fp_ok, manifest_ok, ok_code = collect_env_fingerprint.build_env_and_manifest(
+                output_dir=out_ready,
+                repo_root=REPO_ROOT,
+                p0_dir=P0_DIR,
+                jar_path=fake_jar,
+                chunks_path=fake_chunks,
+                strict=True,
+                run_id="20261209-S02-STRICT-OK",
+            )
+            self.assertEqual(ok_code, 0)
+            self.assertTrue(fp_ok["strictReady"])
+            self.assertEqual(fp_ok["jarSha256"], hashlib.sha256(b"fake-jar-binary-payload").hexdigest())
+            self.assertEqual(fp_ok["chunksExportHash"], hashlib.sha256(fake_chunks.read_bytes()).hexdigest())
+            self.assertEqual(fp_ok["chunksExportLineCount"], 1)
+            self.assertEqual(manifest_ok["status"], "READY")
+
+            fp_file = out_ready / "env-fingerprint.json"
+            manifest_file = out_ready / "manifest.json"
+            self.assertTrue(
+                validate_p0_gates.validate_all(
+                    p0_dir=P0_DIR,
+                    env_fingerprint_path=fp_file,
+                    manifest_path=manifest_file,
+                    strict=True,
+                )["passed"]
+            )
+
+            # 篡改指纹文件后，manifest SHA-256 校验必须立即拦截。
+            fp_file.write_text(fp_file.read_text(encoding="utf-8") + " ", encoding="utf-8")
+            tampered = validate_p0_gates.validate_all(
+                p0_dir=P0_DIR,
+                env_fingerprint_path=fp_file,
+                manifest_path=manifest_file,
+                strict=True,
+            )
+            self.assertFalse(tampered["passed"])
+            self.assertTrue(any("不一致" in err for err in tampered["errors"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

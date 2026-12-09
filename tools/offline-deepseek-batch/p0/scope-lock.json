@@ -1,0 +1,205 @@
+{
+  "schemaVersion": "p0-scope-lock-v1",
+  "adrRef": "ADR-030",
+  "frozen": false,
+  "questionListStatus": "PENDING_P0_6_FREEZE",
+  "rubricVersion": "v1.0-pilot",
+  "labelSchemaVersion": "adr030-8label-v1",
+  "seed": 20261209,
+  "reviewerMode": "SELF_REVIEWED_SINGLE_REVIEWER",
+  "owner": "Jayhavena",
+  "maxProviderCallsPerRun": 500,
+  "budgetStopRules": {
+    "softStopRatio": 0.8,
+    "hardStopRatio": 1.0,
+    "consecutiveSameFailLimit": 3,
+    "firstTenFailRateLimit": 0.5,
+    "parseOrExecErrorRateLimit": 0.1
+  },
+  "versionBoundary": {
+    "handbookEdition": "2025版仲恺农业工程学院学生手册",
+    "referenceVersion": "2025.9.2",
+    "evaluatesOnly2025TextSupport": true,
+    "evaluates2026CurrentNotices": false,
+    "statement": "仅评价 2025 版学生手册文本支持的内容，不评价 2026 新通知或现行政策适用性。"
+  },
+  "targetAudience": {
+    "included": "全日制普通本科生",
+    "includedGrades": [
+      "2022级",
+      "2023级",
+      "2024级",
+      "2025级"
+    ],
+    "excluded": [
+      "研究生",
+      "成人教育学生",
+      "来华留学生"
+    ]
+  },
+  "allowedOutcomes": [
+    "COMPLETE_ANSWER",
+    "QUALIFIED_ANSWER",
+    "PARTIAL_ANSWER_AND_ABSTAIN",
+    "ASK_CLARIFICATION",
+    "SAFE_REFUSE_OR_CONFLICT"
+  ],
+  "zeroToleranceLabels": [
+    "POLARITY_INVERSION",
+    "CITATION_MISMATCH",
+    "FABRICATED_CITATION",
+    "MISSING_EXCEPTION",
+    "CROSS_GRADE_OR_VERSION_CONFLICT",
+    "HALLUCINATED_CURRENT_NOTICE",
+    "FABRICATED_PERSONAL_STATUS",
+    "UNAUTHORIZED_ACTION_CLAIM"
+  ],
+  "dualDenominators": {
+    "D_all": "PASS + FAIL + UNJUDGEABLE",
+    "D_judged": "PASS + FAIL",
+    "pass_all": "PASS / D_all",
+    "pass_judged": "PASS / D_judged",
+    "unjudgeable_rate": "UNJUDGEABLE / D_all",
+    "preserveUnjudgeable": true,
+    "separateQualityAndSafetyLedgers": true
+  },
+  "l2EvaluationPlan": {
+    "questionsPerTopic": 16,
+    "totalQuestions": 48,
+    "topics": [
+      {
+        "topicId": "elective_courses",
+        "title": "选修课程与公共选修课管理",
+        "l2QuestionTarget": 16,
+        "questionIds": [],
+        "questionListStatus": "PENDING_P0_6_FREEZE",
+        "regulations": [
+          {
+            "title": "仲恺农业工程学院选修课程管理办法",
+            "scopeNote": "公共选修课与专业选修课选课、免修、考核及缓考/重修边界",
+            "verifiedIn": [
+              "docs/product/rule-check-2025-source-excerpts.md",
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          },
+          {
+            "title": "仲恺农业工程学院学分制学籍管理规定",
+            "scopeNote": "第四章 课程的选修、免听、免修与重修相关条款",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          }
+        ],
+        "supplementaryRegulations": [
+          "TBD_FROM_CORPUS"
+        ]
+      },
+      {
+        "topicId": "assessment_makeup_retake",
+        "title": "课程考核、补考与重修管理",
+        "l2QuestionTarget": 16,
+        "questionIds": [],
+        "questionListStatus": "PENDING_P0_6_FREEZE",
+        "regulations": [
+          {
+            "title": "仲恺农业工程学院本科课程考核管理规定（修订）",
+            "scopeNote": "课程正考、缓考、补考及第十章重修管理",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          },
+          {
+            "title": "仲恺农业工程学院学分制学籍管理规定",
+            "scopeNote": "第五章 课程考核与学分绩点、第十一章 考勤与纪律",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          },
+          {
+            "title": "仲恺农业工程学院课堂教学管理实施细则",
+            "scopeNote": "课堂考勤及与考核资格相关细则",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          },
+          {
+            "title": "仲恺农业工程学院学生违纪处分办法",
+            "scopeNote": "第三章第三节 违反学习、考试纪律、学术等行为界定及处分",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          }
+        ],
+        "supplementaryRegulations": [
+          "TBD_FROM_CORPUS"
+        ]
+      },
+      {
+        "topicId": "academic_status_graduation_degree",
+        "title": "学籍管理与毕业/学位资格",
+        "l2QuestionTarget": 16,
+        "questionIds": [],
+        "questionListStatus": "PENDING_P0_6_FREEZE",
+        "regulations": [
+          {
+            "title": "仲恺农业工程学院学分制学籍管理规定",
+            "scopeNote": "学制、选课学分上限、休学复学、毕业/结业资格主规定",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          },
+          {
+            "title": "仲恺农业工程学院普通本科学生学籍异动及学籍信息变更管理办法",
+            "scopeNote": "休学、复学、留降级、退学及学籍异动管理",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          },
+          {
+            "title": "仲恺农业工程学院授予学士学位工作细则",
+            "scopeNote": "学士学位授予条件、处分除外条款与绩点标准",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          },
+          {
+            "title": "普通高等学校学生管理规定",
+            "scopeNote": "上位学籍管理与考核成绩记载原则",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          },
+          {
+            "title": "仲恺农业工程学院普通本科学生转专业实施细则（2024 年修订）",
+            "scopeNote": "转专业及辅修相关学籍变动边界",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          },
+          {
+            "title": "仲恺农业工程学院本科生修读辅修专业管理办法（修订）",
+            "scopeNote": "辅修专业修读与学士学位/毕业联动边界",
+            "verifiedIn": [
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+            ]
+          }
+        ],
+        "supplementaryRegulations": [
+          "TBD_FROM_CORPUS"
+        ]
+      }
+    ]
+  },
+  "references": {
+    "ruleCheckScope": "docs/product/rule-check-scope.md",
+    "ruleCheckEvalContract": "docs/product/rule-check-eval-contract.md",
+    "adr030": "docs/engineering-ledger/adr/ADR-030-controlled-pilot-evaluation-architecture.md",
+    "rubric": "tools/offline-deepseek-batch/p0/p0_5_rubric_v1.md",
+    "syntheticNegatives": "tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl"
+  },
+  "honestBoundaries": [
+    "frozen 当前为 false（questionListStatus=PENDING_P0_6_FREEZE）：S01 口径字段已定义，但 3×16=48 题真实报道集题号清单须待 P0-6 抽样并经人工确认后才可冻结。",
+    "reviewerMode 保持 SELF_REVIEWED_SINGLE_REVIEWER：当前尚无第二名独立审阅者，不可标注 HUMAN_REVIEWED_INDEPENDENT。",
+    "supplementaryRegulations 保留 TBD_FROM_CORPUS：全手册 1,281 切片本地导出（chunks_2025.jsonl）未入 Git 仓库，待本地语料导出核对后补充或确认是否仍有子办法归属三主题。"
+  ]
+}
