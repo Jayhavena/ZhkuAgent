@@ -1,11 +1,148 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import {validateRuntimeInfo} from '../src/api/rule-task.js'
+import { createSSRApp, createRenderer, reactive, ssrContextKey } from 'vue'
+import { renderToString } from '@vue/server-renderer'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import { createServer } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { PREFIX } from '../src/api/rule-check.js'
 
-test('runtime mode is explicit and simulated scope cannot be confused with online',()=>{
-  assert.equal(validateRuntimeInfo({mode:'SIMULATED',simulatedQuestion:'合成固定问题'}).mode,'SIMULATED')
-  assert.equal(validateRuntimeInfo({mode:'ONLINE',simulatedQuestion:null}).mode,'ONLINE')
-  assert.deepEqual(validateRuntimeInfo({mode:'ONLINE'}),{mode:'ONLINE',simulatedQuestion:null})
-  for(const x of [{mode:'UNKNOWN',simulatedQuestion:null},{mode:'ONLINE',simulatedQuestion:'合成问题'},{mode:'SIMULATED',simulatedQuestion:''}])
-    assert.throws(()=>validateRuntimeInfo(x))
+const ID = '22222222-2222-4222-8222-222222222222'
+const server = await createServer({
+  root: fileURLToPath(new URL('..', import.meta.url)),
+  server: { middlewareMode: true },
+  appType: 'custom'
 })
+after(() => server.close())
+
+const { default: Page } = await server.ssrLoadModule('/src/views/RuleCheckView.vue')
+const { createRuleTaskClient } = await server.ssrLoadModule('/src/api/rule-task.js')
+const { ruleCheckSession } = await server.ssrLoadModule('/src/state/rule-check-session.js')
+const { createControlledSession } = await server.ssrLoadModule('/src/state/controlled-session.js')
+const { createRuleTaskWorkflow } = await server.ssrLoadModule('/src/state/rule-task-workflow.js')
+
+function mountRuleCheckView(runtime = null) {
+  const host = createRenderer({
+    createElement: () => ({}),
+    createText: () => ({}),
+    createComment: () => ({}),
+    insert() {},
+    remove() {},
+    setText() {},
+    setElementText() {},
+    patchProp() {},
+    parentNode: () => null,
+    nextSibling: () => null
+  })
+  const app = host.createApp({ ...Page, render: () => null })
+  app.provide(ssrContextKey, { modules: new Set() })
+  if (runtime) app.provide('rule-task-runtime', runtime)
+  app.mount({})
+  return { app, setup: app._instance.setupState }
+}
+
+const tick = () => new Promise(resolve => setImmediate(resolve))
+
+test('createRuleTaskClient does not expose removed runtimeInfo endpoint', () => {
+  const client = createRuleTaskClient({
+    session: createControlledSession(),
+    fetchImpl: async () => new Response('{}', { status: 200 })
+  })
+  assert.equal('runtimeInfo' in client, false)
+})
+
+test('student page mount checks /auth/me without requesting /tasks/runtime or setting modeError', async () => {
+  const originalFetch = globalThis.fetch
+  const seenUrls = []
+  ruleCheckSession.clear()
+  ruleCheckSession.csrf = null
+  try {
+    globalThis.fetch = async url => {
+      const target = String(url)
+      seenUrls.push(target)
+      if (target.includes('/tasks/runtime')) {
+        throw new Error('student page must not request blocked /tasks/runtime')
+      }
+      if (target.endsWith('/auth/me')) {
+        return new Response(JSON.stringify({ userId: ID, role: 'USER', authRevision: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      throw new Error(`unexpected fetch url: ${target}`)
+    }
+
+    const { app, setup } = mountRuleCheckView(null)
+    for (let i = 0; i < 50 && setup.authChecking; i++) {
+      await tick()
+    }
+    assert.equal(setup.authChecking, false)
+    assert.equal('modeError' in setup, false)
+    assert.equal('hostInfo' in setup, false)
+    assert.deepEqual(seenUrls, [PREFIX + '/auth/me'])
+    assert.equal(seenUrls.some(url => url.includes('/tasks/runtime')), false)
+    app.unmount()
+  } finally {
+    globalThis.fetch = originalFetch
+    ruleCheckSession.clear()
+    ruleCheckSession.csrf = null
+  }
+})
+
+test('login and checkLogin skip /tasks/runtime and render sample questions without modeError banner', async () => {
+  const seenUrls = []
+  let csrfSeq = 0
+  const session = createControlledSession()
+  const client = createRuleTaskClient({
+    session,
+    fetchImpl: async url => {
+      const target = String(url)
+      seenUrls.push(target)
+      if (target.includes('/tasks/runtime')) {
+        throw new Error('login/checkLogin must not request blocked /tasks/runtime')
+      }
+      if (target.endsWith('/auth/csrf')) {
+        return new Response(JSON.stringify({ headerName: 'X-CSRF-TOKEN', token: `csrf-${++csrfSeq}` }), { status: 200 })
+      }
+      if (target.endsWith('/auth/login')) {
+        return new Response(JSON.stringify({}), { status: 200 })
+      }
+      if (target.endsWith('/auth/me')) {
+        return new Response(JSON.stringify({ userId: ID, role: 'USER', authRevision: 0 }), { status: 200 })
+      }
+      throw new Error(`unexpected fetch url: ${target}`)
+    }
+  })
+  const workflow = createRuleTaskWorkflow({ client, session, history: { list: () => [], remember() {}, forget() {}, clear() {} } })
+  const { app, setup } = mountRuleCheckView({ session, client, workflow })
+  await setup.login()
+  await setup.checkLogin()
+  assert.deepEqual(
+    seenUrls,
+    ['/auth/csrf', '/auth/login', '/auth/csrf', '/auth/me', '/auth/me'].map(path => PREFIX + path)
+  )
+  assert.equal(seenUrls.some(url => url.includes('/tasks/runtime')), false)
+  app.unmount()
+
+  const ssrApp = createSSRApp(Page)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/rules', component: { render: () => null } }]
+  })
+  ssrApp.use(router)
+  await router.push('/rules')
+  await router.isReady()
+  ssrApp.provide('rule-task-runtime', {
+    simulated: false,
+    httpFixture: false,
+    session: { state: reactive({ actor: { userId: ID, role: 'USER', authRevision: 0 }, epoch: 0, identityBusy: false }) },
+    client,
+    workflow
+  })
+  const html = await renderToString(ssrApp)
+  assert.match(html, /公共选修课有什么学分要求？/)
+  assert.match(html, /课程没通过后怎么办？/)
+  assert.doesNotMatch(html, /暂时无法确认当前服务的执行模式/)
+  workflow.dispose()
+})
+
