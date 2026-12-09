@@ -576,3 +576,22 @@ test('workbench, composer and original panel use Lucide SVG icons, native disclo
   assert.match(fullHtml, /data-testid="submit-next"[^>]*><svg[^>]*lucide-arrow-up/)
   assert.doesNotMatch(fullHtml, /[↑↗⌄]/)
 })
+
+test('HTTP 429 quota and rate limit messages render cleanly without misleading recovery buttons', async () => {
+  for (const message of ['今日提问次数已达上限，请明天再试。', '提交过于频繁，请稍后再试。']) {
+    const html = await render(null, { role: 'USER' }, {
+      question: '选修课学分要求？',
+      ticket: null,
+      pending: null,
+      busy: false,
+      error: message
+    })
+    assert.match(html, new RegExp(`role="alert"[^>]*>.*${message}`))
+    assert.doesNotMatch(html, /查询原请求/)
+    assert.doesNotMatch(html, /继续查询/)
+    const inputMatch = html.match(/<textarea[^>]*data-testid="question-next"[^>]*>/)
+    assert.ok(inputMatch)
+    assert.doesNotMatch(inputMatch[0], /\sdisabled(?:=|\s|>)/)
+  }
+})
+

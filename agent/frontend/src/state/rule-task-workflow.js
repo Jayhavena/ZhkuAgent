@@ -1,5 +1,5 @@
 import {effectScope,reactive,watch} from 'vue'
-import {ruleTaskClient,validateAccepted,feedbackReasons} from '../api/rule-task.js'
+import {ruleTaskClient,validateAccepted,feedbackReasons,ruleTaskErrorMessage} from '../api/rule-task.js'
 import {validateRuleAgentSnapshot} from '../api/rule-agent-contract.js'
 import {ruleCheckSession} from './rule-check-session.js'
 import {ruleTaskHistory} from './rule-task-history.js'
@@ -96,7 +96,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     }catch(error){if(current()&&error.code!=='STALE_RESPONSE'){
       const unknown=error.code==='NETWORK_UNAVAILABLE'||error.code==='BAD_RESPONSE'||!error.status
       if(unknown)state.error='受理结果尚未确认，请按原请求查询；不会自动重新提交。'
-      else{state.pending=null;state.error=error.status===409?'任务版本或条件已更新，请继续查询最新状态。':error.status===422?'补充未获确认，请只回答本轮必要条件。':'请求未获确认，请保留任务并稍后查询。'}
+      else{state.pending=null;state.error=ruleTaskErrorMessage(error)}
     }}finally{if(current())state.busy=false}
   }
   return {

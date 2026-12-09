@@ -39,3 +39,15 @@ export function createRuleTaskClient(options={}){
   }
 }
 export const ruleTaskClient=createRuleTaskClient()
+// 将后端明确返回的业务拒绝码（含 429 配额/频控与 409/422）映射为学生可读的固定中文提示；
+// 不直接透传后端 message，避免内部细节或异常文案泄漏到学生页面。
+export function ruleTaskErrorMessage(error){
+  if(!error)return '请求未获确认，请保留任务并稍后查询。'
+  if(error.code==='ACTOR_DAILY_QUOTA_EXCEEDED')return '今日提问次数已达上限，请明天再试。'
+  if(error.code==='TASK_RATE_LIMITED')return '提交过于频繁，请稍后再试。'
+  if(error.code==='TASK_CAPACITY')return '当前查证排队较多，请稍后再试。'
+  if(error.status===429)return '提交过于频繁，请稍后再试。'
+  if(error.status===409)return '任务版本或条件已更新，请继续查询最新状态。'
+  if(error.status===422)return '补充未获确认，请只回答本轮必要条件。'
+  return '请求未获确认，请保留任务并稍后查询。'
+}
