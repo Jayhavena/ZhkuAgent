@@ -35,6 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = {"zhku.rule-agent-http.enabled", "zhku.rule-agent-http.online-enabled"}, havingValue = "true")
+@Import(RuleAgentQuotaConfiguration.class)
 public class RuleAgentOnlineHttpConfiguration {
 
     public static final String PIPELINE_MODE_PROPERTY = "zhku.rule-agent.online.pipeline-mode";
@@ -67,9 +68,19 @@ public class RuleAgentOnlineHttpConfiguration {
 
         @Bean
         @ConditionalOnMissingBean(RuleAgentProviderCallBudget.class)
-        RuleAgentProviderCallBudget ruleAgentProviderCallBudget(Environment environment) {
-            // 三个 HTTP 客户端共用应用级额度，避免重试和备用模型各自获得一份额度。
-            return RuleAgentProviderCallBudget.fromEnvironment(environment);
+        RuleAgentProviderCallBudget ruleAgentProviderCallBudget(
+                Environment environment,
+                RuleAgentQuotaRepository quotaRepository,
+                ObjectProvider<Clock> clockProvider) {
+            // 三个 HTTP 客户端共用持久化应用级日额度，缺配置直接 fail-fast 阻断启动。
+            return RuleAgentProviderCallBudget.fromEnvironment(
+                    environment, quotaRepository, clockProvider.getIfAvailable(Clock::systemUTC));
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(RuleAgentTaskQuotaPolicy.class)
+        RuleAgentTaskQuotaPolicy ruleAgentOnlineTaskQuotaPolicy(Environment environment) {
+            return RuleAgentTaskQuotaPolicy.fromEnvironment(environment, true);
         }
 
         @Bean(name = RuleAgentControlledLaunchConfiguration.ONLINE_FACTORY_BEAN)

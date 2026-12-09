@@ -34,18 +34,18 @@ class RuleCheckPreviewSecurityConfigurationTest {
     @Test void anonymousNeedsLoginAndCsrfFailurePrecedesIdentityRead(){run((mvc,repository)->{
         mvc.perform(get(P+"/auth/me")).andExpect(status().isUnauthorized());
         mvc.perform(get(P+"/auth/csrf")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
-        mvc.perform(post(P+"/rule-check").contentType("application/json")).andExpect(status().isForbidden());
-        mvc.perform(post(P+"/rule-check").contentType("application/json").with(csrf().useInvalidToken())).andExpect(status().isForbidden());
+        mvc.perform(post(P+"/tasks").contentType("application/json")).andExpect(status().isForbidden());
+        mvc.perform(post(P+"/tasks").contentType("application/json").with(csrf().useInvalidToken())).andExpect(status().isForbidden());
         // 超大JSON也不能先于匿名授权失败被业务过滤器读取。
-        mvc.perform(post(P+"/rule-check").contentType("application/json").content(" ".repeat(32769)).with(csrf())).andExpect(status().isUnauthorized());
+        mvc.perform(post(P+"/tasks").contentType("application/json").content(" ".repeat(65537)).with(csrf())).andExpect(status().isUnauthorized());
         verifyNoInteractions(repository);
     });}
     @Test void loginTrustsStoredActorAndAllowsOnlyUserCheck(){run((mvc,repository)->{
         var session=login(mvc,"user-a");
         mvc.perform(get(P+"/auth/me").session(session)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(USER.userId().toString())).andExpect(jsonPath("$.role").value("USER"));
-        mvc.perform(post(P+"/rule-check").contentType("application/json").session(session).with(csrf())).andExpect(status().isOk());
-        mvc.perform(post(P+"/rule-check").contentType("application/json").content(" ".repeat(32769)).session(login(mvc,"maintainer")).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(post(P+"/tasks").contentType("application/json").session(session).with(csrf())).andExpect(status().isOk());
+        mvc.perform(post(P+"/tasks").contentType("application/json").content(" ".repeat(65537)).session(login(mvc,"maintainer")).with(csrf())).andExpect(status().isForbidden());
         verify(repository,times(1)).authenticate(eq("user-a"),any());
     });}
     @Test void oldPathsWrongMethodsAndAnonymousInterfacesStayDenied(){run((mvc,repository)->{
@@ -58,7 +58,7 @@ class RuleCheckPreviewSecurityConfigurationTest {
     });}
     @Test void identityHeadersAndForeignFrameworkPrincipalNeverAuthorize(){run((mvc,repository)->{
         mvc.perform(get(P+"/auth/me").header("userId",USER.userId().toString()).header("role","USER")).andExpect(status().isUnauthorized());
-        mvc.perform(post(P+"/rule-check").contentType("application/json").with(user("foreign").roles("USER")).with(csrf()))
+        mvc.perform(post(P+"/tasks").contentType("application/json").with(user("foreign").roles("USER")).with(csrf()))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH_REVOKED"));
         verifyNoInteractions(repository);
     });}
@@ -69,17 +69,17 @@ class RuleCheckPreviewSecurityConfigurationTest {
         mvc.perform(get(P+"/auth/me").session(session)).andExpect(status().isUnauthorized())
                 .andExpect(header().doesNotExist("Set-Cookie"));
         assertThat(session.isInvalid()).isFalse();
-        mvc.perform(post(P+"/rule-check").contentType("application/json").session(session).with(csrf()))
+        mvc.perform(post(P+"/tasks").contentType("application/json").session(session).with(csrf()))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH_REVOKED"));
         verify(repository,times(2)).requireCurrent(USER);
     });}
     @Test void identityUnavailableIs503WithoutClearingValidSession(){run((mvc,repository)->{
         var session=login(mvc,"user-a");
         doThrow(new PreviewIdentityRepository.Failure(PreviewIdentityRepository.Code.IDENTITY_UNAVAILABLE)).when(repository).requireCurrent(USER);
-        mvc.perform(post(P+"/rule-check").contentType("application/json").session(session).with(csrf())).andExpect(status().isServiceUnavailable())
+        mvc.perform(post(P+"/tasks").contentType("application/json").session(session).with(csrf())).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("IDENTITY_UNAVAILABLE")).andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("SENTINEL"))));
         assertThat(session.isInvalid()).isFalse();
-        mvc.perform(post(P+"/rule-check").contentType("application/json").session(session)).andExpect(status().isForbidden());
+        mvc.perform(post(P+"/tasks").contentType("application/json").session(session)).andExpect(status().isForbidden());
     });}
     @Test void revokedActorCanObtainCsrfAndExplicitlyLogoutWithoutBusinessAccess(){run((mvc,repository)->{
         var session=login(mvc,"user-a");clearInvocations(repository);
@@ -115,10 +115,10 @@ class RuleCheckPreviewSecurityConfigurationTest {
         mvc.perform(post(P+"/auth/login").session(session).param("username","user-a").param("password","synthetic-password")
                 .header(token.get("headerName").asText(),token.get("token").asText())).andExpect(status().isOk());
         assertThat(session.getId()).isNotEqualTo(beforeId);
-        mvc.perform(post(P+"/rule-check").contentType("application/json").session(session).header(token.get("headerName").asText(),token.get("token").asText())).andExpect(status().isForbidden());
+        mvc.perform(post(P+"/tasks").contentType("application/json").session(session).header(token.get("headerName").asText(),token.get("token").asText())).andExpect(status().isForbidden());
         var fresh=mvc.perform(get(P+"/auth/csrf").session(session)).andExpect(status().isOk()).andReturn();
         var freshToken=mapper.readTree(fresh.getResponse().getContentAsString());
-        mvc.perform(post(P+"/rule-check").contentType("application/json").session(session).header(freshToken.get("headerName").asText(),freshToken.get("token").asText())).andExpect(status().isOk());
+        mvc.perform(post(P+"/tasks").contentType("application/json").session(session).header(freshToken.get("headerName").asText(),freshToken.get("token").asText())).andExpect(status().isOk());
     });}
     @Test void environmentRequiresExplicitIsolatedProfileAndEnablement(){
         var accepted=environment();assertThatCode(()->RuleCheckPreviewSecurityConfiguration.validateEnvironment(accepted)).doesNotThrowAnyException();
@@ -192,6 +192,10 @@ class RuleCheckPreviewSecurityConfigurationTest {
     @RestController static class Sentinel{
         @RequestMapping(value=P+"/rule-check",method={RequestMethod.GET,RequestMethod.POST}) String check(){return "AUTHORIZED_SENTINEL";}
         @GetMapping(P+"/rule-check/originals/{handle}") String original(){return "AUTHORIZED_ORIGINAL_SENTINEL";}
+        @PostMapping(P+"/tasks") String createTask(){return "TASK_SENTINEL";}
+        @GetMapping(P+"/tasks/runtime") String runtime(){return "RUNTIME_SENTINEL";}
+        @GetMapping(P+"/tasks/{taskId}") String getTask(){return "TASK_GET_SENTINEL";}
+        @GetMapping(P+"/tasks/{taskId}/originals/{token}") String taskOriginal(){return "TASK_ORIGINAL_SENTINEL";}
         @PostMapping(P+"/tasks/{taskId}/feedback") String feedback(){return "FEEDBACK_SENTINEL";}
     }
     @Test void feedbackEndpointRequiresUserRoleAndCsrf(){
@@ -212,13 +216,61 @@ class RuleCheckPreviewSecurityConfigurationTest {
         });
     }
     @Test void onlyUserGetOriginalNamespaceIsAuthorized(){run((mvc,repository)->{
-        String path=P+"/rule-check/originals/"+UUID.randomUUID();
+        String taskId=UUID.randomUUID().toString();
+        String token=UUID.randomUUID().toString();
+        String path=P+"/tasks/"+taskId+"/originals/"+token;
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
-        mvc.perform(get(path).session(login(mvc,"user-a"))).andExpect(status().isOk());
+        mvc.perform(get(path).session(login(mvc,"user-a"))).andExpect(status().isOk())
+                .andExpect(content().string("TASK_ORIGINAL_SENTINEL"));
         mvc.perform(get(path).session(login(mvc,"maintainer"))).andExpect(status().isForbidden());
         var session=login(mvc,"user-a");
-        mvc.perform(post(path).session(session).with(csrf())).andExpect(status().isForbidden());
-        mvc.perform(get(P+"/rule-check/originals").session(session)).andExpect(status().isForbidden());
+        mvc.perform(post(path).contentType("application/json").session(session).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(get(P+"/tasks/"+taskId+"/originals").session(session)).andExpect(status().isForbidden());
         mvc.perform(get(path+"/other").session(session)).andExpect(status().isForbidden());
+
+        String legacyPath=P+"/rule-check/originals/"+UUID.randomUUID();
+        mvc.perform(get(legacyPath)).andExpect(status().isUnauthorized());
+        mvc.perform(get(legacyPath).session(session)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(get(legacyPath).session(login(mvc,"maintainer"))).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    });}
+    @Test void legacyRuleCheckAndRuntimeDebugRoutesAreDeniedInControlledV2(){run((mvc,repository)->{
+        String legacyOriginalPath=P+"/rule-check/originals/"+UUID.randomUUID();
+        mvc.perform(post(P+"/rule-check").contentType("application/json").with(csrf()))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+        mvc.perform(get(P+"/rule-check"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+        mvc.perform(get(legacyOriginalPath))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+        mvc.perform(get(P+"/tasks/runtime"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+
+        var user=login(mvc,"user-a");
+        var maintainer=login(mvc,"maintainer");
+        for(var session:List.of(user,maintainer)){
+            mvc.perform(post(P+"/rule-check").contentType("application/json").session(session).with(csrf()))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("SENTINEL"))));
+            mvc.perform(get(P+"/rule-check").session(session))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("SENTINEL"))));
+            mvc.perform(get(legacyOriginalPath).session(session))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("SENTINEL"))));
+            mvc.perform(get(P+"/tasks/runtime").session(session))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("SENTINEL"))));
+        }
+
+        String taskId=UUID.randomUUID().toString();
+        mvc.perform(post(P+"/tasks").contentType("application/json").session(user).with(csrf()))
+                .andExpect(status().isOk()).andExpect(content().string("TASK_SENTINEL"));
+        mvc.perform(get(P+"/tasks/"+taskId).session(user))
+                .andExpect(status().isOk()).andExpect(content().string("TASK_GET_SENTINEL"));
+        mvc.perform(post(P+"/tasks").contentType("application/json").session(maintainer).with(csrf()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(P+"/tasks/"+taskId).session(maintainer))
+                .andExpect(status().isForbidden());
     });}
 }

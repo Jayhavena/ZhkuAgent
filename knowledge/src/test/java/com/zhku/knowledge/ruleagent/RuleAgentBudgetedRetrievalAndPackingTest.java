@@ -641,6 +641,9 @@ class RuleAgentBudgetedRetrievalAndPackingTest {
                 .withPropertyValues(
                         "zhku.rule-agent-http.enabled=true",
                         "zhku.rule-agent-http.online-enabled=true",
+                        "zhku.rule-agent.quota.daily-provider-calls=20",
+                        "zhku.rule-agent.quota.actor-daily-tasks=20",
+                        "zhku.rule-agent.quota.actor-window-tasks=10",
                         "zhku.rule-agent.online.supplementary-retrieval-enabled=false",
                         "zhku.rule-agent.online.max-supplementary-queries=1",
                         "zhku.rule-agent.online.evidence-packing-enabled=false",
@@ -662,7 +665,10 @@ class RuleAgentBudgetedRetrievalAndPackingTest {
                 .withBean(RuleChatClient.class, () -> new DeterministicHarnessChatClient(List.of()))
                 .withPropertyValues(
                         "zhku.rule-agent-http.enabled=true",
-                        "zhku.rule-agent-http.online-enabled=true")
+                        "zhku.rule-agent-http.online-enabled=true",
+                        "zhku.rule-agent.quota.daily-provider-calls=20",
+                        "zhku.rule-agent.quota.actor-daily-tasks=20",
+                        "zhku.rule-agent.quota.actor-window-tasks=10")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     HybridOnlineRuleAgentFactory factory = context.getBean(HybridOnlineRuleAgentFactory.class);

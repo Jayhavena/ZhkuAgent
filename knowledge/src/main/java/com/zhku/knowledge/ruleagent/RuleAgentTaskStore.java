@@ -19,6 +19,7 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -64,7 +65,11 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         void executeReserved(ExecutionPermit permit, Runnable command);
     }
 
-    public enum Code { NOT_AVAILABLE, CONFLICT, EXPIRED, CAPACITY, NEEDS_CONFIRMATION, NEW_TASK_REQUIRED, CLOSED }
+    public enum Code {
+        NOT_AVAILABLE, CONFLICT, EXPIRED, CAPACITY,
+        DAILY_QUOTA_EXCEEDED, RATE_LIMITED,
+        NEEDS_CONFIRMATION, NEW_TASK_REQUIRED, CLOSED
+    }
 
     public static final class Failure extends RuntimeException {
         public final Code code;
@@ -275,6 +280,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
     private final RuleAgentTaskStateRepository stateRepository;
     private final ReliabilityConfig reliabilityConfig;
     private final Duration runBudget;
+    private final RuleAgentQuotaRepository quotaRepository;
+    private final RuleAgentTaskQuotaPolicy quotaPolicy;
     private final Map<UUID, RuntimeSlot> runtimes = new ConcurrentHashMap<>();
     private final Object lifecycleLock = new Object();
     private final AtomicInteger jobs = new AtomicInteger();
@@ -317,7 +324,21 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             RuleAgentTaskStateRepository stateRepository,
             ReliabilityConfig reliabilityConfig,
             Duration runBudget) {
-        this(executor, factory, clock, limits, null, null, stateRepository, reliabilityConfig, runBudget);
+        this(executor, factory, clock, limits, null, null, stateRepository, reliabilityConfig, runBudget, null, null);
+    }
+
+    public RuleAgentTaskStore(
+            Executor executor,
+            Factory factory,
+            Clock clock,
+            Limits limits,
+            RuleAgentTaskStateRepository stateRepository,
+            ReliabilityConfig reliabilityConfig,
+            Duration runBudget,
+            RuleAgentQuotaRepository quotaRepository,
+            RuleAgentTaskQuotaPolicy quotaPolicy) {
+        this(executor, factory, clock, limits, null, null, stateRepository, reliabilityConfig, runBudget,
+                quotaRepository, quotaPolicy);
     }
 
     public RuleAgentTaskStore(
@@ -330,13 +351,14 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             RuleAgentTaskStateRepository stateRepository,
             ReliabilityConfig reliabilityConfig) {
         this(executor, factory, clock, limits, Objects.requireNonNull(observer), Objects.requireNonNull(dispatcher),
-                stateRepository, reliabilityConfig, RuleAgentRunDeadline.DEFAULT);
+                stateRepository, reliabilityConfig, RuleAgentRunDeadline.DEFAULT, null, null);
     }
 
     private RuleAgentTaskStore(
             Executor executor, Factory factory, Clock clock, Limits limits,
             Consumer<AgentRunEvent> observer, AgentRunObservationDispatcher dispatcher,
-            RuleAgentTaskStateRepository stateRepository, ReliabilityConfig reliabilityConfig, Duration runBudget) {
+            RuleAgentTaskStateRepository stateRepository, ReliabilityConfig reliabilityConfig, Duration runBudget,
+            RuleAgentQuotaRepository quotaRepository, RuleAgentTaskQuotaPolicy quotaPolicy) {
         this.executor = Objects.requireNonNull(executor);
         this.factory = Objects.requireNonNull(factory);
         this.clock = Objects.requireNonNull(clock);
@@ -346,6 +368,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         this.stateRepository = Objects.requireNonNull(stateRepository);
         this.reliabilityConfig = Objects.requireNonNull(reliabilityConfig);
         this.runBudget = RuleAgentRunDeadline.validate(runBudget);
+        this.quotaRepository = quotaRepository;
+        this.quotaPolicy = quotaPolicy;
     }
 
     // subscribe只建立订阅，不调用消费者；避免在锁或事务内执行用户代码。
@@ -378,17 +402,58 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         Instant expiresAt = now.plusMillis(DEFAULT_BUDGET.taskTtlMillis());
         String requestSha256 = sha256(canonicalPayload(List.of(request.question())));
 
-        var outcome = stateRepository.createTask(
-                owner,
-                request.question(),
-                idempotencyKey,
-                requestSha256,
-                initialConditions,
-                expiresAt,
-                reliabilityConfig.maxRetries(),
-                limits,
-                resolvedTrace,
-                now);
+        // 幂等重放或同键载荷冲突不得重复扣减单用户日配额与滑窗频控；并发冲突未建新任务时在 finally 立即退还。
+        boolean knownExistingIdempotency = false;
+        if (quotaRepository != null && quotaPolicy != null) {
+            try {
+                stateRepository.lookupIdempotency(owner, RequestAction.CREATE, idempotencyKey, now);
+                knownExistingIdempotency = true;
+            } catch (Failure missingOrExpired) {
+                if (missingOrExpired.code != Code.NOT_AVAILABLE && missingOrExpired.code != Code.EXPIRED) {
+                    throw missingOrExpired;
+                }
+            }
+        }
+
+        RuleAgentQuotaRepository.TaskSubmissionReservation reservation = null;
+        if (quotaRepository != null && quotaPolicy != null && !knownExistingIdempotency) {
+            LocalDate quotaDate = now.atZone(quotaPolicy.quotaZone()).toLocalDate();
+            var decision = quotaRepository.tryReserveActorTaskSubmission(
+                    quotaDate,
+                    owner.actorId(),
+                    quotaPolicy.actorDailyTaskLimit(),
+                    quotaPolicy.actorWindowTaskLimit(),
+                    quotaPolicy.actorRateWindow(),
+                    now);
+            if (!decision.allowed()) {
+                throw new Failure(
+                        decision.rejectionReason() == RuleAgentQuotaRepository.TaskRejectionReason.DAILY_TASK_QUOTA_EXCEEDED
+                                ? Code.DAILY_QUOTA_EXCEEDED
+                                : Code.RATE_LIMITED);
+            }
+            reservation = decision.reservation();
+        }
+
+        RuleAgentTaskStateRepository.CreateOutcome outcome;
+        boolean createdNewTask = false;
+        try {
+            outcome = stateRepository.createTask(
+                    owner,
+                    request.question(),
+                    idempotencyKey,
+                    requestSha256,
+                    initialConditions,
+                    expiresAt,
+                    reliabilityConfig.maxRetries(),
+                    limits,
+                    resolvedTrace,
+                    now);
+            createdNewTask = outcome.createdTask() != null;
+        } finally {
+            if (reservation != null && !createdNewTask) {
+                quotaRepository.releaseActorTaskSubmission(reservation, clock.instant());
+            }
+        }
 
         if (outcome.createdTask() == null) {
             return outcome.accepted();
@@ -1581,6 +1646,18 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             if (condition.allowedValues().contains("FIRST_FAIL")
                     && text.matches("^(?:我是|属于|是)?(?:首次考核|首次挂科|正常考试没过|第一次挂科|初考不合格)[。！!]?$")) {
                 return "FIRST_FAIL";
+            }
+            if (condition.allowedValues().contains("MAKEUP_FAIL")
+                    && text.matches("^(?:我是|属于|是)?(?:补考不及格|补考没过|补考不合格)[。！!]?$")) {
+                return "MAKEUP_FAIL";
+            }
+            if (condition.allowedValues().contains("DISQUALIFIED")
+                    && text.matches("^(?:我是|属于|是)?(?:取消考试资格|取消考核资格|被取消考试资格)[。！!]?$")) {
+                return "DISQUALIFIED";
+            }
+            if (condition.allowedValues().contains("DISCIPLINARY_VIOLATION")
+                    && text.matches("^(?:我是|属于|是)?(?:违纪|作弊|考试违纪|考试作弊)[。！!]?$")) {
+                return "DISCIPLINARY_VIOLATION";
             }
         }
         if (condition.conditionId().equals("educationLevel")) {

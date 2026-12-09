@@ -9,6 +9,8 @@ import com.zhku.knowledge.ruleagent.InMemoryRuleAgentTaskStateRepository;
 import com.zhku.knowledge.ruleagent.JdbcRuleAgentTaskStateRepository;
 import com.zhku.knowledge.ruleagent.RuleAgentContract;
 import com.zhku.knowledge.ruleagent.RuleAgentLeaseReaper;
+import com.zhku.knowledge.ruleagent.RuleAgentQuotaRepository;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskQuotaPolicy;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
 import java.time.Clock;
@@ -35,7 +37,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "zhku.rule-agent-http.enabled", havingValue = "true")
 @Import({RuleAgentTaskController.class, RuleAgentAnswerFeedbackController.class,
-        RuleAgentOnlineHttpConfiguration.class, RuleAgentReviewedToolsConfiguration.class})
+        RuleAgentQuotaConfiguration.class, RuleAgentOnlineHttpConfiguration.class,
+        RuleAgentReviewedToolsConfiguration.class})
 public class RuleAgentHttpConfiguration {
 
     @Bean(name = "ruleAgentHttpExecutor", destroyMethod = "shutdown")
@@ -69,6 +72,16 @@ public class RuleAgentHttpConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(RuleAgentTaskQuotaPolicy.class)
+    RuleAgentTaskQuotaPolicy ruleAgentTaskQuotaPolicy(Environment environment) {
+        boolean requireExplicit = environment.getProperty("zhku.rule-agent-http.online-enabled", Boolean.class, false)
+                && !RuleAgentOnlineHttpConfiguration.MODE_LEGACY.equals(
+                        environment.getProperty(RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY,
+                                RuleAgentOnlineHttpConfiguration.MODE_HYBRID));
+        return RuleAgentTaskQuotaPolicy.fromEnvironment(environment, requireExplicit);
+    }
+
+    @Bean
     @ConditionalOnMissingBean(AnswerFeedbackRepository.class)
     AnswerFeedbackRepository answerFeedbackRepository(
             ObjectProvider<DataSource> dataSources, ObjectProvider<Flyway> flyways) {
@@ -94,6 +107,8 @@ public class RuleAgentHttpConfiguration {
             RuleAgentTaskStore.Factory factory,
             Clock clock,
             RuleAgentTaskStateRepository stateRepository,
+            RuleAgentQuotaRepository quotaRepository,
+            RuleAgentTaskQuotaPolicy quotaPolicy,
             Environment environment) {
         long leaseDurationMs = environment.getProperty("zhku.rule-agent-http.lease-duration-ms", Long.class, 120_000L);
         long maxRunMs = environment.getProperty("zhku.rule-agent-http.max-run-ms", Long.class,
@@ -108,7 +123,7 @@ public class RuleAgentHttpConfiguration {
                 Duration.ofMillis(leaseDurationMs), maxRetries, reaperBatchSize, Duration.ofMillis(orphanGraceMs));
         return new RuleAgentTaskStore(
                 executor, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS, stateRepository, reliability,
-                Duration.ofMillis(maxRunMs));
+                Duration.ofMillis(maxRunMs), quotaRepository, quotaPolicy);
     }
 
     @Bean(destroyMethod = "close")

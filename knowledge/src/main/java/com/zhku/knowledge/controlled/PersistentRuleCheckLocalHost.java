@@ -59,6 +59,10 @@ public final class PersistentRuleCheckLocalHost {
         if (port < 1024 || port > 65535) throw new IllegalArgumentException("监听端口非法");
         boolean taskReplay = environment.apply("ZHKU_RULECHECK_TASK_BATCH_DIRECTORY") != null;
         String execution=mode(environment);
+        int onlineAllowance = 0;
+        int actorDailyTasks = 0;
+        int actorWindowTasks = 0;
+        int actorWindowSeconds = (int) com.zhku.knowledge.ruleagent.RuleAgentTaskQuotaPolicy.DEFAULT_RATE_WINDOW.toSeconds();
         if(execution.equals("ONLINE")) {
             var env=new java.util.HashMap<String,String>();
             for(String key:List.of("ZHKU_RULE_AGENT_MODE","DASHSCOPE_API_KEY","ZHKU_RULE_AGENT_AUTHORIZATION_ID"))
@@ -68,8 +72,18 @@ public final class PersistentRuleCheckLocalHost {
                 String value=environment.apply(key);if(value!=null)env.put(key,value);
             }
             com.zhku.knowledge.ruleagent.RuleAgentProvider.Settings.environment(env);
-            int allowance=Integer.parseInt(required(environment,"ZHKU_RULE_AGENT_CALL_ALLOWANCE"));
-            if(allowance<1||allowance>24)throw new IllegalArgumentException("在线宿主额度必须为1至24");
+            onlineAllowance=Integer.parseInt(required(environment,"ZHKU_RULE_AGENT_CALL_ALLOWANCE"));
+            if(onlineAllowance<1||onlineAllowance>24)throw new IllegalArgumentException("在线宿主额度必须为1至24");
+            actorDailyTasks=Integer.parseInt(required(environment,"ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS"));
+            if(actorDailyTasks<1)throw new IllegalArgumentException("单用户每日任务上限必须大于0");
+            actorWindowTasks=Integer.parseInt(required(environment,"ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS"));
+            if(actorWindowTasks<1)throw new IllegalArgumentException("单用户提交频控上限必须大于0");
+            String windowSecondsRaw = environment.apply("ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS");
+            if (windowSecondsRaw != null) {
+                if (windowSecondsRaw.isBlank()) throw new IllegalArgumentException("滑动窗口秒数不能为空白");
+                actorWindowSeconds = Integer.parseInt(windowSecondsRaw.strip());
+                if (actorWindowSeconds < 1) throw new IllegalArgumentException("滑动窗口秒数必须大于0");
+            }
         }
         var options = new ArrayList<>(List.of(
                 "--zhku.persistent-student.enabled=true", "--zhku.rule-agent-http.enabled=true",
@@ -94,8 +108,14 @@ public final class PersistentRuleCheckLocalHost {
             options.add("--zhku.rule-check-preview.task-package-sha256=" + required(environment, "ZHKU_RULECHECK_TASK_PACKAGE_SHA256"));
             options.add("--zhku.rule-check-preview.task-summary-sha256=" + required(environment, "ZHKU_RULECHECK_TASK_SUMMARY_SHA256"));
         }
-        if(execution.equals("ONLINE"))
+        if(execution.equals("ONLINE")) {
             options.add("--logging.level.com.zhku.knowledge.controlled.PersistentStudentTaskConfiguration=INFO");
+            options.add("--zhku.rule-agent.quota.daily-provider-calls=" + onlineAllowance);
+            options.add("--zhku.rule-agent.online.call-allowance=" + onlineAllowance);
+            options.add("--zhku.rule-agent.quota.actor-daily-tasks=" + actorDailyTasks);
+            options.add("--zhku.rule-agent.quota.actor-window-tasks=" + actorWindowTasks);
+            options.add("--zhku.rule-agent.quota.actor-window-seconds=" + actorWindowSeconds);
+        }
         // URL和凭据边界仍由application()原有initializer校验，不在此绕过或复制。
         return options.toArray(String[]::new);
     }

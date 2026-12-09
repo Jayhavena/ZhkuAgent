@@ -17,6 +17,7 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 第一层：毫秒级确定性引用忠实度核验器（非 LLM 自检）。
@@ -34,11 +35,15 @@ public final class DeterministicCitationVerifier {
 
     static final int MIN_QUOTE_CHARS = 8;
     static final int MAX_QUOTE_CHARS = 4096;
+    public static final Set<String> SUPPORTED_CLARIFICATION_CONDITIONS =
+            Set.of("courseType", "assessmentStatus", "educationLevel", "cohort");
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern CLAUSE_REF_PATTERN =
             Pattern.compile("第([0-9]{1,3}|[一二三四五六七八九十百零〇]{1,7})条");
     private static final Pattern COHORT_YEAR_PATTERN =
             Pattern.compile("(20[1-3][0-9])级");
+    private static final Pattern STRICT_COHORT_OPTION =
+            Pattern.compile("(?<![0-9])(20[1-3][0-9])(?:级)?(?![0-9])");
 
     public enum DecisionKind {
         ANSWER,
@@ -485,8 +490,9 @@ public final class DeterministicCitationVerifier {
     }
 
     private static final Pattern EXCEPTION = Pattern.compile("但([^。；！？]{1,100}?)除外");
-    private static final Pattern COHORT_BRANCH = Pattern.compile("(?<![0-9])[12][0-9]{3}(?:级)?(?![0-9])|低年级|高年级|[大第]?[一二三四五]年级|大[一二三四五]");
-    private static final Pattern EDUCATION_LEVEL = Pattern.compile("专升本|本科|研究生");
+    private static final Pattern CANONICAL_UPGRADE = Pattern.compile("\\bUPGRADE\\b");
+    private static final Pattern CANONICAL_UNDERGRADUATE = Pattern.compile("\\bUNDERGRADUATE\\b");
+    private static final Pattern CANONICAL_GRADUATE = Pattern.compile("\\bGRADUATE\\b");
 
     private enum NegativePrerequisite {
         NO_VIOLATION("无(?:违法违纪|违纪|学术不端|作弊)|未(?:违法违纪|违纪|作弊)"
@@ -876,6 +882,11 @@ public final class DeterministicCitationVerifier {
     private static void verifyClarification(ParsedClarification clarification, Map<String, RulePassage> passages,
                                             Map<String, PassageSpanIndexer.Span> spans, String declaredCohort,
                                             Map<String, String> conditions, List<Violation> violations) {
+        if (!SUPPORTED_CLARIFICATION_CONDITIONS.contains(clarification.conditionId())) {
+            violations.add(new Violation(ViolationCode.UNSUPPORTED_CLARIFICATION,
+                    "不支持的澄清条件维度: " + clarification.conditionId()));
+            return;
+        }
         if (conditions.containsKey(clarification.conditionId())) {
             violations.add(new Violation(ViolationCode.INVALID_CLARIFICATION, "该澄清条件已经声明"));
         }
@@ -900,9 +911,55 @@ public final class DeterministicCitationVerifier {
         if (violations.size() != initialViolations) {
             return;
         }
+        if (canonicalClarificationOptions(clarification.conditionId(), clarification.allowedValues()).size() < 2) {
+            violations.add(new Violation(ViolationCode.UNSUPPORTED_CLARIFICATION,
+                    "澄清选项无法映射到受控标准候选值"));
+            return;
+        }
         if (!hasGroundedClarificationBranches(clarification, quotes)) {
             violations.add(new Violation(ViolationCode.UNSUPPORTED_CLARIFICATION, "所引句段未体现该条件的规则分叉或未覆盖全部选项"));
         }
+    }
+
+    /**
+     * 将模型返回的自由澄清选项映射并规范化为服务端受控枚举（含固定展示顺序）。
+     *
+     * <p>为什么要求每个选项精确唯一映射（size==1）且至少 2 个不同规范值：
+     * 防止未知自由文本、模糊复合表述或重复同义项通过澄清字段透传给学生，无法映射时一律退回缺口兜底。</p>
+     */
+    public static List<String> canonicalClarificationOptions(String conditionId, List<String> rawAllowedValues) {
+        if (conditionId == null || !SUPPORTED_CLARIFICATION_CONDITIONS.contains(conditionId)
+                || rawAllowedValues == null || rawAllowedValues.size() < 2) {
+            return List.of();
+        }
+        Set<String> canonical = new LinkedHashSet<>();
+        for (String raw : rawAllowedValues) {
+            if (raw == null || raw.isBlank()) {
+                return List.of();
+            }
+            Set<String> mapped = clarificationValues(conditionId, raw.strip());
+            if (mapped.size() != 1) {
+                return List.of();
+            }
+            canonical.add(mapped.iterator().next());
+        }
+        if (canonical.size() < 2) {
+            return List.of();
+        }
+        return switch (conditionId) {
+            case "courseType" -> Stream.of("PUBLIC", "PROFESSIONAL", "REQUIRED")
+                    .filter(canonical::contains)
+                    .toList();
+            case "assessmentStatus" -> Stream.of(
+                    "FIRST_FAIL", "ABSENT", "MAKEUP_FAIL", "DISQUALIFIED", "DEFERRED", "DISCIPLINARY_VIOLATION")
+                    .filter(canonical::contains)
+                    .toList();
+            case "educationLevel" -> Stream.of("UNDERGRADUATE", "UPGRADE", "GRADUATE")
+                    .filter(canonical::contains)
+                    .toList();
+            case "cohort" -> canonical.stream().sorted().limit(32).toList();
+            default -> List.of();
+        };
     }
 
     private record ClarificationBranch(Set<String> values, List<String> consequences) {
@@ -941,18 +998,34 @@ public final class DeterministicCitationVerifier {
     }
 
     private static Set<String> clarificationValues(String conditionId, String text) {
+        if (text == null || text.isBlank()) {
+            return Set.of();
+        }
         return switch (conditionId) {
             case "courseType" -> normalizedCourses(text).stream().map(Enum::name)
                     .collect(Collectors.toSet());
-            case "assessmentStatus" -> normalizedStages(text).stream().map(Enum::name)
+            case "assessmentStatus" -> normalizedStages(text).stream()
+                    .map(stage -> stage == Stage.VIOLATION ? "DISCIPLINARY_VIOLATION" : stage.name())
                     .collect(Collectors.toSet());
-            case "cohort" -> COHORT_BRANCH.matcher(text).results().map(MatchResult::group)
-                    .map(value -> value.matches("[0-9]{4}级") ? value.substring(0, 4) : value)
+            case "cohort" -> STRICT_COHORT_OPTION.matcher(text).results().map(m -> m.group(1))
                     .collect(Collectors.toSet());
-            case "educationLevel" -> EDUCATION_LEVEL.matcher(text).results().map(MatchResult::group)
-                    .collect(Collectors.toSet());
+            case "educationLevel" -> normalizedEducationLevels(text);
             default -> Set.of();
         };
+    }
+
+    private static Set<String> normalizedEducationLevels(String text) {
+        Set<String> levels = new LinkedHashSet<>();
+        if (text.contains("专升本") || CANONICAL_UPGRADE.matcher(text).find()) {
+            levels.add("UPGRADE");
+        }
+        if (text.contains("本科") || CANONICAL_UNDERGRADUATE.matcher(text).find()) {
+            levels.add("UNDERGRADUATE");
+        }
+        if (text.contains("研究生") || text.contains("硕士") || CANONICAL_GRADUATE.matcher(text).find()) {
+            levels.add("GRADUATE");
+        }
+        return levels;
     }
 
     private static boolean isCohortCompatible(RulePassage passage, String cohort) {

@@ -91,6 +91,10 @@ final class RuleAgentWebSupport {
                     case CONFLICT -> error(409, "TASK_CONFLICT", traceId);
                     case EXPIRED -> error(409, "TASK_EXPIRED", traceId);
                     case CAPACITY -> error(429, "TASK_CAPACITY", traceId);
+                    case DAILY_QUOTA_EXCEEDED -> error(429, "ACTOR_DAILY_QUOTA_EXCEEDED",
+                            "今日查证任务配额已达上限，请明日再试。", traceId);
+                    case RATE_LIMITED -> error(429, "TASK_RATE_LIMITED",
+                            "提交查证任务过于频繁，请稍后再试。", traceId);
                     case NEEDS_CONFIRMATION -> error(422, "NEEDS_CONFIRMATION", traceId);
                     case NEW_TASK_REQUIRED -> error(422, "NEW_TASK_REQUIRED", traceId);
                     case CLOSED -> error(503, "TASK_SERVICE_UNAVAILABLE", traceId);
@@ -171,7 +175,11 @@ final class RuleAgentWebSupport {
     }
 
     private static ResponseEntity<?> error(int status, String code, String traceId) {
-        return reply(status, new RuleAgentTaskController.ErrorReply(code, "请求未获确认，请根据任务状态继续操作。"), traceId);
+        return error(status, code, "请求未获确认，请根据任务状态继续操作。", traceId);
+    }
+
+    private static ResponseEntity<?> error(int status, String code, String message, String traceId) {
+        return reply(status, new RuleAgentTaskController.ErrorReply(code, message), traceId);
     }
 
     static ResponseEntity<?> reply(int status, Object value, String traceId) {

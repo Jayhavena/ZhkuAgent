@@ -527,13 +527,17 @@ class RuleAgentApplicabilityExperimentTest {
                 .satisfies(claim -> assertThat(claim.text()).contains("第二周", "教务管理系统"));
         assertThat(mixedSnapshot.result().items().getFirst().issues()).singleElement().satisfies(issue -> {
             assertThat(issue.kind()).isEqualTo(IssueKind.DATA_GAP);
-            assertThat(issue.message()).contains("报名页面网址");
+            assertThat(issue.reasonCode()).isEqualTo(ReasonCode.REVIEWED_FACT_COVERAGE_GAP);
+            assertThat(issue.message())
+                    .isEqualTo(HybridOnlineRuleAgentPipeline.TEMPLATE_PARTIAL_EVIDENCE_GAP)
+                    .doesNotContain("报名页面网址");
         });
         // ResultEnvelope 合同要求每条 claim 至少绑定一条 Evidence，空引文缺口不得进入 claims。
         assertThat(mixedSnapshot.result().evidence()).hasSize(1);
         assertThat(mixedSnapshot.result().evidenceRelations()).hasSize(1);
         assertThat(conclusionTypes(mixed)).containsExactly("PROCESS_GUIDE", "EVIDENCE_GAP");
         assertThat(mixed.outcome().auditDetail().get("evidence_gap_count")).isEqualTo(1);
+        assertThat(mixed.outcome().auditDetail().get("model_raw_evidence_gaps").toString()).contains("报名页面网址");
 
         // 6b. 全缺口：EVIDENCE_GAP_ABSTAIN 干净收口为 NONE + RESOLVED。
         var gapOnly = replayP0aOffline(guarded, "报名网址是什么？", Map.of(), repeating("""

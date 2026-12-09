@@ -154,7 +154,10 @@ class RuleAgentLaunchCompatibilityTest {
                         "zhku.rule-agent-http.enabled", "true",
                         "zhku.rule-agent-launch.enabled", "true",
                         RuleAgentControlledLaunchConfiguration.MODE_PROPERTY, "ONLINE",
-                        "zhku.rule-agent-http.online-enabled", "true"),
+                        "zhku.rule-agent-http.online-enabled", "true",
+                        "zhku.rule-agent.quota.daily-provider-calls", "20",
+                        "zhku.rule-agent.quota.actor-daily-tasks", "20",
+                        "zhku.rule-agent.quota.actor-window-tasks", "10"),
                 CoreBeans.class, HybridOnlinePorts.class, RuleAgentHttpConfiguration.class,
                 RuleAgentControlledLaunchConfiguration.class)) {
             var hybrid = context.getBean(HybridOnlineRuleAgentFactory.class);
@@ -171,7 +174,10 @@ class RuleAgentLaunchCompatibilityTest {
                         "zhku.rule-agent-http.enabled", "true",
                         "zhku.rule-agent-launch.enabled", "true",
                         RuleAgentControlledLaunchConfiguration.MODE_PROPERTY, "ONLINE",
-                        "zhku.rule-agent-http.online-enabled", "true"),
+                        "zhku.rule-agent-http.online-enabled", "true",
+                        "zhku.rule-agent.quota.daily-provider-calls", "20",
+                        "zhku.rule-agent.quota.actor-daily-tasks", "20",
+                        "zhku.rule-agent.quota.actor-window-tasks", "10"),
                 CoreBeans.class, RuleAgentHttpConfiguration.class,
                 RuleAgentControlledLaunchConfiguration.class);
         assertThat(failure).hasStackTraceContaining("DataSource");
@@ -207,7 +213,10 @@ class RuleAgentLaunchCompatibilityTest {
                         "zhku.rule-agent-http.enabled", "true",
                         "zhku.rule-agent-launch.enabled", "true",
                         RuleAgentControlledLaunchConfiguration.MODE_PROPERTY, "ONLINE",
-                        "zhku.rule-agent-http.online-enabled", "true"),
+                        "zhku.rule-agent-http.online-enabled", "true",
+                        "zhku.rule-agent.quota.daily-provider-calls", "20",
+                        "zhku.rule-agent.quota.actor-daily-tasks", "20",
+                        "zhku.rule-agent.quota.actor-window-tasks", "10"),
                 CoreBeans.class, HybridOnlinePorts.class, HostFactory.class, RuleAgentHttpConfiguration.class,
                 RuleAgentControlledLaunchConfiguration.class);
         assertThat(failure).hasStackTraceContaining("同时存在多个执行工厂");
