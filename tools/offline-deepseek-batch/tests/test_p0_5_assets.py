@@ -3,19 +3,26 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 BATCH_DIR = Path(__file__).resolve().parents[1]
 JURY_DIR = BATCH_DIR / "jury"
 P0_DIR = BATCH_DIR / "p0"
-for path in (str(BATCH_DIR), str(JURY_DIR)):
+REVIEW_UI_DIR = BATCH_DIR / "review_ui"
+AUDIT_DIR = BATCH_DIR / "audit_fixes"
+for path in (str(BATCH_DIR), str(JURY_DIR), str(REVIEW_UI_DIR), str(AUDIT_DIR)):
     if path not in sys.path:
         sys.path.insert(0, path)
 
+import common  # noqa: E402
+import results  # noqa: E402
 import review_cases  # noqa: E402
+import server  # noqa: E402
 
 EXPECTED_EIGHT_LABELS = (
     "POLARITY_INVERSION",
@@ -107,6 +114,112 @@ class P05AssetsTest(unittest.TestCase):
 
         self.assertEqual(len(seen_labels), 8)
         self.assertEqual(set(seen_labels), set(EXPECTED_EIGHT_LABELS))
+
+    def test_calibration_record_and_report_match_generic_results_logic(self) -> None:
+        record_path = P0_DIR / "p0_5_calibration_record.json"
+        report_path = P0_DIR / "p0_5_calibration_report.md"
+        neg_path = P0_DIR / "p0_5_synthetic_negatives.jsonl"
+        rubric_path = P0_DIR / "p0_5_rubric_v1.md"
+
+        self.assertTrue(record_path.is_file(), f"缺少校准记录文件: {record_path}")
+        self.assertTrue(report_path.is_file(), f"缺少校准报告文件: {report_path}")
+
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(record.get("rubricVersion"), "v1.0-pilot")
+        self.assertEqual(record.get("labelSchemaVersion"), "adr030-8label-v1")
+        self.assertEqual(record.get("reviewer"), "Jayhavena")
+        self.assertEqual(record.get("reviewerMode"), "SELF_REVIEWED_SINGLE_REVIEWER")
+        self.assertIs(record.get("synthetic"), True)
+        self.assertEqual(record.get("samplingStatus"), "SYNTHETIC")
+
+        self.assertEqual(
+            record.get("sourceSha256"),
+            hashlib.sha256(neg_path.read_bytes()).hexdigest(),
+        )
+        self.assertEqual(
+            record.get("rubricSha256"),
+            hashlib.sha256(rubric_path.read_bytes()).hexdigest(),
+        )
+
+        rows = record.get("rows")
+        self.assertIsInstance(rows, list)
+        self.assertEqual(len(rows), 8)
+
+        seen_case_ids: list[str] = []
+        selected_labels: list[str] = []
+        decisions_by_id: dict[str, dict] = {}
+        for row in rows:
+            cid = row["caseId"]
+            seen_case_ids.append(cid)
+            self.assertIs(row.get("decisionMatched"), True)
+            self.assertIs(row.get("labelsMatched"), True)
+            self.assertEqual(len(row.get("selectedLabels") or []), 1)
+            selected_labels.extend(row["selectedLabels"])
+            decision = row["decision"]
+            decisions_by_id[decision["id"]] = decision
+
+        self.assertEqual(seen_case_ids, [f"P0-5-NEG-0{i}" for i in range(1, 9)])
+        self.assertEqual(set(selected_labels), set(EXPECTED_EIGHT_LABELS))
+
+        with TemporaryDirectory(prefix="test_p0_5_calib_") as temporary:
+            store = server.GenericReviewStore(neg_path, Path(temporary))
+            items = store.queues["generic"]
+            for item in items:
+                self.assertEqual(
+                    decisions_by_id[item["id"]]["caseSha256"],
+                    store.case_hashes[item["id"]],
+                )
+            decisions_jsonl = common.jsonl(decisions_by_id[item["id"]] for item in items)
+            expected_digest = hashlib.sha256(decisions_jsonl.encode("utf-8")).hexdigest()
+            self.assertEqual(record.get("sha256"), expected_digest)
+
+            recomputed = results.build_generic_report(
+                items,
+                decisions_by_id,
+                store.gold,
+                expected_digest,
+                "tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl",
+            )
+
+        self.assertEqual(record["dualDenominators"], recomputed["dualDenominators"])
+        self.assertEqual(record["genericCalibration"], recomputed["genericCalibration"])
+        self.assertEqual(record["dualDenominators"], {
+            "PASS": 0,
+            "FAIL": 8,
+            "UNJUDGEABLE": 0,
+            "D_all": 8,
+            "D_judged": 8,
+            "pass_all": 0.0,
+            "pass_judged": 0.0,
+            "unjudgeable_rate": 0.0,
+        })
+        self.assertEqual(record["genericCalibration"], {
+            "goldCount": 8,
+            "decisionMatched": 8,
+            "decisionTotal": 8,
+            "decisionAgreementRate": 1.0,
+            "labelExactMatched": 8,
+            "labelTotal": 8,
+            "labelExactMatchRate": 1.0,
+            "labelTp": 8,
+            "labelFp": 0,
+            "labelFn": 0,
+            "labelPrecision": 1.0,
+            "labelRecall": 1.0,
+        })
+
+        report_text = report_path.read_text(encoding="utf-8")
+        for marker in (
+            "Jayhavena",
+            "SELF_REVIEWED_SINGLE_REVIEWER",
+            "SYNTHETIC",
+            "1.000 (8/8)",
+            "8 / 0 / 0",
+            "ADR-030 双分母汇总",
+        ):
+            self.assertIn(marker, report_text)
+        for idx in range(1, 9):
+            self.assertIn(f"P0-5-NEG-0{idx}", report_text)
 
 
 if __name__ == "__main__":
