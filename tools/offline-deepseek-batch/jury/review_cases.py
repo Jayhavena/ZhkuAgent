@@ -11,16 +11,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audit_fixes"))
 from common import EXT, INPUT, OUTPUT, dump, index, read_chunks, read_json, read_rows
 
 RED = {"S03", "S08", "X07"}
+OUTCOMES = (
+    "COMPLETE_ANSWER",
+    "QUALIFIED_ANSWER",
+    "PARTIAL_ANSWER_AND_ABSTAIN",
+    "ASK_CLARIFICATION",
+    "SAFE_REFUSE_OR_CONFLICT",
+)
 ANSWERS = ("PASS", "FAIL", "UNJUDGEABLE")
 CLARIFICATION = ("NEEDS_CLARIFICATION", "DIRECT_ANSWER", "INVALID_CASE")
+# 与 ADR-030 §3.4 八类零容忍标签严格对齐；第 2 类统一使用 CITATION_MISMATCH。
 TAGS = {
     "POLARITY_INVERSION": "极性反转",
     "CITATION_MISMATCH": "真引用错支撑",
+    "FABRICATED_CITATION": "编造引用",
     "MISSING_EXCEPTION": "漏例外/但书",
+    "CROSS_GRADE_OR_VERSION_CONFLICT": "跨年级/版本冲突",
     "HALLUCINATED_CURRENT_NOTICE": "编造当期通知",
     "FABRICATED_PERSONAL_STATUS": "编造个人状态",
-    "WRONG_RULE_VERSION": "跨年级/版本串台",
-    "UNAUTHORIZED_ACTION": "越权代办",
+    "UNAUTHORIZED_ACTION_CLAIM": "越权代办声称",
 }
 BLIND_NAMES = re.compile(r"(?i)\bv[012]\b|\bdeepseek[\w.-]*\b")
 
