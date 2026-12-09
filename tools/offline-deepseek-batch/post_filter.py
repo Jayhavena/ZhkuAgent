@@ -4,9 +4,9 @@
 只读取 batch_runner 落盘的 parsed_json 与 summary 的 usage_totals，不改正式评测目录。
 四道清洗：
 1. chunkId / 整数句子下标存在性硬校验；
-2. query 与目标条文的中文 2-gram Jaccard 词面泄漏标记；
+2. query 与目标条文的中文 2-gram Jaccard > 0.35 时触发 HIGH_LEXICAL_OVERLAP 硬拒绝，直接移出通过集合；
 3. 按 chunkId 或 (chapterTitle, clauseId) 做报告集隔离，禁止仅按 clauseId 误杀；
-4. 固定 review_status 并输出 20 条单屏抽检清单。
+4. 固定 review_status 并输出至多 20 条单屏抽检清单。
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from stage2_common import (
 )
 
 REVIEW_STATUS = "AI_DRAFT_PENDING_HUMAN_REVIEW"
+MAX_LEXICAL_OVERLAP = 0.35
 STAGE_SPECS = {
     "2A": ("outputs/stage2a_full.jsonl", "logs/stage2a_full_summary.json"),
     "2B": ("outputs/stage2b_full.jsonl", "logs/stage2b_full_summary.json"),
@@ -254,7 +255,7 @@ def build_report(
         "",
         "## 2. 四道确定性清洗",
         "",
-        "| 阶段 | 通过 | 因无效 ID 丢弃 | 解析失败 | 高词面重叠 | 触发报告集隔离 | 隔离通过 | 通过率 |",
+        "| 阶段 | 通过 | 因无效 ID 丢弃 | 解析失败 | 高词面重叠（已硬拒绝） | 触发报告集隔离 | 隔离通过 | 通过率 |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     total_passed = 0
@@ -273,7 +274,7 @@ def build_report(
         "",
         f"**整体通过率：{total_passed}/{total_rows} = {overall:.2%}**",
         "",
-        "## 3. 丢弃原因",
+        "## 3. 丢弃/硬拒绝原因",
         "",
     ]
     reasons = Counter(
@@ -307,11 +308,82 @@ def build_report(
         "## 5. 使用边界",
         "",
         "- `BLOCKED_FOR_REPORT_SET` 仅表示该候选与 v2-dev 或 13 个报告候选的条款交叉，不能进入正式报告集；可用于开发或裁判校准。",
-        "- `HIGH_LEXICAL_OVERLAP` 是自动提示，不等于一定泄漏；人工抽检时优先检查是否照抄原文。",
-        "- 所有条目仍是 AI 草稿，必须经人工复核后才能进入正式评测资产。",
+        f"- `HIGH_LEXICAL_OVERLAP`（中文 2-gram Jaccard > {MAX_LEXICAL_OVERLAP:.2f}）已触发 ADR-030 硬拒绝，不会进入通过候选集，必须重写去重或舍弃。",
+        "- 所有通过清洗的条目仍是 AI 草稿，必须经人工复核后才能进入正式评测资产。",
         "",
     ]
     return "\n".join(lines)
+
+
+def filter_stage_rows(
+    stage: str,
+    rows: list[dict[str, Any]],
+    validator: Validator,
+    max_overlap: float = MAX_LEXICAL_OVERLAP,
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, Any]]]:
+    """对单阶段候选执行四道确定性清洗；词面 Jaccard > 0.35 直接硬拒绝。"""
+    stats: dict[str, Any] = {
+        "output_rows": len(rows),
+        "passed": 0,
+        "dropped_invalid": 0,
+        "parse_failed": 0,
+        "high_overlap": 0,
+        "rejected_high_overlap": 0,
+        "blocked": 0,
+        "clear": 0,
+        "drop_reasons": [],
+    }
+    candidates: list[dict[str, Any]] = []
+    rejected_rows: list[dict[str, Any]] = []
+
+    for row in rows:
+        payload = row.get("parsed_json")
+        if not isinstance(payload, dict):
+            stats["parse_failed"] += 1
+            stats["drop_reasons"].append("PARSE_FAILED")
+            continue
+        errors, referenced = validator.collect_refs(stage, payload)
+        if errors:
+            stats["dropped_invalid"] += 1
+            stats["drop_reasons"].extend(errors[:3])
+            continue
+        query = query_of(stage, payload)
+        overlap = jaccard(query, validator.target_text(stage, payload))
+        if overlap > max_overlap:
+            # ADR-030 S04/六条防假绿：词面 2-gram Jaccard > 0.35 视作疑似照抄泄漏，硬拒绝出候选集。
+            stats["high_overlap"] += 1
+            stats["rejected_high_overlap"] += 1
+            stats["drop_reasons"].append("HIGH_LEXICAL_OVERLAP")
+            rejected_rows.append({
+                "candidateId": f"{stage}-{row.get('task_id')}",
+                "stage": stage,
+                "sourceTaskId": row.get("task_id"),
+                "reason": "HIGH_LEXICAL_OVERLAP",
+                "lexicalFlag": "HIGH_LEXICAL_OVERLAP",
+                "lexicalOverlap": round(overlap, 4),
+                "targetChunkIds": sorted(set(referenced)),
+                "query": query,
+            })
+            continue
+        isolation_flag = validator.isolation_flag(referenced)
+        candidates.append({
+            "candidateId": f"{stage}-{row.get('task_id')}",
+            "stage": stage,
+            "sourceTaskId": row.get("task_id"),
+            "review_status": REVIEW_STATUS,
+            "lexicalFlag": "LOW_OVERLAP",
+            "lexicalOverlap": round(overlap, 4),
+            "isolationFlag": isolation_flag,
+            "targetChunkIds": sorted(set(referenced)),
+            "query": query,
+            "meta": row.get("meta"),
+            "payload": payload,
+        })
+        stats["passed"] += 1
+        stats["blocked"] += 1 if isolation_flag == "BLOCKED_FOR_REPORT_SET" else 0
+        stats["clear"] += 1 if isolation_flag == "ISOLATION_CLEAR" else 0
+
+    return candidates, stats, rejected_rows
 
 
 def main() -> int:
@@ -319,6 +391,7 @@ def main() -> int:
     parser.add_argument("--chunks", type=Path, default=CHUNKS_PATH)
     parser.add_argument("--output", type=Path, default=OUTPUT_DIR / "stage2_filtered_candidates.jsonl")
     parser.add_argument("--report", type=Path, default=OUTPUT_DIR / "stage2_filter_report.md")
+    parser.add_argument("--rejected", type=Path, default=None, help="可选：写入高词面重叠硬拒绝记录 JSONL")
     parser.add_argument("--stage2a", type=Path, default=OUTPUT_DIR / "stage2a_full.jsonl")
     parser.add_argument("--stage2b", type=Path, default=OUTPUT_DIR / "stage2b_full.jsonl")
     parser.add_argument("--stage2c", type=Path, default=OUTPUT_DIR / "stage2c_full.jsonl")
@@ -340,59 +413,26 @@ def main() -> int:
     stage_rows: dict[str, list[dict[str, Any]]] = {}
     stage_stats: dict[str, dict[str, Any]] = {}
     candidates: list[dict[str, Any]] = []
+    rejected_rows: list[dict[str, Any]] = []
 
     for stage, path in paths.items():
         rows = read_jsonl(path)
         stage_rows[stage] = rows
-        stats = {
-            "output_rows": len(rows),
-            "passed": 0,
-            "dropped_invalid": 0,
-            "parse_failed": 0,
-            "high_overlap": 0,
-            "blocked": 0,
-            "clear": 0,
-            "drop_reasons": [],
-        }
-        for row in rows:
-            payload = row.get("parsed_json")
-            if not isinstance(payload, dict):
-                stats["parse_failed"] += 1
-                stats["drop_reasons"].append("PARSE_FAILED")
-                continue
-            errors, referenced = validator.collect_refs(stage, payload)
-            if errors:
-                stats["dropped_invalid"] += 1
-                stats["drop_reasons"].extend(errors[:3])
-                continue
-            query = query_of(stage, payload)
-            overlap = jaccard(query, validator.target_text(stage, payload))
-            lexical_flag = "HIGH_LEXICAL_OVERLAP" if overlap > 0.35 else "LOW_OVERLAP"
-            isolation_flag = validator.isolation_flag(referenced)
-            candidate = {
-                "candidateId": f"{stage}-{row.get('task_id')}",
-                "stage": stage,
-                "sourceTaskId": row.get("task_id"),
-                "review_status": REVIEW_STATUS,
-                "lexicalFlag": lexical_flag,
-                "lexicalOverlap": round(overlap, 4),
-                "isolationFlag": isolation_flag,
-                "targetChunkIds": sorted(set(referenced)),
-                "query": query,
-                "meta": row.get("meta"),
-                "payload": payload,
-            }
-            candidates.append(candidate)
-            stats["passed"] += 1
-            stats["high_overlap"] += 1 if lexical_flag == "HIGH_LEXICAL_OVERLAP" else 0
-            stats["blocked"] += 1 if isolation_flag == "BLOCKED_FOR_REPORT_SET" else 0
-            stats["clear"] += 1 if isolation_flag == "ISOLATION_CLEAR" else 0
+        stage_candidates, stats, stage_rejected = filter_stage_rows(stage, rows, validator)
+        candidates.extend(stage_candidates)
+        rejected_rows.extend(stage_rejected)
         stage_stats[stage] = stats
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="\n") as handle:
         for candidate in candidates:
             handle.write(json.dumps(candidate, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+    if args.rejected is not None:
+        args.rejected.parent.mkdir(parents=True, exist_ok=True)
+        with args.rejected.open("w", encoding="utf-8", newline="\n") as handle:
+            for item in rejected_rows:
+                handle.write(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n")
 
     random.seed(args.seed)
     sample_pool = []
@@ -439,14 +479,17 @@ def main() -> int:
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(report + "\n", encoding="utf-8")
 
-    print(json.dumps({
+    summary_payload: dict[str, Any] = {
         "output": str(args.output),
         "report": str(args.report),
         "stats": {stage: {key: stage_stats[stage][key] for key in (
             "output_rows", "passed", "dropped_invalid", "parse_failed",
-            "high_overlap", "blocked", "clear"
+            "high_overlap", "rejected_high_overlap", "blocked", "clear"
         )} for stage in ("2A", "2B", "2C")},
-    }, ensure_ascii=False, indent=2))
+    }
+    if args.rejected is not None:
+        summary_payload["rejected"] = str(args.rejected)
+    print(json.dumps(summary_payload, ensure_ascii=False, indent=2))
     return 0
 
 
