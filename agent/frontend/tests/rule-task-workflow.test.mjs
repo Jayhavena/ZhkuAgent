@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {createControlledSession} from '../src/state/controlled-session.js'
 import {createRuleTaskWorkflow} from '../src/state/rule-task-workflow.js'
-import { createRuleTaskClient, validateAccepted, validateAnswerFeedbackReceipt } from '../src/api/rule-task.js'
+import { createRuleTaskClient, validateAccepted, validateAnswerFeedbackReceipt, ruleTaskErrorMessage } from '../src/api/rule-task.js'
 const data=JSON.parse(await readFile(new URL('../../../knowledge/src/test/resources/ruleagent/contract-v3-fixtures.json',import.meta.url),'utf8'))
 const sample=name=>structuredClone(data.snapshots.find(x=>x.name===name).value)
 const ID='22222222-2222-4222-8222-222222222222'
@@ -306,3 +306,143 @@ test('inaccurate feedback rejects free-form reasons and a failed submit stays re
   assert.deepEqual(sent[1], { runId: sample('complete').runId, rating: 'INACCURATE', reason: 'TABLE_NUMBER_ERROR' })
   flow.dispose()
 })
+
+test('HTTP 429 quota, rate limit and capacity codes map to explicit Chinese messages without locking submissions', async () => {
+  assert.equal(ruleTaskErrorMessage({ code: 'ACTOR_DAILY_QUOTA_EXCEEDED', status: 429 }), '今日提问次数已达上限，请明天再试。')
+  assert.equal(ruleTaskErrorMessage({ code: 'TASK_RATE_LIMITED', status: 429 }), '提交过于频繁，请稍后再试。')
+  assert.equal(ruleTaskErrorMessage({ code: 'TASK_CAPACITY', status: 429 }), '当前查证排队较多，请稍后再试。')
+  assert.equal(ruleTaskErrorMessage({ code: 'HTTP_429', status: 429 }), '提交过于频繁，请稍后再试。')
+
+  const cases = [
+    {
+      status: 429,
+      body: { code: 'ACTOR_DAILY_QUOTA_EXCEEDED', message: '今日查证任务配额已达上限，请明日再试。' },
+      expectedCode: 'ACTOR_DAILY_QUOTA_EXCEEDED',
+      expectedMessage: '今日提问次数已达上限，请明天再试。'
+    },
+    {
+      status: 429,
+      body: { code: 'TASK_RATE_LIMITED', message: '提交查证任务过于频繁，请稍后再试。' },
+      expectedCode: 'TASK_RATE_LIMITED',
+      expectedMessage: '提交过于频繁，请稍后再试。'
+    },
+    {
+      status: 429,
+      body: { code: 'TASK_CAPACITY', message: '请求未获确认，请根据任务状态继续操作。' },
+      expectedCode: 'TASK_CAPACITY',
+      expectedMessage: '当前查证排队较多，请稍后再试。'
+    },
+    {
+      status: 429,
+      body: {},
+      expectedCode: 'HTTP_429',
+      expectedMessage: '提交过于频繁，请稍后再试。'
+    }
+  ]
+
+  for (const row of cases) {
+    const session = createControlledSession()
+    session.state.actor = { userId: ID, role: 'USER', authRevision: 0 }
+    session.csrf = { headerName: 'X-CSRF-TOKEN', token: 'csrf-429' }
+    let attempts = 0
+    const client = createRuleTaskClient({
+      session,
+      fetchImpl: async () => {
+        attempts++
+        if (attempts <= 2) {
+          return new Response(JSON.stringify(row.body), {
+            status: row.status,
+            headers: { 'Content-Type': 'application/json' }
+          })
+        }
+        return new Response(JSON.stringify(ticket), {
+          status: 202,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+    })
+
+    await assert.rejects(
+      () => client.create('直接调用配额检查', ID),
+      error => error.code === row.expectedCode && error.status === 429
+    )
+
+    const timers = []
+    const flow = createRuleTaskWorkflow({
+      client,
+      session,
+      history: { list: () => [], remember() {}, forget() {}, clear() {} },
+      keyFactory: () => ID,
+      schedule: fn => { timers.push(fn); return timers.length },
+      unschedule() {},
+      now: () => 0
+    })
+
+    await flow.start('选修课没过怎么办？')
+    assert.equal(flow.state.pending, null)
+    assert.equal(flow.state.ticket, null)
+    assert.equal(flow.state.busy, false)
+    assert.equal(flow.state.error, row.expectedMessage)
+
+    await flow.start('稍后重新提交')
+    assert.equal(flow.state.error, '')
+    assert.equal(flow.state.ticket.taskId, ID)
+    flow.dispose()
+  }
+})
+
+test('401, 403, 409, 422 and 503 task errors keep existing recovery and auth semantics', async () => {
+  for (const row of [
+    { status: 403, code: 'ROLE_DENIED', expected: '请求未获确认，请保留任务并稍后查询。' },
+    { status: 409, code: 'TASK_CONFLICT', expected: '任务版本或条件已更新，请继续查询最新状态。' },
+    { status: 422, code: 'NEW_TASK_REQUIRED', expected: '补充未获确认，请只回答本轮必要条件。' },
+    { status: 503, code: 'TASK_SERVICE_UNAVAILABLE', expected: '请求未获确认，请保留任务并稍后查询。' }
+  ]) {
+    const session = createControlledSession()
+    session.state.actor = { userId: ID, role: 'USER', authRevision: 0 }
+    session.csrf = { headerName: 'X-CSRF-TOKEN', token: 'csrf-other' }
+    const client = createRuleTaskClient({
+      session,
+      fetchImpl: async () => new Response(JSON.stringify({ code: row.code, message: '请求未获确认' }), {
+        status: row.status,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    })
+    const flow = createRuleTaskWorkflow({
+      client,
+      session,
+      history: { list: () => [], remember() {}, forget() {}, clear() {} },
+      keyFactory: () => ID,
+      schedule: () => 1,
+      unschedule() {},
+      now: () => 0
+    })
+    await flow.start('回归检查问题')
+    assert.equal(flow.state.pending, null)
+    assert.equal(flow.state.error, row.expected)
+    flow.dispose()
+  }
+
+  const expiredSession = createControlledSession()
+  expiredSession.state.actor = { userId: ID, role: 'USER', authRevision: 0 }
+  expiredSession.csrf = { headerName: 'X-CSRF-TOKEN', token: 'csrf-401' }
+  const client401 = createRuleTaskClient({
+    session: expiredSession,
+    fetchImpl: async () => new Response(JSON.stringify({ code: 'AUTH_REVOKED' }), { status: 401 })
+  })
+  const flow401 = createRuleTaskWorkflow({
+    client: client401,
+    session: expiredSession,
+    history: { list: () => [], remember() {}, forget() {}, clear() {} },
+    keyFactory: () => ID,
+    schedule: () => 1,
+    unschedule() {},
+    now: () => 0
+  })
+  await flow401.start('登录失效测试')
+  assert.equal(expiredSession.state.actor, null)
+  assert.equal(expiredSession.state.reason, 'AUTH_EXPIRED')
+  assert.equal(flow401.state.error, '')
+  flow401.dispose()
+})
+

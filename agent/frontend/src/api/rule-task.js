@@ -12,11 +12,6 @@ export function validateAnswerFeedbackReceipt(x){
     ||!feedbackRatings.includes(x.rating)||(x.rating==='HELPFUL'?x.reason!==null:!feedbackReasons.includes(x.reason)))throw new RuleCheckError('BAD_RESPONSE')
   return x
 }
-export function validateRuntimeInfo(x){
-  if(!x||Object.keys(x).some(k=>!['mode','simulatedQuestion'].includes(k))||!['SIMULATED','ONLINE'].includes(x.mode)
-    ||(x.mode==='SIMULATED'?(typeof x.simulatedQuestion!=='string'||!x.simulatedQuestion.trim()||x.simulatedQuestion.length>2048):x.simulatedQuestion!=null))throw new RuleCheckError('BAD_RESPONSE')
-  return {mode:x.mode,simulatedQuestion:x.simulatedQuestion??null}
-}
 export function validateAccepted(x){
   const keys=['taskId','turnId','runId','version','duplicate']
   if(!x||Object.keys(x).length!==keys.length||Object.keys(x).some(k=>!keys.includes(k))||!uuid(x.taskId)||!uuid(x.turnId)||!uuid(x.runId)||!Number.isSafeInteger(x.version)||x.version<1||typeof x.duplicate!=='boolean')throw new RuleCheckError('BAD_RESPONSE')
@@ -26,7 +21,6 @@ export function createRuleTaskClient(options={}){
   const auth=createRuleCheckClient(options),read=path=>auth.taskRequest('GET',path),write=async(path,body)=>validateAccepted(await auth.taskRequest('POST',path,body))
   return {
     ...auth,
-    runtimeInfo:async()=>validateRuntimeInfo(await read('/tasks/runtime')),
     capabilities:async()=>{const x=await read('/tasks/capabilities');if(x.schemaVersion!==3||x.asynchronous!==true||Object.keys(x).length!==2)throw new RuleCheckError('BAD_RESPONSE');return x},
     create:(question,clientRequestId)=>write('/tasks',{question,clientRequestId:requireId(clientRequestId)}),
     snapshot:async task=>validateRuleAgentSnapshot(await read(`/tasks/${requireId(task)}`)),
@@ -45,3 +39,15 @@ export function createRuleTaskClient(options={}){
   }
 }
 export const ruleTaskClient=createRuleTaskClient()
+// 将后端明确返回的业务拒绝码（含 429 配额/频控与 409/422）映射为学生可读的固定中文提示；
+// 不直接透传后端 message，避免内部细节或异常文案泄漏到学生页面。
+export function ruleTaskErrorMessage(error){
+  if(!error)return '请求未获确认，请保留任务并稍后查询。'
+  if(error.code==='ACTOR_DAILY_QUOTA_EXCEEDED')return '今日提问次数已达上限，请明天再试。'
+  if(error.code==='TASK_RATE_LIMITED')return '提交过于频繁，请稍后再试。'
+  if(error.code==='TASK_CAPACITY')return '当前查证排队较多，请稍后再试。'
+  if(error.status===429)return '提交过于频繁，请稍后再试。'
+  if(error.status===409)return '任务版本或条件已更新，请继续查询最新状态。'
+  if(error.status===422)return '补充未获确认，请只回答本轮必要条件。'
+  return '请求未获确认，请保留任务并稍后查询。'
+}
