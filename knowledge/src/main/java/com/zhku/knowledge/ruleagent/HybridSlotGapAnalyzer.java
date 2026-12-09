@@ -288,6 +288,10 @@ public final class HybridSlotGapAnalyzer {
             parts.add("缓考");
         } else if ("FIRST_FAIL".equals(status)) {
             parts.add("首次考核不合格 补考 重修");
+        } else if ("MAKEUP_FAIL".equals(status)) {
+            parts.add("补考不及格 重修");
+        } else if ("DISQUALIFIED".equals(status)) {
+            parts.add("取消考核资格 取消考试资格");
         } else if ("DISCIPLINARY_VIOLATION".equals(status)) {
             parts.add("考试违纪 作弊");
         }

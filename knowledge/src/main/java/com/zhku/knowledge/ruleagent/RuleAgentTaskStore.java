@@ -1647,6 +1647,18 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                     && text.matches("^(?:我是|属于|是)?(?:首次考核|首次挂科|正常考试没过|第一次挂科|初考不合格)[。！!]?$")) {
                 return "FIRST_FAIL";
             }
+            if (condition.allowedValues().contains("MAKEUP_FAIL")
+                    && text.matches("^(?:我是|属于|是)?(?:补考不及格|补考没过|补考不合格)[。！!]?$")) {
+                return "MAKEUP_FAIL";
+            }
+            if (condition.allowedValues().contains("DISQUALIFIED")
+                    && text.matches("^(?:我是|属于|是)?(?:取消考试资格|取消考核资格|被取消考试资格)[。！!]?$")) {
+                return "DISQUALIFIED";
+            }
+            if (condition.allowedValues().contains("DISCIPLINARY_VIOLATION")
+                    && text.matches("^(?:我是|属于|是)?(?:违纪|作弊|考试违纪|考试作弊)[。！!]?$")) {
+                return "DISCIPLINARY_VIOLATION";
+            }
         }
         if (condition.conditionId().equals("educationLevel")) {
             if (condition.allowedValues().contains("UNDERGRADUATE")

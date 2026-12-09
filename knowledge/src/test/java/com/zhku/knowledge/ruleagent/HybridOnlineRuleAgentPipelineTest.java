@@ -1230,12 +1230,15 @@ class HybridOnlineRuleAgentPipelineTest {
             assertThat(gap.result().items().getFirst().issues()).singleElement().satisfies(issue -> {
                 assertThat(issue.kind()).isEqualTo(IssueKind.DATA_GAP);
                 assertThat(issue.reasonCode()).isEqualTo(ReasonCode.REVIEWED_FACT_COVERAGE_GAP);
-                assertThat(issue.message()).contains("报名页面网址");
+                assertThat(issue.message())
+                        .isEqualTo(HybridOnlineRuleAgentPipeline.TEMPLATE_EVIDENCE_GAP_ABSTAIN)
+                        .doesNotContain("报名页面网址");
             });
             JsonNode gapDetail = JSON.readTree(store.auditEvents(gapTask.taskId()).getLast().detailJson());
             assertThat(gapDetail.path("intercept_stage").asText()).isEqualTo("EVIDENCE_GAP_ABSTAIN");
             assertThat(gapDetail.path("evidence_gap_count").asInt()).isEqualTo(1);
             assertThat(gapDetail.path("conclusion_types").toString()).contains("EVIDENCE_GAP");
+            assertThat(gapDetail.path("model_raw_evidence_gaps").toString()).contains("报名页面网址");
             assertThat(gapDetail.path("qualification_guard_enabled").asBoolean()).isTrue();
 
             TaskSnapshot weak = store.snapshot(owner, weakTask.taskId());
@@ -1325,8 +1328,11 @@ class HybridOnlineRuleAgentPipelineTest {
             TaskSnapshot waiting = store.snapshot(owner, created.taskId());
             assertThat(waiting.taskStatus()).isEqualTo(TaskStatus.WAITING_USER);
             assertThat(waiting.result().items().getFirst().clarification()).singleElement()
-                    .satisfies(c -> assertThat(c.allowedValues())
-                            .containsExactly("公共选修课", "专业选修课"));
+                    .satisfies(c -> {
+                        assertThat(c.conditionId()).isEqualTo("courseType");
+                        assertThat(c.question()).isEqualTo("公共选修课与专业选修课的适用规定存在差异，请确认您咨询的是公共选修课还是专业选修课。");
+                        assertThat(c.allowedValues()).containsExactly("PUBLIC", "PROFESSIONAL");
+                    });
 
             var spans = PassageSpanIndexer.index(Map.of("P3", branching));
             assertThat(waiting.result().evidence()).satisfiesExactly(
