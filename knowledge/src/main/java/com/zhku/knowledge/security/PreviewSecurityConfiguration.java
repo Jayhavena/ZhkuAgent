@@ -109,9 +109,9 @@ public class PreviewSecurityConfiguration {
                         access.requestMatchers(HttpMethod.POST,prefix+"/auth/register").permitAll()
                             .requestMatchers(HttpMethod.GET,prefix+"/auth/account").hasRole("USER")
                             .requestMatchers(HttpMethod.PUT,prefix+"/auth/password").hasRole("USER");
-                        // v2只开放查证和异步任务合同，身份不能继承v1历史、实验或管理权限。
-                        access.requestMatchers(HttpMethod.POST,prefix+"/rule-check").hasRole("USER")
-                            .requestMatchers(HttpMethod.GET,prefix+"/rule-check/originals/*").hasRole("USER")
+                        // 受控试点 v2 收口：封锁旧同步查证与运行态调试路由（保留 Controller 源码不删），仅开放异步任务契约。
+                        // 注意：/tasks/runtime 必须声明在 /tasks/* 之前，避免被通配符放行。
+                        access.requestMatchers(prefix+"/rule-check",prefix+"/rule-check/**",prefix+"/tasks/runtime").denyAll()
                             .requestMatchers(HttpMethod.POST,prefix+"/tasks",prefix+"/tasks/*/messages",prefix+"/tasks/*/cancel",
                                     prefix+"/tasks/*/feedback").hasRole("USER")
                             .requestMatchers(HttpMethod.GET,prefix+"/tasks/capabilities",prefix+"/tasks/*",prefix+"/tasks/requests/*/*",prefix+"/tasks/*/originals/*").hasRole("USER");
