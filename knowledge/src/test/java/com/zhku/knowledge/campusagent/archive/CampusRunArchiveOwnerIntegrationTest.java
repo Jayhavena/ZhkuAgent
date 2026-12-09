@@ -1,5 +1,8 @@
 package com.zhku.knowledge.campusagent.archive;
 
+import com.zhku.knowledge.testing.TestLayers;
+
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -7,6 +10,7 @@ import java.util.UUID;
 import static com.zhku.knowledge.campusagent.archive.CampusRunArchive.*;
 import static org.assertj.core.api.Assertions.*;
 
+@Tag(TestLayers.TEMPDB)
 class CampusRunArchiveOwnerIntegrationTest {
     @BeforeAll
     static void migrate() {

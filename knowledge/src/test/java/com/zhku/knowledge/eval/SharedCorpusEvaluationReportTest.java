@@ -1,5 +1,7 @@
 package com.zhku.knowledge.eval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.conversation.ConversationStore;
@@ -17,6 +19,7 @@ import com.zhku.knowledge.serviceguide.ServiceGuideCardProvider;
 import com.zhku.knowledge.serviceguide.ServiceGuideResolver;
 import com.zhku.knowledge.web.LocalPreviewAnswerChain;
 import com.zhku.knowledge.web.LocalPreviewConversationFacade;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -39,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>报告里出现的**每一条数字都必须与 `[EVAL-CORPUS]` 指纹一起引用**——指纹由
  * {@link EvaluationReport} 构造期强制携带，渲染器把它放在最前。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class SharedCorpusEvaluationReportTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

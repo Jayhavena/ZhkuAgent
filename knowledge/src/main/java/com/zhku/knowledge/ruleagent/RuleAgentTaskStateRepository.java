@@ -42,7 +42,17 @@ public interface RuleAgentTaskStateRepository {
         STOPPED
     }
 
-    record ReliabilityConfig(Duration leaseDuration, int maxRetries, int reaperBatchSize) {
+    record ReliabilityConfig(
+            Duration leaseDuration,
+            int maxRetries,
+            int reaperBatchSize,
+            Duration orphanQueueGracePeriod) {
+        public static final Duration DEFAULT_ORPHAN_QUEUE_GRACE_PERIOD = Duration.ofSeconds(5);
+
+        public ReliabilityConfig(Duration leaseDuration, int maxRetries, int reaperBatchSize) {
+            this(leaseDuration, maxRetries, reaperBatchSize, DEFAULT_ORPHAN_QUEUE_GRACE_PERIOD);
+        }
+
         public ReliabilityConfig {
             Objects.requireNonNull(leaseDuration, "租约时长不能为空");
             if (leaseDuration.isZero() || leaseDuration.isNegative()) {
@@ -54,10 +64,14 @@ public interface RuleAgentTaskStateRepository {
             if (reaperBatchSize < 1 || reaperBatchSize > 256) {
                 throw new IllegalArgumentException("租约回收批大小必须位于 1..256");
             }
+            Objects.requireNonNull(orphanQueueGracePeriod, "孤儿排队宽限期不能为空");
+            if (orphanQueueGracePeriod.isNegative()) {
+                throw new IllegalArgumentException("孤儿排队宽限期不能为负数");
+            }
         }
 
         public static ReliabilityConfig defaults() {
-            return new ReliabilityConfig(Duration.ofSeconds(120), 2, 32);
+            return new ReliabilityConfig(Duration.ofSeconds(120), 2, 32, DEFAULT_ORPHAN_QUEUE_GRACE_PERIOD);
         }
     }
 
@@ -151,7 +165,13 @@ public interface RuleAgentTaskStateRepository {
             Long latencyMs,
             String tokenUsageJson,
             String detailJson,
-            Instant createdAt) {
+            Instant createdAt,
+            Long ttftMs) {
+        public AuditEvent(UUID id, UUID taskId, String traceId, String eventType, String fromStatus,
+                          String toStatus, Long latencyMs, String tokenUsageJson, String detailJson, Instant createdAt) {
+            this(id, taskId, traceId, eventType, fromStatus, toStatus, latencyMs, tokenUsageJson, detailJson, createdAt,
+                    null);
+        }
     }
 
     CreateOutcome createTask(
@@ -270,5 +290,41 @@ public interface RuleAgentTaskStateRepository {
 
     List<ReapedTask> reapExpiredLeases(Instant now, int batchLimit);
 
+    /**
+     * 拾取超过 {@code minQueueAge} 且未取消的普通 {@code QUEUED} 孤儿任务，在同一短事务内推进为 {@code RUNNING}。
+     * 调用前应先确认本地并发许可余量，避免一次性超量锁行或捞进无法执行的任务。
+     */
+    List<ClaimedExecution> claimOrphanQueuedTasks(
+            Instant now,
+            Duration minQueueAge,
+            Duration leaseDuration,
+            int batchLimit);
+
+    /**
+     * 本地派发已拾取任务失败时的安全回退：按 {@code taskId + runId + status='RUNNING' + version}
+     * 将任务恢复为 {@code QUEUED}（不增加重试次数，保留并发取消意图），供后续重新拾取。
+     */
+    boolean releaseClaimedExecutionToQueued(
+            UUID taskId,
+            UUID expectedRunId,
+            long claimedDbVersion,
+            Instant now,
+            String traceId);
+
     List<AuditEvent> listAuditEvents(UUID taskId);
+
+    default List<AuditEvent> listAuditEventsByTraceId(String traceId) {
+        throw new UnsupportedOperationException("当前任务仓储未提供按 trace_id 查询审计");
+    }
+
+    // TTFT 沿既有完成审计载荷传入，只在当前运行 CAS 写回成功后提取。
+    static Long ttftFromAuditDetail(String detailJson) {
+        try {
+            var ttft = RuleAgentJson.readTreeStrict(detailJson).path("ttft_ms");
+            return ttft.isIntegralNumber() && ttft.canConvertToLong() && ttft.longValue() >= 0
+                    ? ttft.longValue() : null;
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
 }

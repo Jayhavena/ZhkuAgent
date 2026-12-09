@@ -1,5 +1,7 @@
 package com.zhku.knowledge.security;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase;
 import java.sql.SQLException;
 import java.util.UUID;
@@ -7,6 +9,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
 import static org.assertj.core.api.Assertions.*;
 
+@Tag(TestLayers.TEMPDB)
 class PreviewIdentitySchemaIntegrationTest {
     @BeforeAll static void migrate() { ArchiveTestDatabase.migrate(); }
 

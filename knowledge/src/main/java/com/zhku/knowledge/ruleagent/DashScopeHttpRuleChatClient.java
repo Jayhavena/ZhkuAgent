@@ -33,12 +33,24 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
     private final DashScopeChatConfig config;
     private final Function<String, String> envReader;
     private final HttpClient httpClient;
+    private final RuleAgentProviderCallBudget callBudget;
 
     public DashScopeHttpRuleChatClient(DashScopeChatConfig config) {
         this(config, System::getenv);
     }
 
+    public DashScopeHttpRuleChatClient(DashScopeChatConfig config, RuleAgentProviderCallBudget callBudget) {
+        this(config, System::getenv, callBudget);
+    }
+
     public DashScopeHttpRuleChatClient(DashScopeChatConfig config, Function<String, String> envReader) {
+        this(config, envReader, RuleAgentProviderCallBudget.unlimited());
+    }
+
+    public DashScopeHttpRuleChatClient(
+            DashScopeChatConfig config, Function<String, String> envReader, RuleAgentProviderCallBudget callBudget
+    ) {
+        this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.config = Objects.requireNonNull(config, "config 不能为空");
         this.envReader = Objects.requireNonNull(envReader, "envReader 不能为空");
         this.httpClient = HttpClient.newBuilder()
@@ -49,6 +61,11 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
     @Override
     public String model() {
         return config.model();
+    }
+
+    @Override
+    public int maxOutputTokens() {
+        return config.maxTokens();
     }
 
     @Override
@@ -66,8 +83,9 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
 
         String payload = buildPayloadJson(request);
         int maxAttempts = 1 + config.maxRetries();
+        // 成功响应的时延覆盖前序尝试和退避，避免低估重试轮次的耗时。
+        long totalStartedNs = System.nanoTime();
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            long startedNs = System.nanoTime();
             try {
                 HttpRequest.Builder httpRequest = HttpRequest.newBuilder()
                         .uri(URI.create(config.endpoint()))
@@ -77,8 +95,9 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
                         .header(RuleAgentTraceContext.TRACE_HEADER, request.traceId())
                         .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
 
-                HttpResponse<String> response = DashScopeHttpTransport.send(httpClient, httpRequest, config.readTimeout());
-                long latencyMs = Math.max(0L, (System.nanoTime() - startedNs) / 1_000_000L);
+                HttpResponse<String> response = DashScopeHttpTransport.send(
+                        httpClient, httpRequest, config.readTimeout(), callBudget, "chat:" + config.model());
+                long latencyMs = Math.max(0L, (System.nanoTime() - totalStartedNs) / 1_000_000L);
                 int status = response.statusCode();
 
                 if (status == 200) {
@@ -103,6 +122,8 @@ public final class DashScopeHttpRuleChatClient implements RuleChatClient {
                         "百炼对话模型返回错误状态: status=" + status + ", model=" + config.model()
                                 + ", summary=" + safeErrorSummary(response.body()),
                         null);
+            } catch (RuleAgentProviderCallBudget.ExhaustedException exhausted) {
+                throw new ChatClientException(ErrorKind.BUDGET_EXHAUSTED, null, exhausted.getMessage(), exhausted);
             } catch (HttpTimeoutException timeout) {
                 RuleAgentRunDeadline.checkActive();
                 if (attempt < maxAttempts) {

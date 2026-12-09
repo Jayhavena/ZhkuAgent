@@ -1,5 +1,7 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
@@ -11,6 +13,9 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 固定镜像的真实Nginx + 真库/安全链；业务模型仍是test-only替身。 */
 @Timeout(90)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
+@Tag(TestLayers.WINDOWS_ONLY)
 class SubmissionNginxHttpTest {
     private Data currentData;
     @AfterEach void cleanData()throws Exception{cleanup(currentData);currentData=null;}

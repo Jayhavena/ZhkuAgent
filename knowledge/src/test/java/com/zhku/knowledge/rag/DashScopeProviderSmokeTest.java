@@ -1,5 +1,8 @@
 package com.zhku.knowledge.rag;
 
+import com.zhku.knowledge.testing.TestLayers;
+
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -24,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @EnabledIfEnvironmentVariable(named = "DASHSCOPE_API_KEY", matches = ".+")
 @EnabledIfSystemProperty(named = "zhku.rag.smoke", matches = "true")
+@Tag(TestLayers.ONLINE)
 class DashScopeProviderSmokeTest {
 
     private static final String PROFILE_NAME = "dashscope";

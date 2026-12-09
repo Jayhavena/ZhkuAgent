@@ -1,0 +1,47 @@
+[
+  {
+    "case_id": "step1-unit-unchanged-batch-zero-embed",
+    "test": "unchangedBatchIsFullyReusedOnSecondRun",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/RetrievalIndexingDiffAndAtomicFlipTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "First index run calls embed() 3 times (3 indexed entries); second run on same batch calls embed() 0 times (0 indexed entries).",
+    "observed": "embed() calls: 3 -> 0; indexedEntries: 3 -> 0.",
+    "tags": ["DIFF_FILTER", "ZERO_EMBED_ON_REPEAT"]
+  },
+  {
+    "case_id": "step1-unit-single-modified-chunk-one-embed",
+    "test": "newChunkingVersionOnlyEmbedsTheChangedChunk",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/RetrievalIndexingDiffAndAtomicFlipTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "When 1 of 3 chunks changes in a new chunking version under same provider/model/dimensions, embed() is called only 1 time for the changed chunk.",
+    "observed": "embed() called once with changedContent; indexedEntries=3.",
+    "tags": ["CROSS_VERSION_REUSE", "INCREMENTAL_EMBEDDING"]
+  },
+  {
+    "case_id": "step1-unit-cross-provider-isolation",
+    "test": "differentProvidersWithSameModelNameNeverCrossReuseVectors",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/RetrievalIndexingDiffAndAtomicFlipTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "Two profiles with different providers but identical model name and dimensions must NOT reuse each other's vectors.",
+    "observed": "Provider B called embed() independently instead of reusing Provider A's vector.",
+    "tags": ["CROSS_PROVIDER_ISOLATION", "REVIEW_ACCEPTED_FIX"]
+  },
+  {
+    "case_id": "step1-pg16-atomic-flip-and-rollback",
+    "test": "atomicFlipRollsBackOnFailureReusesVectorsAndIsIdempotent",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/JdbcAtomicPublishAndIndexingTempDbTest.java",
+    "verification_level": "REAL_PG16",
+    "expected": "Staged v2 is invisible to all 4 retrieval paths before activation; mid-run embed() failure marks run FAILED and leaves v1 live and v2 INDEXING; retry reuses C1/C2 vectors (embed=1 for C3_V2) and atomically archives v1 and publishes v2; 3rd run makes 0 embed() calls.",
+    "observed": "All 4 retrieval paths (vector, lexical, student-visible publish search, PgHybridRuleRetriever 1024-dim HNSW) verified v1-only before/after failure and v2-only after atomic flip; retry embedded only C3_V2; 3rd run had 0 embed() calls.",
+    "tags": ["REAL_PG16", "ATOMIC_PUBLISH_FLIP", "ROLLBACK_SAFETY", "IDEMPOTENT_RETRY"]
+  },
+  {
+    "case_id": "step1-pg16-review-guards",
+    "test": "guardsRejectBuildingProfileDuplicateScopeTargetsArchivedRestagingAndCrossProviderReuse",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/JdbcAtomicPublishAndIndexingTempDbTest.java",
+    "verification_level": "REAL_PG16",
+    "expected": "BUILDING profile activation fails, duplicate same-scope INDEXING batch fails, ARCHIVED source re-staging is rejected, and different provider does not cross-reuse vectors.",
+    "observed": "All 4 guard assertions passed on isolated PG16; v1 stayed PUBLISHED and v2 stayed INDEXING across rejected activations.",
+    "tags": ["REAL_PG16", "ACTIVE_PROFILE_GUARD", "DUPLICATE_SCOPE_GUARD", "ARCHIVED_GUARD"]
+  }
+]

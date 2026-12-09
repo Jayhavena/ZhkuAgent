@@ -112,7 +112,8 @@ public class PreviewSecurityConfiguration {
                         // v2只开放查证和异步任务合同，身份不能继承v1历史、实验或管理权限。
                         access.requestMatchers(HttpMethod.POST,prefix+"/rule-check").hasRole("USER")
                             .requestMatchers(HttpMethod.GET,prefix+"/rule-check/originals/*").hasRole("USER")
-                            .requestMatchers(HttpMethod.POST,prefix+"/tasks",prefix+"/tasks/*/messages",prefix+"/tasks/*/cancel").hasRole("USER")
+                            .requestMatchers(HttpMethod.POST,prefix+"/tasks",prefix+"/tasks/*/messages",prefix+"/tasks/*/cancel",
+                                    prefix+"/tasks/*/feedback").hasRole("USER")
                             .requestMatchers(HttpMethod.GET,prefix+"/tasks/capabilities",prefix+"/tasks/*",prefix+"/tasks/requests/*/*",prefix+"/tasks/*/originals/*").hasRole("USER");
                     } else {
                         access.requestMatchers(HttpMethod.POST, prefix + "/runs", prefix + "/runs/*/cancel").hasRole("USER")

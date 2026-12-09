@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.rulecheck.*;
 import java.time.*;
 import java.util.*;
@@ -15,6 +17,7 @@ import static com.zhku.knowledge.retrieval.RuleCheckPreviewHttpTest.*;
 
 /** 真实HTTP/认证/Runtime/词法/审计/复查；仅临时库合成条款，不调用模型或审批真实资料。 */
 @Timeout(60)
+@Tag(TestLayers.TEMPDB)
 class RuleCheckOriginalHttpTest {
     static final String TEXT="合成条款：上限4学分。";
     static final String BODY="{\"question\":\"合成条款\",\"confirmedConditions\":{}}";

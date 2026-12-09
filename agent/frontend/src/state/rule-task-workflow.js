@@ -1,5 +1,5 @@
 import {effectScope,reactive,watch} from 'vue'
-import {ruleTaskClient,validateAccepted} from '../api/rule-task.js'
+import {ruleTaskClient,validateAccepted,feedbackReasons} from '../api/rule-task.js'
 import {validateRuleAgentSnapshot} from '../api/rule-agent-contract.js'
 import {ruleCheckSession} from './rule-check-session.js'
 import {ruleTaskHistory} from './rule-task-history.js'
@@ -17,7 +17,7 @@ function sessionPreviews(session){
 
 /** 本地只管理请求和显示；任务成功、资料缺失、取消退出均取服务端快照。 */
 export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckSession,history=ruleTaskHistory,keyFactory=()=>crypto.randomUUID(),schedule=(fn,ms)=>setTimeout(fn,ms),unschedule=id=>clearTimeout(id),now=()=>Date.now()}={}){
-  const state=reactive({question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,polling:false,cancelRequested:false,error:'',original:null,originalBusy:false,originalError:'',originalToken:null,evidenceUnavailable:false,lastQuestion:'',recent:[]})
+  const state=reactive({question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,polling:false,cancelRequested:false,error:'',original:null,originalBusy:false,originalError:'',originalToken:null,evidenceUnavailable:false,lastQuestion:'',recent:[],feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''})
   const previews=sessionPreviews(session)
   let generation=0,originalGeneration=0,timer=null,alive=true,deadline=0
   const usable=()=>alive&&!session.state.identityBusy&&session.state.actor?.role==='USER'
@@ -29,7 +29,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     Object.assign(state,{original:null,originalBusy:false,originalError:'',originalToken:null})
   }
   // P0-B：reset 撤回任务现场，但保留上一次问题文本，供依据变化后一键重查；身份边界另行清空。
-  function reset(){generation++;closeOriginal();stopPolling();client.cancelResults();const keep=state.question;Object.assign(state,{question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,cancelRequested:false,error:'',evidenceUnavailable:false,lastQuestion:keep||state.lastQuestion})}
+  function reset(){generation++;closeOriginal();stopPolling();client.cancelResults();const keep=state.question;Object.assign(state,{question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,cancelRequested:false,error:'',evidenceUnavailable:false,lastQuestion:keep||state.lastQuestion,feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''})}
   // clear先递增epoch，再写reason；此处只撤回内容，不能用上一轮reason误删恢复元数据。
   const stop=watch(()=>session.state.epoch,()=>{reset();state.lastQuestion='';state.recent=[]},{flush:'sync'})
   const stopReason=watch(()=>session.state.reason,reason=>{
@@ -83,7 +83,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
   function install(ticket,action){
     validateAccepted(ticket)
     if(action!=='CREATE'&&state.ticket&&ticket.taskId!==state.ticket.taskId)throw new Error('BAD_RESPONSE')
-    if(action==='MESSAGE'){closeOriginal();state.snapshot=null;state.cancelRequested=false}
+    if(action==='MESSAGE'){closeOriginal();state.snapshot=null;state.cancelRequested=false;Object.assign(state,{feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''})}
     if(action==='CREATE'&&state.question)previews.set(ticket.taskId,state.question.trim())
     state.ticket=ticket;remember(ticket);state.pending=null;state.abandonedRequest=null;state.error='';state.originalError='';if(action==='CANCEL')state.cancelRequested=true
     deadline=now()+900000;queuePoll(0)
@@ -108,6 +108,20 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     abandonPending(){if(!usable()||state.busy||!state.pending)return;state.abandonedRequest={...state.pending};state.pending=null;state.error='已停止等待本次结果。可稍后查询原请求；重新提问不会重复原请求。'},
     async clarify(value){const s=state.snapshot,c=s?.result?.items.flatMap(q=>q.clarification)[0];if(s?.taskStatus!=='WAITING_USER'||!c||!c.allowedValues.includes(value)){state.error='请只确认本轮要求的条件。';return}await mutate('MESSAGE',{message:value,continuationToken:s.continuationToken,expectedVersion:s.version,clientRequestId:keyFactory()})},
     async cancel(){const s=state.snapshot,t=state.ticket;if(!t||s&&s.taskStatus!=='ACTIVE'||state.cancelRequested)return;await mutate('CANCEL',{runId:t.runId,expectedVersion:s?.version??t.version,clientRequestId:keyFactory()})},
+    // 反馈只接受终态回答与固定枚举；runId 绑定当前已发布终态运行，由服务端反查运行 traceId，不在客户端拼装全局 trace。
+    async submitFeedback(rating,reason=null){
+      if(!usable()||!state.ticket||!state.snapshot?.terminated||state.snapshot.taskStatus==='WAITING_USER'||state.evidenceUnavailable||state.feedbackStatus==='submitting'||state.feedbackStatus==='submitted')return
+      const valid=rating==='HELPFUL'?reason==null:rating==='INACCURATE'&&feedbackReasons.includes(reason)
+      if(!valid){state.feedbackError='反馈未提交，请选择有效的反馈选项。';return}
+      const current=guard(),taskId=state.ticket.taskId,runId=state.snapshot.runId
+      state.feedbackStatus='submitting';state.feedbackError=''
+      try{
+        const receipt=await client.feedback(taskId,{runId,rating,...(reason?{reason}:{})})
+        if(current()){state.feedbackStatus='submitted';state.feedbackRating=receipt.rating;state.feedbackReason=receipt.reason||''}
+      }catch(error){
+        if(current()&&error.code!=='STALE_RESPONSE'){state.feedbackStatus='error';state.feedbackError='反馈暂未提交，请稍后重试。'}
+      }
+    },
     // P0-B：原文失败与任务失败分离——非资格类错误只写 originalError，避免结果区「继续查询」误导；originalToken 供面板重试。
     async openOriginal(token){
       if(!usable()||!state.ticket||!state.snapshot?.result||state.evidenceUnavailable||!state.snapshot.result.evidence.some(e=>e.originalToken===token))return

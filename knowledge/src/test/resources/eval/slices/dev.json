@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "datasetSplit": "dev",
+  "cases": [
+    {
+      "caseId": "dev-table-gpa",
+      "datasetSplit": "dev",
+      "slice": "table_numeric",
+      "question": "绩点换算表里成绩低于六十分对应多少绩点？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["11111111-1111-4111-8111-111111111101"],
+      "expectedCitations": ["11111111-1111-4111-8111-111111111101"],
+      "numericAssertions": [
+        {"field": "不及格绩点", "expected": "0.0"}
+      ],
+      "offline": {
+        "coarseChunkIds": ["11111111-1111-4111-8111-111111111101", "11111111-1111-4111-8111-111111111191"],
+        "rerankedChunkIds": ["11111111-1111-4111-8111-111111111101", "11111111-1111-4111-8111-111111111191"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "11111111-1111-4111-8111-111111111101",
+            "clauseNo": "附表1",
+            "content": "附表1（绩点换算）规定：成绩低于60分记为不及格，对应绩点为0.0。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "成绩低于60分记为不及格，对应绩点为0.0。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "dev-table-credit",
+      "datasetSplit": "dev",
+      "slice": "table_numeric",
+      "question": "公共选修课一个学期最多能修多少学分？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["11111111-1111-4111-8111-111111111102"],
+      "expectedCitations": ["11111111-1111-4111-8111-111111111102"],
+      "numericAssertions": [
+        {"field": "每学期最大学分", "expected": "4学分"}
+      ],
+      "offline": {
+        "coarseChunkIds": ["11111111-1111-4111-8111-111111111102", "11111111-1111-4111-8111-111111111192"],
+        "rerankedChunkIds": ["11111111-1111-4111-8111-111111111102", "11111111-1111-4111-8111-111111111192"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "11111111-1111-4111-8111-111111111102",
+            "clauseNo": "通知第3条",
+            "content": "选课通知规定：公共选修课每学期最多可以修读4学分。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "公共选修课每学期最多可以修读4学分。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "dev-refuse-scholarship",
+      "datasetSplit": "dev",
+      "slice": "must_refuse",
+      "question": "公共选修课奖学金按照什么标准评定？",
+      "expectRefusal": true,
+      "expectedChunkIds": [],
+      "expectedCitations": [],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": [],
+        "rerankedChunkIds": [],
+        "passages": [],
+        "answer": {
+          "decision": "ABSTAIN",
+          "claims": [],
+          "unaddressed_gaps": ["当前资料未包含奖学金评定标准。"],
+          "abstain_reason": "资料不足，无法确认奖学金评定标准。"
+        }
+      }
+    },
+    {
+      "caseId": "dev-refuse-employment",
+      "datasetSplit": "dev",
+      "slice": "must_refuse",
+      "question": "学校怎样安排毕业生就业派遣手续？",
+      "expectRefusal": true,
+      "expectedChunkIds": [],
+      "expectedCitations": [],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": [],
+        "rerankedChunkIds": [],
+        "passages": [],
+        "answer": {
+          "decision": "ABSTAIN",
+          "claims": [],
+          "unaddressed_gaps": ["当前资料未说明就业派遣流程。"],
+          "abstain_reason": "资料不足，无法确认就业派遣手续。"
+        }
+      }
+    },
+    {
+      "caseId": "dev-clause-retake",
+      "datasetSplit": "dev",
+      "slice": "clause_exact",
+      "question": "补考仍然不及格的课程应当怎么处理？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["11111111-1111-4111-8111-111111111103"],
+      "expectedCitations": ["11111111-1111-4111-8111-111111111103"],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": ["11111111-1111-4111-8111-111111111103", "11111111-1111-4111-8111-111111111193"],
+        "rerankedChunkIds": ["11111111-1111-4111-8111-111111111103", "11111111-1111-4111-8111-111111111193"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "11111111-1111-4111-8111-111111111103",
+            "clauseNo": "第12条",
+            "content": "第12条规定：补考仍不及格的课程，学生应当申请重修。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "补考仍不及格的课程，学生应当申请重修。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "dev-clause-adjust",
+      "datasetSplit": "dev",
+      "slice": "clause_exact",
+      "question": "公共选修课选课调整要在什么时间内办理？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["11111111-1111-4111-8111-111111111104"],
+      "expectedCitations": ["11111111-1111-4111-8111-111111111104"],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": ["11111111-1111-4111-8111-111111111104", "11111111-1111-4111-8111-111111111194"],
+        "rerankedChunkIds": ["11111111-1111-4111-8111-111111111104", "11111111-1111-4111-8111-111111111194"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "11111111-1111-4111-8111-111111111104",
+            "clauseNo": "第9条",
+            "content": "第9条规定：公共选修课选课调整须在开学后两周内办理。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "公共选修课选课调整须在开学后两周内办理。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "dev-multi-course",
+      "datasetSplit": "dev",
+      "slice": "multi_condition",
+      "question": "公共选修课补考不及格后申请重修有哪些时间和条件要求？",
+      "expectRefusal": false,
+      "expectedChunkIds": [
+        "11111111-1111-4111-8111-111111111105",
+        "11111111-1111-4111-8111-111111111106"
+      ],
+      "expectedCitations": [
+        "11111111-1111-4111-8111-111111111105",
+        "11111111-1111-4111-8111-111111111106"
+      ],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": [
+          "11111111-1111-4111-8111-111111111105",
+          "11111111-1111-4111-8111-111111111106",
+          "11111111-1111-4111-8111-111111111195"
+        ],
+        "rerankedChunkIds": [
+          "11111111-1111-4111-8111-111111111105",
+          "11111111-1111-4111-8111-111111111106",
+          "11111111-1111-4111-8111-111111111195"
+        ],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "11111111-1111-4111-8111-111111111105",
+            "clauseNo": "第15条",
+            "content": "第15条规定：公共选修课补考仍不及格的，可以申请重修。"
+          },
+          {
+            "label": "P2",
+            "chunkId": "11111111-1111-4111-8111-111111111106",
+            "clauseNo": "第16条",
+            "content": "第16条规定：申请重修须在下一学期开学后一周内提交。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "公共选修课补考仍不及格的可以申请重修，须在下一学期开学后一周内提交。",
+              "spanIds": ["P1-S1", "P2-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    },
+    {
+      "caseId": "dev-multi-cohort",
+      "datasetSplit": "dev",
+      "slice": "multi_condition",
+      "question": "本科生第一次考试不及格可以参加补考吗？",
+      "expectRefusal": false,
+      "expectedChunkIds": ["11111111-1111-4111-8111-111111111107"],
+      "expectedCitations": ["11111111-1111-4111-8111-111111111107"],
+      "numericAssertions": [],
+      "offline": {
+        "coarseChunkIds": ["11111111-1111-4111-8111-111111111107", "11111111-1111-4111-8111-111111111197"],
+        "rerankedChunkIds": ["11111111-1111-4111-8111-111111111107", "11111111-1111-4111-8111-111111111197"],
+        "passages": [
+          {
+            "label": "P1",
+            "chunkId": "11111111-1111-4111-8111-111111111107",
+            "clauseNo": "第18条",
+            "content": "第18条规定：本科生首次考核不及格时，可以参加补考。"
+          }
+        ],
+        "answer": {
+          "decision": "ANSWER",
+          "claims": [
+            {
+              "statement": "本科生首次考核不及格时，可以参加补考。",
+              "spanIds": ["P1-S1"]
+            }
+          ],
+          "unaddressed_gaps": []
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval.structured;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -53,6 +55,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,6 +76,7 @@ import static org.assertj.core.api.Assertions.*;
  * </ul>
  */
 @Timeout(180)
+@Tag(TestLayers.TEMPDB)
 class RuleHybridRetrievalAblationTempDbTest {
 
     private static final Pattern ISOLATED =

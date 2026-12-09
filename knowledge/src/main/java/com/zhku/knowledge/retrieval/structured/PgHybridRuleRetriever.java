@@ -5,7 +5,12 @@ import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
 import com.zhku.knowledge.retrieval.structured.RulePassageReranker.RerankOutcome;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.VersionConflict;
+import com.zhku.knowledge.ruleagent.RuleAgentContract;
+import com.zhku.knowledge.ruleagent.RuleAgentExecutionContext;
+import com.zhku.knowledge.ruleagent.RuleAgentProviderCallBudget;
 import com.zhku.knowledge.ruleagent.RuleAgentRunDeadline;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -13,14 +18,24 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
@@ -42,6 +57,8 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
     private static final Logger LOG = LoggerFactory.getLogger(PgHybridRuleRetriever.class);
     public static final int DEFAULT_RRF_K = 60;
     private static final int TYPED_HNSW_DIMENSIONS = 1024;
+    private static final Duration DEFAULT_BRANCH_TIMEOUT =
+            Duration.ofMillis(RuleAgentContract.DEFAULT_BUDGET.maxRunMillis());
 
     /** 包内消融实验开关；生产默认始终保持双路启用、HNSW 迭代扫描开启且不干预 PG 优化器计划。 */
     record RetrievalOptions(
@@ -59,6 +76,8 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
     private final RulePassageReranker reranker;
     private final int rrfK;
     private final RetrievalOptions options;
+    private final boolean parallelBranches;
+    private final Duration branchTimeout;
 
     public PgHybridRuleRetriever(
             DataSource dataSource,
@@ -87,6 +106,18 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
             int rrfK,
             RetrievalOptions options
     ) {
+        this(dataSource, profileId, embeddingClient, reranker, rrfK, options, true, DEFAULT_BRANCH_TIMEOUT);
+    }
+
+    public PgHybridRuleRetriever(DataSource dataSource, String profileId, EmbeddingClient embeddingClient,
+                                 RulePassageReranker reranker, boolean parallelBranches, Duration branchTimeout) {
+        this(dataSource, profileId, embeddingClient, reranker, DEFAULT_RRF_K,
+                RetrievalOptions.PRODUCTION_DEFAULT, parallelBranches, branchTimeout);
+    }
+
+    private PgHybridRuleRetriever(DataSource dataSource, String profileId, EmbeddingClient embeddingClient,
+                                  RulePassageReranker reranker, int rrfK, RetrievalOptions options,
+                                  boolean parallelBranches, Duration branchTimeout) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource 不能为空");
         if (profileId == null || profileId.isBlank()) {
             throw new IllegalArgumentException("profileId 不能为空");
@@ -99,6 +130,11 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         }
         this.rrfK = rrfK;
         this.options = Objects.requireNonNull(options, "options 不能为空");
+        this.parallelBranches = parallelBranches;
+        this.branchTimeout = branchTimeout == null ? DEFAULT_BRANCH_TIMEOUT : branchTimeout;
+        if (this.branchTimeout.toNanos() <= 0) {
+            throw new IllegalArgumentException("检索分路超时必须大于 0");
+        }
     }
 
     /** 父条款维度的原始双路分值（同一父条款命中多个子切片时保留最小余弦距离与最高词法得分）。 */
@@ -182,12 +218,13 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
             throw new IllegalStateException("混合检索引擎严禁在外部数据库事务中运行，避免外调模型与重排拖死连接");
         }
 
-        // 1. 先在事务之外计算查询向量；模型不可用或维度冲突时仅标记向量路降级，继续词法路。
         long retrievalStartedNs = System.nanoTime();
-        VectorOutcome vectorOutcome = retrieveVectorBranch(request);
-        // 向量服务故障允许走词法路，整轮停止后则不能继续查库或重排。
-        RuleAgentRunDeadline.checkActive();
-        LexicalOutcome lexicalOutcome = retrieveLexicalBranch(request);
+        var timings = new BranchTimings();
+        Branches branches = parallelBranches
+                ? retrieveParallel(request, timings)
+                : retrieveSerial(request, timings);
+        VectorOutcome vectorOutcome = branches.vector();
+        LexicalOutcome lexicalOutcome = branches.lexical();
         RuleAgentRunDeadline.checkActive();
 
         long rrfStartedNs = System.nanoTime();
@@ -245,12 +282,14 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 lexicalOutcome.available(),
                 rerankOutcome.applied(),
                 rerankOutcome.degraded(),
-                rerankOutcome.fallbackReason()
+                rerankOutcome.fallbackReason(),
+                vectorOutcome.fallbackReason(),
+                lexicalOutcome.fallbackReason()
         );
         RetrievalTelemetry telemetry = new RetrievalTelemetry(
-                vectorOutcome.embeddingMs(),
-                vectorOutcome.vectorSqlMs(),
-                lexicalOutcome.lexicalSqlMs(),
+                timings.embedding.elapsedMs(),
+                timings.vectorSql.elapsedMs(),
+                timings.lexicalSql.elapsedMs(),
                 rrfParentMs,
                 conflictDetectMs,
                 vectorOutcome.matches().size(),
@@ -268,71 +307,226 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         return new TimedRetrievalResult(result, retrievalMs, rerankMs, telemetry);
     }
 
-    private VectorOutcome retrieveVectorBranch(RuleRetrievalRequest request) {
-        if (!options.vectorEnabled() || embeddingClient == null) {
-            return VectorOutcome.unavailable(0L, null, 0, 0);
+    private Branches retrieveSerial(RuleRetrievalRequest request, BranchTimings timings) {
+        VectorOutcome vector;
+        try (var ignored = RuleAgentRunDeadline.capWindow(branchTimeout)) {
+            vector = retrieveVectorBranch(request, timings, null);
         }
-        long embeddingMs = 0L;
+        RuleAgentRunDeadline.checkActive();
+        try (var ignored = RuleAgentRunDeadline.capWindow(branchTimeout)) {
+            return new Branches(vector, retrieveLexicalBranch(request, timings, null));
+        }
+    }
+
+    private Branches retrieveParallel(RuleRetrievalRequest request, BranchTimings timings) {
+        Duration window = RuleAgentRunDeadline.limit(branchTimeout);
+        long deadline = System.nanoTime() + window.toNanos();
+        AtomicBoolean phaseCancelled = new AtomicBoolean(false);
+        var completion = new ExecutorCompletionService<BranchOutcome>(
+                task -> Thread.ofVirtual().name("zhku-rule-recall").start(task));
+        // 分路共用绝对截止点，等待其中一路时不会给另一路重新计时。
+        try (var ignored = RuleAgentRunDeadline.capWindow(window)) {
+            var context = RuleAgentExecutionContext.capture();
+            Future<BranchOutcome> dense = completion.submit(
+                    context.wrap(() -> retrieveVectorBranch(request, timings, phaseCancelled)));
+            Future<BranchOutcome> lexical = completion.submit(
+                    context.wrap(() -> retrieveLexicalBranch(request, timings, phaseCancelled)));
+            try {
+                BranchOutcome first = awaitBranch(completion, deadline);
+                if (first != null) {
+                    awaitBranch(completion, deadline);
+                }
+                RuleAgentRunDeadline.checkActive();
+                VectorOutcome vector = (VectorOutcome) completedBranch(dense);
+                LexicalOutcome words = (LexicalOutcome) completedBranch(lexical);
+                if (vector == null) {
+                    LOG.warn("向量路检索超时已降级: trace_id={}", request.traceId());
+                    vector = new VectorOutcome(false, List.of(), null, 0, 0, "TIMEOUT");
+                }
+                if (words == null) {
+                    LOG.warn("词法路检索超时已降级: trace_id={}", request.traceId());
+                    words = new LexicalOutcome(false, List.of(), "TIMEOUT");
+                }
+                // 双路均不可用时保留 fullyDegraded 契约，由调用方拦截生成。
+                return new Branches(vector, words);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                RuleAgentRunDeadline.checkActive();
+                throw new CancellationException("分路检索已中断");
+            } catch (ExecutionException failure) {
+                RuleAgentRunDeadline.checkActive();
+                if (failure.getCause() instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                if (failure.getCause() instanceof Error error) {
+                    throw error;
+                }
+                throw new RetrieverUnavailableException("分路检索失败", failure.getCause());
+            } finally {
+                // 先发布阶段取消标志，防止被 JDBC 吞掉中断的子线程继续外调 Embedding 或起 SQL。
+                phaseCancelled.set(true);
+                timings.stop();
+                dense.cancel(true);
+                lexical.cancel(true);
+            }
+        }
+    }
+
+    private static void checkPhaseActive(AtomicBoolean phaseCancelled) {
+        if (phaseCancelled != null && phaseCancelled.get()) {
+            throw new CancellationException("分路检索阶段已取消");
+        }
+        RuleAgentRunDeadline.checkActive();
+    }
+
+    private static BranchOutcome awaitBranch(ExecutorCompletionService<BranchOutcome> completion, long deadline)
+            throws InterruptedException, ExecutionException {
+        var next = completion.poll(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+        return next == null ? null : next.get();
+    }
+
+    private static BranchOutcome completedBranch(Future<BranchOutcome> future)
+            throws InterruptedException, ExecutionException {
+        return future.isDone() ? future.get() : null;
+    }
+
+    private VectorOutcome retrieveVectorBranch(
+            RuleRetrievalRequest request, BranchTimings timings, AtomicBoolean phaseCancelled) {
+        if (!options.vectorEnabled() || embeddingClient == null) {
+            return VectorOutcome.unavailable(null, 0, 0);
+        }
         String embeddingModel = null;
         int embeddingPromptTokens = 0;
         int embeddingTotalTokens = 0;
         try {
+            checkPhaseActive(phaseCancelled);
             int declaredDimensions = queryActiveProfileDimensions();
             if (embeddingClient.dimensions() != declaredDimensions) {
                 LOG.warn("向量路已降级（profile 维度={}，客户端维度={}）: trace_id={}",
                         declaredDimensions, embeddingClient.dimensions(), request.traceId());
-                return VectorOutcome.unavailable(0L, null, 0, 0);
+                return VectorOutcome.unavailable(null, 0, 0);
             }
             float[] queryVector;
-            if (embeddingClient instanceof DashScopeHttpEmbeddingClient dashEmbed) {
-                DashScopeHttpEmbeddingClient.EmbeddingVectorResult vecResult =
-                        dashEmbed.embedWithUsage(request.query());
-                queryVector = vecResult.vector();
-                embeddingModel = dashEmbed.model();
-                if (vecResult.usage() != null) {
-                    embeddingMs = Math.max(0L, vecResult.usage().latencyMs());
-                    embeddingPromptTokens = Math.max(0, vecResult.usage().promptTokens());
-                    embeddingTotalTokens = Math.max(0, vecResult.usage().totalTokens());
+            checkPhaseActive(phaseCancelled);
+            RuleAgentRunDeadline.limit(branchTimeout);
+            timings.embedding.start();
+            try {
+                // profile 连接已归还，HTTP 本身不能持有数据库连接。
+                if (embeddingClient instanceof DashScopeHttpEmbeddingClient dashEmbed) {
+                    var vecResult = dashEmbed.embedWithUsage(request.query());
+                    queryVector = vecResult.vector();
+                    embeddingModel = dashEmbed.model();
+                    if (vecResult.usage() != null) {
+                        embeddingPromptTokens = Math.max(0, vecResult.usage().promptTokens());
+                        embeddingTotalTokens = Math.max(0, vecResult.usage().totalTokens());
+                    }
+                } else {
+                    queryVector = embeddingClient.embed(request.query());
                 }
-            } else {
-                long embedStartedNs = System.nanoTime();
-                queryVector = embeddingClient.embed(request.query());
-                embeddingMs = elapsedMs(embedStartedNs);
+            } finally {
+                timings.embedding.stop();
             }
+            checkPhaseActive(phaseCancelled);
+            RuleAgentRunDeadline.limit(branchTimeout);
             if (queryVector == null || queryVector.length != declaredDimensions) {
                 LOG.warn("向量路已降级（查询向量长度不匹配）: trace_id={}", request.traceId());
-                return VectorOutcome.unavailable(embeddingMs, embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
+                return VectorOutcome.unavailable(embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
             }
-            long vectorSqlStartedNs = System.nanoTime();
-            List<ScoredMatch> rankedMatches = queryVectorMatches(
-                    request, JdbcStructuredRuleIngestor.toVectorLiteral(queryVector), declaredDimensions);
-            long vectorSqlMs = elapsedMs(vectorSqlStartedNs);
-            return new VectorOutcome(
-                    true, rankedMatches, embeddingMs, vectorSqlMs,
-                    embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
+            timings.vectorSql.start();
+            try {
+                List<ScoredMatch> rankedMatches = queryVectorMatches(
+                        request, JdbcStructuredRuleIngestor.toVectorLiteral(queryVector), declaredDimensions);
+                RuleAgentRunDeadline.limit(branchTimeout);
+                return new VectorOutcome(true, rankedMatches, embeddingModel,
+                        embeddingPromptTokens, embeddingTotalTokens, null);
+            } finally {
+                timings.vectorSql.stop();
+            }
+        } catch (CancellationException stopped) {
+            throw stopped;
         } catch (SQLException | RuntimeException ex) {
-            RuleAgentRunDeadline.checkActive();
+            checkPhaseActive(phaseCancelled);
             LOG.warn("向量路检索失败已降级: trace_id={}, error={}",
                     request.traceId(), ex.getClass().getSimpleName());
-            return VectorOutcome.unavailable(embeddingMs, embeddingModel, embeddingPromptTokens, embeddingTotalTokens);
+            // 即使词法路能继续，也要保留供应商额度拒绝或超时的归因。
+            String fallbackReason = RuleAgentProviderCallBudget.isExhaustion(ex)
+                    ? "CALL_BUDGET_EXHAUSTED"
+                    : isTimeoutFailure(ex) ? "TIMEOUT"
+                    : ex instanceof RetrieverUnavailableException ? "EMBEDDING_UNAVAILABLE" : null;
+            return new VectorOutcome(false, List.of(), embeddingModel,
+                    embeddingPromptTokens, embeddingTotalTokens, fallbackReason);
         }
     }
 
-    private int queryActiveProfileDimensions() throws SQLException {
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement ps = connection.prepareStatement(
-                     "SELECT dimensions, status FROM embedding_profile WHERE profile_id = ?")) {
-            ps.setString(1, profileId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    throw new RetrieverUnavailableException("profile 未在册: " + profileId);
-                }
-                if (!"ACTIVE".equals(rs.getString("status"))) {
-                    throw new RetrieverUnavailableException("profile 非 ACTIVE 状态: " + rs.getString("status"));
-                }
-                return rs.getInt("dimensions");
+    private static boolean isTimeoutFailure(Throwable failure) {
+        var visited = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        for (Throwable cause = failure; cause != null && visited.add(cause); cause = cause.getCause()) {
+            if (cause instanceof TimeoutException || cause instanceof HttpTimeoutException
+                    || cause instanceof SocketTimeoutException
+                    || cause instanceof java.sql.SQLTimeoutException
+                    || (cause instanceof SQLException sql && "57014".equals(sql.getSQLState()))
+                    || cause instanceof RuleAgentRunDeadline.SubBudgetExceededException
+                    || (cause instanceof RetrieverUnavailableException
+                    && cause.getMessage() != null && cause.getMessage().contains("超时"))) {
+                return true;
             }
         }
+        return false;
+    }
+
+    private int queryActiveProfileDimensions() throws SQLException {
+        return inRecallTransaction(connection -> {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT dimensions, status FROM embedding_profile WHERE profile_id = ?")) {
+                boundStatementTimeout(ps);
+                ps.setString(1, profileId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new RetrieverUnavailableException("profile 未在册: " + profileId);
+                    }
+                    if (!"ACTIVE".equals(rs.getString("status"))) {
+                        throw new RetrieverUnavailableException("profile 非 ACTIVE 状态: " + rs.getString("status"));
+                    }
+                    return rs.getInt("dimensions");
+                }
+            }
+        });
+    }
+
+    @FunctionalInterface
+    private interface RecallQuery<T> {
+        T run(Connection connection) throws SQLException;
+    }
+
+    private <T> T inRecallTransaction(RecallQuery<T> query) throws SQLException {
+        RuleAgentRunDeadline.limit(branchTimeout);
+        try (Connection connection = dataSource.getConnection()) {
+            boolean origAutoCommit = connection.getAutoCommit();
+            boolean origReadOnly = connection.isReadOnly();
+            connection.setAutoCommit(false);
+            connection.setReadOnly(true);
+            try {
+                T result = query.run(connection);
+                connection.commit();
+                return result;
+            } catch (SQLException | RuntimeException failure) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+                throw failure;
+            } finally {
+                connection.setReadOnly(origReadOnly);
+                connection.setAutoCommit(origAutoCommit);
+            }
+        }
+    }
+
+    private void boundStatementTimeout(PreparedStatement statement) throws SQLException {
+        // JDBC 超时按秒向上取整；调用方按纳秒停止等待，驱动负责取消可能仍在执行的 SQL。
+        long nanos = RuleAgentRunDeadline.limit(branchTimeout).toNanos();
+        statement.setQueryTimeout(Math.clamp(Math.ceilDiv(nanos, TimeUnit.SECONDS.toNanos(1)), 1, Integer.MAX_VALUE));
     }
 
     private List<ScoredMatch> queryVectorMatches(
@@ -378,60 +572,50 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 LIMIT ?
                 """.formatted(distanceExpr, notNullCol, distanceExpr);
 
-        try (Connection connection = dataSource.getConnection()) {
-            boolean origAutoCommit = connection.getAutoCommit();
-            boolean origReadOnly = connection.isReadOnly();
-            connection.setAutoCommit(false);
-            connection.setReadOnly(true);
-            try {
-                // pgvector 0.8.6 迭代扫描：解决在严格年级/状态前置 WHERE 过滤下 HNSW 提前耗尽候选导致的漏召回。
-                try (Statement stmt = connection.createStatement()) {
-                    stmt.execute(options.iterativeScanEnabled()
-                            ? "SET LOCAL hnsw.iterative_scan = relaxed_order"
-                            : "SET LOCAL hnsw.iterative_scan = off");
-                    if (options.forceHnswIndexPlan()) {
-                        stmt.execute("SET LOCAL enable_seqscan = off");
-                        stmt.execute("SET LOCAL enable_bitmapscan = off");
-                        stmt.execute("SET LOCAL enable_sort = off");
-                    }
+        return inRecallTransaction(connection -> {
+            // pgvector 0.8.6 迭代扫描：解决在严格年级/状态前置 WHERE 过滤下 HNSW 提前耗尽候选导致的漏召回。
+            try (Statement stmt = connection.createStatement()) {
+                stmt.execute(options.iterativeScanEnabled()
+                        ? "SET LOCAL hnsw.iterative_scan = relaxed_order"
+                        : "SET LOCAL hnsw.iterative_scan = off");
+                if (options.forceHnswIndexPlan()) {
+                    stmt.execute("SET LOCAL enable_seqscan = off");
+                    stmt.execute("SET LOCAL enable_bitmapscan = off");
+                    stmt.execute("SET LOCAL enable_sort = off");
                 }
-                try (PreparedStatement ps = connection.prepareStatement(sql)) {
-                    ps.setString(1, vectorLiteral);
-                    ps.setString(2, profileId);
-                    setNullableVarchar(ps, 3, request.docFamilyId());
-                    setNullableVarchar(ps, 4, request.docFamilyId());
-                    setNullableVarchar(ps, 5, request.cohort());
-                    setNullableVarchar(ps, 6, request.cohort());
-                    ps.setString(7, vectorLiteral);
-                    ps.setInt(8, innerLimit);
-                    ps.setInt(9, request.candidateLimit());
-
-                    List<ScoredMatch> matches = new ArrayList<>();
-                    try (ResultSet rs = ps.executeQuery()) {
-                        while (rs.next()) {
-                            double dist = rs.getDouble("cosine_distance");
-                            matches.add(new ScoredMatch(
-                                    rs.getObject("chunk_id", UUID.class),
-                                    rs.wasNull() || Double.isNaN(dist) || Double.isInfinite(dist) ? null : dist));
-                        }
-                    }
-                    connection.commit();
-                    return matches;
-                }
-            } catch (SQLException | RuntimeException ex) {
-                connection.rollback();
-                throw ex;
-            } finally {
-                connection.setReadOnly(origReadOnly);
-                connection.setAutoCommit(origAutoCommit);
             }
-        }
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                boundStatementTimeout(ps);
+                ps.setString(1, vectorLiteral);
+                ps.setString(2, profileId);
+                setNullableVarchar(ps, 3, request.docFamilyId());
+                setNullableVarchar(ps, 4, request.docFamilyId());
+                setNullableVarchar(ps, 5, request.cohort());
+                setNullableVarchar(ps, 6, request.cohort());
+                ps.setString(7, vectorLiteral);
+                ps.setInt(8, innerLimit);
+                ps.setInt(9, request.candidateLimit());
+
+                List<ScoredMatch> matches = new ArrayList<>();
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        double dist = rs.getDouble("cosine_distance");
+                        matches.add(new ScoredMatch(
+                                rs.getObject("chunk_id", UUID.class),
+                                rs.wasNull() || Double.isNaN(dist) || Double.isInfinite(dist) ? null : dist));
+                    }
+                }
+                return matches;
+            }
+        });
     }
 
-    private LexicalOutcome retrieveLexicalBranch(RuleRetrievalRequest request) {
+    private LexicalOutcome retrieveLexicalBranch(
+            RuleRetrievalRequest request, BranchTimings timings, AtomicBoolean phaseCancelled) {
         if (!options.lexicalEnabled()) {
-            return new LexicalOutcome(false, List.of(), 0L);
+            return new LexicalOutcome(false, List.of(), null);
         }
+        checkPhaseActive(phaseCancelled);
         String normalizedQuery = AcademicLexicalTokenizer.normalizeText(request.query());
         String clauseNo = AcademicLexicalTokenizer.extractClauseNo(normalizedQuery).orElse(null);
         String broadTsQuery = AcademicLexicalTokenizer.toTsQueryOrExpression(normalizedQuery).orElse(null);
@@ -439,7 +623,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         String focusAndTsQuery = AcademicLexicalTokenizer.toFocusTsQueryAndExpression(normalizedQuery).orElse(null);
 
         if (clauseNo == null && broadTsQuery == null && normalizedQuery.isBlank()) {
-            return new LexicalOutcome(true, List.of(), 0L);
+            return new LexicalOutcome(true, List.of(), null);
         }
 
         String sql = """
@@ -449,7 +633,8 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                          + CASE WHEN CAST(? AS VARCHAR) IS NOT NULL AND chunk.lexical_tsv @@ to_tsquery('simple', CAST(? AS VARCHAR)) THEN 6.0 ELSE 0.0 END
                          + CASE WHEN CAST(? AS VARCHAR) IS NOT NULL THEN ts_rank_cd(chunk.lexical_tsv, to_tsquery('simple', CAST(? AS VARCHAR)), 16) * 4.0 ELSE 0.0 END
                          + CASE WHEN CAST(? AS VARCHAR) IS NOT NULL THEN ts_rank_cd(chunk.lexical_tsv, to_tsquery('simple', CAST(? AS VARCHAR)), 16) * 2.0 ELSE 0.0 END
-                         + COALESCE(word_similarity(CAST(? AS VARCHAR), chunk.content), 0.0) * 5.0
+                         + GREATEST(COALESCE(word_similarity(CAST(? AS VARCHAR), chunk.content), 0.0),
+                                    COALESCE(word_similarity(CAST(? AS VARCHAR), chunk.retrieval_text), 0.0)) * 5.0
                        ) AS lexical_score
                 FROM knowledge_chunk chunk
                 JOIN knowledge_source source ON source.id = chunk.source_id
@@ -459,7 +644,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                   AND source.effective_status = 'ACTIVE'
                   AND chunk.effective_status = 'ACTIVE'
                   AND (
-                        chunk.chunk_role = 'CHILD'
+                        chunk.chunk_role IN ('CHILD', 'TABLE')
                         OR NOT EXISTS (SELECT 1 FROM knowledge_chunk child WHERE child.parent_chunk_id = chunk.id)
                       )
                   AND (CAST(? AS VARCHAR) IS NULL OR chunk.doc_family_id = CAST(? AS VARCHAR))
@@ -472,22 +657,21 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                         (CAST(? AS VARCHAR) IS NOT NULL AND chunk.clause_no = CAST(? AS VARCHAR))
                         OR (CAST(? AS VARCHAR) IS NOT NULL AND chunk.lexical_tsv @@ to_tsquery('simple', CAST(? AS VARCHAR)))
                         OR CAST(? AS VARCHAR) <% chunk.content
+                        OR (chunk.retrieval_text IS NOT NULL AND CAST(? AS VARCHAR) <% chunk.retrieval_text)
                       )
                 ORDER BY lexical_score DESC, chunk.id ASC
                 LIMIT ?
                 """;
 
-        long lexicalSqlStartedNs = System.nanoTime();
-        try (Connection connection = dataSource.getConnection()) {
-            boolean origAutoCommit = connection.getAutoCommit();
-            boolean origReadOnly = connection.isReadOnly();
-            connection.setAutoCommit(false);
-            connection.setReadOnly(true);
-            try {
+        checkPhaseActive(phaseCancelled);
+        timings.lexicalSql.start();
+        try {
+            List<ScoredMatch> rankedMatches = inRecallTransaction(connection -> {
                 try (Statement stmt = connection.createStatement()) {
                     stmt.execute("SET LOCAL pg_trgm.word_similarity_threshold = 0.25");
                 }
                 try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                    boundStatementTimeout(ps);
                     setNullableVarchar(ps, 1, clauseNo);
                     setNullableVarchar(ps, 2, clauseNo);
                     setNullableVarchar(ps, 3, focusAndTsQuery);
@@ -497,16 +681,18 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                     setNullableVarchar(ps, 7, broadTsQuery);
                     setNullableVarchar(ps, 8, broadTsQuery);
                     ps.setString(9, normalizedQuery);
-                    setNullableVarchar(ps, 10, request.docFamilyId());
+                    ps.setString(10, normalizedQuery);
                     setNullableVarchar(ps, 11, request.docFamilyId());
-                    setNullableVarchar(ps, 12, request.cohort());
+                    setNullableVarchar(ps, 12, request.docFamilyId());
                     setNullableVarchar(ps, 13, request.cohort());
-                    setNullableVarchar(ps, 14, clauseNo);
+                    setNullableVarchar(ps, 14, request.cohort());
                     setNullableVarchar(ps, 15, clauseNo);
-                    setNullableVarchar(ps, 16, broadTsQuery);
+                    setNullableVarchar(ps, 16, clauseNo);
                     setNullableVarchar(ps, 17, broadTsQuery);
-                    ps.setString(18, normalizedQuery);
-                    ps.setInt(19, request.candidateLimit());
+                    setNullableVarchar(ps, 18, broadTsQuery);
+                    ps.setString(19, normalizedQuery);
+                    ps.setString(20, normalizedQuery);
+                    ps.setInt(21, request.candidateLimit());
 
                     List<ScoredMatch> matches = new ArrayList<>();
                     try (ResultSet rs = ps.executeQuery()) {
@@ -517,19 +703,20 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                                     rs.wasNull() || Double.isNaN(score) || Double.isInfinite(score) ? null : score));
                         }
                     }
-                    connection.commit();
-                    return new LexicalOutcome(true, matches, elapsedMs(lexicalSqlStartedNs));
+                    return matches;
                 }
-            } catch (SQLException | RuntimeException ex) {
-                connection.rollback();
-                throw ex;
-            } finally {
-                connection.setReadOnly(origReadOnly);
-                connection.setAutoCommit(origAutoCommit);
-            }
-        } catch (SQLException ex) {
+            });
+            RuleAgentRunDeadline.limit(branchTimeout);
+            return new LexicalOutcome(true, rankedMatches, null);
+        } catch (CancellationException stopped) {
+            throw stopped;
+        } catch (SQLException | RuntimeException ex) {
+            checkPhaseActive(phaseCancelled);
             LOG.warn("词法路检索失败已降级: trace_id={}, error={}", request.traceId(), ex.getClass().getSimpleName());
-            return new LexicalOutcome(false, List.of(), elapsedMs(lexicalSqlStartedNs));
+            String fallbackReason = isTimeoutFailure(ex) ? "TIMEOUT" : null;
+            return new LexicalOutcome(false, List.of(), fallbackReason);
+        } finally {
+            timings.lexicalSql.stop();
         }
     }
 
@@ -667,46 +854,54 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                        COALESCE(parent.hierarchy_path, leaf.hierarchy_path) AS hierarchy_path,
                        COALESCE(parent.source_locator, leaf.source_locator) AS source_locator,
                        COALESCE(parent.page_number, leaf.page_number) AS page_number,
-                       COALESCE(parent.content, leaf.content) AS parent_content,
-                       leaf.content AS leaf_snippet,
+                       COALESCE(parent.generation_content, parent.content,
+                                leaf.generation_content, leaf.content) AS parent_content,
+                       COALESCE(leaf.retrieval_text, leaf.content) AS leaf_snippet,
                        COALESCE(parent.content_checksum, leaf.content_checksum) AS parent_checksum
                 FROM knowledge_chunk leaf
                 LEFT JOIN knowledge_chunk parent ON parent.id = leaf.parent_chunk_id
                 JOIN knowledge_source source ON source.id = leaf.source_id
                 WHERE leaf.id = ANY (?)
                 """;
-        Map<UUID, ResolvedRow> result = new HashMap<>(leafIds.size());
-        try (Connection connection = dataSource.getConnection()) {
-            Array uuidArray = connection.createArrayOf("uuid", leafIds.toArray(UUID[]::new));
-            try (PreparedStatement ps = connection.prepareStatement(sql)) {
-                ps.setArray(1, uuidArray);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        UUID leafId = rs.getObject("leaf_id", UUID.class);
-                        List<String> cohorts = extractSqlArray(rs.getArray("applicable_cohorts"));
-                        result.put(leafId, new ResolvedRow(
-                                leafId,
-                                rs.getObject("parent_id", UUID.class),
-                                rs.getObject("source_id", UUID.class),
-                                rs.getString("source_title"),
-                                rs.getString("doc_family_id"),
-                                rs.getString("doc_version"),
-                                cohorts,
-                                rs.getString("clause_no"),
-                                rs.getString("hierarchy_path"),
-                                rs.getString("source_locator"),
-                                (Integer) rs.getObject("page_number"),
-                                rs.getString("parent_content"),
-                                rs.getString("leaf_snippet"),
-                                rs.getString("parent_checksum")
-                        ));
+        try {
+            return inRecallTransaction(connection -> {
+                Map<UUID, ResolvedRow> result = new HashMap<>(leafIds.size());
+                Array uuidArray = connection.createArrayOf("uuid", leafIds.toArray(UUID[]::new));
+                try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                    boundStatementTimeout(ps);
+                    ps.setArray(1, uuidArray);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            UUID leafId = rs.getObject("leaf_id", UUID.class);
+                            List<String> cohorts = extractSqlArray(rs.getArray("applicable_cohorts"));
+                            result.put(leafId, new ResolvedRow(
+                                    leafId,
+                                    rs.getObject("parent_id", UUID.class),
+                                    rs.getObject("source_id", UUID.class),
+                                    rs.getString("source_title"),
+                                    rs.getString("doc_family_id"),
+                                    rs.getString("doc_version"),
+                                    cohorts,
+                                    rs.getString("clause_no"),
+                                    rs.getString("hierarchy_path"),
+                                    rs.getString("source_locator"),
+                                    (Integer) rs.getObject("page_number"),
+                                    rs.getString("parent_content"),
+                                    rs.getString("leaf_snippet"),
+                                    rs.getString("parent_checksum")
+                            ));
+                        }
                     }
+                } finally {
+                    uuidArray.free();
                 }
-            } finally {
-                uuidArray.free();
-            }
-            return result;
+                return result;
+            });
         } catch (SQLException ex) {
+            RuleAgentRunDeadline.checkActive();
+            if (isTimeoutFailure(ex)) {
+                throw new RetrieverUnavailableException("父子条款回溯查询超时", ex);
+            }
             throw new IllegalStateException("父子条款回溯查询失败", ex);
         }
     }
@@ -771,21 +966,57 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
     private record ScoredMatch(UUID chunkId, Double score) {
     }
 
+    private sealed interface BranchOutcome permits VectorOutcome, LexicalOutcome {}
+
+    private record Branches(VectorOutcome vector, LexicalOutcome lexical) {}
+
     private record VectorOutcome(
             boolean available,
             List<ScoredMatch> matches,
-            long embeddingMs,
-            long vectorSqlMs,
             String embeddingModel,
             int embeddingPromptTokens,
-            int embeddingTotalTokens
-    ) {
-        static VectorOutcome unavailable(long embeddingMs, String model, int promptTokens, int totalTokens) {
-            return new VectorOutcome(false, List.of(), embeddingMs, 0L, model, promptTokens, totalTokens);
+            int embeddingTotalTokens,
+            String fallbackReason
+    ) implements BranchOutcome {
+        static VectorOutcome unavailable(String model, int promptTokens, int totalTokens) {
+            return new VectorOutcome(false, List.of(), model, promptTokens, totalTokens, null);
         }
     }
 
-    private record LexicalOutcome(boolean available, List<ScoredMatch> matches, long lexicalSqlMs) {
+    private record LexicalOutcome(boolean available, List<ScoredMatch> matches, String fallbackReason)
+            implements BranchOutcome {}
+
+    private static final class BranchTimings {
+        private final StageTimer embedding = new StageTimer();
+        private final StageTimer vectorSql = new StageTimer();
+        private final StageTimer lexicalSql = new StageTimer();
+
+        void stop() {
+            embedding.stop();
+            vectorSql.stop();
+            lexicalSql.stop();
+        }
+    }
+
+    private static final class StageTimer {
+        private Long started;
+        private Long finished;
+
+        synchronized void start() {
+            if (finished == null) {
+                started = System.nanoTime();
+            }
+        }
+
+        synchronized void stop() {
+            if (finished == null) {
+                finished = System.nanoTime();
+            }
+        }
+
+        synchronized long elapsedMs() {
+            return started == null ? 0L : TimeUnit.NANOSECONDS.toMillis(finished - started);
+        }
     }
 
     private record FusionOutcome(

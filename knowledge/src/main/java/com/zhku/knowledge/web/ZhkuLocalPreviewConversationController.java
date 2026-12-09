@@ -1,5 +1,7 @@
 package com.zhku.knowledge.web;
 
+import com.zhku.agent.agent.runtime.AgentStopReason;
+import com.zhku.knowledge.ruleagent.RuleAgentTraceContext;
 import com.zhku.knowledge.web.streaming.SseConversationStreamer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -86,6 +89,7 @@ public class ZhkuLocalPreviewConversationController {
      */
     public ResponseEntity<SseEmitter> streamMessage(
             @PathVariable UUID sessionId,
+            @RequestHeader(name = RuleAgentTraceContext.TRACE_HEADER, required = false) String requestedTraceId,
             @RequestBody(required = false) ConversationMessageRequest request
     ) {
         if (request == null || request.message() == null || request.message().isBlank()) {
@@ -96,9 +100,11 @@ public class ZhkuLocalPreviewConversationController {
             throw new SseServiceUnavailableException();
         }
         try {
+            String traceId = RuleAgentTraceContext.resolveOrGenerate(requestedTraceId);
             return ResponseEntity.ok()
                     .contentType(MediaType.TEXT_EVENT_STREAM)
-                    .body(streamer.stream(sessionId, request.message()));
+                    .header(RuleAgentTraceContext.TRACE_HEADER, traceId)
+                    .body(streamer.stream(sessionId, request.message(), traceId));
         } catch (java.util.concurrent.RejectedExecutionException exception) {
             throw new SseServiceUnavailableException();
         }
@@ -120,6 +126,11 @@ public class ZhkuLocalPreviewConversationController {
     @PostMapping("/{sessionId}/cancel")
     public ResponseEntity<?> cancel(@PathVariable UUID sessionId) {
         try {
+            // 先阻止在途作答继续写入，再持久化会话取消状态。
+            SseConversationStreamer streamer = streamerProvider.getIfAvailable();
+            if (streamer != null) {
+                streamer.cancelSession(sessionId, AgentStopReason.USER_REQUEST);
+            }
             return ResponseEntity.ok()
                     .contentType(JSON_UTF8)
                     .body(facade.cancelConversation(sessionId));

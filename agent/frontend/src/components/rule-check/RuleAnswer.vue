@@ -1,6 +1,6 @@
 <script setup>
-import { computed } from 'vue'
-import { AlertCircle, AlertTriangle, CheckCircle2, RotateCw, Square } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { AlertCircle, AlertTriangle, CheckCircle2, Flag, RotateCw, Square, ThumbsUp } from '@lucide/vue'
 import RuleClarification from './RuleClarification.vue'
 import RuleEvidence from './RuleEvidence.vue'
 import UiBadge from '../ui/UiBadge.vue'
@@ -31,7 +31,24 @@ const props = defineProps([
   'roleLabels',
   'evidenceFocusToken'
 ])
-defineEmits(['cancel', 'recover', 'abandon', 'refresh', 'newQuestion', 'update:choice', 'clarify', 'showOriginal', 'focusEvidence'])
+defineEmits(['cancel', 'recover', 'abandon', 'refresh', 'newQuestion', 'update:choice', 'clarify', 'showOriginal', 'focusEvidence', 'submitFeedback'])
+
+// 反馈只收集固定枚举：不提供自由文本，避免前端把后端不接受的字段带进请求。
+const feedbackReasons = [
+  { value: 'WRONG_CONCLUSION', label: '结论有误' },
+  { value: 'MISSING_CLAUSE', label: '遗漏条款' },
+  { value: 'CITATION_MISMATCH', label: '引用不符' },
+  { value: 'OUTDATED_RULE', label: '规则过时' },
+  { value: 'TABLE_NUMBER_ERROR', label: '表格数值有误' },
+  { value: 'OTHER', label: '其他' }
+]
+const showReasonPicker = ref(false)
+const selectedReason = ref('')
+// 换任务、结果更新或提交完成后收起原因选择，避免把上一题的报错原因带到下一题。
+watch(
+  [() => props.result, () => props.state?.ticket?.taskId, () => props.state?.feedbackStatus],
+  () => { showReasonPicker.value = false; selectedReason.value = '' }
+)
 
 // 说明性缺口与技术失败必须保持视觉区分：前者用淡琥珀提示，后者用危险态收尾，
 // 避免把“处理未完成”误读成“资料不足”。
@@ -269,6 +286,64 @@ const hasRecoveryNotice = computed(() =>
         :focus-token="evidenceFocusToken"
         @show-original="$emit('showOriginal', $event)"
       />
+
+      <!-- 回答级反馈：只对终态结果展示，提交后收敛为单行确认，不重复滚动区主内容。 -->
+      <section
+        v-if="terminal && result && !state.evidenceUnavailable"
+        class="answer-feedback"
+        data-testid="answer-feedback"
+        aria-label="回答反馈"
+      >
+        <p v-if="state.feedbackStatus === 'submitted'" class="feedback-confirmed" data-testid="feedback-submitted" role="status">
+          已收到反馈（{{ state.feedbackRating === 'HELPFUL' ? '有帮助' : '已报错' }}），感谢协助校准。
+        </p>
+        <template v-else>
+          <div class="feedback-row">
+            <span class="feedback-label">这条查证结果有帮助吗？</span>
+            <div class="feedback-actions">
+              <UiButton
+                variant="ghost"
+                size="sm"
+                data-testid="feedback-helpful"
+                :disabled="state.feedbackStatus === 'submitting'"
+                @click="$emit('submitFeedback', { rating: 'HELPFUL', reason: null })"
+              >
+                <ThumbsUp :size="14" aria-hidden="true" />有帮助
+              </UiButton>
+              <UiButton
+                variant="ghost"
+                size="sm"
+                data-testid="feedback-inaccurate"
+                :disabled="state.feedbackStatus === 'submitting'"
+                @click="showReasonPicker = !showReasonPicker"
+              >
+                <Flag :size="14" aria-hidden="true" />报错
+              </UiButton>
+            </div>
+          </div>
+          <div v-if="showReasonPicker && state.feedbackStatus !== 'submitted'" class="feedback-reasons" data-testid="feedback-reasons">
+            <UiButton
+              v-for="item in feedbackReasons"
+              :key="item.value"
+              variant="ghost"
+              size="sm"
+              class="feedback-reason"
+              :class="{ 'feedback-reason--selected': selectedReason === item.value }"
+              :disabled="state.feedbackStatus === 'submitting'"
+              @click="selectedReason = item.value"
+            >{{ item.label }}</UiButton>
+            <UiButton
+              variant="secondary"
+              size="sm"
+              class="feedback-submit"
+              data-testid="feedback-submit"
+              :disabled="!selectedReason || state.feedbackStatus === 'submitting'"
+              @click="$emit('submitFeedback', { rating: 'INACCURATE', reason: selectedReason })"
+            >提交</UiButton>
+          </div>
+          <p v-if="state.feedbackError" class="feedback-error" role="status">{{ state.feedbackError }}</p>
+        </template>
+      </section>
     </template>
   </section>
 </template>

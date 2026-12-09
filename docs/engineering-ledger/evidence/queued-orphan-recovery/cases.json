@@ -1,0 +1,116 @@
+[
+  {
+    "test": "orphanQueuedTaskAfterSkippedScheduleRecoversAfterGracePeriodOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "NO_DB_REAPER_PATH_STUCK_IN_QUEUED",
+    "candidate": "宽限期前(+2s)仅收尾已取消排队任务(stopped=1,recovered=0)；超宽限期(+6s)单轮recovered=1，199ms完成到WAITING_USER，取消任务Work调用=0",
+    "tags": ["SCENARIO_A", "GRACE_PERIOD", "CANCEL_PRIORITY", "REAL_PG16"]
+  },
+  {
+    "test": "orphanQueuedTaskAfterExpiredLeaseResetWithoutDispatchRecoversOnNextHostOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "NO_DB_REAPER_PATH_STUCK_IN_QUEUED",
+    "candidate": "租约过期重置QUEUED未重派后由Host2在97ms内补捞并完成到WAITING_USER，旧runId+version写回返回false并记录TASK_STALE_WRITE_DISCARDED",
+    "tags": ["SCENARIO_B", "LEASE_RESET_CRASH", "STALE_WRITE_FENCE", "REAL_PG16"]
+  },
+  {
+    "test": "dualHostConcurrentOrphanRecoveryPublishesOnceAndFencesStaleWritesOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "NO_DB_REAPER_PATH_STUCK_IN_QUEUED",
+    "candidate": "6条超期QUEUED孤儿由双宿主并发SKIP LOCKED补捞(hostA=2,hostB=4)，952ms全部收敛，每任务精确执行1次、零重复发布、零许可泄漏且伪造写回被CAS拦截",
+    "tags": ["SCENARIO_C", "DUAL_HOST_CONTENTION", "SKIP_LOCKED", "REAL_PG16"]
+  },
+  {
+    "test": "backpressurePreventsOrphanOverclaimingAndDispatchFailureReleasesBackToQueuedOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "UNBOUNDED_OVERCLAIM_OR_STUCK_RUNNING",
+    "candidate": "2/2并发满载时availableExecutionHeadroom=0、recovered=0，3条QUEUED原地保留；释放后分两波按maxConcurrent=2(2+1)在170ms收口；非PermitAwareExecutor直接跳过补捞(v0)；PermitAwareExecutor拒绝桩保持0许可泄漏、CAS回退QUEUED并记录TASK_DISPATCH_RELEASED，健康宿主复检完成",
+    "tags": ["SCENARIO_D", "BACKPRESSURE_HEADROOM", "DISPATCH_ROLLBACK", "CUSTOM_EXECUTOR_GUARD", "REAL_PG16"]
+  },
+  {
+    "test": "reservedExecutionSlotBlocksForegroundJumpAndExpiredQueuedReleasesQuotaOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "FOREGROUND_STEAL_OR_EXPIRED_QUOTA_LEAK",
+    "candidate": "PG16下预留并发许可阻止前台任务插队；开跑前失去租约时Work.run调用=0；背压延期QUEUED超过expires_at后由reapOnce收敛为FAILED/TASK_EXPIRED(QUEUED_TASK_EXPIRED)并立即恢复Limits(1,1,8)配额",
+    "tags": ["RESERVED_CONCURRENCY", "PREWORK_LEASE_FENCE", "EXPIRED_QUEUED_QUOTA", "REAL_PG16"]
+  },
+  {
+    "test": "round2HardeningEnforcesPreWorkLeaseExpiryCancelHandleAndTtlOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "CLOCK_PAST_LEASE_OR_LATE_CREATE_OVERWRITE_OR_RETRY_BYPASS_TTL",
+    "candidate": "PG16实证：1)未改写DB行但Clock越过lease_expires_at时Work.run调用=0；2)create()落库暂停期间被Reaper补捞后，晚到注册保留已激活取消句柄且cancel()成功中断工人收尾STOPPED；3)超总有效期RUNNING直接FAILED/TASK_EXPIRED(TASK_EXPIRED_FAILED,retryCount=0)且claimForExecution拒绝过期QUEUED",
+    "tags": ["PREWORK_CLOCK_EXPIRY", "CANCEL_HANDLE_FENCE", "TTL_EXPIRY_FENCE", "REAL_PG16"]
+  },
+  {
+    "test": "round3HardeningFixesObserverLeakLateMessageHistoryAndExactExpiryBoundariesOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "OBSERVER_SLOT_LEAK_OR_LOST_CLARIFICATION_MSG_OR_STRICT_LT_BOUNDARY_GAP",
+    "candidate": "PG16实证：1)exact now==leaseExpiresAt触发LEASE_LOST后观察器登记全部排空归零(registeredCount=0)且同拍巡检立即回收；2)补捞先于message()注册并完成RESOLVED后history第2轮保留用户回复A与尝试次数；3)now==expiresAt<leaseExpiresAt的RUNNING直接TASK_EXPIRED_FAILED，exact expiresAt的QUEUED两种抢占均拒绝",
+    "tags": ["OBSERVER_DRAIN", "LATE_MESSAGE_HISTORY", "EXACT_EXPIRY_BOUNDARY", "REAL_PG16"]
+  },
+  {
+    "test": "round4HardeningFixesDispatchCancelRaceVersionHighWaterAndFactoryThrowOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "DISPATCH_CANCEL_RACE_OR_VERSION_REGRESSION_OR_FACTORY_THROW_GAP",
+    "candidate": "PG16实证：1)孤儿派发拒绝前后两种顺序调用cancel()均零观察器泄漏并收尾STOPPED；2)派发失败清槽后activeDbVersion高水位阻止晚到create(v0)重新挂回；3)maxRetries=0下factory.open()因巡检中断抛异常仍走LEASE_LOST清槽、无TASK_STALE_WRITE_DISCARDED且零观察器泄漏",
+    "tags": ["DISPATCH_CANCEL_SEQUENCE", "VERSION_HIGHWATER", "FACTORY_THROW_LEASE_LOST", "REAL_PG16"]
+  },
+  {
+    "test": "round5HardeningFixesCloseOrphanRaceProbeAndErrorCleanupAndConcurrentCancelOnPostgres16",
+    "verification_level": "REAL_PG16",
+    "baseline": "CLOSE_AFTER_CLAIM_OR_PROBE_OR_ERROR_OBSERVER_LEAK_OR_CONCURRENT_CANCEL_GAP",
+    "candidate": "PG16实证：1)claimOrphanQueuedTasks后触发close()走CAS回退QUEUED/v4(TASK_DISPATCH_RELEASED)且0工厂调用；2)factory抛取消后复查抛异常与factory直接抛AssertionError均清槽且观察器registeredCount=0；3)12轮双线程CyclicBarrier真并发cancel()与派发拒绝交错保持零观察器泄漏",
+    "tags": ["CLOSE_ORPHAN_RACE", "PROBE_AND_ERROR_FINALLY_DRAIN", "CONCURRENT_CANCEL_STRESS", "REAL_PG16"]
+  },
+  {
+    "test": "reservedConcurrencyLocksForegroundPreWorkLeaseCheckAndExpiredQueuedQuotaOnH2AndInMemory",
+    "verification_level": "MOCK_OR_H2",
+    "candidate": "在H2 PostgreSQL模式与InMemory仓储同步验证并发信号量锁定防插队、开跑前租约复核、过期QUEUED收尾释放配额及自定义普通Executor跳过补捞",
+    "tags": ["RESERVED_CONCURRENCY", "EXPIRED_QUEUED_QUOTA", "CUSTOM_EXECUTOR_GUARD", "H2_POSTGRES_MODE", "IN_MEMORY_PARITY"]
+  },
+  {
+    "test": "codexRound2EnforcesPreWorkLeaseExpiryCancelHandleAndTaskTtlAcrossH2AndInMemory",
+    "verification_level": "MOCK_OR_H2",
+    "candidate": "在H2 PostgreSQL模式与InMemory双仓储同步验证开跑前本地时钟租约过期拒跑、晚到create注册保留补捞句柄可取消、RUNNING/QUEUED超总有效期均不可绕过expires_at",
+    "tags": ["PREWORK_CLOCK_EXPIRY", "CANCEL_HANDLE_FENCE", "TTL_EXPIRY_FENCE", "H2_POSTGRES_MODE", "IN_MEMORY_PARITY"]
+  },
+  {
+    "test": "codexRound3FixesObserverLeakLateMessageHistoryAndExactExpiryBoundariesAcrossH2AndInMemory",
+    "verification_level": "MOCK_OR_H2",
+    "candidate": "在H2 PostgreSQL模式与InMemory双仓储同步验证未改行与先requestStop两条LEASE_LOST路径均零观察器泄漏、晚到message()历史保真用户回复A，及三组精确边界(lease==ttl, ttl<lease, queued==ttl)一致性",
+    "tags": ["OBSERVER_DRAIN", "LATE_MESSAGE_HISTORY", "EXACT_EXPIRY_BOUNDARY", "H2_POSTGRES_MODE", "IN_MEMORY_PARITY"]
+  },
+  {
+    "test": "codexRound4FixesDispatchCancelRaceVersionRegressionAndFactoryThrowLeaseLostAcrossH2AndInMemory",
+    "verification_level": "MOCK_OR_H2",
+    "candidate": "在H2 PostgreSQL模式与InMemory双仓储同步验证孤儿派发拒绝前后两顺序调用cancel()、scheduleRetry返回false后取消、activeDbVersion高水位防v0倒退及factory.open抛CancellationException后LEASE_LOST零泄漏收尾",
+    "tags": ["DISPATCH_CANCEL_SEQUENCE", "VERSION_HIGHWATER", "FACTORY_THROW_LEASE_LOST", "H2_POSTGRES_MODE", "IN_MEMORY_PARITY"]
+  },
+  {
+    "test": "codexRound5FixesCloseOrphanRacePreWorkProbeAndErrorCleanupAndConcurrentCancelStressAcrossH2AndInMemory",
+    "verification_level": "MOCK_OR_H2",
+    "candidate": "在H2 PostgreSQL模式与InMemory双仓储同步验证close()与补捞并发回退、复查异常/factory抛Error兜底排空观察器，及40轮(>32名额)双线程CyclicBarrier真并发cancel()与派发拒绝交错零名额泄漏",
+    "tags": ["CLOSE_ORPHAN_RACE", "PROBE_AND_ERROR_FINALLY_DRAIN", "CONCURRENT_CANCEL_STRESS", "H2_POSTGRES_MODE", "IN_MEMORY_PARITY"]
+  },
+  {
+    "test": "codexRound6RetryDispatchNonRejectedFailureCleansUnstartedContextAndObserverSlot",
+    "verification_level": "MOCK_OR_H2",
+    "baseline": "RETRY_DISPATCH_NON_REJECTED_THROWABLE_OR_FALSE_LEAKS_UNSTARTED_CONTEXT_AND_OBSERVER_SLOT",
+    "candidate": "在 H2 PostgreSQL 模式与 InMemory 双仓储同步验证 reapExpiredLeases() 的 RETRY 重派分支：scheduleRetry 抛出非 RejectedExecutionException 的 IllegalStateException 或返回 false 时均经 try/finally 清 targetSlot 未启动上下文、按需终止并保持观察器名额零泄漏；探针测试同步收紧为断言 ((Future<?>)queuedProbeTask).get() 与 failProbe.get()==false",
+    "tags": ["RETRY_DISPATCH_FINALLY_CLEANUP", "OBSERVER_SLOT_DRAIN", "H2_POSTGRES_MODE", "IN_MEMORY_PARITY"]
+  },
+  {
+    "test": "codexFinalBatchRetryExceptionStillStopsAndDispatchesRemainingTasks",
+    "verification_level": "MOCK_OR_H2",
+    "baseline": "SINGLE_PASS_RETRY_EXCEPTION_SKIPS_STOP_NOTIFICATIONS_AND_SUBSEQUENT_RETRY_SCHEDULING",
+    "candidate": "H2 PostgreSQL 模式 + InMemoryRuleAgentTaskStateRepository：reapExpiredLeases() 将已提交 reaped 批次拆为两遍（Pass 1 先向全部过期/已停/失败旧本地上下文发停止通知并记终态，Pass 2 在 lifecycleLock 内逐任务重派 RETRY）；测试覆盖首条 retry 抛 IllegalStateException 时仍向两个旧本地上下文发停止信号、继续重派并完成第二条、以及首条遗弃上下文与观察器排空归零；Pass 2 独立跟踪 VirtualMachineError vmFailure 优先上抛以避免 enableSuppression=false 的业务 Failure 吞掉后续 VM 错误（由代码审查确认，未在单测内注入真实 OutOfMemoryError）",
+    "tags": ["FINAL_BATCH_TWO_PHASE", "RETRY_DISPATCH_SUPPRESSED_FAILURE_CHAIN", "VM_ERROR_PRIORITY", "OBSERVER_SLOT_DRAIN", "H2_POSTGRES_MODE", "IN_MEMORY_PARITY"]
+  },
+  {
+    "test": "codexFinalOrphanDispatchErrorDoesNotDisablePeriodicReaper",
+    "verification_level": "MOCK_OR_H2",
+    "baseline": "ORPHAN_DISPATCH_ERROR_CANCELS_SCHEDULED_REAPER_PERMANENTLY",
+    "candidate": "H2 PostgreSQL 模式 + 周期 RuleAgentLeaseReaper(enabled=true,30ms)：safeSweep() catch Throwable 并仅按虚拟机错误规则重抛；首轮孤儿派发 AssertionError 将行回退 QUEUED 且不取消 ScheduledExecutorService.scheduleWithFixedDelay，随后自动巡检恢复为 RESOLVED；测试在推进时钟前先等待 failedDispatchAttempts() >= 1 且 QUEUED 回退已提交(dbVersion > seeded.dbVersion())，消除与 releaseClaimedOrphan() 的时钟竞态",
+    "tags": ["FINAL_REAPER_THROWABLE_ISOLATION", "SCHEDULER_SURVIVES_NON_VM_ERROR", "ORPHAN_RECOVERY_NEXT_SWEEP", "TEST_CLOCK_SYNCHRONIZATION", "H2_POSTGRES_MODE"]
+  }
+]

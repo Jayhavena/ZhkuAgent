@@ -1,0 +1,165 @@
+{
+  "verification_level": "REAL_PG16+MOCK_OR_H2",
+  "online_llm_eval": "PENDING_ONLINE_EVAL",
+  "embedding_mode": "NOT_APPLICABLE_TASK_RELIABILITY_DETERMINISTIC_WORK",
+  "sample_size": {
+    "pg16_tempdb_reliability_tests": 19,
+    "pg16_core_preset_classes": 4,
+    "pg16_core_preset_tests": 25,
+    "pg16_capacity_rounds": 8,
+    "pg16_capacity_threads_per_round": 10,
+    "pg16_capacity_locked_attempts": 160,
+    "pg16_duplicate_threads": 10,
+    "pg16_cross_action_rounds_per_pair": 5,
+    "pg16_crash_points": 3,
+    "pg16_dual_host_tasks": 6,
+    "offline_targeted_reliability_tests": 88,
+    "offline_targeted_reliability_breakdown": {
+      "RuleAgentTaskReliabilityJdbcTest": 21,
+      "RuleAgentTaskStoreTest": 26,
+      "RuleAgentP0ReliabilityHttpTest": 1,
+      "HybridOnlineRuleAgentPipelineTest": 14,
+      "RuleAgentRunDeadlineTest": 6,
+      "RuleAgentRunTraceTest": 11,
+      "RuleAgentTaskObserverContractTest": 9
+    },
+    "offline_default_gate_total_tests": 1782,
+    "offline_default_gate_agent_runtime_tests": 42,
+    "offline_default_gate_agent_runtime_suites": 5,
+    "offline_default_gate_knowledge_tests": 1740,
+    "offline_default_gate_knowledge_suites": 225,
+    "offline_core_regression_tests": 346,
+    "offline_core_regression_criteria": 21
+  },
+  "offline_gate": {
+    "scope": "ADR_017_DEFAULT_OFFLINE_GATE",
+    "verification_level": "MOCK_OR_H2",
+    "combined_tests_passed": 1782,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "core_regression_scope": "OFFLINE_OR_LOOPBACK_NOT_MODEL_QUALITY",
+    "core_regression_tests_passed": 346,
+    "core_regression_criteria_passed": 21,
+    "targeted_reliability_passed": 88,
+    "targeted_reliability_total": 88
+  },
+  "baseline": {
+    "scope": "REAL_PG16_SAME_DB_ABLATION",
+    "note": "只有本对象是实测消融基线：同一临时 PG16 库、同一数据集上 atomicCapacityLockEnabled=false 与 true 的对照。H2/InMemory 对照与崩溃恢复等历史风险不属于 baseline，已在 cases.json 标为 hypothetical_failure_mode / pre_p0b1_failure_mode。",
+    "commit": "c86c7ac9",
+    "ablation": "atomicCapacityLockEnabled=false",
+    "database": "PostgreSQL 16 (pgvector/pgvector:0.8.6-pg16-bookworm), same temp DB as candidate",
+    "capacity_check": "READ_COMMITTED count(*) without row lock",
+    "rounds": 8,
+    "threads_per_round": 10,
+    "global_max_tasks": 3,
+    "actor_max_tasks_per_actor": 2,
+    "baseline_global_oversub_rounds": 8,
+    "baseline_global_rounds_total": 8,
+    "baseline_global_max_active": 10,
+    "baseline_actor_oversub_rounds": 8,
+    "baseline_actor_rounds_total": 8,
+    "baseline_actor_max_active": 10
+  },
+  "candidates": {
+    "base_commit": "99506d8ed9904931d5f7ed9204ebebd11ec13e04",
+    "revision_note": "99506d8e 落地 V29 与 createTask 锁；本提交在同一工作树补齐 submitClarification/recordCancelRequest 的 GLOBAL 锁与全部测试验证，全部实测基于完整合并代码运行。",
+    "migration": "V29__add_rule_agent_capacity_lock.sql",
+    "ablation": "atomicCapacityLockEnabled=true",
+    "lock_scopes": ["GLOBAL", "ACTOR:<uuid>"],
+    "lock_order": "rule_agent_capacity_lock('GLOBAL') -> rule_agent_capacity_lock('ACTOR:<uuid>') -> rule_agent_task(task_id)",
+    "writers_sharing_global_lock": ["createTask", "submitClarification", "recordCancelRequest"],
+    "in_transaction_order": "acquire_locks -> purge_expired_idempotency -> find_idempotency -> check_capacity -> insert_task_idempotency_audit",
+    "candidate_global_oversub_rounds": 0,
+    "candidate_global_rounds_total": 8,
+    "candidate_global_max_active": 3,
+    "candidate_actor_oversub_rounds": 0,
+    "candidate_actor_rounds_total": 8,
+    "candidate_actor_max_active": 2,
+    "duplicate_at_tight_capacity": {
+      "limits": {"maxTasks": 1, "maxTasksPerActor": 1},
+      "threads": 10,
+      "dup_at_cap_created": 1,
+      "dup_at_cap_reused": 9,
+      "false_capacity_errors": 0,
+      "active_rows": 1,
+      "mismatched_payload_result": "CONFLICT"
+    },
+    "cross_action_race": {
+      "pairs": ["createTask+recordCancelRequest", "createTask+submitClarification"],
+      "lock_order_enforced": "GLOBAL -> ACTOR:<uuid> (create only) -> rule_agent_task(task_id)",
+      "rounds_per_pair": 5,
+      "cross_action_key_oversub": 0,
+      "outcome": "每轮严格 1 胜 1 败，零 SQL 死锁"
+    },
+    "create_latency_locked_attempts": {
+      "attempts": 160,
+      "candidate_p50_ms": 15,
+      "candidate_p95_ms": 24,
+      "candidate_max_ms": 27
+    },
+    "crash_recovery": {
+      "crash1_recovery_ms": 122,
+      "crash1_scenario": "committed QUEUED task before schedule(...)",
+      "crash2_recovery_ms": 96,
+      "crash2_scenario": "scheduled worker drops command before claimForExecution(...); crash2DispatchedCount=1 proves schedule(...) was actually invoked; normal kind=A fixture, no raw SQL conditions_json patch",
+      "crash2_dispatched_count": 1,
+      "crash3_recovery_ms": 112,
+      "crash3_scenario": "Host A claimed, lease expired, reaper reset to QUEUED with retry runId, retry dispatch failed before Host B reclaimed; while Host B worker actively holds RUNNING, two in-flight CAS probes (wrong runId only with current dbVersion; current runId with dbVersion-1 only) both return false and append TASK_STALE_WRITE_DISCARDED",
+      "in_flight_running_cas_probes": [
+        "staleRunId + currentDbVersion -> rejected, dbVersion unchanged",
+        "currentRunId + (currentDbVersion - 1) -> rejected, dbVersion unchanged"
+      ],
+      "stale_write_fenced": true,
+      "corrupted_writes_before_resolved": 0
+    },
+    "dual_host": {
+      "dual_host_batch_ms": 145,
+      "dual_host_tasks": 6,
+      "hostA_count": 4,
+      "hostB_count": 2,
+      "executions_per_task": 1,
+      "duplicate_completions": 0,
+      "in_flight_running_cas_probes": [
+        "staleRunId + currentDbVersion -> rejected while worker RUNNING",
+        "currentRunId + (currentDbVersion - 1) -> rejected while worker RUNNING"
+      ],
+      "stale_write_fenced": true
+    },
+    "pg16_tempdb_test": {
+      "passed": 19,
+      "total": 19,
+      "duration_ms": 21833,
+      "cleanup_confirmed": true
+    },
+    "pg16_core_preset": {
+      "classes": 4,
+      "classes_total": 4,
+      "tests_passed": 25,
+      "tests_total": 25,
+      "cleanup_confirmed": true,
+      "KnowledgeSchemaTest": {"tests": 1, "duration_ms": 17566},
+      "RetrievalSchemaTest": {"tests": 1, "duration_ms": 17093},
+      "RuleAgentTaskReliabilityTempDbTest": {"tests": 19, "duration_ms": 22185},
+      "RuleHybridRetrievalTempDbTest": {"tests": 4, "duration_ms": 18693}
+    },
+    "offline_gate": {
+      "agent_runtime_suites": 5,
+      "agent_runtime_tests": 42,
+      "knowledge_suites": 225,
+      "knowledge_tests": 1740,
+      "combined_tests_passed": 1782,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "core_regression_tests_passed": 346,
+      "core_regression_criteria_passed": 21,
+      "targeted_reliability_passed": 88
+    }
+  },
+  "pending_online_eval": {
+    "status": "PENDING_ONLINE_EVAL",
+    "reason": "本 ADR 仅验证持久化层容量锁与任务恢复，使用确定性工作替身与可控时钟，未调用公网大模型 API；不得据此推断在线问答质量或 Token/延迟"
+  }
+}

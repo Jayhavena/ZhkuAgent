@@ -1,4 +1,6 @@
 package com.zhku.knowledge.retrieval;
+
+import com.zhku.knowledge.testing.TestLayers;
 import com.fasterxml.jackson.databind.*;
 import com.zhku.knowledge.ruleagent.RuleAgentOnlineProbeHost;
 import java.nio.file.*;
@@ -12,12 +14,14 @@ class Reviewed2025RuntimeAssetsTest {
   if(System.getProperty("os.name").startsWith("Windows"))
    assertThat(Reviewed2025ControlledCatalogue.assetKey(Path.of("C:/repo"),Path.of("D:/handbook.pdf"))).isEqualTo("@external/student-handbook.pdf");
  }
+ @Tag(TestLayers.EXTERNAL_ASSET)
  @Test void zeroCallPackageBindsTopicRuntimeAsset() throws Exception {
   var method=RuleAgentOnlineProbeHost.class.getDeclaredMethod("packageNode",Path.class);method.setAccessible(true);
   var pack=(JsonNode)method.invoke(null,Path.of("..").toAbsolutePath().normalize());
   assertThat(pack.path("runtimeAssets").isArray()).isTrue();
   assertThat(pack.path("runtimeAssets").toString()).contains("docs/product/rule-check-c05-topic-catalogue.json","LOCAL_DRAFT_NOT_AUTHORIZED_FOR_TRANSFER_OR_PUBLICATION");
  }
+ @Tag(TestLayers.EXTERNAL_ASSET)
  @org.junit.jupiter.params.ParameterizedTest
  @org.junit.jupiter.params.provider.ValueSource(strings={"missing","duplicate","unknown-topic","status","semantic-hash","rule-id","scope"})
  void invalidTopicAssetRejectedBeforeDatabase(String change,@org.junit.jupiter.api.io.TempDir Path root) throws Exception {
@@ -43,6 +47,7 @@ class Reviewed2025RuntimeAssetsTest {
    assertThat(trial.catalogue).isEmpty();
   }
  }
+ @Tag(TestLayers.EXTERNAL_ASSET)
  @org.junit.jupiter.params.ParameterizedTest
  @org.junit.jupiter.params.provider.ValueSource(strings={"docs/product/rule-check-c05-topic-catalogue.json","docs/evidence/rule-agent-evidence/2026-10-13/t02-01/human-confirmation.json","docs/evidence/rule-check-refactor/2026-10-09/b03-student-qualification-01/presented-review.md"})
  void packagePreflightRejectsMissingActualDependency(String missing,@org.junit.jupiter.api.io.TempDir Path temporary) throws Exception {

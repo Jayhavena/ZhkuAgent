@@ -1,5 +1,7 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.net.*;
@@ -16,6 +18,10 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 真实网页补验专用：故障只在测试传输层注入，生产鉴权、事务和派发均实际执行。 */
 @Timeout(900)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
+@Tag(TestLayers.MANUAL_HOST)
+@Tag(TestLayers.WINDOWS_ONLY)
 class SubmissionBrowserSupplementTest {
     private static final Path EVIDENCE=Path.of("..","docs","evidence","milestone-3c","2026-10-07","3c-3","browser-supplement").toAbsolutePath().normalize();
 

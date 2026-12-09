@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "id": "json-page-boundaries",
+      "tags": ["REPEATED_HEADER", "PROPAGATED_HEADER", "NEW_CAPTION", "RAGGED_ROW", "SPLIT_HEADER"],
+      "input": {
+        "document": {"title": "本科成绩管理"},
+        "pages": [
+          {"page": 12, "hierarchyPath": "课程考核", "clauseNo": "第12条", "tables": [
+            {"caption": "附表1 成绩换算", "rows": [["百分制成绩", "等级", "课程绩点"], ["90-100", "A|优秀\r\n （含）", "4.00-5.00"]]}
+          ]},
+          {"page": 13, "tables": [{"rows": [["百分制成绩", "等级", "课程绩点"], ["80-89", "B"]]}]},
+          {"page": 14, "tables": [{"rows": [["70-79", "C", "3.00"]]}]},
+          {"page": 15, "tables": [{"caption": "表2 课程代码", "rows": [["百分制成绩", "等级", "课程绩点"], ["60-69", "D", "2.00"]]}]}
+        ]
+      },
+      "observed": {"chunk_count": 4, "logical_table_count": 2, "merged_page_range": [12, 14], "warnings": ["RAGGED_ROW"]}
+    },
+    {
+      "id": "markdown-headerless-page",
+      "tags": ["GFM_ALIGNMENT", "PROPAGATED_HEADER", "REPEATED_HEADER"],
+      "input": "# 考核\n<!-- page: 12 -->\n附表1 绩点\n成绩 | 绩点\n--- | ---:\n90 | 4.00\n\n<!-- page: 13 -->\n| 80 | 3.50 |\n\n<!-- page: 14 -->\n| 成绩 | 绩点 |\n| --- | --- |\n| 70 | 2.50 |\n",
+      "observed": {"chunk_count": 1, "merged_page_range": [12, 14], "summary_tail": "第3行：成绩=70，绩点=2.50。"}
+    },
+    {
+      "id": "missing-pdf-dependency",
+      "tags": ["OPTIONAL_DEPENDENCY", "JSON_ERROR"],
+      "observed": {"exit_code": 1, "stderr_error": "PDFPLUMBER_NOT_INSTALLED"}
+    },
+    {
+      "id": "java-table-contracts",
+      "tags": ["LEGACY_JSON", "UTF16_EXACT", "MANDATORY_MID_PASSAGE_HEADER", "RETRIEVAL_REUSE_FINGERPRINT", "PROTECTED_TOKENS"],
+      "tests": ["legacyChunkJsonStillDeserializesWithStrictUnknownFieldChecking", "tableSummaryFeedsEmbeddingAndReuseKeyWhileMarkdownRemainsTheCitationAnchor", "tableRowsPreserveUtf16CitationsAndMidPassageHeaderSurvivesPacking"]
+    }
+  ]
+}

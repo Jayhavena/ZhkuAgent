@@ -1,7 +1,10 @@
 package com.zhku.knowledge.telemetry;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>本用例的验收重点不是"能写进去"，而是"写不进不该写的"：自由文本、原问答、身份信息、
  * 密钥、逐条散列都必须被拒；被拒时**一行都不能落库**（失败必须无副作用）。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class JdbcAnonymousTelemetryRepositoryTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

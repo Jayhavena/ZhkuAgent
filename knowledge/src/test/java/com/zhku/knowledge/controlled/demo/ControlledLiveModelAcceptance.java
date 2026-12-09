@@ -1,5 +1,7 @@
 package com.zhku.knowledge.controlled.demo;
 
+import com.zhku.knowledge.testing.JavaExecutables;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.*;
@@ -270,7 +272,7 @@ public final class ControlledLiveModelAcceptance {
         boolean stopped;
         int port;
         Host() throws IOException {
-            String java = Path.of(System.getProperty("java.home"), "bin", "java.exe").toString();
+            String java = JavaExecutables.currentJavaPath();
             var builder = new ProcessBuilder(java, "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                     "-Dloader.main=com.zhku.knowledge.controlled.demo.ControlledWebDemoHost", "-cp", required("ZHKU_DEMO_PRODUCT_JAR"),
                     "org.springframework.boot.loader.launch.PropertiesLauncher").redirectErrorStream(true);

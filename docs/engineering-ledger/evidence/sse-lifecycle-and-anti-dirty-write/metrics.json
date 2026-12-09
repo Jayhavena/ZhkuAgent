@@ -1,0 +1,448 @@
+{
+  "verification_level": "MOCK_OR_H2 + LOOPBACK_CONTRACT + REAL_PG16 + PENDING_ONLINE_EVAL",
+  "online_eval_status": "PENDING_ONLINE_EVAL",
+  "base_commit": "7700b7f61179c1e943eabfa7ca3806b7664be365",
+  "tracked_knowledge_diff_sha256": "c10a7b899d4cbe018e7ee6b29de10e073433c1a2531c43b8da1415f18342b9b1",
+  "untracked_source_file_sha256": {
+    "knowledge/src/main/java/com/zhku/knowledge/conversation/ConversationRunGuard.java": "17d4343a1aa6ce75b6db5608307381f5c7b06338b63af4a92eacf0070c6f17ef",
+    "knowledge/src/test/java/com/zhku/knowledge/web/streaming/SseConversationStreamerLifecycleTest.java": "62b3ce2f8626d9c67970adb9f537d21ff5e84ec45289119ed3a546212284882e",
+    "knowledge/src/test/java/com/zhku/knowledge/web/streaming/SseConversationLifecycleHttpTest.java": "94c688e0034acdf017df4f78d7e259f4635d9184cfbdeba8a44a0af1399b3f5b"
+  },
+  "tested_worktree": {
+    "tracked_diff_scope": "knowledge/",
+    "note": "base_commit, tracked_knowledge_diff_sha256 and untracked_source_file_sha256 above identify the exact tested source state; M5 is a working-tree candidate on top of 7700b7f6"
+  },
+  "changed_files": {
+    "production_modified": 8,
+    "production_new": 1,
+    "tests_modified": 4,
+    "tests_new": 2,
+    "docs": 6,
+    "total": 21,
+    "production_modified_list": [
+      "knowledge/src/main/java/com/zhku/knowledge/conversation/InMemoryConversationStore.java",
+      "knowledge/src/main/java/com/zhku/knowledge/conversation/JdbcConversationStore.java",
+      "knowledge/src/main/java/com/zhku/knowledge/web/LocalPreviewConversationFacade.java",
+      "knowledge/src/main/java/com/zhku/knowledge/web/ZhkuLocalPreviewConversationController.java",
+      "knowledge/src/main/java/com/zhku/knowledge/web/streaming/ConversationStreamEvent.java",
+      "knowledge/src/main/java/com/zhku/knowledge/web/streaming/ConversationStreamProcessor.java",
+      "knowledge/src/main/java/com/zhku/knowledge/web/streaming/SseConversationStreamer.java",
+      "knowledge/src/main/java/com/zhku/knowledge/web/streaming/ZhkuLocalPreviewStreamingConfiguration.java"
+    ],
+    "production_new_list": [
+      "knowledge/src/main/java/com/zhku/knowledge/conversation/ConversationRunGuard.java"
+    ],
+    "tests_modified_list": [
+      "knowledge/src/test/java/com/zhku/knowledge/conversation/ConversationStoreContractTest.java",
+      "knowledge/src/test/java/com/zhku/knowledge/conversation/JdbcConversationStoreContractTest.java",
+      "knowledge/src/test/java/com/zhku/knowledge/conversation/OwnedJdbcConversationStoreContractTest.java",
+      "knowledge/src/test/java/com/zhku/knowledge/web/streaming/ZhkuLocalPreviewStreamingConfigurationTest.java"
+    ],
+    "tests_new_list": [
+      "knowledge/src/test/java/com/zhku/knowledge/web/streaming/SseConversationStreamerLifecycleTest.java",
+      "knowledge/src/test/java/com/zhku/knowledge/web/streaming/SseConversationLifecycleHttpTest.java"
+    ],
+    "docs_list": [
+      "docs/engineering-ledger/adr/ADR-023-sse-lifecycle-heartbeat-and-anti-dirty-write.md",
+      "docs/engineering-ledger/evidence/sse-lifecycle-and-anti-dirty-write/metrics.json",
+      "docs/engineering-ledger/evidence/sse-lifecycle-and-anti-dirty-write/cases.json",
+      "docs/engineering-ledger/evidence/sse-lifecycle-and-anti-dirty-write/report.md",
+      "docs/engineering-ledger/INDEX.md",
+      "STATUS.md"
+    ]
+  },
+  "sample_size": {
+    "targeted_suite_classes": 7,
+    "targeted_suite_tests": 48,
+    "http_sse_scenarios": 6,
+    "streamer_lifecycle_tests": 9,
+    "streaming_configuration_tests": 3,
+    "targeted_conversation_store_contract_tests": 12,
+    "jdbc_conversation_store_contract_tests": 13,
+    "owned_jdbc_conversation_store_contract_tests": 10,
+    "offline_default_gate_agent_runtime_suites": 5,
+    "offline_default_gate_agent_runtime_tests": 42,
+    "offline_default_gate_knowledge_suites": 229,
+    "offline_default_gate_knowledge_tests": 1776,
+    "offline_default_gate_total_tests": 1818,
+    "offline_core_regression_tests": 348,
+    "offline_core_regression_criteria": 21,
+    "python_ci_unit_tests": 162,
+    "pg16_core_preset_classes": 4,
+    "pg16_core_preset_tests": 25,
+    "pg16_conversation_contract_classes": 1,
+    "pg16_conversation_contract_tests": 13,
+    "pg16_owned_conversation_contract_classes": 1,
+    "pg16_owned_conversation_contract_tests": 10
+  },
+  "targeted_7_class_p2_suite": {
+    "verification_level": "MOCK_OR_H2 + LOOPBACK_CONTRACT",
+    "command": "mvn -B -pl knowledge -Dtest=ZhkuLocalPreviewConversationControllerTest,ZhkuLocalPreviewStreamingConfigurationTest,SseConversationLifecycleHttpTest,SseConversationStreamerLifecycleTest,ConversationStreamProcessorTest,LocalPreviewTelemetryWiringTest,ConversationStoreContractTest test",
+    "classes": 7,
+    "tests_run": 48,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": true,
+    "maven_total_seconds": 27.239,
+    "raw_log": "target/p2-targeted-7class.log",
+    "breakdown": {
+      "ZhkuLocalPreviewConversationControllerTest": 11,
+      "ZhkuLocalPreviewStreamingConfigurationTest": 3,
+      "SseConversationLifecycleHttpTest": 6,
+      "SseConversationStreamerLifecycleTest": 9,
+      "ConversationStreamProcessorTest": 2,
+      "LocalPreviewTelemetryWiringTest": 5,
+      "ConversationStoreContractTest": 12
+    }
+  },
+  "p2_sse_metric": {
+    "verification_level": "MOCK_OR_H2 + LOOPBACK_CONTRACT",
+    "source": "SseConversationLifecycleHttpTest#printStructuredMetric (@AfterAll, values measured during the 6 embedded-Tomcat scenarios)",
+    "raw_log": "target/p2-targeted-7class.log",
+    "raw_line": "P2_SSE_METRIC first_event_latency_ms=28 heartbeats_observed=4 disconnect_release_ms=387 cancel_release_ms=6 timeout_release_ms=1218 slow_consumer_release_ms=162 dirty_db_writes=0 dirty_telemetry_writes=0 leaked_active_streams=0 double_cleanups=0 burst_total=8 burst_converged=8",
+    "first_event_latency_ms": 28,
+    "heartbeats_observed": 4,
+    "disconnect_release_ms": 387,
+    "cancel_release_ms": 6,
+    "timeout_release_ms": 1218,
+    "slow_consumer_release_ms": 162,
+    "dirty_db_writes": 0,
+    "dirty_telemetry_writes": 0,
+    "leaked_active_streams": 0,
+    "double_cleanups": 0,
+    "burst_total": 8,
+    "burst_converged": 8
+  },
+  "baseline": {
+    "label": "pre-P2 structural baseline at 7700b7f6",
+    "base_commit": "7700b7f61179c1e943eabfa7ca3806b7664be365",
+    "verification_level": "STRUCTURAL_BEFORE_AFTER_ONLY",
+    "capabilities": {
+      "heartbeat": "absent",
+      "per_send_timeout": "absent",
+      "agent_run_context_dirty_write_fence": "absent",
+      "conversation_run_guard": "absent",
+      "cancel_to_active_stream_linkage": "absent",
+      "single_terminal_frame_invariant": "absent",
+      "async_dispatch_gate": "absent",
+      "async_gate_abort_ordering": "absent (no gate; a terminal FAILED/NONE vs CANCELLED/SEND_FAILURE race had no guard)",
+      "watchdog_scoped_error_heartbeat_snapshot": "absent (no lazy Supplier payload lookup inside sendDeadline)",
+      "anonymous_update_active_explicit_transaction": "absent (auto-commit, no pre-commit run recheck)",
+      "rollback_failure_autocommit_restore_guard": "absent (a failed rollback could be followed by setAutoCommit(true) and implicitly commit)",
+      "jdbc_anonymous_cancel_outcome": "generic UPDATED (not CANCELLED)",
+      "slow_consumer_worker_release": "no bound; two blocked sends can exhaust workerThreads=2"
+    },
+    "measurement_note": "This is a capability before/after comparison, not a same-implementation switch ablation. Pre-P2 SseConversationStreamer at 7700b7f6 lacked the new lifecycle observer/EventSender hooks, heartbeat/send-timeout constructors, cancelSession/activeStreamCount APIs, async dispatch gate, framesCompleted invariant, lazy snapshot Supplier and ConversationRunGuard, so the P2 lifecycle probes cannot be replayed on 7700b7f6; no fabricated pre-P2 latency numbers are reported."
+  },
+  "candidates": {
+    "label": "P2 candidate on top of 7700b7f6",
+    "verification_level": "MOCK_OR_H2 + LOOPBACK_CONTRACT + REAL_PG16",
+    "components": {
+      "sse_conversation_streamer": {
+        "file": "knowledge/src/main/java/com/zhku/knowledge/web/streaming/SseConversationStreamer.java",
+        "heartbeat_interval_millis_default": 10000,
+        "send_timeout_millis_default": 5000,
+        "watchdog": "single daemon ScheduledThreadPoolExecutor (zhku-sse-watchdog, removeOnCancelPolicy=true)",
+        "per_send_execution": "writeFrame wraps sendWithTimeout in a virtual-thread FutureTask plus watchdog interrupt; worker waits at most 2 x sendTimeoutMillis",
+        "lazy_payload_lookup": "writeFrame and sendWithTimeout accept Supplier<ConversationStreamEvent>, so sendErrorEvent and dispatchHeartbeat evaluate processor.currentStateOrNull(...) inside the sendDeadline watchdog window instead of before it; a blocked store lookup during an error frame cannot hold the worker slot past the send timeout",
+        "emitter_timeout": "timeoutMillis + 1000L servlet safety net",
+        "single_terminal_frame_invariant": "complete sets framesCompleted=true and cancels deadline/heartbeat inside sendLock; deadline, cancelSession, sendErrorEvent, sendWithTimeout and runStream all check framesCompleted so no error frame can follow complete",
+        "async_dispatch_gate": "asyncDispatchInterceptor + AsyncDispatchGate hold the async worker until afterConcurrentHandlingStarted (strictly after ResponseBodyEmitter.initialize), keeping first frames out of earlySendAttempts and inside the sendTimeout watchdog; afterCompletion without dispatch aborts cleanly; Runnable::run, caller-thread and interceptor-less tests skip the barrier",
+        "async_gate_terminal_state_ordering": "completeWithoutDispatch() sets an aborting flag under lock, runs abortAction (SEND_FAILURE) strictly BEFORE publishing aborted=true and calling changed.signalAll(), so the worker can never observe aborted first and settle FAILED/NONE instead of CANCELLED/SEND_FAILURE",
+        "transport_break_ordering": "markTransportBrokenAndStop() invokes handle.context.requestStop(reason) BEFORE setting handle.transportBroken.set(true), so any worker waking from AsyncDispatchGate.awaitDispatched() already observes the stopped run state and never misclassifies the exit as a non-cancellation failure",
+        "post_snapshot_send_recheck": "sendWithTimeout() re-checks !sending.get() || handle.transportBroken.get() || handle.emitterClosed.get() || handle.framesCompleted.get() AFTER payloadSupplier.get() and throws IOException(\"SSE_SEND_TIMEOUT\") before eventSender.send(...), so a snapshot lookup that returns after the watchdog fired can never emit a late frame",
+        "error_mapping": {
+          "SSE_TIMEOUT": "STREAM_TIMEOUT",
+          "USER_REQUEST": "STREAM_CANCELLED",
+          "default": "STREAM_PROCESSING_FAILED",
+          "CLIENT_DISCONNECTED_OR_SEND_FAILURE": "no error frame"
+        }
+      },
+      "conversation_run_guard": {
+        "file": "knowledge/src/main/java/com/zhku/knowledge/conversation/ConversationRunGuard.java",
+        "thread_local_binding": true,
+        "capture_check_for_jdbc_worker": true,
+        "stop_conditions": ["thread interrupted", "context.isStopRequested()", "context.state().isTerminal()"],
+        "cancel_mutation_exempted_from_pre_sql_check": true
+      },
+      "store_and_facade_guards": {
+        "jdbc_anonymous_update_active": "setAutoCommit(false) when guardWrite, ConversationRunGuard.requireActiveRun() after executeQuery() and before connection.commit(); roll back uncommitted row-lock-wait changes when cancelled/timed out",
+        "jdbc_anonymous_rollback_failure": "rollbackQuietly(...) returns boolean and finally restores connection.setAutoCommit(true) ONLY when guardWrite && previousAutoCommit && transactionEnded; a failed rollback keeps the connection dirty rather than letting JDBC implicitly commit an open transaction",
+        "jdbc_owned_update": "captureCheck() inside ownedUpdate for SAVE/CLEAR, checkRun.run() before executeQuery() and again after result.next()",
+        "jdbc_owned_failure_mapping": "catch (ConversationStoreFailure aborted) only re-runs checkRun.run() when mutation != Mutation.CANCEL && aborted.code() == ConversationStoreFailure.Code.STORE_UNAVAILABLE, preserving WRITE_UNCONFIRMED and other exact codes",
+        "jdbc_cancel_outcome": "StoreResult.Outcome.CANCELLED via Mutation.CANCEL and anonymous cancel SQL",
+        "in_memory_cas": "ConversationRunGuard.requireActiveRun() before every replace",
+        "facade": "checks before and after answerChain.reply(...), suppresses telemetry after stop",
+        "stream_processor": "checks before accepted/reply/complete writes"
+      },
+      "controller_cancel": {
+        "file": "knowledge/src/main/java/com/zhku/knowledge/web/ZhkuLocalPreviewConversationController.java",
+        "order": "streamer.cancelSession(sessionId, USER_REQUEST) then facade.cancelConversation(sessionId)"
+      }
+    }
+  },
+  "live_http_lifecycle_probes": {
+    "verification_level": "MOCK_OR_H2 + LOOPBACK_CONTRACT",
+    "harness": "real embedded Tomcat on 127.0.0.1:0 + real java.net.http.HttpClient + raw Socket (SO_LINGER=0); RecordingConversationStore wrapping InMemoryConversationStore; real controller/streamer/facade/domain services",
+    "scenarios": {
+      "scenario_1_normal_stream": {
+        "test": "normalStreamEmitsAcceptedHeartbeatsReplyAndCompleteWithinLowFirstEventLatency",
+        "first_event_latency_ms": 28,
+        "heartbeats_observed": 4,
+        "injected_delay": "320ms on store.beforeSavePending to force heartbeats during an in-flight first-turn clarification (the clarification path does not call ElectiveRetakeEvidenceFinder)",
+        "final_state": "SUCCEEDED",
+        "cleanup_count": 1,
+        "dirty_db_writes": 0,
+        "dirty_telemetry_writes": 0
+      },
+      "scenario_2_abrupt_disconnect": {
+        "test": "abruptClientDisconnectCancelsStreamQuicklyWithZeroDirtyDbWrites",
+        "disconnect_release_ms": 387,
+        "detection_channel": "heartbeat loop silence after RST; find calls silent for 300ms",
+        "late_save_pending_attempts": 1,
+        "late_save_pending_rejected_by_guard": 1,
+        "dirty_db_writes": 0,
+        "final_state": "CANCELLED",
+        "stop_reason": "CLIENT_DISCONNECTED",
+        "cleanup_count": 1,
+        "error_event_sent": false
+      },
+      "scenario_3_explicit_cancel": {
+        "test": "explicitCancelEndpointStopsInFlightStreamEmitsStructuredErrorAndBlocksDirtyWrites",
+        "cancel_release_ms": 6,
+        "error_code": "STREAM_CANCELLED",
+        "stop_reason": "USER_REQUEST",
+        "downstream": "cooperates with interruption and unblocks quickly after /cancel",
+        "late_save_pending_attempts": 1,
+        "late_save_pending_rejected_by_guard_or_state_machine_min": 1,
+        "dirty_db_writes": 0,
+        "dirty_telemetry_writes": 0,
+        "final_state": "CANCELLED",
+        "cleanup_count": 1
+      },
+      "scenario_4_timeout": {
+        "test": "streamTimeoutEmitsStructuredErrorAndBlocksDirtyWrites",
+        "application_deadline_ms": 250,
+        "servlet_safety_net_ms": 1250,
+        "downstream_ignores_interrupts_ms": 1200,
+        "timeout_release_ms": 1218,
+        "error_code": "STREAM_TIMEOUT",
+        "stop_reason": "SSE_TIMEOUT",
+        "heartbeats_before_error_min": 1,
+        "late_save_pending_rejected_by_guard": 1,
+        "dirty_db_writes": 0,
+        "dirty_telemetry_writes": 0,
+        "final_state": "CANCELLED",
+        "cleanup_count": 1,
+        "interpretation": "timeout_release_ms reflects both the 1200ms uninterruptible stub completion and post-deadline STREAM_TIMEOUT/SSE_TIMEOUT frame emission; it is not pure framework overhead"
+      },
+      "scenario_5a_slow_consumer": {
+        "test": "slowConsumerSendTimeoutReleasesWorker",
+        "executor": "genuine 1-thread bounded ThreadPoolExecutor with a bounded ArrayBlockingQueue(1) and ThreadPoolExecutor.AbortPolicy() (not Thread.ofVirtual())",
+        "send_timeout_millis": 150,
+        "slow_consumer_release_ms": 162,
+        "stop_reason": "SEND_FAILURE",
+        "final_state": "CANCELLED",
+        "cleanup_count": 1,
+        "error_event_sent": false,
+        "worker_slot_released": true,
+        "leaked_active_streams": 0,
+        "slot_reuse_probe": "while the detached uninterruptible send virtual thread is still blocked on the `blocked` latch, the test submits a follow-up \"slot-reused\" task to the same single-thread pool and requires it to complete within 2s",
+        "note": "The scenario awaits the StreamRunOutcome (slow_consumer_release_ms=162), which proves the bounded worker slot was released and activeStreamCount=0, and then directly re-uses that slot. It does NOT await termination of the detached, uninterruptible send virtual thread, which only exits when the transport closes or the test releases blocked.countDown(); no leaked_threads=0 claim is made."
+      },
+      "scenario_5b_safe_business_failure": {
+        "test": "businessFailureOverRealHttpUsesSafePayload",
+        "injected_exception_detail": "SECRET_DB_DETAIL",
+        "error_code": "STREAM_PROCESSING_FAILED",
+        "stop_reason": "NONE",
+        "payload_contains_internal_detail": false,
+        "final_state": "FAILED",
+        "cleanup_count": 1
+      },
+      "scenario_6_concurrent_burst": {
+        "test": "concurrentBurstMixedOutcomesLeavesZeroActiveStreamsAndZeroDirtyWrites",
+        "worker_threads": 2,
+        "waves": ["normal", "cancel", "disconnect", "timeout"],
+        "burst_total": 8,
+        "burst_converged": 8,
+        "outcome_count": 8,
+        "double_cleanups": 0,
+        "leaked_active_streams": 0,
+        "dirty_db_writes": 0,
+        "dirty_telemetry_writes": 0,
+        "telemetry_writes": 2,
+        "telemetry_note": "only the two normal streams may record telemetry",
+        "staging_reason": "staged waves let Tomcat commit accepted response headers without filling both worker slots before headers flush"
+      }
+    }
+  },
+  "same_jvm_lifecycle_tests": {
+    "verification_level": "MOCK_OR_H2",
+    "test": "SseConversationStreamerLifecycleTest",
+    "tests": 9,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "heartbeatPrecedesStructuredTimeoutWithoutLateReply",
+      "userCancellationBlocksLatePendingWriteAndTelemetry",
+      "slowConsumerReleasesWorkerWhileSendStillIgnoresInterrupt",
+      "disconnectDoesNotAttemptAnotherFrame",
+      "businessFailureUsesSafeErrorPayload",
+      "rejectedExecutorCleansUpAndClosedStreamerRejectsNewRuns",
+      "cancelOrTimeoutAfterCompleteNeverEmitsSecondTerminalErrorFrame",
+      "asyncDispatchInterceptorHoldsFirstFrameUntilAfterConcurrentHandlingStartedAndAbortsIfNotDispatched",
+      "blockedStoreLookupDuringErrorFrameRespectsSendTimeoutAndReleasesWorker"
+    ],
+    "blocked_store_lookup_assertions": "blockedStoreLookupDuringErrorFrameRespectsSendTimeoutAndReleasesWorker makes the business call fail, blocks the subsequent store.find uninterruptibly, and asserts the run settles CANCELLED/SEND_FAILURE with cleanupCount=1, activeStreamCount=0 and frames == [\"accepted\"]; after the slow lookup is released it also asserts sendCalls == 1 and frames == [\"accepted\"], proving the post-payload re-check suppresses the late error frame"
+  },
+  "configuration_binding": {
+    "verification_level": "MOCK_OR_H2",
+    "test": "ZhkuLocalPreviewStreamingConfigurationTest",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "properties_verified": [
+      "zhku.streaming.heartbeat-interval-millis=80",
+      "zhku.streaming.send-timeout-millis=150"
+    ],
+    "defaults_verified": {
+      "heartbeat_interval_millis": 10000,
+      "send_timeout_millis": 5000
+    },
+    "switches": {
+      "zhku.local-preview.enabled=false": "no SseConversationStreamer bean",
+      "zhku.streaming.enabled=false": "no SseConversationStreamer bean",
+      "both_enabled": "single SseConversationStreamer bean"
+    },
+    "interceptor_wiring": "zhkuLocalPreviewStreamingMvcConfigurer registers SseConversationStreamer.asyncDispatchInterceptor() on /zhku/local-preview/conversations/*/messages"
+  },
+  "clean_offline_gate": {
+    "scope": "ADR_017_DEFAULT_OFFLINE_GATE",
+    "verification_level": "MOCK_OR_H2",
+    "command": "mvn -B -pl knowledge -am clean test + verify_core_regression.py + verify_offline_gate.py",
+    "agent_runtime_suites": 5,
+    "agent_runtime_tests": 42,
+    "agent_runtime_min_required": 42,
+    "knowledge_suites": 229,
+    "knowledge_tests": 1776,
+    "knowledge_min_required": 1700,
+    "total_tests": 1818,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": true,
+    "core_regression_tests": 348,
+    "core_regression_criteria": 21,
+    "core_regression_passed": true,
+    "core_regression_note": "offline or loopback scope, not model-quality scoring"
+  },
+  "python_ci_unit_tests": {
+    "verification_level": "MOCK_OR_H2",
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s knowledge/scripts/tests -v",
+    "raw_log": "target/p2-python-ci.log",
+    "tests_run": 162,
+    "duration_seconds": 55.425,
+    "result": "OK",
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "real_pg16_disposable_containers": {
+    "verification_level": "REAL_PG16",
+    "image": "pgvector/pgvector:0.8.6-pg16-bookworm",
+    "core_preset": {
+      "command": "run_tempdb_suite.py --preset core --skip-compile",
+      "classes": 4,
+      "classes_total": 4,
+      "tests": 25,
+      "tests_total": 25,
+      "cleanup_confirmed": true,
+      "KnowledgeSchemaTest": {
+        "tests": 1,
+        "duration_ms": 19216
+      },
+      "RetrievalSchemaTest": {
+        "tests": 1,
+        "duration_ms": 19730
+      },
+      "RuleAgentTaskReliabilityTempDbTest": {
+        "tests": 19,
+        "duration_ms": 25503
+      },
+      "RuleHybridRetrievalTempDbTest": {
+        "tests": 4,
+        "duration_ms": 19994
+      }
+    },
+    "conversation_store_contract": {
+      "command": "run_tempdb_suite.py --classes JdbcConversationStoreContractTest --skip-compile",
+      "database": "zhkuagent_rulecheck_e2e",
+      "classes": 1,
+      "classes_total": 1,
+      "tests": 13,
+      "tests_total": 13,
+      "duration_ms": 19695,
+      "cleanup_confirmed": true,
+      "covers": [
+        "shouldCancelIdempotentlyWithoutRefreshingExpiry explicitly asserts firstCancel.outcome() == CANCELLED",
+        "shouldRollbackAnonymousPendingWriteWhenRunStopsWhileWaitingOnRowLock observes a real PG16 pg_stat_activity Lock wait on the UPDATE itself and proves the anonymous updateActive uncommitted transaction is rolled back after a stop request (the post-UPDATE requireActiveRun() before commit is directly exercised)",
+        "late pending write after cancellation is rejected by old revision",
+        "normal pending write cannot reactivate a cancelled conversation",
+        "anonymous operations and collision diagnostics stay away from owned rows"
+      ]
+    },
+    "owned_conversation_store_contract": {
+      "command": "one-shot tmpfs PG16 container with POSTGRES_DB=zhkuagent_run_archive_e2e then mvn -B -pl knowledge -Ptest-tempdb -Dtest=OwnedJdbcConversationStoreContractTest test, followed by verified docker rm -f",
+      "database": "zhkuagent_run_archive_e2e",
+      "reason_for_distinct_database": "ArchiveTestDatabase.dataSource() validates the POSTGRES_DB path, so this suite cannot reuse run_tempdb_suite.py's default zhkuagent_rulecheck_e2e database",
+      "classes": 1,
+      "classes_total": 1,
+      "tests": 10,
+      "tests_total": 10,
+      "surefire_class_duration_ms": 4558,
+      "maven_total_runtime_seconds": 21.658,
+      "container_lifecycle": {
+        "created": "ARCHIVE_E2E_PG16_CONTAINER_CREATED cid_prefix=2c09d5bca114 port=35981",
+        "ready": "ARCHIVE_E2E_PG16_READY attempt=2 port=35981",
+        "removed": "CONTAINER_REMOVED_CONFIRMED cid_prefix=2c09d5bca114",
+        "cleanup": "ARCHIVE_E2E_PG16_CLEANUP_CONFIRMED"
+      },
+      "cleanup_confirmed": true,
+      "covers": [
+        "shouldBlockOwnedPendingWriteWhenRunStoppedWhileAllowingOwnedCancel observes a real PG16 lock wait on the ownedState SELECT ... FOR UPDATE, then the pre-UPDATE checkRun.run() from the cross-thread captureCheck() rejects the owned pending write after the stop request",
+        "the same stopped run still allows Mutation.CANCEL and returns Outcome.CANCELLED with revision=1",
+        "owned CAS, expiry, cleanup and identity revocation contracts"
+      ],
+      "coverage_split_note": "The second checkRun.run() after result.next() in ownedUpdate is defense-in-depth: in this owned test the stop is detected by the pre-UPDATE check after the SELECT ... FOR UPDATE wait, so the post-UPDATE branch is not directly triggered. The post-UPDATE uncommitted-transaction rollback is directly proven by the anonymous JdbcConversationStoreContractTest (13/13, 19695ms) which waits on the UPDATE row lock itself and observes pg_stat_activity."
+    }
+  },
+  "measurement_methodology": {
+    "http_suite_storage": "SseConversationLifecycleHttpTest uses RecordingConversationStore wrapping InMemoryConversationStore to isolate the transport/cancel/dirty-write boundary; JdbcConversationStore including ConversationRunGuard, anonymous updateActive rollback and Mutation.CANCEL -> Outcome.CANCELLED is verified separately on real PG16 by JdbcConversationStoreContractTest (13/13 on zhkuagent_rulecheck_e2e) and OwnedJdbcConversationStoreContractTest (10/10 on zhkuagent_run_archive_e2e).",
+    "scenario_1_delay": "The first-turn clarification path does not invoke ElectiveRetakeEvidenceFinder, so the test injects a 320ms delay on beforeSavePending to force heartbeats during an in-flight turn.",
+    "scenario_3_cancel": "The downstream finder cooperates with thread interruption and unblocks quickly upon /cancel, so the structured error frame is emitted within cancel_release_ms=6 and the late savePending is blocked.",
+    "scenario_4_timeout": "The downstream finder ignores interrupts for 1200ms while the application deadline is 250ms (servlet safety net timeoutMillis + 1000L = 1250ms); timeout_release_ms=1218 reflects both the 1200ms uninterruptible stub completion and post-deadline error frame emission.",
+    "scenario_5a_slow_consumer": "Uses the package-private EventSender hook to block uninterruptibly and a genuine 1-thread bounded ThreadPoolExecutor backed by a bounded ArrayBlockingQueue(1) with ThreadPoolExecutor.AbortPolicy(); sendTimeoutMillis=150 releases the bounded worker slot within slow_consumer_release_ms=162, activeStreamCount=0, and a follow-up \"slot-reused\" task completes on the same pool while the detached uninterruptible send virtual thread is still blocked. The scenario does not await that detached thread, so it reports worker_slot_released=true rather than leaked_threads=0.",
+    "scenario_6_burst": "Runs 8 sessions in staged waves (normal -> cancel -> disconnect -> timeout) over workerThreads=2 so Tomcat response headers commit (accepted) without filling both worker slots simultaneously before headers flush.",
+    "single_terminal_frame": "complete sets framesCompleted=true and cancels deadline/heartbeat inside sendLock; deadline, cancelSession, sendErrorEvent, sendWithTimeout and runStream all guard on framesCompleted, so a concurrent cancel/timeout after complete can only settle context state, never emit a second terminal error frame.",
+    "async_dispatch_gate": "zhkuLocalPreviewStreamingMvcConfigurer and SseConversationLifecycleHttpTest$App register SseConversationStreamer.asyncDispatchInterceptor(); the gate is released only after afterConcurrentHandlingStarted, which runs after ResponseBodyEmitter.initialize, so initial frames do not enter earlySendAttempts and cannot bypass the sendTimeout watchdog. completeWithoutDispatch() runs abortAction before publishing aborted=true, eliminating the FAILED/NONE vs CANCELLED/SEND_FAILURE terminal race. Runnable::run, caller-thread execution and interceptor-less tests skip the barrier.",
+    "watchdog_scoped_snapshot": "writeFrame/sendWithTimeout take Supplier<ConversationStreamEvent>, so error and heartbeat frames resolve processor.currentStateOrNull(...) inside the sendDeadline window; SseConversationStreamerLifecycleTest#blockedStoreLookupDuringErrorFrameRespectsSendTimeoutAndReleasesWorker blocks that lookup uninterruptibly and still proves the single bounded worker slot is released and reused.",
+    "rollback_failure_autocommit": "ConversationStoreContractTest#jdbcUpdateActiveDoesNotRestoreAutoCommitWhenRollbackFails uses mock JDBC to make the post-UPDATE run check throw and connection.rollback() fail; it asserts commit() and setAutoCommit(true) are never called, so a failed rollback cannot trigger an implicit commit of the uncommitted UPDATE.",
+    "owned_failure_code_preservation": "JdbcConversationStore.ownedUpdate re-runs checkRun.run() in its catch block only for non-CANCEL mutations whose code is STORE_UNAVAILABLE; WRITE_UNCONFIRMED and other exact failure codes pass through unchanged.",
+    "container_close_race": "SseConversationStreamer.finishEmitter and markTransportBrokenAndStop catch IllegalStateException because Tomcat's AsyncListener race on abrupt client disconnect may already have recycled AsyncContext.",
+    "baseline_layering": "Structural before/after capability comparison at 7700b7f6 is kept separate from live P2 lifecycle probes; the former has no heartbeat/per-send timeout/run guard/cancel linkage/async dispatch gate/framesCompleted invariant/lazy snapshot/rollback-failure guard and returns generic UPDATED on anonymous cancel, while the latter injects faults on the P2 implementation."
+  },
+  "pending_online_eval": {
+    "status": "PENDING_ONLINE_EVAL",
+    "unverified_boundaries": [
+      "live public LLM via DASHSCOPE_API_KEY",
+      "real WAN browser client cancellation and packet loss",
+      "real multi-instance PG16 deployment",
+      "JdbcConversationStore plus the full live SseConversationStreamer combined in one HTTP test",
+      "long-running chaos/soak test and remote GitHub Actions runner execution"
+    ],
+    "reason": "All P2 HTTP/lifecycle probes use embedded Tomcat on loopback, InMemoryConversationStore wrappers or isolated one-shot PG16 contract containers; no public provider API and no real WAN/browser client were used. Online latency, cancellation behavior and multi-instance durability must not be inferred from this package."
+  }
+}

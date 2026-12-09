@@ -75,7 +75,7 @@ class RuleAgentReviewPayloadBudgetTest {
             out.put("capabilitiesIncluded",inputNode.path("capabilities").size());
             var bd=out.putObject("breakdownBytes");
             breakdown.forEach(bd::put);
-            java.nio.file.Files.write(java.nio.file.Path.of(System.getProperty("zhku.rulecheck.evidenceDir"),"review-payload-budget.json"),
+            java.nio.file.Files.write(com.zhku.knowledge.testing.TestEvidenceDirs.resolveOfflineDiagnosticDir().resolve("review-payload-budget.json"),
                 new ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsBytes(out),
                 java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
             // 记录可见断言：测量结果必须在预算内，且事实与能力目录非空，否则测量无意义。

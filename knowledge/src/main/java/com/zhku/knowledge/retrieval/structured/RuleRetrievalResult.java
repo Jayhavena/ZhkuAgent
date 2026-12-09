@@ -14,12 +14,29 @@ public record RuleRetrievalResult(
         boolean lexicalAvailable,
         boolean rerankApplied,
         boolean rerankDegraded,
-        String rerankFallbackReason
+        String rerankFallbackReason,
+        String vectorFallbackReason,
+        String lexicalFallbackReason
 ) {
 
     public RuleRetrievalResult {
         passages = List.copyOf(Objects.requireNonNull(passages, "passages 不能为空"));
         versionConflicts = List.copyOf(Objects.requireNonNull(versionConflicts, "versionConflicts 不能为空"));
+    }
+
+    public RuleRetrievalResult(List<RulePassage> passages, List<VersionConflict> versionConflicts,
+                               boolean vectorAvailable, boolean lexicalAvailable, boolean rerankApplied,
+                               boolean rerankDegraded, String rerankFallbackReason) {
+        this(passages, versionConflicts, vectorAvailable, lexicalAvailable, rerankApplied,
+                rerankDegraded, rerankFallbackReason, null, null);
+    }
+
+    public RuleRetrievalResult(List<RulePassage> passages, List<VersionConflict> versionConflicts,
+                               boolean vectorAvailable, boolean lexicalAvailable, boolean rerankApplied,
+                               boolean rerankDegraded, String rerankFallbackReason,
+                               String vectorFallbackReason) {
+        this(passages, versionConflicts, vectorAvailable, lexicalAvailable, rerankApplied,
+                rerankDegraded, rerankFallbackReason, vectorFallbackReason, null);
     }
 
     public boolean hasVersionConflict() {

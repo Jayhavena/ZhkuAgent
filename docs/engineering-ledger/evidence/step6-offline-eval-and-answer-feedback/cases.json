@@ -1,0 +1,194 @@
+{
+  "cases": [
+    {
+      "id": "duplicate_relevant_chunk",
+      "layer": "METRIC_DENOMINATOR",
+      "expected": {
+        "retention_at_3": 0.5,
+        "context_precision": 0.75
+      },
+      "actual": {
+        "retention_at_3": 0.5,
+        "context_precision": 0.75
+      }
+    },
+    {
+      "id": "verified_refusal_no_citation",
+      "layer": "METRIC_APPLICABILITY",
+      "expected": {
+        "citationMetricApplicable": false
+      },
+      "actual": {
+        "citationMetricApplicable": false
+      }
+    },
+    {
+      "id": "same_trace_changed_rating",
+      "layer": "FEEDBACK_FIRST_WRITE_WINS",
+      "actual": {
+        "firstStatus": 201,
+        "duplicateStatus": 200,
+        "originalRating": "HELPFUL"
+      }
+    },
+    {
+      "id": "other_session_active_run_and_free_text",
+      "layer": "FEEDBACK_REQUEST_GUARD",
+      "actual": {
+        "otherOwnerStatus": 404,
+        "activeStatus": 409,
+        "freeTextStatus": 400
+      }
+    },
+    {
+      "id": "normalized_question_overlap",
+      "layer": "SPLIT_ISOLATION",
+      "actual": {
+        "exitCode": 1,
+        "code": "QUESTION_SPLIT_OVERLAP"
+      }
+    },
+    {
+      "id": "table_numeric_below_floor",
+      "layer": "SLICE_REGRESSION",
+      "actual": {
+        "exitCode": 1,
+        "code": "METRIC_REGRESSION",
+        "minimum": 0.8,
+        "value": 0.79
+      }
+    },
+    {
+      "id": "offline_report_claims_live_provider",
+      "layer": "PROVENANCE",
+      "actual": {
+        "onlineApiCalls": 0,
+        "exitCode": 1,
+        "code": "INVALID_VERIFICATION_LEVEL"
+      }
+    },
+    {
+      "id": "single_class_agreement",
+      "layer": "KAPPA_DEGENERATE_MARGINALS",
+      "actual": {
+        "n": 1,
+        "p_o": 1.0,
+        "p_e": 1.0,
+        "kappa": null,
+        "exitCodeWithFloor": 1
+      }
+    },
+    {
+      "id": "holdout_context_precision_below_floor",
+      "layer": "SPLIT_ISOLATION",
+      "actual": {
+        "developmentScore": 1.0,
+        "exitCode": 1,
+        "code": "METRIC_REGRESSION",
+        "slice": "holdout.clause_exact",
+        "metric": "context_precision",
+        "actual": 0.75,
+        "minimum": 0.85
+      }
+    },
+    {
+      "id": "holdout_citation_gold_differs_from_retrieval",
+      "layer": "CITATION_GOLD",
+      "actual": {
+        "recallAt5": 1.0,
+        "citationPrecision": 0.5,
+        "citationRecall": 0.5,
+        "gatePassed": false
+      }
+    },
+    {
+      "id": "negative_fee_claim_positive_citation",
+      "layer": "NUMERIC_SIGN",
+      "actual": {
+        "fixture": "holdout-table-fee",
+        "claim": "-20元",
+        "expected": "20元",
+        "gatePassed": false
+      }
+    },
+    {
+      "id": "synthetic_blind_csv_round_trip",
+      "layer": "SYNTHETIC_CALIBRATION",
+      "actual": {
+        "n": 2,
+        "p_o": 1.0,
+        "p_e": 0.5,
+        "kappa": 1.0,
+        "verification_level": "SYNTHETIC_CALIBRATION + PENDING_ONLINE_EVAL"
+      }
+    },
+    {
+      "id": "asymmetric_synthetic_calibration",
+      "layer": "KAPPA_FORMULA",
+      "actual": {
+        "confusionMatrix": [
+          [
+            8,
+            1,
+            1
+          ],
+          [
+            2,
+            6,
+            1
+          ],
+          [
+            0,
+            1,
+            3
+          ]
+        ],
+        "n": 23,
+        "kappa": 0.5905044510385756
+      }
+    },
+    {
+      "id": "verified_flag_on_synthetic_labels",
+      "layer": "PROVENANCE",
+      "actual": {
+        "exitCode": 1,
+        "code": "HUMAN_SOURCE_MISMATCH"
+      }
+    },
+    {
+      "id": "mock_judge_with_human_source",
+      "layer": "PROVENANCE",
+      "actual": {
+        "verification_level": "HUMAN_VERIFIED_CALIBRATION + PENDING_ONLINE_EVAL"
+      }
+    },
+    {
+      "id": "terminated_clarification_feedback",
+      "layer": "FEEDBACK_REQUEST_GUARD",
+      "actual": {
+        "runTerminated": true,
+        "taskStatus": "WAITING_USER",
+        "httpStatus": 409
+      }
+    },
+    {
+      "id": "shared_trace_distinct_answers",
+      "layer": "EXPORT_IDENTITY",
+      "actual": {
+        "distinctAnswers": 3,
+        "exported": 3,
+        "deduplicated": 0
+      }
+    },
+    {
+      "id": "concurrent_first_feedback",
+      "layer": "POSTGRES_IDEMPOTENCY",
+      "actual": {
+        "writers": 2,
+        "insertedRows": 1,
+        "duplicateReceipts": 1,
+        "receiptsMatchStoredEvent": true
+      }
+    }
+  ]
+}

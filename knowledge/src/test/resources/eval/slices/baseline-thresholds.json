@@ -1,0 +1,86 @@
+{
+  "requiredSlices": [
+    "dev.table_numeric",
+    "dev.must_refuse",
+    "dev.clause_exact",
+    "dev.multi_condition",
+    "holdout.table_numeric",
+    "holdout.must_refuse",
+    "holdout.clause_exact",
+    "holdout.multi_condition"
+  ],
+  "slices": {
+    "dev.table_numeric": {
+      "minSamples": 2,
+      "minMetrics": {
+        "recall_at_5": 0.9,
+        "rerank_top5_retention": 0.9,
+        "context_precision": 0.85,
+        "citation_precision": 0.9,
+        "citation_recall": 0.9
+      }
+    },
+    "dev.must_refuse": {
+      "minSamples": 2,
+      "minMetrics": {
+        "refusal_accuracy": 1.0
+      }
+    },
+    "dev.clause_exact": {
+      "minSamples": 2,
+      "minMetrics": {
+        "recall_at_5": 0.85,
+        "rerank_top5_retention": 0.85,
+        "context_precision": 0.85,
+        "citation_precision": 0.9,
+        "citation_recall": 0.9
+      }
+    },
+    "dev.multi_condition": {
+      "minSamples": 2,
+      "minMetrics": {
+        "recall_at_5": 0.85,
+        "rerank_top5_retention": 0.85,
+        "context_precision": 0.85,
+        "citation_precision": 0.9,
+        "citation_recall": 0.9
+      }
+    },
+    "holdout.table_numeric": {
+      "minSamples": 2,
+      "minMetrics": {
+        "recall_at_5": 0.9,
+        "rerank_top5_retention": 0.9,
+        "context_precision": 0.85,
+        "citation_precision": 0.9,
+        "citation_recall": 0.9
+      }
+    },
+    "holdout.must_refuse": {
+      "minSamples": 2,
+      "minMetrics": {
+        "refusal_accuracy": 1.0
+      }
+    },
+    "holdout.clause_exact": {
+      "minSamples": 2,
+      "minMetrics": {
+        "recall_at_5": 0.85,
+        "rerank_top5_retention": 0.85,
+        "context_precision": 0.85,
+        "citation_precision": 0.9,
+        "citation_recall": 0.9
+      }
+    },
+    "holdout.multi_condition": {
+      "minSamples": 2,
+      "minMetrics": {
+        "recall_at_5": 0.85,
+        "rerank_top5_retention": 0.85,
+        "context_precision": 0.85,
+        "citation_precision": 0.9,
+        "citation_recall": 0.9
+      }
+    }
+  }
+}

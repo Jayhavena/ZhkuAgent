@@ -1,6 +1,9 @@
 package com.zhku.knowledge.eval;
 
 import com.zhku.knowledge.retrieval.RetrievedChunk;
+import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier;
+
+import static com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.DecisionKind.ABSTAIN;
 
 import java.util.HashSet;
 import java.util.List;
@@ -59,5 +62,78 @@ public final class RetrievalMetrics {
                 .filter(chunk -> relevant.contains(chunk.chunkId()))
                 .count();
         return (double) relevantCitations / retrieved.size();
+    }
+
+    public static double rerankTopKRetention(
+            List<UUID> coarseRanked, List<UUID> reranked, Set<UUID> relevant, int k) {
+        Objects.requireNonNull(coarseRanked);
+        Objects.requireNonNull(reranked);
+        Objects.requireNonNull(relevant);
+        if (k <= 0 || relevant.isEmpty()) {
+            return 0.0;
+        }
+        // 分母只包含粗排已命中的片段，用于区分召回遗漏与重排淘汰。
+        Set<UUID> coarseHits = new HashSet<>(coarseRanked);
+        coarseHits.retainAll(relevant);
+        if (coarseHits.isEmpty()) {
+            return 0.0;
+        }
+        Set<UUID> rerankedTopK = new HashSet<>(reranked.subList(0, Math.min(k, reranked.size())));
+        return (double) coarseHits.stream().filter(rerankedTopK::contains).count() / coarseHits.size();
+    }
+
+    public static double rerankTop5Retention(List<UUID> coarseRanked, List<UUID> reranked, Set<UUID> relevant) {
+        return rerankTopKRetention(coarseRanked, reranked, relevant, 5);
+    }
+
+    public static double contextPrecision(List<UUID> ranked, Set<UUID> relevant, int k) {
+        Objects.requireNonNull(ranked);
+        Objects.requireNonNull(relevant);
+        if (k <= 0 || relevant.isEmpty() || ranked.isEmpty()) {
+            return 0.0;
+        }
+        Set<UUID> seenRelevantHits = new HashSet<>();
+        double precisionSum = 0.0;
+        int rank = 0;
+        // 重复片段占用排名位置；只在首次命中时累计，避免重复证据抬高分数。
+        for (UUID id : ranked.subList(0, Math.min(k, ranked.size()))) {
+            rank++;
+            if (relevant.contains(id) && seenRelevantHits.add(id)) {
+                precisionSum += (double) seenRelevantHits.size() / rank;
+            }
+        }
+        return seenRelevantHits.isEmpty() ? 0.0 : precisionSum / seenRelevantHits.size();
+    }
+
+    public static double contextPrecision(List<UUID> ranked, Set<UUID> relevant) {
+        return contextPrecision(ranked, relevant, Integer.MAX_VALUE);
+    }
+
+    public record AnswerCitationMetrics(
+            double precision, double recall, double f1, int citedChunkCount, int relevantCitedChunkCount,
+            int relevantTotalCount, boolean verifiedPassed, boolean abstained, boolean citationMetricApplicable) { }
+
+    public static AnswerCitationMetrics answerCitationMetrics(
+            DeterministicCitationVerifier.VerificationResult verificationResult, Set<UUID> relevantChunkIds) {
+        Objects.requireNonNull(verificationResult);
+        Objects.requireNonNull(relevantChunkIds);
+        Set<UUID> citedIds = new HashSet<>();
+        for (var claim : verificationResult.verifiedClaims()) {
+            for (var citation : claim.citations()) {
+                citedIds.add(citation.passage().chunkId());
+            }
+        }
+        var parsed = verificationResult.parsedOutput();
+        boolean abstained = parsed != null && parsed.decision() == ABSTAIN;
+        int citedCount = citedIds.size();
+        int relevantTotal = relevantChunkIds.size();
+        int relevantCited = (int) citedIds.stream().filter(relevantChunkIds::contains).count();
+        // 正确拒答且无需引文时标记不适用，切片均值可以排除这类 0/0 样本。
+        boolean applicable = !(relevantTotal == 0 && citedCount == 0 && abstained && verificationResult.passed());
+        double precision = citedCount == 0 ? 0.0 : (double) relevantCited / citedCount;
+        double recall = relevantTotal == 0 ? 0.0 : (double) relevantCited / relevantTotal;
+        double f1 = precision + recall == 0.0 ? 0.0 : 2.0 * precision * recall / (precision + recall);
+        return new AnswerCitationMetrics(precision, recall, f1, citedCount, relevantCited, relevantTotal,
+                verificationResult.passed(), abstained, applicable);
     }
 }

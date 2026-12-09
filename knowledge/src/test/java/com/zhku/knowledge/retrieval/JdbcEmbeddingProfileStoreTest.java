@@ -1,8 +1,11 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>第三件事由数据库兜底：`uq_embedding_profile_single_active` 部分唯一索引让"两个 ACTIVE"
  * 在结构上不可能出现，应用层的顺序错误会在这里被响亮拒绝，而不是静默产生双活。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class JdbcEmbeddingProfileStoreTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

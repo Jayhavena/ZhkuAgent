@@ -1,0 +1,38 @@
+[
+  {
+    "case_id": "step3-pg16-serial-vs-parallel-equivalence-and-conflict",
+    "test": "serialAndParallelRetrievalAreBitForBitIdenticalAndDenseSleepOverlapsLexicalConnection",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/PgHybridParallelRetrievalAndTtftTempDbTest.java",
+    "verification_level": "REAL_PG16 + SYNTHETIC_VECTOR",
+    "expected": "Full academic queries ('公共选修课考核不合格重修有什么规定', '第24条规定了什么', '公共选修课能不能安排补考') return non-empty exact expected top clause in both serial and parallel modes with bit-for-bit identical chunkIds, clauseNos, rrfScores, ranks, non-empty cohort versionConflicts, >=1s queryTimeout on parent backtrack, and concurrent lexical JDBC connection opened before 120ms dense embedding sleep ends.",
+    "observed": "Passed on isolated PG16; parallel total retrieval time covered dense sleep instead of stacking lexical SQL, and serial vs parallel produced identical passages and cohort conflicts.",
+    "tags": ["REAL_PG16", "PARALLEL_RETRIEVAL", "CONNECTION_ISOLATION", "EQUIVALENCE"]
+  },
+  {
+    "case_id": "step3-pg16-branch-timeout-and-run-timeout-separation",
+    "test": "slowDenseBranchBeyondBranchTimeoutDegradesToLexicalWithoutThrowing / lexicalSql57014AndSlowLexicalBranchPreserveTimeoutFallbackAndDenseResults / outerDeadlineShorterThanRetrievalPropagatesRunTimeoutInsteadOfPartialDegradation",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/PgHybridParallelRetrievalAndTtftTempDbTest.java",
+    "verification_level": "REAL_PG16 + SYNTHETIC_VECTOR",
+    "expected": "Dense timeout returns lexical passages with vectorFallbackReason=TIMEOUT; PG 57014 or slow lexical SQL returns dense passages with lexicalFallbackReason=TIMEOUT; shorter outer RuleAgentRunDeadline throws CancellationException (RUN_TIMEOUT) under 1s instead of swallowing.",
+    "observed": "All 3 boundary behaviors verified on PG16.",
+    "tags": ["REAL_PG16", "TIMEOUT_DEGRADATION", "LEXICAL_TIMEOUT", "REVIEW_ACCEPTED_FIX"]
+  },
+  {
+    "case_id": "step3-unit-execution-context-cas-and-wave-stop",
+    "test": "supplementarySubqueriesRunConcurrentlyAndMergeInSubqueryIndexOrderRegardlessOfCompletionOrder / postFailureWaveOutcomeIsAuditedButExcludedFromBusinessMergeAndConflictDetection / closedOrCancelledDeadlineRejectsCapturedExecutionContextInChildThread",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentConcurrentContextAndSubqueryTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "16 virtual threads respect AtomicInteger CAS cap=2; reversed subquery completion delays preserve [primary, scholarship, major] index order; failed subquery #0 keeps subquery #1 audit token record ('supplementary_embedding_2') while excluding subquery #1's passage and version conflict from RESOLVED output; closed/CANCELLED context rejects child callable before body runs.",
+    "observed": "9/9 tests in RuleAgentConcurrentContextAndSubqueryTest passed.",
+    "tags": ["VIRTUAL_THREAD_CONTEXT", "CAS_BUDGET", "STOP_ON_FAILURE", "REVIEW_ACCEPTED_FIX"]
+  },
+  {
+    "case_id": "step3-sse-and-mainchain-ttft-persistence",
+    "test": "localPreviewDatabaseWiringPersistsAuditAndBoundedQueueDrainsAllBurstsOnClose / mainChainTtftIsPersistedAndQueryableByTraceIdAndSurfacedThroughInspection",
+    "file": "knowledge/src/test/java/com/zhku/knowledge/web/streaming/SseTtftAndAuditPersistenceTest.java",
+    "verification_level": "MOCK_OR_H2 + REAL_PG16",
+    "expected": "V31 task_audit_events.ttft_ms and sse_stream_audit_events persist positive TTFT on answer/response, keep NULL on pre-answer cancel/fail, reject negative TTFT via CHECK in PG16, honor LocalPreviewDatabase wiring without global DataSource bean, sanitize invalid X-Trace-Id headers, drain 4-blocked + 5th queued SSE audit on close() with droppedAuditCount=0, and render ttftMs in RuleAgentTraceInspection.",
+    "observed": "H2 controller + LocalPreviewDatabase + drain tests and PG16 V31 schema + CHECK + round-trip tests all passed.",
+    "tags": ["V31", "REAL_PG16", "MOCK_OR_H2", "TTFT_OBSERVABILITY", "SSE_AUDIT_QUEUE"]
+  }
+]

@@ -15,6 +15,7 @@ public interface RuleChatClient {
         CONNECTION_FAILURE,
         UPSTREAM_ERROR,
         INVALID_RESPONSE,
+        BUDGET_EXHAUSTED,
         INTERRUPTED
     }
 
@@ -88,4 +89,9 @@ public interface RuleChatClient {
     ChatResponse complete(ChatRequest request);
 
     String model();
+
+    /** 对话客户端声明的最大输出 token 上限；0 表示未声明（如离线桩）。 */
+    default int maxOutputTokens() {
+        return 0;
+    }
 }

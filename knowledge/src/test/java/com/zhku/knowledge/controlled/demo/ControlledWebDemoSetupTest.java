@@ -1,5 +1,7 @@
 package com.zhku.knowledge.controlled.demo;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -12,6 +14,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import static org.assertj.core.api.Assertions.*;
 
 /** 专用临时真库验证准备事务；不运行供应商或服务器。 */
+@Tag(TestLayers.TEMPDB)
 class ControlledWebDemoSetupTest {
     private static DataSource source;
     private JdbcTemplate jdbc;

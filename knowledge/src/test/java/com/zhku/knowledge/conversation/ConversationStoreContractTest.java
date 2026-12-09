@@ -1,14 +1,29 @@
 package com.zhku.knowledge.conversation;
 
+import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.agent.agent.runtime.AgentStopReason;
 import org.junit.jupiter.api.Test;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * 会话存储的可执行契约。
@@ -291,6 +306,45 @@ class ConversationStoreContractTest {
                         ConversationState::revision
                 )
                 .containsExactly(null, null, 1L);
+    }
+
+    @Test
+    void jdbcUpdateActiveDoesNotRestoreAutoCommitWhenRollbackFails() throws Exception {
+        UUID id = sessionId("rollback-failure");
+        DataSource dataSource = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        ResultSet resultSet = mock(ResultSet.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(true, false);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(resultSet);
+        when(resultSet.next()).thenReturn(true);
+        when(resultSet.getObject("session_id", UUID.class)).thenReturn(id);
+        when(resultSet.getString("status")).thenReturn(ConversationStatus.ACTIVE.name());
+        when(resultSet.getString("pending_intent")).thenReturn(PendingIntent.ELECTIVE_RETAKE_AFTER_FAILURE.name());
+        when(resultSet.getString("pending_field")).thenReturn(PendingField.COURSE_TYPE.name());
+        when(resultSet.getTimestamp("expires_at")).thenReturn(java.sql.Timestamp.from(expiresAfter(START)));
+        when(resultSet.getLong("revision")).thenReturn(1L);
+
+        AgentRunContext context = AgentRunContext.create("选修课重修");
+        assertThat(context.start()).isTrue();
+        when(resultSet.getLong("revision")).thenAnswer(call -> {
+            context.requestStop(AgentStopReason.SSE_TIMEOUT);
+            return 1L;
+        });
+        doThrow(new SQLException("rollback broken")).when(connection).rollback();
+
+        JdbcConversationStore jdbcStore = new JdbcConversationStore(dataSource);
+        try (var ignored = ConversationRunGuard.bind(context)) {
+            assertThatThrownBy(() -> jdbcStore.savePending(
+                    id, 0, PendingIntent.ELECTIVE_RETAKE_AFTER_FAILURE, PendingField.COURSE_TYPE,
+                    expiresAfter(START), clockAt(START)))
+                    .isInstanceOf(CancellationException.class);
+        }
+        verify(connection, never()).commit();
+        // 回滚失败后事务可能仍未结束，绝不允许再调 setAutoCommit(true) 触发驱动隐式提交。
+        verify(connection, never()).setAutoCommit(true);
     }
 
     private static ConversationStore newStore() {

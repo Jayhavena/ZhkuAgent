@@ -1,8 +1,11 @@
 package com.zhku.knowledge.web;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.campusagent.*;
 import com.zhku.knowledge.campusagent.archive.*;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -20,6 +23,7 @@ import static com.zhku.knowledge.campusagent.archive.CampusRunArchive.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@Tag(TestLayers.TEMPDB)
 class CampusRunArchiveConfigurationIntegrationTest {
     private static final List<String> EVENTS = new CopyOnWriteArrayList<>();
     private static final AtomicInteger MODELS = new AtomicInteger();

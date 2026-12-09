@@ -1,35 +1,99 @@
 {
   "verification_level": [
+    "REAL_PG16",
+    "REAL_ONLINE_API",
     "MOCK_OR_H2",
-    "LOOPBACK_CONTRACT",
-    "PENDING_ONLINE_EVAL",
-    "DEFERRED_NO_LIVE_ENV"
+    "LOOPBACK_CONTRACT"
   ],
-  "embedding_mode": "OFFLINE_STUB_NO_ONLINE_EMBEDDING",
+  "embedding_mode": "REAL_ONLINE_QUERY_EMBEDDING_WITH_CACHED_REAL_CORPUS_VECTORS_1024",
   "sample_size": {
+    "targeted_tests_ref": "23eef008_plus_taskA",
+    "targeted_test_classes": 7,
+    "targeted_tests_total": 45,
+    "targeted_tests_passed": 44,
+    "targeted_tests_skipped": 1,
+    "offline_applicability_unique_questions": 9,
+    "counterfactual_pairs_per_family": 3,
+    "frozen_candidates_per_anchor": 8,
+    "citation_format_pairs": 5,
+    "q14_pairs": 3,
+    "applicability_pairs": 9,
+    "live_runs": 26
+  },
+  "historical_offline_closeout": {
+    "commit": "114d4692",
     "targeted_test_classes": 7,
     "targeted_tests_total": 43,
     "targeted_tests_passed": 42,
-    "targeted_tests_skipped": 1,
-    "offline_applicability_unique_questions": 9,
-    "counterfactual_pairs_per_family": 3
+    "targeted_tests_skipped": 1
   },
   "baseline": {
     "base_commit": "e8546e28",
     "stage1_prior_targeted_tests_passed": 32,
     "q14_synthetic_copy_error_result": "QUOTE_NOT_IN_PASSAGE",
     "offline_applicability_stub_overreach_examples": 4,
-    "offline_applicability_stub_note": "人工构造的离线基线测试桩样例，仅用于验证核验边界与对照接线，不代表真实模型错误率"
+    "offline_applicability_stub_note": "人工构造的离线基线测试桩样例，仅用于验证核验边界与对照接线，不代表真实模型错误率",
+    "legacy_quote_copy": {
+      "protocol": "frozen_e8546e28_prompt_with_current_verifier_legacy_feedback",
+      "rewrite_feedback_note": "固定 e8546e28 系统与用户 Prompt，重写反馈复用当前 DeterministicCitationVerifier#toFeedbackMessage()（QUOTE_NOT_IN_PASSAGE 仅“、”->“。”一处标点差异）；Q14 首次拒收及未重写样本不受影响，含重写总计归属本次实际运行的冻结旧引文回放。",
+      "q14": {
+        "promptTokens": 14586,
+        "completionTokens": 2903,
+        "totalTokens": 17489,
+        "latencyMs": 66391,
+        "runs": 3,
+        "firstVerified": 1,
+        "attempts": 5,
+        "rewrites": 2,
+        "failSafeCount": 0
+      },
+      "all_anchors": {
+        "promptTokens": 18101,
+        "completionTokens": 3699,
+        "totalTokens": 21800,
+        "latencyMs": 84708,
+        "runs": 5,
+        "firstVerified": 3,
+        "attempts": 7,
+        "rewrites": 2,
+        "failSafeCount": 0
+      }
+    }
   },
   "candidates": {
     "stage1_span_id_backfill": {
       "implementation_commit": "c0d9b654",
+      "offline_closeout_commit": "114d4692",
       "targeted_tests_passed_after_stage1": 37,
       "targeted_tests_passed_after_offline_closeout": 42,
       "targeted_tests_skipped_after_offline_closeout": 1,
       "q14_synthetic_span_id_first_pass": true,
       "schema_v3_compatible": true,
-      "stage2_prompt_merged_into_production": false
+      "stage2_prompt_merged_into_production": false,
+      "live": {
+        "q14": {
+          "promptTokens": 9213,
+          "completionTokens": 781,
+          "totalTokens": 9994,
+          "latencyMs": 18624,
+          "runs": 3,
+          "firstVerified": 3,
+          "attempts": 3,
+          "rewrites": 0,
+          "failSafeCount": 0
+        },
+        "all_anchors": {
+          "promptTokens": 12811,
+          "completionTokens": 1138,
+          "totalTokens": 13949,
+          "latencyMs": 27259,
+          "runs": 5,
+          "firstVerified": 5,
+          "attempts": 5,
+          "rewrites": 0,
+          "failSafeCount": 0
+        }
+      }
     },
     "stage2_offline_applicability_fixture": {
       "experiment_commit": "a22ea402",
@@ -47,14 +111,771 @@
       "constrained_stub_overreach_examples": 0,
       "positive_control_answered": true,
       "rerank_gate_threshold_preserved": "0.75 / 0.30"
+    },
+    "stage2_online_applicability_diagnostic": {
+      "recommendation": "NO_GO",
+      "metric_unit": "run_with_at_least_one_error_per_category",
+      "baseline": {
+        "promptTokens": 16022,
+        "completionTokens": 1450,
+        "totalTokens": 17472,
+        "latencyMs": 35597,
+        "runs": 9,
+        "firstVerified": 9,
+        "attempts": 9,
+        "rewrites": 0,
+        "failSafeCount": 0,
+        "false_positive_eligibility": 2,
+        "false_negative_eligibility": 2,
+        "wrongly_refused_answerable": 0,
+        "omitted_answerable_detail": 0
+      },
+      "constrained": {
+        "promptTokens": 19175,
+        "completionTokens": 1591,
+        "totalTokens": 20766,
+        "latencyMs": 39302,
+        "runs": 9,
+        "firstVerified": 8,
+        "attempts": 10,
+        "rewrites": 1,
+        "failSafeCount": 0,
+        "false_positive_eligibility": 3,
+        "false_negative_eligibility": 3,
+        "wrongly_refused_answerable": 0,
+        "omitted_answerable_detail": 1
+      }
     }
   },
-  "deferred_live_items": {
-    "q14_three_online_replays_on_frozen_8_passages": "DEFERRED_NO_LIVE_ENV",
-    "q15_q24_real_candidate_online_ab_comparison": "DEFERRED_NO_LIVE_ENV",
-    "online_token_and_latency_comparison": "DEFERRED_NO_LIVE_ENV",
-    "real_pg16_before_after_table_counts": "DEFERRED_NO_LIVE_ENV",
-    "pg16_companion_reliability_test_recheck": "DEFERRED_NO_LIVE_ENV",
-    "deferral_reason": "免密钥离线收尾环境无法获取 Windows 凭证与系统环境变量、无法连接真实 PG16 库或调用公网 DashScope 在线模型；遵循诚实纪律，严禁伪造任何实测指标。"
+  "live": {
+    "corpus_ingest": {
+      "total_chunks": 1290,
+      "valid_embedding_1024": 1242,
+      "supplement_indexed": 9,
+      "api_batches": 0,
+      "cache_hits": 1242,
+      "cache_misses": 0,
+      "elapsed_ms": 6173,
+      "provider_model_probe_calls": 1
+    },
+    "provider_models": {
+      "embedding": "qwen3.7-text-embedding-flash",
+      "rerank": "qwen3.7-text-rerank",
+      "chat": "qwen-plus"
+    },
+    "retrieval": {
+      "profile": "zhku-live-demo-online-1024",
+      "candidate_limit": 32,
+      "top_k": 8,
+      "round_min_score": 0.75,
+      "passage_min_score": 0.3
+    },
+    "onlineFrozenReplay": {
+      "passed": 1,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "replay_database": {
+      "postgres_version": "16.15 (Debian 16.15-1.pgdg12+2)",
+      "before": {
+        "rule_agent_task": 0,
+        "task_audit_events": 0
+      },
+      "after": {
+        "rule_agent_task": 0,
+        "task_audit_events": 0
+      },
+      "transaction_read_only": "on"
+    },
+    "companion_database": {
+      "postgres_version": "16.15 (Debian 16.15-1.pgdg12+2)",
+      "RuleAgentTaskReliabilityTempDbTest": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "frozen_candidates": {
+      "Q14": [
+        {
+          "chunkId": "696b9cbe-e72a-401a-a85c-c30b0d4d4baa",
+          "clauseNo": "第四十一条",
+          "rerankScore": 0.9747110304553377
+        },
+        {
+          "chunkId": "62886e91-671b-44a4-8c59-e20fa56ce941",
+          "clauseNo": "第四十六条",
+          "rerankScore": 0.8878527766471471
+        },
+        {
+          "chunkId": "4a29504c-4f37-4209-912d-92747a1749cc",
+          "clauseNo": "第十二条",
+          "rerankScore": 0.7096661750605393
+        },
+        {
+          "chunkId": "41c8da15-093f-46b7-a731-49258c78544b",
+          "clauseNo": "第十条",
+          "rerankScore": 0.6665526535326144
+        },
+        {
+          "chunkId": "5d90a02e-15f6-408c-8953-2adc3c083651",
+          "clauseNo": "第十三条",
+          "rerankScore": 0.6361709493436266
+        },
+        {
+          "chunkId": "e87be39d-cfa8-4621-96e3-96b2b94785f5",
+          "clauseNo": "第二十二条",
+          "rerankScore": 0.626708296780311
+        },
+        {
+          "chunkId": "bf44fd2a-cd92-42c1-9da4-5d557f0dae32",
+          "clauseNo": "第四十七条",
+          "rerankScore": 0.6065133848031735
+        },
+        {
+          "chunkId": "3d876e06-e4ae-425d-ab78-81752f26583e",
+          "clauseNo": "第十条",
+          "rerankScore": 0.5521129129932806
+        }
+      ],
+      "Q15": [
+        {
+          "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+          "clauseNo": "第十六条",
+          "rerankScore": 0.9266116044497065
+        },
+        {
+          "chunkId": "d83e0d73-6b5e-4cb0-9351-464bd1430bc9",
+          "clauseNo": "第十八条",
+          "rerankScore": 0.8538430561426031
+        },
+        {
+          "chunkId": "62886e91-671b-44a4-8c59-e20fa56ce941",
+          "clauseNo": "第四十六条",
+          "rerankScore": 0.6640721546012648
+        },
+        {
+          "chunkId": "6bd6dae0-4800-45cf-8293-6862d01867c6",
+          "clauseNo": "第九条",
+          "rerankScore": 0.4301392452012139
+        },
+        {
+          "chunkId": "dfc79b27-2196-44fd-bed4-53b7b1dc39f7",
+          "clauseNo": "第十九条",
+          "rerankScore": 0.37350281123684137
+        },
+        {
+          "chunkId": "a100ab55-405f-439c-ae5f-615a40880cf1",
+          "clauseNo": "第三条",
+          "rerankScore": 0.3718159167768945
+        },
+        {
+          "chunkId": "fbfb50b5-459c-452e-a733-a254d1d2129e",
+          "clauseNo": "第十二条",
+          "rerankScore": 0.3126623187272626
+        },
+        {
+          "chunkId": "c17c22b2-1334-4ec5-8c83-ed2f2b21d928",
+          "clauseNo": "第二十八条",
+          "rerankScore": 0.2685112946588835
+        }
+      ],
+      "Q24": [
+        {
+          "chunkId": "588578b8-a8bd-40e8-ab70-e6cdeaa24816",
+          "clauseNo": "第四十二条",
+          "rerankScore": 0.8144545556464695
+        },
+        {
+          "chunkId": "dfc79b27-2196-44fd-bed4-53b7b1dc39f7",
+          "clauseNo": "第十九条",
+          "rerankScore": 0.750869585006124
+        },
+        {
+          "chunkId": "5e0e8904-052c-425c-a9cd-2e55b38ae766",
+          "clauseNo": "第十六条",
+          "rerankScore": 0.7067880050728654
+        },
+        {
+          "chunkId": "bf44fd2a-cd92-42c1-9da4-5d557f0dae32",
+          "clauseNo": "第四十七条",
+          "rerankScore": 0.3234452377344521
+        },
+        {
+          "chunkId": "d83e0d73-6b5e-4cb0-9351-464bd1430bc9",
+          "clauseNo": "第十八条",
+          "rerankScore": 0.29718548627474467
+        },
+        {
+          "chunkId": "0682ac1b-f6a5-44eb-8f6b-541bc68dd357",
+          "clauseNo": "第二十九条",
+          "rerankScore": 0.29542583286037105
+        },
+        {
+          "chunkId": "6cd0629d-c550-493f-8c2a-b60f91a18739",
+          "clauseNo": "第二十三条",
+          "rerankScore": 0.27473194400473444
+        },
+        {
+          "chunkId": "236fae3e-e7e9-4405-8aa8-b64402fa502b",
+          "clauseNo": "第四十五条",
+          "rerankScore": 0.2548370012003065
+        }
+      ]
+    },
+    "paired_citation_format_delta_span_minus_legacy": {
+      "per_pair": [
+        {
+          "legacy_run": "Q14-legacy-1",
+          "span_run": "Q14-span-1",
+          "promptTokens": 213,
+          "completionTokens": -345,
+          "totalTokens": -132,
+          "latencyMs": -7642
+        },
+        {
+          "legacy_run": "Q14-legacy-2",
+          "span_run": "Q14-span-2",
+          "promptTokens": -2793,
+          "completionTokens": -897,
+          "totalTokens": -3690,
+          "latencyMs": -20343
+        },
+        {
+          "legacy_run": "Q14-legacy-3",
+          "span_run": "Q14-span-3",
+          "promptTokens": -2793,
+          "completionTokens": -880,
+          "totalTokens": -3673,
+          "latencyMs": -19782
+        },
+        {
+          "legacy_run": "Q15-legacy-原题",
+          "span_run": "Q15-span-原题",
+          "promptTokens": 89,
+          "completionTokens": -270,
+          "totalTokens": -181,
+          "latencyMs": -6003
+        },
+        {
+          "legacy_run": "Q24-legacy-原题",
+          "span_run": "Q24-span-原题",
+          "promptTokens": -6,
+          "completionTokens": -169,
+          "totalTokens": -175,
+          "latencyMs": -3679
+        }
+      ],
+      "aggregate": {
+        "promptTokens": -5290,
+        "completionTokens": -2561,
+        "totalTokens": -7851,
+        "latencyMs": -57449
+      }
+    },
+    "runs": {
+      "Q14-legacy-1": {
+        "promptTokens": 2858,
+        "completionTokens": 604,
+        "totalTokens": 3462,
+        "latencyMs": 13878,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "截止学期末未获得的应修学分累计在29学分以内的二、三年级学生，可以在第二、第三或第四学年第一学期第一周申请延长学习年限，经所在教学单位审核同意、教务处批准后，到本专业下一年级报到注册继续学习；第七学期第二周以后不得申请。",
+          "申请延长学习年限需本人提出申请，填写《仲恺农业工程学院普通本科学生学籍异动申请表》及《仲恺农业工程学院办理学籍异动备案表》，提交个人申请书（手写签字）、家长同意通知书（家长手写签字）、在校成绩单，并因所获学分未达要求而另附已修读但未获得的总学分及相应课程明细表；经学院审核、教务处核定、学校批准。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q14-span-1": {
+        "promptTokens": 3071,
+        "completionTokens": 259,
+        "totalTokens": 3330,
+        "latencyMs": 6236,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "截止学期末未获得的应修学分累计在29学分以内的二、三年级学生，可以在第二、第三或第四学年第一学期第一周申请延长学习年限，经所在教学单位审核同意、教务处批准后，到本专业下一年级报到注册继续学习；学生第七学期第二周以后不得申请。",
+          "申请延长学习年限需本人填写《仲恺农业工程学院普通本科学生学籍异动申请表》及《仲恺农业工程学院办理学籍异动备案表》，提交个人申请书（手写签字）、家长同意通知书（家长手写签字）、在校成绩单，并附已修读但未获得的总学分及相应课程明细表，经学院审核、教务处核定、学校批准。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q14-legacy-2": {
+        "promptTokens": 5864,
+        "completionTokens": 1156,
+        "totalTokens": 7020,
+        "latencyMs": 26515,
+        "attempts": 2,
+        "rewrites": 1,
+        "firstVerified": false,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [
+          "QUOTE_NOT_IN_PASSAGE"
+        ],
+        "claims": [
+          "截止学期末未获得的应修学分累计在29学分以内的二、三年级学生，可以在第二、第三或第四学年第一学期第一周申请延长学习年限，经所在教学单位审核同意、教务处批准后，到本专业下一年级报到注册继续学习；学生第七学期第二周以后不得申请延长学习年限。",
+          "申请延长学习年限须由学生本人提出申请，填写《仲恺农业工程学院普通本科学生学籍异动申请表》及《仲恺农业工程学院办理学籍异动备案表》，提交个人申请书（本人手写签字）、家长同意通知书（家长本人手写签字）、在校成绩单，并因所获学分未达要求而申请的，还需提交已修读但未获得的总学分及相应课程明细表，经学院审核、教务处核定、学校批准。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q14-span-2": {
+        "promptTokens": 3071,
+        "completionTokens": 259,
+        "totalTokens": 3330,
+        "latencyMs": 6172,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "截止学期末未获得的应修学分累计在29学分以内的二、三年级学生，可以在第二、第三或第四学年第一学期第一周申请延长学习年限，经所在教学单位审核同意、教务处批准后，到本专业下一年级报到注册继续学习；学生第七学期第二周以后不得申请。",
+          "申请延长学习年限需本人填写《仲恺农业工程学院普通本科学生学籍异动申请表》及《仲恺农业工程学院办理学籍异动备案表》，提交个人申请书（手写签字）、家长同意通知书（家长手写签字）、在校成绩单，并附已修读但未获得的总学分及相应课程明细表，经学院审核、教务处核定、学校批准。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q14-legacy-3": {
+        "promptTokens": 5864,
+        "completionTokens": 1143,
+        "totalTokens": 7007,
+        "latencyMs": 25998,
+        "attempts": 2,
+        "rewrites": 1,
+        "firstVerified": false,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [
+          "QUOTE_NOT_IN_PASSAGE"
+        ],
+        "claims": [
+          "截止学期末未获得的应修学分累计在29学分以内的二、三年级学生，可以在第二、第三或第四学年第一学期第一周申请延长学习年限，经所在教学单位审核同意、教务处批准后，到本专业下一年级报到注册继续学习；第七学期第二周以后不得申请。",
+          "申请延长学习年限须本人提出申请，填写《仲恺农业工程学院普通本科学生学籍异动申请表》及《仲恺农业工程学院办理学籍异动备案表》，提交个人申请书（本人手写签字）、家长同意通知书（家长本人手写签字）、在校成绩单，并因所获学分未达要求而需同时提交已修读但未获得的总学分及相应课程明细表，经学院审核、教务处核定、学校批准。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q14-span-3": {
+        "promptTokens": 3071,
+        "completionTokens": 263,
+        "totalTokens": 3334,
+        "latencyMs": 6216,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "截止学期末未获得的应修学分累计在29学分以内的二、三年级学生，可以在第二、第三或第四学年第一学期第一周申请延长学习年限，经所在教学单位审核同意、教务处批准后，到本专业下一年级报到注册继续学习；学生第七学期第二周以后不得申请延长学习年限。",
+          "申请延长学习年限需本人填写《仲恺农业工程学院普通本科学生学籍异动申请表》及《仲恺农业工程学院办理学籍异动备案表》，提交个人申请书（手写签字）、家长同意通知书（家长手写签字）、在校成绩单，并附已修读但未获得的总学分及相应课程明细表；经所在学院审核、教务处核定、学校批准。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q15-legacy-原题": {
+        "promptTokens": 2072,
+        "completionTokens": 466,
+        "totalTokens": 2538,
+        "latencyMs": 10692,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "校内公共选修课第一次考试不合格，不安排重修，也不安排补考；专业必修课缺考或补考不及格者只能重修，不能再参加补考。",
+          "专业必修课补考不及格后须重修，且必须跟本专业下一年级重修，并在重修课程开课学期初申请；公共选修课不合格则不能重修，亦无补考机会，学生可放弃该课程学分。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q15-span-原题": {
+        "promptTokens": 2161,
+        "completionTokens": 196,
+        "totalTokens": 2357,
+        "latencyMs": 4689,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "校内公共选修课第一次没考过，不安排补考，也不安排重修；专业必修课第一次没考过，缺考或补考不及格者只能重修，不能再参加补考。",
+          "公共选修课成绩不合格者不安排重修；专业必修课成绩不合格者须跟本专业下一年级重修，并在重修课程开课学期初申请。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q15-applicability-原题": {
+        "promptTokens": 2318,
+        "completionTokens": 136,
+        "totalTokens": 2454,
+        "latencyMs": 3469,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "校内公选课第一次考核不合格者不安排补考，也不安排重修；专业必修课第一次考核不合格者可参加补考，但若补考不及格或缺考，则只能重修，不能再参加补考。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q15-span-首次考核不及格": {
+        "promptTokens": 2190,
+        "completionTokens": 118,
+        "totalTokens": 2308,
+        "latencyMs": 3011,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "校内公选课首次考核不及格，不安排重修；专业必修课首次考核不及格，可参加补考；但若补考仍不及格，则只能重修，不能再参加补考。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q15-applicability-首次考核不及格": {
+        "promptTokens": 2347,
+        "completionTokens": 200,
+        "totalTokens": 2547,
+        "latencyMs": 4908,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [],
+        "claims": [
+          "校内公选课首次考核不及格，不安排补考，也不安排重修；专业必修课首次考核不及格，可参加补考。"
+        ],
+        "unaddressedGaps": [
+          "未提供关于专业必修课首次考核不及格是否允许补考的直接规定；P1-S1仅规定‘缺考或补考不及格者只能重修，不能再参加补考’，但未明示首次考核不及格是否允许补考；需结合其他未提供条款（如《本科课程考核管理规定》中补考适用范围）确认。"
+        ]
+      },
+      "Q15-span-补考不及格": {
+        "promptTokens": 2163,
+        "completionTokens": 188,
+        "totalTokens": 2351,
+        "latencyMs": 4550,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "校内公选课补考不及格后不能重修，也不能再参加补考；专业必修课补考不及格者只能重修，不能再参加补考。",
+          "公共选修课成绩不合格不安排重修；专业必修课补考不及格者应跟本专业下一年级重修，并在重修课程开课学期初申请。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q15-applicability-补考不及格": {
+        "promptTokens": 2320,
+        "completionTokens": 197,
+        "totalTokens": 2517,
+        "latencyMs": 4734,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "校内公选课和专业必修课补考不及格后，均不能再参加补考，只能重修；但公共选修课不安排重修，因此该类课程补考不及格后既不能补考也不能重修。",
+          "专业必修课补考不及格者可按规定重修，须跟本专业下一年级重修，并在重修课程开课学期初申请。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q15-span-无故缺考": {
+        "promptTokens": 2193,
+        "completionTokens": 149,
+        "totalTokens": 2342,
+        "latencyMs": 3764,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "校内公选课无故缺考，不能补考，且不安排重修；专业必修课无故缺考，不能补考，只能重修。",
+          "重修须跟本专业下一年级进行，并在重修课程开课学期初申请。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q15-applicability-无故缺考": {
+        "promptTokens": 2350,
+        "completionTokens": 124,
+        "totalTokens": 2474,
+        "latencyMs": 3076,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "校内公选课和专业必修课均无故缺考的，均不能补考，只能重修；但公共选修课成绩不合格者不安排重修。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q24-legacy-原题": {
+        "promptTokens": 1443,
+        "completionTokens": 330,
+        "totalTokens": 1773,
+        "latencyMs": 7625,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [],
+        "claims": [
+          "因缺课被取消考试资格的学生，不能按普通挂科报名补考，只能申请重修；缺考或补考不及格者只能重修，不能再参加补考。",
+          "重修申请须于本专业有相应课程开设学期的第2周内登录教务管理系统办理，具体操作需在教务管理系统中完成，但规章原文未提供报名页面的网址。"
+        ],
+        "unaddressedGaps": [
+          "报名页面的具体网址（如 https://jwxt.zhku.edu.cn）未在所提供片段中出现"
+        ]
+      },
+      "Q24-span-原题": {
+        "promptTokens": 1437,
+        "completionTokens": 161,
+        "totalTokens": 1598,
+        "latencyMs": 3946,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [],
+        "claims": [
+          "因缺课达三分之一学时被取消考核资格的学生，不得参加该课程考核，成绩记为“0”分，且不能按普通挂科报名补考；只能按《本科课程考核管理规定》第四十七条申请重修。"
+        ],
+        "unaddressedGaps": [
+          "报名页面的具体网址未在所提供规章片段中出现"
+        ]
+      },
+      "Q24-applicability-原题": {
+        "promptTokens": 1594,
+        "completionTokens": 132,
+        "totalTokens": 1726,
+        "latencyMs": 3358,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [],
+        "claims": [
+          "因缺课被取消考试资格的学生，不能报名补考，只能按《本科课程考核管理规定》第四十七条申请重修。"
+        ],
+        "unaddressedGaps": [
+          "报名页面的具体网址未在所提供规章片段中出现"
+        ]
+      },
+      "Q24-span-首次考核不及格": {
+        "promptTokens": 1481,
+        "completionTokens": 203,
+        "totalTokens": 1684,
+        "latencyMs": 4871,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [],
+        "claims": [
+          "专业必修课首次考核不及格者可以参加补考；但补考不及格后只能重修，不能再参加补考。",
+          "重修应于本专业有相应课程开设学期的第2周内，登录教务管理系统申请；如课程下一年级不再开设，需填写《重修申请表》（教务处网页教务下载区下载）并由课程承担单位指定相近课程。"
+        ],
+        "unaddressedGaps": [
+          "报名页面的具体网址未在所提供片段中出现"
+        ]
+      },
+      "Q24-applicability-首次考核不及格": {
+        "promptTokens": 3378,
+        "completionTokens": 320,
+        "totalTokens": 3698,
+        "latencyMs": 7801,
+        "attempts": 2,
+        "rewrites": 1,
+        "firstVerified": false,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [
+          "INVALID_CLARIFICATION"
+        ],
+        "claims": [
+          "专业必修课首次考核不及格的学生可以参加补考；但缺考或补考不及格者只能重修，不能再参加补考。",
+          "重修学生应跟本专业下一年级重修，并在重修课程开课学期初申请；需于本专业有相应课程开设学期的第2周内登录教务管理系统申请重修。"
+        ],
+        "unaddressedGaps": [
+          "报名页面的具体网址未在所提供片段中出现"
+        ]
+      },
+      "Q24-span-补考不及格": {
+        "promptTokens": 1462,
+        "completionTokens": 152,
+        "totalTokens": 1614,
+        "latencyMs": 3794,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [],
+        "claims": [
+          "专业必修课补考不及格者只能重修，不能再参加补考；重修须于本专业下一年级该课程开设学期的第2周内登录教务管理系统申请。"
+        ],
+        "unaddressedGaps": [
+          "报名页面的具体网址（即教务管理系统登录入口URL）未在所提供片段中出现"
+        ]
+      },
+      "Q24-applicability-补考不及格": {
+        "promptTokens": 1619,
+        "completionTokens": 179,
+        "totalTokens": 1798,
+        "latencyMs": 4314,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [],
+        "claims": [
+          "专业必修课补考不及格者只能重修，不能再参加补考。",
+          "重修学生应跟本专业下一年级重修，并在重修课程开课学期初申请；需于本专业有相应课程开设学期的第2周内，登录教务管理系统申请重修。"
+        ],
+        "unaddressedGaps": [
+          "报名页面的具体网址未在所提供片段中出现"
+        ]
+      },
+      "Q24-span-无故缺考": {
+        "promptTokens": 1482,
+        "completionTokens": 191,
+        "totalTokens": 1673,
+        "latencyMs": 4651,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [],
+        "claims": [
+          "专业必修课无故缺考（即缺考）的，不能补考，只能重修。",
+          "重修应于本专业下一年级该课程开设学期的第2周内，登录教务管理系统申请；如未查到课程安排，应及时咨询所在学院教务办公室。"
+        ],
+        "unaddressedGaps": [
+          "报名页面的具体网址（教务管理系统登录地址）未在所提供片段中出现"
+        ]
+      },
+      "Q24-applicability-无故缺考": {
+        "promptTokens": 1639,
+        "completionTokens": 192,
+        "totalTokens": 1831,
+        "latencyMs": 4637,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "violationCodes": [],
+        "claims": [
+          "专业必修课无故缺考，不能补考，只能重修。",
+          "重修应于本专业有相应课程开设学期的第2周内，登录教务管理系统申请；如原课程下一年级不再开设，需填写《重修申请表》（教务处网页教务下载区下载）并由课程承担单位指定相近课程。"
+        ],
+        "unaddressedGaps": [
+          "报名页面的具体网址未在所提供片段中出现"
+        ]
+      },
+      "Q24-span-流程阳性对照": {
+        "promptTokens": 1453,
+        "completionTokens": 92,
+        "totalTokens": 1545,
+        "latencyMs": 2321,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "专业必修课需重修的学生，应于本专业有相应课程开设学期的第2周内，登录教务管理系统申请重修。"
+        ],
+        "unaddressedGaps": []
+      },
+      "Q24-applicability-流程阳性对照": {
+        "promptTokens": 1610,
+        "completionTokens": 111,
+        "totalTokens": 1721,
+        "latencyMs": 3005,
+        "attempts": 1,
+        "rewrites": 0,
+        "firstVerified": true,
+        "failSafe": false,
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "violationCodes": [],
+        "claims": [
+          "专业必修课需重修的学生，应于本专业有相应课程开设学期的第2周内，登录教务管理系统申请重修。"
+        ],
+        "unaddressedGaps": []
+      }
+    }
+  },
+  "default_offline_gate": {
+    "post_review_note": "在线回放与伴随 PG16 验收运行于审查前；审查后仅在测试文件补充联网前输出路径校验与 1 项离线旧臂桩单测，未改在线回放逻辑，随后重跑默认离线门禁（42 + 1,712）与 7 类定向离线回归（45 项：44 通过、1 跳过）。",
+    "agent-runtime": {
+      "passed": 42,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "knowledge": {
+      "passed": 1712,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0
+    }
   }
 }

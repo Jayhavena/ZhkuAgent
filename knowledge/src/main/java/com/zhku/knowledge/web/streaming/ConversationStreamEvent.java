@@ -23,12 +23,32 @@ public record ConversationStreamEvent(
         boolean handoffRequired,
         List<String> citationIds,
         List<LocalPreviewAnswerChain.CitationView> citations,
-        ServiceGuideCard guideCard
+        ServiceGuideCard guideCard,
+        String errorCode,
+        String stopReason
 ) {
 
     public ConversationStreamEvent {
         citationIds = List.copyOf(citationIds);
         citations = List.copyOf(citations);
+    }
+
+    public ConversationStreamEvent(UUID sessionId, Long revision, ConversationStatus conversationStatus,
+            ElectiveRetakeReplyType type, String message, LocalPreviewConversationFacade.ConversationAnswer answer,
+            AnswerRoute route, boolean handoffRequired, List<String> citationIds,
+            List<LocalPreviewAnswerChain.CitationView> citations, ServiceGuideCard guideCard) {
+        this(sessionId, revision, conversationStatus, type, message, answer, route, handoffRequired,
+                citationIds, citations, guideCard, null, null);
+    }
+
+    static ConversationStreamEvent heartbeat(UUID sessionId, ConversationState state) {
+        return accepted(sessionId, state);
+    }
+
+    static ConversationStreamEvent error(UUID sessionId, ConversationState state, String errorCode,
+            String message, String stopReason) {
+        return new ConversationStreamEvent(sessionId, revisionOf(state), statusOf(state), null, message, null,
+                null, true, List.of(), List.of(), null, errorCode, stopReason);
     }
 
     static ConversationStreamEvent accepted(UUID sessionId, ConversationState state) {

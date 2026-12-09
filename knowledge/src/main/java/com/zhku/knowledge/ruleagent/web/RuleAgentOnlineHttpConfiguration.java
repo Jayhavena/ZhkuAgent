@@ -65,6 +65,13 @@ public class RuleAgentOnlineHttpConfiguration {
     )
     static class Hybrid {
 
+        @Bean
+        @ConditionalOnMissingBean(RuleAgentProviderCallBudget.class)
+        RuleAgentProviderCallBudget ruleAgentProviderCallBudget(Environment environment) {
+            // 三个 HTTP 客户端共用应用级额度，避免重试和备用模型各自获得一份额度。
+            return RuleAgentProviderCallBudget.fromEnvironment(environment);
+        }
+
         @Bean(name = RuleAgentControlledLaunchConfiguration.ONLINE_FACTORY_BEAN)
         @ConditionalOnMissingBean(name = RuleAgentControlledLaunchConfiguration.ONLINE_FACTORY_BEAN)
         HybridOnlineRuleAgentFactory ruleAgentOnlineHttpFactory(
@@ -72,6 +79,7 @@ public class RuleAgentOnlineHttpConfiguration {
                 ObjectProvider<RuleChatClient> chatClientProvider,
                 ObjectProvider<HybridOnlinePipelineConfig> pipelineConfigProvider,
                 ObjectProvider<DataSource> dataSourceProvider,
+                RuleAgentProviderCallBudget callBudget,
                 Environment environment
         ) {
             HybridOnlinePipelineConfig pipelineConfig = pipelineConfigProvider.getIfAvailable(
@@ -119,8 +127,8 @@ public class RuleAgentOnlineHttpConfiguration {
                 retriever = new PgHybridRuleRetriever(
                         dataSource,
                         profileId,
-                        new DashScopeHttpEmbeddingClient(embedConfig),
-                        new DashScopeHttpRulePassageReranker(rerankConfig));
+                        new DashScopeHttpEmbeddingClient(embedConfig, callBudget),
+                        new DashScopeHttpRulePassageReranker(rerankConfig, callBudget));
             }
 
             RuleChatClient chatClient = chatClientProvider.getIfAvailable();
@@ -132,14 +140,14 @@ public class RuleAgentOnlineHttpConfiguration {
                         : new DashScopeChatConfig(
                                 chatEndpoint, baseChat.model(), baseChat.apiKeyEnvVar(), baseChat.temperature(),
                                 baseChat.maxTokens(), baseChat.connectTimeout(), baseChat.readTimeout(), baseChat.maxRetries());
-                chatClient = new DashScopeHttpRuleChatClient(chatConfig);
+                chatClient = new DashScopeHttpRuleChatClient(chatConfig, callBudget);
             }
 
             Predicate<Evidence> revalidator = dataSource == null
                     ? evidence -> true
                     : buildJdbcEvidenceRevalidator(new JdbcTemplate(dataSource));
             return new HybridOnlineRuleAgentFactory(
-                    retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator);
+                    retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator, callBudget);
         }
 
         @Bean
@@ -171,7 +179,7 @@ public class RuleAgentOnlineHttpConfiguration {
                 }
                 List<Map<String, Object>> rows = new JdbcTemplate(dataSource).queryForList(
                         """
-                        SELECT chunk.content, chunk.content_checksum, source.doc_version
+                        SELECT COALESCE(chunk.generation_content, chunk.content) AS content, chunk.content_checksum, source.doc_version
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
                         WHERE chunk.id = ?
@@ -234,7 +242,7 @@ public class RuleAgentOnlineHttpConfiguration {
                         SELECT chunk.id AS chunk_id,
                                chunk.source_id AS source_id,
                                chunk.doc_version AS doc_version,
-                               chunk.content AS content,
+                               COALESCE(chunk.generation_content, chunk.content) AS content,
                                chunk.content_checksum AS content_checksum,
                                chunk.effective_status AS chunk_status,
                                chunk.hierarchy_path AS hierarchy_path,
@@ -318,7 +326,25 @@ public class RuleAgentOnlineHttpConfiguration {
                     HybridOnlinePipelineConfig.DEFAULT_REFERENCE_REVISION);
             return new HybridOnlinePipelineConfig(
                     abstainThreshold, minPassageScore, candidateLimit, topK, maxRewriteAttempts,
-                    catalogueVersion, defaultRevision);
+                    catalogueVersion, defaultRevision, true,
+                    env.getProperty(HybridOnlinePipelineConfig.SUPPLEMENTARY_RETRIEVAL_ENABLED_PROPERTY,
+                            Boolean.class, HybridOnlinePipelineConfig.DEFAULT_SUPPLEMENTARY_RETRIEVAL_ENABLED),
+                    env.getProperty(HybridOnlinePipelineConfig.MAX_SUPPLEMENTARY_QUERIES_PROPERTY,
+                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_MAX_SUPPLEMENTARY_QUERIES),
+                    env.getProperty(HybridOnlinePipelineConfig.EVIDENCE_PACKING_ENABLED_PROPERTY,
+                            Boolean.class, HybridOnlinePipelineConfig.DEFAULT_EVIDENCE_PACKING_ENABLED),
+                    env.getProperty(HybridOnlinePipelineConfig.MAX_PACKED_EVIDENCE_CHARS_PROPERTY,
+                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_MAX_PACKED_EVIDENCE_CHARS),
+                    env.getProperty(HybridOnlinePipelineConfig.RERANK_RELATIVE_DROP_RATIO_PROPERTY,
+                            Double.class, HybridOnlinePipelineConfig.DEFAULT_RERANK_RELATIVE_DROP_RATIO),
+                    env.getProperty(HybridOnlinePipelineConfig.RRF_FALLBACK_RELATIVE_FLOOR_PROPERTY,
+                            Double.class, HybridOnlinePipelineConfig.DEFAULT_RRF_FALLBACK_RELATIVE_FLOOR),
+                    env.getProperty(HybridOnlinePipelineConfig.RRF_FALLBACK_MAX_PASSAGES_PROPERTY,
+                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_RRF_FALLBACK_MAX_PASSAGES),
+                    env.getProperty(HybridOnlinePipelineConfig.MAX_TOTAL_PROMPT_TOKENS_PROPERTY,
+                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_MAX_TOTAL_PROMPT_TOKENS),
+                    env.getProperty(HybridOnlinePipelineConfig.RESERVED_OUTPUT_TOKENS_PROPERTY,
+                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_RESERVED_OUTPUT_TOKENS));
         }
 
         private static Predicate<Evidence> buildJdbcEvidenceRevalidator(JdbcTemplate jdbc) {

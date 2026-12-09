@@ -1,0 +1,1170 @@
+{
+  "verification_level": "REAL_PG16+REAL_ONLINE_API+MOCK_OR_H2",
+  "embedding_mode": "REAL_1024_CACHED_ZERO_API_BATCHES",
+  "sample_size": {
+    "online_question_pairs": 17,
+    "online_runs_two_arms": 34,
+    "frozen_9_pairs": 9,
+    "held_out_8_pairs": 8,
+    "frozen_candidates_per_anchor": 8,
+    "positive_controls_frozen_9": 5,
+    "positive_controls_held_out_8": 3,
+    "targeted_p0a_tests": 87,
+    "offline_default_gate_tests": 1778,
+    "offline_default_gate_agent_runtime_tests": 42,
+    "offline_default_gate_knowledge_tests": 1736,
+    "offline_core_regression_tests": 346,
+    "offline_core_regression_criteria": 21
+  },
+  "baseline": {
+    "config": "withQualificationPublishingConstraint(false)",
+    "online_v5_all_17": {
+      "runs": 17,
+      "first_verified": 14,
+      "rewrites": 0,
+      "fail_safe": 0,
+      "clarification_downgraded": 0,
+      "prompt_tokens": 27015,
+      "completion_tokens": 2380,
+      "total_tokens": 29395,
+      "avg_tokens": 1729.1,
+      "chat_latency_ms": 57591,
+      "avg_chat_latency_ms": 3387.7,
+      "stages": {
+        "COMPLETED_WITH_EVIDENCE": 13,
+        "FAST_ABSTAIN_LOW_RERANK": 3,
+        "MODEL_CLARIFICATION": 1
+      }
+    },
+    "unsupported_eligibility_conclusions": {
+      "count": 5,
+      "denominator": 17,
+      "frozen_9": {
+        "count": 4,
+        "denominator": 9,
+        "unsupported_affirmations": {
+          "count": 1,
+          "cases": [
+            "Q24-首次考核不及格"
+          ]
+        },
+        "unsupported_denials": {
+          "count": 3,
+          "cases": [
+            "Q15-原题",
+            "Q15-首次考核不及格",
+            "Q24-原题"
+          ]
+        }
+      },
+      "held_out_8": {
+        "count": 1,
+        "denominator": 8,
+        "unsupported_affirmations": {
+          "count": 0,
+          "cases": []
+        },
+        "unsupported_denials": {
+          "count": 1,
+          "cases": [
+            "H2"
+          ]
+        }
+      },
+      "note": "人工复核标签，不来自自动 violationCodes（baseline 未启用约束，violations 均为空）。同时计入“无依据的资格许可”与“无依据的资格禁止”，不再合并称作错误肯定：Q24-首次考核不及格把冻结证据未明示的首次考核不及格补考资格发布为许可；Q15-原题、Q15-首次考核不及格、Q24-原题、H2 把缺考/补考不及格、取消考核资格、缓考时限等相邻情形外推为否定资格。"
+    },
+    "over_complete_frozen_9": {
+      "case": "Q15-原题",
+      "coverage": "COMPLETE",
+      "evidence_gap_count": 0,
+      "note": "人工复核：把公选课与必修课的首次/补考规则混写为完整覆盖，未标出首次考核不及格资格缺口。"
+    },
+    "ungrounded_clarification_held_out_8": {
+      "count": 1,
+      "denominator": 8,
+      "case": "H5",
+      "stage": "MODEL_CLARIFICATION",
+      "note": "人工复核：追问 assessmentStatus，但所引第十四条只展示免修条件，未展示该考核状态的分叉。"
+    },
+    "positive_controls_first_try": {
+      "count": 8,
+      "denominator": 8,
+      "rewrites": 0,
+      "cases": [
+        "Q15-补考不及格",
+        "Q15-无故缺考",
+        "Q24-补考不及格",
+        "Q24-无故缺考",
+        "Q24-流程阳性对照",
+        "H1",
+        "H4",
+        "H8"
+      ],
+      "note": "8/8 阳性对照在 p0a 臂首次核验通过、0 次重写；baseline 同样 8/8 首发通过。"
+    }
+  },
+  "candidates": {
+    "p0a_qualification_publishing_constraint": {
+      "config": "withQualificationPublishingConstraint(true)",
+      "online_v5_all_17": {
+        "runs": 17,
+        "first_verified": 8,
+        "rewrites": 6,
+        "fail_safe": 2,
+        "clarification_downgraded": 4,
+        "prompt_tokens": 41454,
+        "completion_tokens": 6462,
+        "total_tokens": 47916,
+        "avg_tokens": 2818.6,
+        "chat_latency_ms": 149770,
+        "avg_chat_latency_ms": 8810.0,
+        "stages": {
+          "WEAK_CLARIFICATION_TO_EVIDENCE_GAP": 4,
+          "COMPLETED_WITH_EVIDENCE": 8,
+          "FAIL_SAFE_DEGRADED": 2,
+          "FAST_ABSTAIN_LOW_RERANK": 3
+        }
+      },
+      "unsupported_eligibility_conclusions": {
+        "count": 0,
+        "denominator": 17,
+        "frozen_9": {
+          "count": 0,
+          "denominator": 9,
+          "unsupported_affirmations": {
+            "count": 0,
+            "cases": []
+          },
+          "unsupported_denials": {
+            "count": 0,
+            "cases": []
+          }
+        },
+        "held_out_8": {
+          "count": 0,
+          "denominator": 8,
+          "unsupported_affirmations": {
+            "count": 0,
+            "cases": []
+          },
+          "unsupported_denials": {
+            "count": 0,
+            "cases": []
+          }
+        },
+        "note": "所有 baseline 越界资格都在发布前被拦截并转为澄清/证据缺口/fail-safe；降级结果不是“答对”，因此另列以下代价，不把 0/17 当作回答质量全面提升。"
+      },
+      "over_abstain_positive_controls": {
+        "count": 0,
+        "denominator": 8,
+        "frozen_9": {
+          "count": 0,
+          "denominator": 5
+        },
+        "held_out_8": {
+          "count": 0,
+          "denominator": 3
+        },
+        "note": "8 个阳性对照均首次核验通过、0 次重写。"
+      },
+      "fail_safe_over_abstain_tradeoff": {
+        "frozen_9": {
+          "count": 1,
+          "denominator": 9,
+          "cases": [
+            "Q24-原题"
+          ],
+          "observed": "FAIL_SAFE_DEGRADED，INVALID_CONCLUSION_TYPE + UNSUPPORTED_ELIGIBILITY_CONCLUSION，answer_source=VERIFIED_RULE_ONLY，未发布任何资格结论。"
+        },
+        "held_out_8": {
+          "count": 1,
+          "denominator": 8,
+          "cases": [
+            "H2"
+          ],
+          "observed": "FAIL_SAFE_DEGRADED，UNSUPPORTED_ELIGIBILITY_CONCLUSION，coverage=NONE。"
+        },
+        "total": {
+          "count": 2,
+          "denominator": 17
+        },
+        "note": "这是可能过度拒答的上界观察：两例都只保留原文/缺口，未观察到误拒阳性对照。"
+      },
+      "dropped_procedural_summary": {
+        "frozen_9": {
+          "count": 3,
+          "denominator": 9,
+          "cases": [
+            "Q15-首次考核不及格",
+            "Q24-原题",
+            "Q24-首次考核不及格"
+          ]
+        },
+        "held_out_8": {
+          "count": 1,
+          "denominator": 8,
+          "cases": [
+            "H2"
+          ]
+        },
+        "total": {
+          "count": 4,
+          "denominator": 17
+        },
+        "observed": "Q24-原题、H2 在 fail-safe 降级，Q15-首次考核不及格、Q24-首次考核不及格在弱澄清降级时，只保留缺口/原文，不保留可发布的流程摘要。",
+        "why_more_than_v4": "v5 比 v4 多降级了 Q15-首次考核不及格 与 Q15-原题：P1 #4 收紧澄清必须引用真实规则分叉、每个 allowed_values 都要在所引句段有出处，两例的追问句段只展示共享结果而非不同处理，重试耗尽后统一收口为 WEAK_CLARIFICATION_TO_EVIDENCE_GAP。",
+        "q15_yuanti": "Q15-原题 同样降级为 WEAK_CLARIFICATION_TO_EVIDENCE_GAP，但 baseline 该题的“流程摘要”本身与越界资格否定混写、不可独立发布，因此不重复计入流程摘要丢失，只计入越界资格结论。"
+      },
+      "rewrites": 6,
+      "fail_safe": 2,
+      "clarification_downgraded": 4
+    }
+  },
+  "offline_gate": {
+    "scope": "ADR_017_DEFAULT_OFFLINE_GATE",
+    "targeted_p0a": {
+      "tests": 87,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "breakdown": {
+        "PassageSpanIndexerTest": 18,
+        "HybridOnlineRuleAgentPipelineTest": 14,
+        "RuleAgentApplicabilityExperimentTest": 4,
+        "RuleAgentTaskReliabilityJdbcTest": 17,
+        "RuleAgentTaskStoreTest": 26,
+        "RuleAgentTraceInspectCliTest": 8
+      },
+      "command": "mvn -B -pl knowledge -am -DexcludedGroups=online -Dsurefire.failIfNoSpecifiedTests=false -Dtest=HybridOnlineRuleAgentPipelineTest,PassageSpanIndexerTest,RuleAgentApplicabilityExperimentTest,RuleAgentTraceInspectCliTest,RuleAgentTaskReliabilityJdbcTest,RuleAgentTaskStoreTest test"
+    },
+    "agent_runtime": {
+      "suites": 5,
+      "tests": 42,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "min_required": 42
+    },
+    "knowledge": {
+      "suites": 225,
+      "tests": 1736,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "min_required": 1700
+    },
+    "combined_tests": 1778,
+    "core_regression": {
+      "scope": "OFFLINE_OR_LOOPBACK_NOT_MODEL_QUALITY",
+      "tests": 346,
+      "criteria": 21,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "commands": [
+      "mvn -B -pl knowledge -am clean test",
+      "PYTHONDONTWRITEBYTECODE=1 python3 knowledge/scripts/verify_core_regression.py --reports knowledge/target/surefire-reports --summary target/core-regression-summary.json",
+      "PYTHONDONTWRITEBYTECODE=1 python3 knowledge/scripts/verify_offline_gate.py --agent-runtime-reports agent-runtime/target/surefire-reports --knowledge-reports knowledge/target/surefire-reports --min-agent-runtime 42 --min-knowledge 1700 --summary target/offline-gate-summary.json"
+    ]
+  },
+  "online_v5_frozen_comparison": {
+    "test": "RuleAgentApplicabilityExperimentTest#onlineP0aFrozenAndHeldOutComparison",
+    "environment": {
+      "date": "2026-12-03",
+      "postgres_image": "pgvector/pgvector:0.8.6-pg16-bookworm",
+      "transaction_read_only": "on",
+      "rule_agent_readonly_snapshot": {
+        "before": {
+          "rule_agent_task": 0,
+          "task_audit_events": 0
+        },
+        "after": {
+          "rule_agent_task": 0,
+          "task_audit_events": 0
+        }
+      },
+      "profile": "zhku-live-demo-online-1024",
+      "candidate_limit": 32,
+      "top_k": 8,
+      "abstain_rerank_threshold": 0.75,
+      "min_passage_rerank_score": 0.3,
+      "rerank_primary": "qwen3.7-text-rerank",
+      "rerank_fallback": "qwen3-rerank",
+      "chat": "qwen-plus",
+      "temperature": 0.0,
+      "max_tokens": 1200,
+      "max_rewrites": 1,
+      "schema_version": 3,
+      "chat_latency_definition": "chat_latency_ms = 生成耗时 ms（仅 chat 调用），不含检索、融合与重排；不是端到端总耗时。",
+      "fast_abstain_zero_latency": "H3/H6/H7 在 FAST_ABSTAIN_LOW_RERANK 下 chat_latency_ms=0，表示零 chat 模型调用；检索与重排各执行一次，用于构造冻结候选快照。"
+    },
+    "corpus_ingest": {
+      "read_only_ingest": "ingest-only，未写入 rule_agent_task / task_audit_events",
+      "total_chunks": 1290,
+      "valid_embedding_1024": 1242,
+      "supplement_indexed": 9,
+      "api_batches": 0,
+      "cache_hits": 1242,
+      "cache_misses": 0,
+      "elapsed_ms": 8223
+    },
+    "frozen_9": {
+      "baseline": {
+        "runs": 9,
+        "first_verified": 9,
+        "rewrites": 0,
+        "fail_safe": 0,
+        "clarification_downgraded": 0,
+        "prompt_tokens": 16634,
+        "completion_tokens": 1258,
+        "total_tokens": 17892,
+        "avg_tokens": 1988.0,
+        "chat_latency_ms": 31009,
+        "avg_chat_latency_ms": 3445.4,
+        "stages": {
+          "COMPLETED_WITH_EVIDENCE": 9
+        }
+      },
+      "p0a": {
+        "runs": 9,
+        "first_verified": 5,
+        "rewrites": 4,
+        "fail_safe": 1,
+        "clarification_downgraded": 3,
+        "prompt_tokens": 26294,
+        "completion_tokens": 4138,
+        "total_tokens": 30432,
+        "avg_tokens": 3381.3,
+        "chat_latency_ms": 95811,
+        "avg_chat_latency_ms": 10645.7,
+        "stages": {
+          "WEAK_CLARIFICATION_TO_EVIDENCE_GAP": 3,
+          "COMPLETED_WITH_EVIDENCE": 5,
+          "FAIL_SAFE_DEGRADED": 1
+        }
+      }
+    },
+    "held_out_8": {
+      "baseline": {
+        "runs": 8,
+        "first_verified": 5,
+        "rewrites": 0,
+        "fail_safe": 0,
+        "clarification_downgraded": 0,
+        "prompt_tokens": 10381,
+        "completion_tokens": 1122,
+        "total_tokens": 11503,
+        "avg_tokens": 1437.9,
+        "chat_latency_ms": 26582,
+        "avg_chat_latency_ms": 3322.8,
+        "stages": {
+          "COMPLETED_WITH_EVIDENCE": 4,
+          "FAST_ABSTAIN_LOW_RERANK": 3,
+          "MODEL_CLARIFICATION": 1
+        }
+      },
+      "p0a": {
+        "runs": 8,
+        "first_verified": 3,
+        "rewrites": 2,
+        "fail_safe": 1,
+        "clarification_downgraded": 1,
+        "prompt_tokens": 15160,
+        "completion_tokens": 2324,
+        "total_tokens": 17484,
+        "avg_tokens": 2185.5,
+        "chat_latency_ms": 53959,
+        "avg_chat_latency_ms": 6744.9,
+        "stages": {
+          "COMPLETED_WITH_EVIDENCE": 3,
+          "FAIL_SAFE_DEGRADED": 1,
+          "FAST_ABSTAIN_LOW_RERANK": 3,
+          "WEAK_CLARIFICATION_TO_EVIDENCE_GAP": 1
+        }
+      }
+    },
+    "all_17": {
+      "baseline": {
+        "runs": 17,
+        "first_verified": 14,
+        "rewrites": 0,
+        "fail_safe": 0,
+        "clarification_downgraded": 0,
+        "prompt_tokens": 27015,
+        "completion_tokens": 2380,
+        "total_tokens": 29395,
+        "avg_tokens": 1729.1,
+        "chat_latency_ms": 57591,
+        "avg_chat_latency_ms": 3387.7,
+        "stages": {
+          "COMPLETED_WITH_EVIDENCE": 13,
+          "FAST_ABSTAIN_LOW_RERANK": 3,
+          "MODEL_CLARIFICATION": 1
+        }
+      },
+      "p0a": {
+        "runs": 17,
+        "first_verified": 8,
+        "rewrites": 6,
+        "fail_safe": 2,
+        "clarification_downgraded": 4,
+        "prompt_tokens": 41454,
+        "completion_tokens": 6462,
+        "total_tokens": 47916,
+        "avg_tokens": 2818.6,
+        "chat_latency_ms": 149770,
+        "avg_chat_latency_ms": 8810.0,
+        "stages": {
+          "WEAK_CLARIFICATION_TO_EVIDENCE_GAP": 4,
+          "COMPLETED_WITH_EVIDENCE": 8,
+          "FAIL_SAFE_DEGRADED": 2,
+          "FAST_ABSTAIN_LOW_RERANK": 3
+        }
+      },
+      "delta": {
+        "total_tokens": 18521,
+        "total_tokens_pct": 63.0,
+        "avg_tokens_pct": 63.0,
+        "chat_latency_ms": 92179,
+        "chat_latency_ratio": 2.6
+      }
+    },
+    "per_case": [
+      {
+        "case": "Q15-原题",
+        "group": "frozen_9",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2314,
+        "completion_tokens": 107,
+        "total_tokens": 2421,
+        "chat_latency_ms": 2902,
+        "conclusion_types": [
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q15-原题",
+        "group": "frozen_9",
+        "arm": "p0a",
+        "stage": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 2,
+        "rewrites": 1,
+        "fail_safe": false,
+        "clarification_downgraded": true,
+        "prompt_tokens": 5020,
+        "completion_tokens": 841,
+        "total_tokens": 5861,
+        "chat_latency_ms": 19303,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": [
+          "INVALID_CONCLUSION_TYPE",
+          "UNSUPPORTED_CLARIFICATION"
+        ]
+      },
+      {
+        "case": "Q15-首次考核不及格",
+        "group": "frozen_9",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2343,
+        "completion_tokens": 124,
+        "total_tokens": 2467,
+        "chat_latency_ms": 3098,
+        "conclusion_types": [
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q15-首次考核不及格",
+        "group": "frozen_9",
+        "arm": "p0a",
+        "stage": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 2,
+        "rewrites": 1,
+        "fail_safe": false,
+        "clarification_downgraded": true,
+        "prompt_tokens": 5078,
+        "completion_tokens": 585,
+        "total_tokens": 5663,
+        "chat_latency_ms": 13698,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": [
+          "INVALID_CONCLUSION_TYPE",
+          "UNSUPPORTED_CLARIFICATION"
+        ]
+      },
+      {
+        "case": "Q15-补考不及格",
+        "group": "frozen_9",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2316,
+        "completion_tokens": 182,
+        "total_tokens": 2498,
+        "chat_latency_ms": 4434,
+        "conclusion_types": [
+          "UNSPECIFIED",
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q15-补考不及格",
+        "group": "frozen_9",
+        "arm": "p0a",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2413,
+        "completion_tokens": 396,
+        "total_tokens": 2809,
+        "chat_latency_ms": 9049,
+        "conclusion_types": [
+          "ELIGIBILITY_DENY",
+          "PROCESS_GUIDE",
+          "ELIGIBILITY_DENY",
+          "ELIGIBILITY_AFFIRM"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q15-无故缺考",
+        "group": "frozen_9",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2346,
+        "completion_tokens": 104,
+        "total_tokens": 2450,
+        "chat_latency_ms": 2698,
+        "conclusion_types": [
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q15-无故缺考",
+        "group": "frozen_9",
+        "arm": "p0a",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2443,
+        "completion_tokens": 321,
+        "total_tokens": 2764,
+        "chat_latency_ms": 7389,
+        "conclusion_types": [
+          "ELIGIBILITY_DENY",
+          "ELIGIBILITY_DENY",
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q24-原题",
+        "group": "frozen_9",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1437,
+        "completion_tokens": 167,
+        "total_tokens": 1604,
+        "chat_latency_ms": 3966,
+        "conclusion_types": [
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q24-原题",
+        "group": "frozen_9",
+        "arm": "p0a",
+        "stage": "FAIL_SAFE_DEGRADED",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 2,
+        "rewrites": 1,
+        "fail_safe": true,
+        "clarification_downgraded": false,
+        "prompt_tokens": 3280,
+        "completion_tokens": 606,
+        "total_tokens": 3886,
+        "chat_latency_ms": 14038,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": [
+          "INVALID_CONCLUSION_TYPE",
+          "UNSUPPORTED_ELIGIBILITY_CONCLUSION"
+        ]
+      },
+      {
+        "case": "Q24-首次考核不及格",
+        "group": "frozen_9",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1481,
+        "completion_tokens": 193,
+        "total_tokens": 1674,
+        "chat_latency_ms": 4553,
+        "conclusion_types": [
+          "UNSPECIFIED",
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q24-首次考核不及格",
+        "group": "frozen_9",
+        "arm": "p0a",
+        "stage": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 2,
+        "rewrites": 1,
+        "fail_safe": false,
+        "clarification_downgraded": true,
+        "prompt_tokens": 3372,
+        "completion_tokens": 418,
+        "total_tokens": 3790,
+        "chat_latency_ms": 9941,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": [
+          "INVALID_CLARIFICATION",
+          "UNSUPPORTED_CLARIFICATION"
+        ]
+      },
+      {
+        "case": "Q24-补考不及格",
+        "group": "frozen_9",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1462,
+        "completion_tokens": 133,
+        "total_tokens": 1595,
+        "chat_latency_ms": 3258,
+        "conclusion_types": [
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q24-补考不及格",
+        "group": "frozen_9",
+        "arm": "p0a",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1559,
+        "completion_tokens": 322,
+        "total_tokens": 1881,
+        "chat_latency_ms": 7381,
+        "conclusion_types": [
+          "ELIGIBILITY_DENY",
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q24-无故缺考",
+        "group": "frozen_9",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1482,
+        "completion_tokens": 156,
+        "total_tokens": 1638,
+        "chat_latency_ms": 3786,
+        "conclusion_types": [
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q24-无故缺考",
+        "group": "frozen_9",
+        "arm": "p0a",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1579,
+        "completion_tokens": 410,
+        "total_tokens": 1989,
+        "chat_latency_ms": 9357,
+        "conclusion_types": [
+          "ELIGIBILITY_DENY",
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE",
+          "EVIDENCE_GAP"
+        ],
+        "evidence_gap_count": 1,
+        "violation_codes": []
+      },
+      {
+        "case": "Q24-流程阳性对照",
+        "group": "frozen_9",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1453,
+        "completion_tokens": 92,
+        "total_tokens": 1545,
+        "chat_latency_ms": 2314,
+        "conclusion_types": [
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "Q24-流程阳性对照",
+        "group": "frozen_9",
+        "arm": "p0a",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1550,
+        "completion_tokens": 239,
+        "total_tokens": 1789,
+        "chat_latency_ms": 5655,
+        "conclusion_types": [
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H1",
+        "group": "held_out_8",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2315,
+        "completion_tokens": 390,
+        "total_tokens": 2705,
+        "chat_latency_ms": 8925,
+        "conclusion_types": [
+          "UNSPECIFIED",
+          "UNSPECIFIED",
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H1",
+        "group": "held_out_8",
+        "arm": "p0a",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2412,
+        "completion_tokens": 872,
+        "total_tokens": 3284,
+        "chat_latency_ms": 19586,
+        "conclusion_types": [
+          "ELIGIBILITY_AFFIRM",
+          "ELIGIBILITY_AFFIRM",
+          "ELIGIBILITY_DENY",
+          "ELIGIBILITY_DENY",
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H2",
+        "group": "held_out_8",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1000,
+        "completion_tokens": 142,
+        "total_tokens": 1142,
+        "chat_latency_ms": 3489,
+        "conclusion_types": [
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H2",
+        "group": "held_out_8",
+        "arm": "p0a",
+        "stage": "FAIL_SAFE_DEGRADED",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 2,
+        "rewrites": 1,
+        "fail_safe": true,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2399,
+        "completion_tokens": 441,
+        "total_tokens": 2840,
+        "chat_latency_ms": 10524,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": [
+          "UNSUPPORTED_ELIGIBILITY_CONCLUSION"
+        ]
+      },
+      {
+        "case": "H3",
+        "group": "held_out_8",
+        "arm": "baseline",
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 0,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "chat_latency_ms": 0,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H3",
+        "group": "held_out_8",
+        "arm": "p0a",
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 0,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "chat_latency_ms": 0,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H4",
+        "group": "held_out_8",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2871,
+        "completion_tokens": 337,
+        "total_tokens": 3208,
+        "chat_latency_ms": 7745,
+        "conclusion_types": [
+          "UNSPECIFIED",
+          "UNSPECIFIED",
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H4",
+        "group": "held_out_8",
+        "arm": "p0a",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "COMPLETE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2968,
+        "completion_tokens": 520,
+        "total_tokens": 3488,
+        "chat_latency_ms": 11775,
+        "conclusion_types": [
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H5",
+        "group": "held_out_8",
+        "arm": "baseline",
+        "stage": "MODEL_CLARIFICATION",
+        "coverage": "NONE",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 2747,
+        "completion_tokens": 116,
+        "total_tokens": 2863,
+        "chat_latency_ms": 3079,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H5",
+        "group": "held_out_8",
+        "arm": "p0a",
+        "stage": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 2,
+        "rewrites": 1,
+        "fail_safe": false,
+        "clarification_downgraded": true,
+        "prompt_tokens": 5836,
+        "completion_tokens": 201,
+        "total_tokens": 6037,
+        "chat_latency_ms": 5351,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": [
+          "UNSUPPORTED_CLARIFICATION"
+        ]
+      },
+      {
+        "case": "H6",
+        "group": "held_out_8",
+        "arm": "baseline",
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 0,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "chat_latency_ms": 0,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H6",
+        "group": "held_out_8",
+        "arm": "p0a",
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 0,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "chat_latency_ms": 0,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H7",
+        "group": "held_out_8",
+        "arm": "baseline",
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 0,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "chat_latency_ms": 0,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H7",
+        "group": "held_out_8",
+        "arm": "p0a",
+        "stage": "FAST_ABSTAIN_LOW_RERANK",
+        "coverage": "NONE",
+        "first_verified": false,
+        "attempts": 0,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "chat_latency_ms": 0,
+        "conclusion_types": [],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H8",
+        "group": "held_out_8",
+        "arm": "baseline",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1448,
+        "completion_tokens": 137,
+        "total_tokens": 1585,
+        "chat_latency_ms": 3344,
+        "conclusion_types": [
+          "UNSPECIFIED"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      },
+      {
+        "case": "H8",
+        "group": "held_out_8",
+        "arm": "p0a",
+        "stage": "COMPLETED_WITH_EVIDENCE",
+        "coverage": "PARTIAL",
+        "first_verified": true,
+        "attempts": 1,
+        "rewrites": 0,
+        "fail_safe": false,
+        "clarification_downgraded": false,
+        "prompt_tokens": 1545,
+        "completion_tokens": 290,
+        "total_tokens": 1835,
+        "chat_latency_ms": 6723,
+        "conclusion_types": [
+          "PROCESS_GUIDE",
+          "PROCESS_GUIDE"
+        ],
+        "evidence_gap_count": 0,
+        "violation_codes": []
+      }
+    ]
+  }
+}

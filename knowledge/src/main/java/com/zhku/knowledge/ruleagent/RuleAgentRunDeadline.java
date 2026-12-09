@@ -7,11 +7,13 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 /** 单轮单调时钟预算。同步调用链共享同一截止点，避免重试或降级重置预算。 */
 public final class RuleAgentRunDeadline implements AutoCloseable {
     static final Duration DEFAULT = Duration.ofMillis(RuleAgentContract.DEFAULT_BUDGET.maxRunMillis());
     private static final ThreadLocal<RuleAgentRunDeadline> CURRENT = new ThreadLocal<>();
+    private static final ThreadLocal<Long> SUB_DEADLINE_NANOS = new ThreadLocal<>();
     private static final ScheduledThreadPoolExecutor TIMER = new ScheduledThreadPoolExecutor(
             1, Thread.ofPlatform().daemon().name("zhku-rule-agent-deadline").factory());
 
@@ -25,6 +27,7 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     private Thread worker;
     private RuleAgentRunDeadline previous;
     private boolean interrupted;
+    private volatile boolean closed;
     private ScheduledFuture<?> timeout;
 
     RuleAgentRunDeadline(AgentRunContext context, Duration budget) {
@@ -75,14 +78,101 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         return interrupted;
     }
 
+    static long remainingMillis() {
+        RuleAgentRunDeadline current = CURRENT.get();
+        if (current == null) {
+            return Long.MAX_VALUE;
+        }
+        if (Thread.currentThread().isInterrupted()
+                || current.closed
+                || current.context.isStopRequested()
+                || current.context.state().isTerminal()) {
+            return 0L;
+        }
+        // 可选阶段只读取余量，轮次停止仍由定时器和主动检查统一处理。
+        return Math.max(0L, current.remainingNanos()) / 1_000_000L;
+    }
+
     public static void checkActive() {
         remainingOrThrow();
     }
 
+    public static final class SubBudgetExceededException extends RuntimeException {
+        public SubBudgetExceededException(String message) {
+            super(message);
+        }
+    }
+
+    public interface Window extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    static Snapshot snapshot() {
+        return new Snapshot(CURRENT.get(), SUB_DEADLINE_NANOS.get());
+    }
+
+    record Snapshot(RuleAgentRunDeadline deadline, Long subDeadlineNanos) {
+        Window bind() {
+            Snapshot previous = snapshot();
+            install();
+            return previous::install;
+        }
+
+        private void install() {
+            // 子线程共享绝对截止点，只绑定引用，不能重启或关闭父线程的计时器。
+            restore(CURRENT, deadline);
+            restore(SUB_DEADLINE_NANOS, subDeadlineNanos);
+        }
+
+        private static <T> void restore(ThreadLocal<T> local, T value) {
+            if (value == null) {
+                local.remove();
+            } else {
+                local.set(value);
+            }
+        }
+    }
+
+    public static Window capWindow(Duration maxWindow) {
+        long windowNanos = validate(maxWindow).toNanos();
+        long now = System.nanoTime();
+        Long previous = SUB_DEADLINE_NANOS.get();
+        long deadline = previous == null ? now + windowNanos : now + Math.min(windowNanos, previous - now);
+        SUB_DEADLINE_NANOS.set(deadline);
+        return () -> {
+            if (previous == null) {
+                SUB_DEADLINE_NANOS.remove();
+            } else {
+                SUB_DEADLINE_NANOS.set(previous);
+            }
+        };
+    }
+
     public static Duration limit(Duration configured) {
         long remaining = remainingOrThrow();
+        Long subDeadline = SUB_DEADLINE_NANOS.get();
+        if (subDeadline != null) {
+            long subRemaining = subDeadline - System.nanoTime();
+            // 可选检索耗时用尽时仍允许整轮用主证据生成。
+            if (subRemaining <= 0) {
+                throw new SubBudgetExceededException("检索子时间窗口已耗尽");
+            }
+            remaining = Math.min(remaining, subRemaining);
+        }
         return configured.compareTo(Duration.ofNanos(remaining)) <= 0
                 ? configured : Duration.ofNanos(remaining);
+    }
+
+    public static <T> T synchronizeAndLimit(Duration configured, Function<Duration, T> acquireAction) {
+        RuleAgentRunDeadline active = CURRENT.get();
+        if (active == null) {
+            return acquireAction.apply(limit(configured));
+        }
+        // 与定时停止共用锁，避免超时线程在检查通过后、扣减额度前抢占。
+        synchronized (active) {
+            return acquireAction.apply(limit(configured));
+        }
     }
 
     private static long remainingOrThrow() {
@@ -92,7 +182,10 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
             current.expire();
             throw new CancellationException("单轮执行预算已耗尽");
         }
-        if (Thread.currentThread().isInterrupted() || (current != null && current.context.isStopRequested())) {
+        if (Thread.currentThread().isInterrupted()
+                || (current != null && (current.closed
+                || current.context.isStopRequested()
+                || current.context.state().isTerminal()))) {
             throw new CancellationException("单轮执行已中断");
         }
         return remaining;
@@ -100,7 +193,8 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        // 与发送中断共用锁。离开业务区间后，迟到的停止信号不能打断事务 B。
+        // 与发送中断共用锁。离开业务区间后，迟到的停止信号不能打断事务 B，并阻断遗留子线程继续启动工作。
+        closed = true;
         worker = null;
         timeout.cancel(false);
         if (previous == null) {

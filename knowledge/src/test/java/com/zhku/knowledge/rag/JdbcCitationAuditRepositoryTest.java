@@ -1,5 +1,7 @@
 package com.zhku.knowledge.rag;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
@@ -8,6 +10,7 @@ import com.zhku.knowledge.retrieval.IndexableChunk;
 import com.zhku.knowledge.retrieval.JdbcRetrievalIndexRepository;
 import com.zhku.knowledge.retrieval.ProfileStatus;
 import com.zhku.knowledge.retrieval.SourceEligibilitySnapshot;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>这是"引用可反查"的落库证据：学生端看到的引用标识若能在此表中找到，
  * 即证明它由服务端为该片段下发，而非模型自造。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class JdbcCitationAuditRepositoryTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.knowledge.retrieval.structured.DashScopeRerankConfig.Protocol;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.ruleagent.DashScopeHttpTransport;
+import com.zhku.knowledge.ruleagent.RuleAgentProviderCallBudget;
 import com.zhku.knowledge.ruleagent.RuleAgentRunDeadline;
 import com.zhku.knowledge.ruleagent.RuleAgentTraceContext;
 import java.io.IOException;
@@ -50,10 +51,15 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
     private final Function<String, String> envReader;
     private final Clock clock;
     private final HttpClient httpClient;
+    private final RuleAgentProviderCallBudget callBudget;
     private final AtomicReference<Instant> primaryCooldownUntil = new AtomicReference<>();
 
     public DashScopeHttpRulePassageReranker(DashScopeRerankConfig config) {
         this(config, System::getenv, Clock.systemUTC());
+    }
+
+    public DashScopeHttpRulePassageReranker(DashScopeRerankConfig config, RuleAgentProviderCallBudget callBudget) {
+        this(config, System::getenv, Clock.systemUTC(), callBudget);
     }
 
     public DashScopeHttpRulePassageReranker(DashScopeRerankConfig config, Function<String, String> envReader) {
@@ -65,6 +71,16 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
             Function<String, String> envReader,
             Clock clock
     ) {
+        this(config, envReader, clock, RuleAgentProviderCallBudget.unlimited());
+    }
+
+    public DashScopeHttpRulePassageReranker(
+            DashScopeRerankConfig config,
+            Function<String, String> envReader,
+            Clock clock,
+            RuleAgentProviderCallBudget callBudget
+    ) {
+        this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.config = Objects.requireNonNull(config, "config 不能为空");
         this.envReader = Objects.requireNonNull(envReader, "envReader 不能为空");
         this.clock = Objects.requireNonNull(clock, "clock 不能为空");
@@ -203,7 +219,8 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
                     .header(RuleAgentTraceContext.TRACE_HEADER, resolvedTrace)
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8));
 
-            HttpResponse<String> response = DashScopeHttpTransport.send(httpClient, request, config.readTimeout());
+            HttpResponse<String> response = DashScopeHttpTransport.send(
+                    httpClient, request, config.readTimeout(), callBudget, "rerank:" + targetModel);
             if (response.statusCode() != 200) {
                 LOG.warn("百炼重排请求非 200 状态已触发降级逻辑: trace_id={}, status={}, model={}",
                         resolvedTrace, response.statusCode(), targetModel);
@@ -217,7 +234,9 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
                 return ModelCallResult.failed(200, "EMPTY_RESULTS");
             }
             return ModelCallResult.succeeded(parsed.passages(), parsed.actualModel(), parsed.usage());
-        } catch (HttpTimeoutException timeout) {
+        } catch (RuleAgentProviderCallBudget.ExhaustedException exhausted) {
+            return ModelCallResult.failed(-1, "CALL_BUDGET_EXHAUSTED");
+        } catch (HttpTimeoutException | RuleAgentRunDeadline.SubBudgetExceededException timeout) {
             RuleAgentRunDeadline.checkActive();
             LOG.warn("百炼重排请求超时: trace_id={}, timeoutMs={}, model={}",
                     resolvedTrace, config.readTimeout().toMillis(), targetModel);
@@ -238,6 +257,10 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
     }
 
     private static boolean shouldFailoverToSecondary(ModelCallResult result) {
+        // 主备模型共用额度，耗尽后切换只会再产生一次拒绝。
+        if ("CALL_BUDGET_EXHAUSTED".equals(result.failureReason())) {
+            return false;
+        }
         int status = result.httpStatus();
         return status == 403 || status == 404 || status == 429 || status >= 500
                 || "TIMEOUT".equals(result.failureReason())

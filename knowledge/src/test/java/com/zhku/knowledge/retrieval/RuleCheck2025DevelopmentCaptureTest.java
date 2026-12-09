@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
@@ -13,6 +15,8 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** C03真实开发问句采集；显式选题/同尝试候选回放控制，绝不充当端到端自然语言成绩。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025DevelopmentCaptureTest {
     private Reviewed2025Trial trial;
     private javax.sql.DataSource dataSource;

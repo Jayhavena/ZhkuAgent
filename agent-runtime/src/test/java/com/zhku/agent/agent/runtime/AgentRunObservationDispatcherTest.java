@@ -294,9 +294,10 @@ class AgentRunObservationDispatcherTest {
     }
 
     @Test void defaultOwnerIsLazyUniqueAndShutdownHookActuallyCloses(@TempDir Path directory) throws Exception {
+        boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("win");
         for (String mode : List.of("NONE", "DEFAULT")) {
             Path witness = directory.resolve(mode + ".txt");
-            var child = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java.exe").toString(),
+            var child = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toString(),
                     "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
                     AgentRunDefaultObservationOwnerProbe.class.getName(), mode, witness.toString())
                     .redirectErrorStream(true).redirectOutput(directory.resolve(mode + ".log").toFile()).start();

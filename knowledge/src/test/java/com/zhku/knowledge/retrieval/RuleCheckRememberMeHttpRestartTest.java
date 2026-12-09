@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.rulecheck.web.RuleCheckPreviewApplication;
 import com.zhku.knowledge.security.PreviewIdentityRepository;
 import java.io.BufferedReader;
@@ -18,6 +20,7 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
@@ -27,6 +30,7 @@ import static com.zhku.knowledge.retrieval.RuleCheckPreviewHttpTest.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 真实 v2 HTTP 与隔离 PostgreSQL，跨两个独立 JVM 验证长期登录。 */
+@Tag(TestLayers.TEMPDB)
 class RuleCheckRememberMeHttpRestartTest {
     private static final String REMEMBER = "ZHKU_RULE_CHECK_REMEMBER";
 

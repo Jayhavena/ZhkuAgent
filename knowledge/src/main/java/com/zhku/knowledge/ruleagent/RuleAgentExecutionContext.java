@@ -1,0 +1,31 @@
+package com.zhku.knowledge.ruleagent;
+
+import java.util.Map;
+import java.util.concurrent.Callable;
+import org.slf4j.MDC;
+
+/** 显式传递虚拟线程所需的轮次约束。trace_id 已包含在 MDC 快照中。 */
+public final class RuleAgentExecutionContext {
+    private final RuleAgentRunDeadline.Snapshot deadline = RuleAgentRunDeadline.snapshot();
+    private final RuleAgentProviderCallBudget.SupplementaryScope budget =
+            RuleAgentProviderCallBudget.snapshotSupplementaryScope();
+    private final Map<String, String> mdc = MDC.getCopyOfContextMap();
+
+    private RuleAgentExecutionContext() {
+    }
+
+    public static RuleAgentExecutionContext capture() {
+        return new RuleAgentExecutionContext();
+    }
+
+    public <T> Callable<T> wrap(Callable<T> task) {
+        return () -> {
+            try (var ignoredDeadline = deadline.bind();
+                 var ignoredBudget = RuleAgentProviderCallBudget.bindSupplementaryScope(budget);
+                 var ignoredTrace = RuleAgentTraceContext.bindSnapshot(mdc)) {
+                RuleAgentRunDeadline.checkActive();
+                return task.call();
+            }
+        };
+    }
+}

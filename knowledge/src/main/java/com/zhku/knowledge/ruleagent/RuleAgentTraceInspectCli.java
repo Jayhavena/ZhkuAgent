@@ -2,8 +2,18 @@ package com.zhku.knowledge.ruleagent;
 
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.ABSTAIN_THRESHOLD_PROPERTY;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_RERANK_THRESHOLD;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_MAX_TOTAL_PROMPT_TOKENS;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_MIN_PASSAGE_RERANK_SCORE;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_RERANK_RELATIVE_DROP_RATIO;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_RESERVED_OUTPUT_TOKENS;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_RRF_FALLBACK_MAX_PASSAGES;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_RRF_FALLBACK_RELATIVE_FLOOR;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.MAX_TOTAL_PROMPT_TOKENS_PROPERTY;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.MIN_PASSAGE_SCORE_PROPERTY;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.RERANK_RELATIVE_DROP_RATIO_PROPERTY;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.RESERVED_OUTPUT_TOKENS_PROPERTY;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.RRF_FALLBACK_MAX_PASSAGES_PROPERTY;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.RRF_FALLBACK_RELATIVE_FLOOR_PROPERTY;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -32,6 +42,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import org.springframework.core.env.Environment;
 import org.springframework.core.env.StandardEnvironment;
 
 /** 通过在线混合管线单次检查校规问题，直接返回内存结果。 */
@@ -72,9 +83,7 @@ public final class RuleAgentTraceInspectCli {
         }
 
         var env = new StandardEnvironment();
-        var pipeline = HybridOnlinePipelineConfig.defaults(
-                env.getProperty(ABSTAIN_THRESHOLD_PROPERTY, Double.class, DEFAULT_ABSTAIN_RERANK_THRESHOLD),
-                env.getProperty(MIN_PASSAGE_SCORE_PROPERTY, Double.class, DEFAULT_MIN_PASSAGE_RERANK_SCORE));
+        var pipeline = resolvePipelineConfig(env);
         Settings settings = Settings.onlineDefaults(
                 envOrDefault("ZHKU_RULE_AGENT_ONLINE_PROFILE_ID", "zhku-handbook-2025-1024"), pipeline);
         try (HikariDataSource dataSource = new HikariDataSource(readOnlyDataSourceConfig(
@@ -131,6 +140,20 @@ public final class RuleAgentTraceInspectCli {
                 List.of(new Question("q1", options.query())), options.conditions());
         var outcome = pipeline.inspect(AgentRunContext.create(input.question()), input, trace);
         return trace.render(settings, outcome);
+    }
+
+    static HybridOnlinePipelineConfig resolvePipelineConfig(Environment env) {
+        return HybridOnlinePipelineConfig.defaults(
+                        env.getProperty(ABSTAIN_THRESHOLD_PROPERTY, Double.class, DEFAULT_ABSTAIN_RERANK_THRESHOLD),
+                        env.getProperty(MIN_PASSAGE_SCORE_PROPERTY, Double.class, DEFAULT_MIN_PASSAGE_RERANK_SCORE))
+                .withRerankRelativeDropRatio(env.getProperty(
+                        RERANK_RELATIVE_DROP_RATIO_PROPERTY, Double.class, DEFAULT_RERANK_RELATIVE_DROP_RATIO))
+                .withRrfFallbackCutoff(
+                        env.getProperty(RRF_FALLBACK_RELATIVE_FLOOR_PROPERTY, Double.class, DEFAULT_RRF_FALLBACK_RELATIVE_FLOOR),
+                        env.getProperty(RRF_FALLBACK_MAX_PASSAGES_PROPERTY, Integer.class, DEFAULT_RRF_FALLBACK_MAX_PASSAGES))
+                .withPromptTokenBudget(
+                        env.getProperty(MAX_TOTAL_PROMPT_TOKENS_PROPERTY, Integer.class, DEFAULT_MAX_TOTAL_PROMPT_TOKENS),
+                        env.getProperty(RESERVED_OUTPUT_TOKENS_PROPERTY, Integer.class, DEFAULT_RESERVED_OUTPUT_TOKENS));
     }
 
     private static String envOrDefault(String name, String fallback) {

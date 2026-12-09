@@ -1,5 +1,7 @@
 package com.zhku.knowledge.campusagent.archive;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.knowledge.campusagent.CampusAgentResultVisibility;
 import com.zhku.knowledge.campusagent.CampusCreditAgentManager;
@@ -10,6 +12,7 @@ import com.zhku.knowledge.tools.CampusToolRegistry;
 import com.zhku.knowledge.tools.CourseCreditSummaryTool;
 import com.zhku.knowledge.web.CampusAgentPreviewController;
 import com.zhku.knowledge.web.LocalPreviewConversationFacade;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -28,6 +31,7 @@ import static com.zhku.knowledge.campusagent.archive.CampusRunArchive.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** 只使用 ArchiveTestDatabase 验证过的临时库；模型和输入均为合成替身。 */
+@Tag(TestLayers.TEMPDB)
 class CampusAgentResultVisibilityJdbcTest {
     @BeforeAll
     static void migrate() {

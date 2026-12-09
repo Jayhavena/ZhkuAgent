@@ -1,8 +1,11 @@
 package com.zhku.knowledge.serviceguide;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>这两条是"库里就是这一版审核内容"的硬保证：重跑同一份策展结果必须一致；
  * 换版后旧版残留条目必须消失（否则学生会看到上一版已被删掉的步骤或渠道）。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class JdbcServiceGuidePublisherTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

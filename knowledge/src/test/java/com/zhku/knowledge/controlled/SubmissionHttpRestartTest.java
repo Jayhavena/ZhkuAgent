@@ -1,5 +1,8 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.JavaExecutables;
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -11,6 +14,7 @@ import static com.zhku.knowledge.controlled.ControlledCampusTestFixtures.*;
 import static org.assertj.core.api.Assertions.*;
 
 @Timeout(90)
+@Tag(TestLayers.TEMPDB)
 class SubmissionHttpRestartTest {
     static Data data;
     @BeforeAll static void seedData()throws Exception{data=seed();}
@@ -66,7 +70,7 @@ class SubmissionHttpRestartTest {
     }
     private static void visibility(String scope)throws Exception{try(var c=data.source().getConnection();var p=c.prepareStatement("UPDATE knowledge_source SET visibility_scope=? WHERE id=?")){p.setString(1,scope);p.setObject(2,data.sourceId());assertThat(p.executeUpdate()).isEqualTo(1);}}
     private static Child launch(String mode)throws Exception {
-        var command=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java.exe").toString(),"-Dfile.encoding=UTF-8","-cp",
+        var command=new ProcessBuilder(JavaExecutables.currentJavaPath(),"-Dfile.encoding=UTF-8","-cp",
                 System.getProperty("surefire.test.class.path",System.getProperty("java.class.path")),SubmissionHttpRestartProbe.class.getName(),mode).redirectErrorStream(true);
         if(System.getenv("ZHKU_DB_PASSWORD")==null)throw new IllegalArgumentException("缺少临时库环境");
         command.environment().put("ZHKU_DB_URL",((org.springframework.jdbc.datasource.DriverManagerDataSource)data.source()).getUrl());command.environment().put("ZHKU_DB_USER","zhkuagent");

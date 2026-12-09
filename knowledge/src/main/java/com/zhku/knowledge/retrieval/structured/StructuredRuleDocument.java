@@ -1,5 +1,6 @@
 package com.zhku.knowledge.retrieval.structured;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,6 +13,8 @@ import java.util.Objects;
  * <p>为什么把元数据、层级路径和父子关联放进可序列化模型：
  * 离线解析产物需要支持人工评审与 {@code git diff} 审阅，入库时无需重新猜测年级或生效状态。</p>
  */
+// 提取报告仅供人工复核，严格 JSON 读取仍拒绝其他未知业务字段。
+@JsonIgnoreProperties("extractionMetadata")
 public record StructuredRuleDocument(
         int schemaVersion,
         String docFamilyId,
@@ -37,7 +40,8 @@ public record StructuredRuleDocument(
 
     public enum ChunkRole {
         PARENT,
-        CHILD
+        CHILD,
+        TABLE
     }
 
     public record StructuredRuleChunk(
@@ -55,16 +59,29 @@ public record StructuredRuleDocument(
             String sourceLocator,
             String content,
             String contentChecksum,
-            String lexicalTokens
+            String lexicalTokens,
+            String retrievalText,
+            String generationContent
     ) {
+        public StructuredRuleChunk(
+                String chunkKey, String parentChunkKey, ChunkRole chunkRole, int chunkIndex,
+                String partTitle, String chapterTitle, String sectionTitle, String clauseNo, String hierarchyPath,
+                Integer pageStart, Integer pageEnd, String sourceLocator, String content, String contentChecksum,
+                String lexicalTokens
+        ) {
+            this(chunkKey, parentChunkKey, chunkRole, chunkIndex, partTitle, chapterTitle, sectionTitle, clauseNo,
+                    hierarchyPath, pageStart, pageEnd, sourceLocator, content, contentChecksum, lexicalTokens, null, null);
+        }
+
         public StructuredRuleChunk {
             chunkKey = requireText(chunkKey, "chunkKey 不能为空");
             Objects.requireNonNull(chunkRole, "chunkRole 不能为空");
             if (chunkIndex < 0) {
                 throw new IllegalArgumentException("chunkIndex 不能为负");
             }
-            if (chunkRole == ChunkRole.PARENT && parentChunkKey != null) {
-                throw new IllegalArgumentException("PARENT 切片不能设置 parentChunkKey");
+            // 表格与独立条款保持自己的原文锚点，回溯时不能被父条款替换。
+            if (chunkRole != ChunkRole.CHILD && parentChunkKey != null) {
+                throw new IllegalArgumentException(chunkRole + " 切片不能设置 parentChunkKey");
             }
             if (chunkRole == ChunkRole.CHILD && (parentChunkKey == null || parentChunkKey.isBlank())) {
                 throw new IllegalArgumentException("CHILD 切片必须关联 parentChunkKey");
@@ -79,6 +96,19 @@ public record StructuredRuleDocument(
             content = requireText(content, "content 不能为空");
             contentChecksum = requireText(contentChecksum, "contentChecksum 不能为空");
             lexicalTokens = lexicalTokens == null ? "" : lexicalTokens.strip();
+            retrievalText = retrievalText == null || retrievalText.isBlank() ? null : retrievalText;
+            generationContent = generationContent == null || generationContent.isBlank() ? null : generationContent;
+            if (generationContent != null && !generationContent.equals(content)) {
+                throw new IllegalArgumentException("generationContent 必须与 content 保持一致以保证引用校验和契约");
+            }
+        }
+
+        public String effectiveRetrievalText() {
+            return retrievalText == null ? content : retrievalText;
+        }
+
+        public String effectiveGenerationContent() {
+            return generationContent == null ? content : generationContent;
         }
     }
 

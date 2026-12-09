@@ -38,6 +38,7 @@ public final class JdbcStructuredRuleIngestor {
         COEXIST_BY_COHORT
     }
 
+    /** 父子计数保留原角色含义，indexedEntries 统计全部叶子，包括独立表格。 */
     public record IngestResult(
             UUID sourceId,
             UUID runId,
@@ -95,14 +96,14 @@ public final class JdbcStructuredRuleIngestor {
         // 只为叶子检索单元生成向量（有子切片的子条款仅检索子切片，召回后再回溯父条款原文）。
         List<StructuredRuleChunk> leafChunks = new ArrayList<>();
         for (StructuredRuleChunk chunk : document.chunks()) {
-            if (chunk.chunkRole() == ChunkRole.CHILD || !parentsWithChildren.contains(chunk.chunkKey())) {
+            if (chunk.chunkRole() != ChunkRole.PARENT || !parentsWithChildren.contains(chunk.chunkKey())) {
                 leafChunks.add(chunk);
             }
         }
 
         // 全部外调向量计算必须在开启 DB 事务之前完成，并通过 embedAll 批量请求减少在线 RT 次数。
         int dimensions = embeddingClient.dimensions();
-        List<String> leafTexts = leafChunks.stream().map(StructuredRuleChunk::content).toList();
+        List<String> leafTexts = EmbeddingTextFormatter.formatAll(document, leafChunks);
         List<float[]> embeddedVectors = embeddingClient.embedAll(leafTexts);
         if (embeddedVectors == null || embeddedVectors.size() != leafChunks.size()) {
             throw new IllegalStateException("批量向量数量不符，期望=" + leafChunks.size()
@@ -154,6 +155,14 @@ public final class JdbcStructuredRuleIngestor {
                     insertChunk(connection, id, sourceId, parentUuid, document, child, cohortArray, nowTs);
                 }
 
+                // 表格必须在子切片完成父键解析后再加入映射，防止表格被误用为父条款。
+                for (StructuredRuleChunk leaf : leafChunks) {
+                    if (leaf.chunkRole() == ChunkRole.TABLE) {
+                        UUID id = UUID.randomUUID();
+                        chunkUuids.put(leaf.chunkKey(), id);
+                        insertChunk(connection, id, sourceId, null, document, leaf, cohortArray, nowTs);
+                    }
+                }
                 insertIndexRun(connection, runId, profileId.strip(), document.chunkingVersion(), nowTs);
                 for (StructuredRuleChunk leaf : leafChunks) {
                     UUID leafId = chunkUuids.get(leaf.chunkKey());
@@ -335,8 +344,9 @@ public final class JdbcStructuredRuleIngestor {
                     id, source_id, chunk_index, section_title, source_locator, page_number,
                     content, content_checksum, created_at,
                     doc_family_id, doc_version, applicable_cohorts, effective_status,
-                    clause_no, hierarchy_path, chunk_role, parent_chunk_id, lexical_tokens
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    clause_no, hierarchy_path, chunk_role, parent_chunk_id, lexical_tokens,
+                    retrieval_text, generation_content
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)) {
             ps.setObject(1, chunkId);
             ps.setObject(2, sourceId);
@@ -363,7 +373,12 @@ public final class JdbcStructuredRuleIngestor {
             } else {
                 ps.setObject(17, parentChunkId);
             }
-            ps.setString(18, chunk.lexicalTokens());
+            // 离线提取器可以留空词元，入库时用同一个 Java 分词器保留精确数字与代码。
+            ps.setString(18, chunk.chunkRole() == ChunkRole.TABLE
+                    ? TableSummaryGenerator.lexicalTokens(chunk.hierarchyPath(), chunk.effectiveRetrievalText(), chunk.content())
+                    : chunk.lexicalTokens());
+            ps.setString(19, chunk.retrievalText());
+            ps.setString(20, chunk.generationContent());
             ps.executeUpdate();
         } finally {
             sqlCohorts.free();
@@ -397,12 +412,14 @@ public final class JdbcStructuredRuleIngestor {
             Timestamp nowTs
     ) throws SQLException {
         String vectorLiteral = toVectorLiteral(embedding);
+        String retrievalTextSha = EmbeddingTextFormatter.retrievalTextSha256(leaf.content(), leaf.retrievalText());
         Array sqlCohorts = connection.createArrayOf("text", cohortArray);
         try (PreparedStatement ps = connection.prepareStatement("""
                 INSERT INTO retrieval_index_entry (
                     id, run_id, profile_id, chunk_id, source_version, chunking_version, content_checksum,
-                    embedding, created_at, doc_family_id, doc_version, applicable_cohorts, effective_status, embedding_1024
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS vector), ?, ?, ?, ?, ?, CAST(? AS vector(1024)))
+                    retrieval_text_sha256, embedding, created_at, doc_family_id, doc_version,
+                    applicable_cohorts, effective_status, embedding_1024
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS vector), ?, ?, ?, ?, ?, CAST(? AS vector(1024)))
                 """)) {
             ps.setObject(1, UUID.randomUUID());
             ps.setObject(2, runId);
@@ -411,16 +428,17 @@ public final class JdbcStructuredRuleIngestor {
             ps.setString(5, document.docVersion());
             ps.setString(6, document.chunkingVersion());
             ps.setString(7, leaf.contentChecksum());
-            ps.setString(8, vectorLiteral);
-            ps.setTimestamp(9, nowTs);
-            ps.setString(10, document.docFamilyId());
-            ps.setString(11, document.docVersion());
-            ps.setArray(12, sqlCohorts);
-            ps.setString(13, document.effectiveStatus().name());
+            ps.setString(8, retrievalTextSha);
+            ps.setString(9, vectorLiteral);
+            ps.setTimestamp(10, nowTs);
+            ps.setString(11, document.docFamilyId());
+            ps.setString(12, document.docVersion());
+            ps.setArray(13, sqlCohorts);
+            ps.setString(14, document.effectiveStatus().name());
             if (embedding.length == 1024) {
-                ps.setString(14, vectorLiteral);
+                ps.setString(15, vectorLiteral);
             } else {
-                ps.setNull(14, Types.OTHER);
+                ps.setNull(15, Types.OTHER);
             }
             ps.executeUpdate();
         } finally {

@@ -4,6 +4,7 @@ import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
 import com.zhku.knowledge.ruleagent.DashScopeChatConfig;
 import com.zhku.knowledge.ruleagent.HybridOnlineRuleAgentFactory;
 import com.zhku.knowledge.ruleagent.RuleAgentOnlineFactory;
+import com.zhku.knowledge.ruleagent.RuleAgentProviderCallBudget;
 import com.zhku.knowledge.ruleagent.RuleChatClient;
 import com.zhku.knowledge.ruleagent.demo.RuleAgentSimulatedDemoFactory;
 import com.zhku.knowledge.ruleagent.web.RuleAgentOnlineHttpConfiguration;
@@ -11,8 +12,11 @@ import com.zhku.knowledge.ruleagent.web.RuleAgentTaskController;
 import com.zhku.knowledge.ruleagent.web.RuleAgentTaskToolsRegistry;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import static org.assertj.core.api.Assertions.*;
 
 /** 无数据库/模型；真实安全链与路由访问另由打包宿主HTTP验收。 */
@@ -110,5 +114,75 @@ class PersistentStudentTaskConfigurationTest {
     @Test void onlineCannotFallBackToSimulationWhenProviderAssemblyIsAbsent() {
         runner().withPropertyValues("zhku.persistent-student.enabled=true","zhku.rule-agent-http.enabled=true",
             "zhku.rule-agent-launch.enabled=true","zhku.rule-agent-launch.executor=ONLINE").run(c->assertThat(c).hasFailed());
+    }
+
+    @Test void hybridModeWiresSingleSharedBoundedCallBudgetIntoFactory() {
+        stubOnlineAssembly()
+            .withPropertyValues(
+                RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY + "=" + RuleAgentOnlineHttpConfiguration.MODE_HYBRID,
+                "zhku.rule-agent.online.call-allowance=6")
+            .run(c -> {
+                assertThat(c).hasNotFailed();
+                assertThat(c).hasSingleBean(RuleAgentProviderCallBudget.class);
+                RuleAgentProviderCallBudget budget = c.getBean(RuleAgentProviderCallBudget.class);
+                // 三个 HTTP 客户端必须共用同一个应用级额度，避免重试与备用模型各自再拿一份额度。
+                assertThat(budget.snapshot().bounded()).isTrue();
+                assertThat(budget.snapshot().limit()).isEqualTo(6);
+                assertThat(c.getBean(HybridOnlineRuleAgentFactory.class).callBudget()).isSameAs(budget);
+            });
+    }
+
+    @Test void callAllowanceEnvironmentParsingHonorsEnvVarAndRejectsNegative() {
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("p1a-test",
+            Map.of("ZHKU_RULE_AGENT_CALL_ALLOWANCE", "6")));
+        RuleAgentProviderCallBudget fromEnv = RuleAgentProviderCallBudget.fromEnvironment(env);
+        assertThat(fromEnv.snapshot().bounded()).isTrue();
+        assertThat(fromEnv.snapshot().limit()).isEqualTo(6);
+
+        // 显式属性优先于兼容环境变量，避免宿主同时配置两份额度时行为不确定。
+        StandardEnvironment precedence = new StandardEnvironment();
+        precedence.getPropertySources().addFirst(new MapPropertySource("p1a-precedence",
+            Map.of("zhku.rule-agent.online.call-allowance", "3", "ZHKU_RULE_AGENT_CALL_ALLOWANCE", "6")));
+        assertThat(RuleAgentProviderCallBudget.fromEnvironment(precedence).snapshot().limit()).isEqualTo(3);
+
+        StandardEnvironment negative = new StandardEnvironment();
+        negative.getPropertySources().addFirst(new MapPropertySource("p1a-negative",
+            Map.of("ZHKU_RULE_AGENT_CALL_ALLOWANCE", "-1")));
+        assertThatThrownBy(() -> RuleAgentProviderCallBudget.fromEnvironment(negative))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        // Hybrid 分支同样只读取环境变量名，不接触真实密钥；仅验证额度 Bean 的装配结果。
+        stubOnlineAssembly()
+            .withPropertyValues(
+                RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY + "=" + RuleAgentOnlineHttpConfiguration.MODE_HYBRID,
+                "ZHKU_RULE_AGENT_CALL_ALLOWANCE=6")
+            .run(c -> {
+                assertThat(c).hasNotFailed();
+                RuleAgentProviderCallBudget budget = c.getBean(RuleAgentProviderCallBudget.class);
+                assertThat(budget.snapshot().bounded()).isTrue();
+                assertThat(budget.snapshot().limit()).isEqualTo(6);
+                assertThat(c.getBean(HybridOnlineRuleAgentFactory.class).callBudget()).isSameAs(budget);
+            });
+    }
+
+    ApplicationContextRunner stubOnlineAssembly() {
+        return runner()
+            .withUserConfiguration(RuleAgentOnlineHttpConfiguration.class)
+            .withBean(RuleRetrievalPort.class, () -> req -> { throw new AssertionError("装配期不得调用检索"); })
+            .withBean(RuleChatClient.class, () -> new RuleChatClient() {
+                @Override public ChatResponse complete(ChatRequest request) {
+                    throw new AssertionError("装配期不得调用模型");
+                }
+                @Override public String model() {
+                    return DashScopeChatConfig.DEFAULT_MODEL;
+                }
+            })
+            .withPropertyValues(
+                "zhku.persistent-student.enabled=true",
+                "zhku.rule-agent-http.enabled=true",
+                "zhku.rule-agent-http.online-enabled=true",
+                "zhku.rule-agent-launch.enabled=true",
+                "zhku.rule-agent-launch.executor=ONLINE");
     }
 }

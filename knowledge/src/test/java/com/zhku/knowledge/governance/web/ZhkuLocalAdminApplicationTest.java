@@ -1,5 +1,8 @@
 package com.zhku.knowledge.governance.web;
 
+import com.zhku.knowledge.testing.TestLayers;
+
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
@@ -62,6 +65,7 @@ class ZhkuLocalAdminApplicationTest {
                 });
     }
 
+    @Tag(TestLayers.TEMPDB)
     @Test
     void shouldCreateTelemetryControllerWhenLocalAdminProfileIsActive() {
         new ApplicationContextRunner()

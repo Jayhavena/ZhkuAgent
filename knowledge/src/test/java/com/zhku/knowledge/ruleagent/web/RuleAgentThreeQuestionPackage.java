@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.testing.JavaExecutables;
+
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
 import com.zhku.knowledge.ruleagent.*;
@@ -124,7 +126,7 @@ final class RuleAgentThreeQuestionPackage {
             Path path = Path.of(name).toRealPath();
             if (Files.isDirectory(path)) runtime.set(path.toString(), tree(path)); else runtime.put(path.toString(), sha(Files.readAllBytes(path)));
         }
-        identity.put("javaExecutableSha256", sha(Files.readAllBytes(Path.of(System.getProperty("java.home"), "bin", "java.exe"))));
+        identity.put("javaExecutableSha256", sha(Files.readAllBytes(JavaExecutables.currentJava())));
         Path dist = root.resolve(single
                 ? plan(root).path("page").path("dist").asText()
                 : "agent/frontend/dist-student");

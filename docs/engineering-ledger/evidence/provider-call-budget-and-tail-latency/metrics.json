@@ -1,0 +1,203 @@
+{
+  "verification_level": "REAL_PG16+MOCK_OR_H2+LOOPBACK_CONTRACT",
+  "online_llm_eval": "PENDING_ONLINE_EVAL",
+  "embedding_mode": "SYNTHETIC_VECTOR (local loopback JDK HttpServer, 8 dimensions)",
+  "sample_size": {
+    "targeted_offline_loopback_classes": 9,
+    "targeted_offline_loopback_tests": 140,
+    "targeted_offline_loopback_breakdown": {
+      "RuleAgentProviderBudgetAndTailLatencyTest": 5,
+      "PersistentStudentTaskConfigurationTest": 8,
+      "RuleAgentRunDeadlineTest": 6,
+      "RuleAgentTaskStoreTest": 26,
+      "RuleAgentTaskReliabilityJdbcTest": 21,
+      "HybridOnlineRuleAgentPipelineTest": 14,
+      "RuleAgentOnlineFactoryTest": 46,
+      "RuleAgentP0ReliabilityHttpTest": 1,
+      "HybridRetrievalServiceTest": 13
+    },
+    "offline_default_gate_agent_runtime_suites": 5,
+    "offline_default_gate_agent_runtime_tests": 42,
+    "offline_default_gate_knowledge_suites": 226,
+    "offline_default_gate_knowledge_tests": 1747,
+    "offline_default_gate_total_tests": 1789,
+    "offline_core_regression_tests": 348,
+    "offline_core_regression_criteria": 21,
+    "loopback_budget_storm_tasks": 12,
+    "loopback_budget_storm_max_retries": 2,
+    "loopback_budget_storm_allowance": 6,
+    "loopback_mixed_stress_tasks": 16,
+    "loopback_mixed_stress_maximum_pool_size": 4,
+    "loopback_mixed_stress_executor_slots": 4,
+    "loopback_mixed_stress_executor_queue": 16,
+    "loopback_mixed_stress_run_budget_ms": 450,
+    "pg16_core_preset_classes": 4,
+    "pg16_core_preset_tests": 25
+  },
+  "offline_gate": {
+    "scope": "ADR_017_DEFAULT_OFFLINE_GATE",
+    "verification_level": "MOCK_OR_H2",
+    "agent_runtime_suites": 5,
+    "agent_runtime_tests_passed": 42,
+    "knowledge_suites": 226,
+    "knowledge_tests_passed": 1747,
+    "combined_tests_passed": 1789,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "core_regression_scope": "OFFLINE_OR_LOOPBACK_NOT_MODEL_QUALITY",
+    "core_regression_tests_passed": 348,
+    "core_regression_criteria_passed": 21,
+    "targeted_offline_loopback_passed": 140,
+    "targeted_offline_loopback_total": 140
+  },
+  "measurement_methodology": {
+    "hikari_sampling": "Hikari 活跃连接只在通过校验的 X-Trace-Id 上采样，且采样点固定为两处：HTTP 处理器入口，以及写出 HTTP 响应之前（respond() 内、sendResponseHeaders/sendResponseBody 之前）。两处都必须观测到该任务自身活跃连接为 0。该值是边界快照，不是对响应体读取全过程做异步 OS/内核级持续 profiling，不得据此声称已证明内核态连接占用。",
+    "v26_timing_fields": "detail_json 的 queue_wait_ms、claim_ms、exec_ms 均以 hasNonNull(...) 严格断言键与值存在，禁止用 asLong() 把缺键静默归零；任一字段缺失即测试失败。",
+    "budget_storm_concurrency": "429 风暴用例是 12 个并发提交任务，不是 12 路同时执行；实际执行并发受 BoundedVirtualTaskExecutor(4, 16) 限制，即最多 4 路并发执行 + 16 槽队列。"
+  },
+  "baseline": {
+    "scope": "LOOPBACK_SAME_HARNESS_ABLATION",
+    "note": "只有本对象是实测消融基线：同一 JVM、同一 127.0.0.1 HttpServer、同一客户端配置与同一 12 个并发提交任务下，仅把 RuleAgentProviderCallBudget.unlimited() 换成 bounded(6) 的对照。12 个是提交任务数，不是执行并发数；执行并发由 BoundedVirtualTaskExecutor(4, 16) 限制为最多 4 路。该基线不代表真实 DashScope 公网行为，也不代表多实例配额。",
+    "ablation": "RuleAgentProviderCallBudget.unlimited()",
+    "test": "RuleAgentProviderBudgetAndTailLatencyTest.baselineUnlimitedVsBoundedCallAllowanceStopsHttp429RetryAndFailoverStorm",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentProviderBudgetAndTailLatencyTest.java",
+    "line": 146,
+    "server_mode": "local JDK HttpServer on 127.0.0.1; rerank and chat both return HTTP 429",
+    "tasks": 12,
+    "max_retries": 2,
+    "rerank_fallback_enabled": true,
+    "baseline_http_calls": 72,
+    "baseline_degraded": 12
+  },
+  "candidates": {
+    "scope": "LOOPBACK_AND_H2_MEASURED_CANDIDATE",
+    "ablation": "RuleAgentProviderCallBudget.bounded(6)",
+    "budget_storm": {
+      "tasks": 12,
+      "tasks_note": "12 个并发提交任务；实际最多 4 路并发执行，其余进入 16 槽队列。",
+      "max_retries": 2,
+      "allowance": 6,
+      "candidate_http_calls": 6,
+      "candidate_http_calls_equals_allowance": true,
+      "candidate_rejected": 16,
+      "candidate_budget_rejected_tasks": 12,
+      "candidate_embedding_budget_degraded": 8,
+      "post_exhaustion_retries": 0,
+      "post_exhaustion_fallback_model_calls": 0,
+      "detail_json_budget_rejected_true_tasks": 12,
+      "detail_json_degradation_reason_present_tasks": 12,
+      "embedding_degradation_contract": "PgHybridRuleRetriever 在向量路捕获额度耗尽后返回 vectorFallbackReason=CALL_BUDGET_EXHAUSTED 的 RuleRetrievalResult，不在管线外伪造异常出口；HybridOnlineRuleAgentPipeline 即使在词法候选为 0、重排被跳过时仍据此标记 budget_rejected=true 与 degradation_reason=EMBEDDING_CALL_BUDGET_EXHAUSTED。",
+      "call_budget_snapshot": {
+        "bounded": true,
+        "limit": 6,
+        "remaining": 0,
+        "rejected_positive": true
+      }
+    },
+    "mixed_pool_stress": {
+      "tasks": 16,
+      "workload": "8 fast HTTP 200 + 4 slow 900 ms + 4 HTTP 429",
+      "hikari_maximum_pool_size": 4,
+      "bounded_virtual_task_executor": "BoundedVirtualTaskExecutor(4, 16)",
+      "executor_semantics": "最多 4 路并发执行 + 16 槽队列，16 为提交任务数而非并发执行数",
+      "run_budget_ms": 450,
+      "call_allowance": 18,
+      "throughput_tps": 17.95,
+      "queue_wait_p50_ms": 5,
+      "queue_wait_p95_ms": 484,
+      "exec_p50_ms": 54,
+      "exec_p95_ms": 451,
+      "exec_max_ms": 451,
+      "budget_rejected_tasks": 2,
+      "timeout_rejected_tasks": 4,
+      "degraded_tasks": 8,
+      "total_prompt_tokens": 960,
+      "total_completion_tokens": 240,
+      "total_tokens": 1200,
+      "max_hikari_active_during_http": 0,
+      "max_global_hikari_active_during_http_within_pool_capacity": 4,
+      "note": "exec_p95 与 exec_max 均为 451 ms，紧贴 450 ms 单轮预算，说明慢下游在预算点收口而不是等满 900 ms；max_hikari_active_during_http 是按已验证 X-Trace-Id 在「处理器入口」与「写响应前」两个边界点采样的快照最大值，证明正在外调的任务自身在两端都不持连接；它不声称对响应体读取全程做持续异步/内核级 profiling。"
+    },
+    "slow_downstream_deadline": {
+      "server_sleep_ms": 1500,
+      "run_budget_ms": 300,
+      "status": "STOPPED",
+      "timeout_rejected": true,
+      "budget_rejected": false,
+      "chat_http_requests": 1,
+      "total_http_requests": 1,
+      "budget_consumed": 1,
+      "post_expiry_retries": 0,
+      "issues_contains": "BUDGET_EXCEEDED",
+      "degradation_reason": "RUN_TIMEOUT",
+      "hikari_active_after_completion": 0,
+      "executor_active_permits_after_completion": 0,
+      "store_active_jobs_after_completion": 0,
+      "note": "RUN_TIMEOUT 与供应商额度耗尽共用 BUDGET_EXCEEDED 结果码，completeWithFailure 依据 context.stopReason()==RUN_TIMEOUT 将其区分为 timeout_rejected=true、budget_rejected=false。"
+    },
+    "midflight_cancel": {
+      "http_request_gated_until_cancel": true,
+      "status_while_running": "RUNNING",
+      "status_after_cancel": "STOPPED",
+      "cancel_rejected": true,
+      "issues_contains": "CANCELLED",
+      "status_observed_before_releasing_server_latch": true,
+      "server_latch_release": "仅在 finally 清理阶段放行，避免放行动作掩盖客户端中断已生效",
+      "executor_active_permits_bounded_wait_ms": 2000,
+      "hikari_active_after_completion": 0,
+      "executor_active_permits_after_completion": 0,
+      "store_active_jobs_after_completion": 0,
+      "audit_events_contains": "TASK_STOPPED"
+    },
+    "shared_budget_wiring": {
+      "test": "PersistentStudentTaskConfigurationTest.hybridModeWiresSingleSharedBoundedCallBudgetIntoFactory",
+      "test_file": "knowledge/src/test/java/com/zhku/knowledge/controlled/PersistentStudentTaskConfigurationTest.java",
+      "line": 119,
+      "single_budget_bean": true,
+      "budget_bounded": true,
+      "budget_limit": 6,
+      "factory_call_budget_same_instance": true,
+      "legacy_options_bean_absent": true
+    },
+    "allowance_parsing": {
+      "test": "PersistentStudentTaskConfigurationTest.callAllowanceEnvironmentParsingHonorsEnvVarAndRejectsNegative",
+      "test_file": "knowledge/src/test/java/com/zhku/knowledge/controlled/PersistentStudentTaskConfigurationTest.java",
+      "line": 135,
+      "env_var_fallback_limit": 6,
+      "explicit_property_precedence_limit": 3,
+      "negative_value_rejected": true
+    },
+    "pg16_core_preset": {
+      "verification_level": "REAL_PG16",
+      "image": "pgvector/pgvector:0.8.6-pg16-bookworm",
+      "preset": "core",
+      "classes": 4,
+      "classes_total": 4,
+      "tests_passed": 25,
+      "tests_total": 25,
+      "cleanup_confirmed": true,
+      "KnowledgeSchemaTest": {
+        "tests": 1,
+        "duration_ms": 17707
+      },
+      "RetrievalSchemaTest": {
+        "tests": 1,
+        "duration_ms": 17181
+      },
+      "RuleAgentTaskReliabilityTempDbTest": {
+        "tests": 19,
+        "duration_ms": 21478
+      },
+      "RuleHybridRetrievalTempDbTest": {
+        "tests": 4,
+        "duration_ms": 18449
+      },
+      "scope_note": "该 PG16 运行验证 V1–V29 全量迁移、Schema 与任务可靠性/混合检索仍通过；本轮 P1-A 没有新增迁移，V30 不存在，schemaVersion=3 不变。"
+    }
+  },
+  "pending_online_eval": {
+    "status": "PENDING_ONLINE_EVAL",
+    "reason": "所有 HTTP 额度、429 重试、慢下游超时与在途取消压测均在 127.0.0.1 的 JDK HttpServer 回环上执行，未调用真实百炼公网端点，未读取真实 DASHSCOPE_API_KEY；真实 WAN RTT、TLS 握手、供应商限流与在线模型质量不得由本包推断。"
+  }
+}

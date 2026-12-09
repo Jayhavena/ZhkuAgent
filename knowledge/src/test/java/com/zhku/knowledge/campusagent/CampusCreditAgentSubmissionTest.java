@@ -1,8 +1,11 @@
 package com.zhku.knowledge.campusagent;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.campusagent.submission.*;
 import com.zhku.knowledge.campusagent.submission.CampusRunSubmissionStoreIntegrationTest.Env;
 import com.zhku.knowledge.tools.*;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.*;
 import java.util.*;
@@ -13,6 +16,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
+@Tag(TestLayers.TEMPDB)
 class CampusCreditAgentSubmissionTest {
     @Test void unknownAdmissionKeepsReservationUntilShutdownSealsWrites()throws Exception {
         var armed=new java.util.concurrent.atomic.AtomicBoolean(false);

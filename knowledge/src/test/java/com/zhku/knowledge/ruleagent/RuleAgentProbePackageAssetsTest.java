@@ -1,8 +1,11 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
@@ -10,6 +13,7 @@ import static org.assertj.core.api.Assertions.*;
  * 真实审核资产的运行包检查单独执行，避免核心CI依赖仓库外手册。
  * 不用跳过掩盖缺资产：显式提供zhku.t06.handbookPdf后本类仍须完整通过。
  */
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleAgentProbePackageAssetsTest {
     final AtomicInteger calls = new AtomicInteger();
     RuleAgentOnlineFactory factory;

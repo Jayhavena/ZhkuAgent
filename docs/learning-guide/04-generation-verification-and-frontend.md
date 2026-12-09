@@ -1,173 +1,454 @@
-# 第 4 讲：怎么防止 AI 胡说八道 + 前端防误导展示
+# 第 4 讲：怎么不让 AI 胡说，前端怎么不误导学生
 
-> **对应基线**：`main` 分支（`d65ca06e`）。经过第 3 讲，我们手头已经攥着通过 `0.75 / 0.30` 安检且确认无跨年级打架的 Top-8 完整校规父条款。这一讲咱们走完最后两公里：怎么逼着大模型说人话但不许编、代码审稿人怎么毫秒级抓包，以及网页端怎么防止断网重发、旧结论撤回和越权偷看。
+> **读完你能回答**：① AI 为什么只填“句子编号”，不自己抄原文？② 程序审稿人具体查什么、查不出什么？③ 断网、换账号、校规被撤回时，页面怎么保证不误导学生？
+>
+> **建议时间**：45 分钟。
 
 ---
 
-## 一、【大白话故事线】从“闭卷填空交稿”到“亮出带高亮的答案”
+## 0. 30 秒速览
 
-现在回到咱们的 2023 级学生提问：**“我是 2023 级学生，挂科两门还能拿到学位证吗？”**  
-此时管线 [HybridOnlineRuleAgentPipeline.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/HybridOnlineRuleAgentPipeline.java) 手里已经拿到了 `P1..P8` 最多 8 条属于 `2023` 级或 `ALL` 适用的完整父条款。接下来，管线对大模型采取的态度就一个词：**极度不信任**。
+经过第 3 讲，手里已经有最多 8 条通过门控的完整条文。接下来对 AI 的态度只有一个词：**不信任**。
 
-### 第 1 步：先把校规原文贴上“句段编号条”（`PassageSpanIndexer`）
-> **源码更新提示（`ADR-016` 最新升级，提交 `c0d9b654`）**：如果你看过老文档，上面写的是“让大模型在 JSON 里逐字抄写原文 `quote`”。在当前 **`main`** 分支里，这个机制已经升级了！  
-> 原因很简单：真在线上跑长条款（比如 Q14）时，大模型经常“心里知道是哪句话，手抄的时候却漏了个‘的’字或者吞了个换行”，导致明明没错却频繁撞上 `QUOTE_NOT_IN_PASSAGE` 误触发重写甚至 Fail-Safe 降级！
+```mermaid
+flowchart TD
+    P["8 条完整条文"] --> I["① 给每句话编号<br/>P1-S1、P1-S2 ..."]
+    I --> A["② AI 只能选：能答 / 拒答 / 追问<br/>引用时只填编号"]
+    A --> B["③ 程序按编号回填原文"]
+    B --> V{"④ 程序审稿<br/>编号真实？年级对？条款号有根据？"}
+    V -->|通过| OK["结果交给第 2 讲的短事务 B"]
+    V -->|不通过| RW{"已经重写过吗？"}
+    RW -->|没有| A
+    RW -->|重写过了| FS["Fail-Safe：不给结论<br/>只摆最多 3 条原文"]
+```
 
-于是作者新增了 [PassageSpanIndexer.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/PassageSpanIndexer.java)。在发给大模型之前，服务端先把 `P1..Pn` 每条原文按中文句末标点（`。！？；`）和编号项边界（`（一）`、`1、`）确定性切成带编号的句段：
+3 句话记住本讲：
+
+1. **AI 只选编号，原文由程序填**，避免 AI 抄漏字。
+2. **审稿人是普通 Java 代码**，毫秒级查编号、年级、条款号；查不过只给一次重写机会。
+3. **前端逐字段验收**；断网时**不自动重发**；每次刷新都重新核对原文是否还有效。
+
+---
+
+## 1. 【大白话故事线】从“闭卷填空”到“带高亮的答案”
+
+主线问题：
+
+> **“我是 2023 级学生，挂科两门还能拿到学位证吗？”**
+
+---
+
+### 第 1 步：给原文的每句话贴编号
+
+> **和旧文档不一样的地方**（`ADR-016` 阶段一，实现提交 `c0d9b654`）：旧版让 AI 在 JSON 里自己逐字抄写原文 `quote`。现在改成 AI 只填编号。阶段一已于 2026-12-02 用真实 DashScope 与一次性 PG16.15 完成配对实测（提交 `1393d202`），生产按此口径运行。
+
+**为什么要改**：真实在线测试时（比如 Q14 这种长条文），AI 经常“知道是哪句，但抄的时候漏了一个‘的’字或吞了一个换行”。结果明明没错，却被判为“引文不在原文中”（`QUOTE_NOT_IN_PASSAGE`），白白重写甚至降级。
+
+**在线实测（`1393d202`，真实 DashScope + 一次性 PG16.15）**：Q14 三次首轮通过 **1/3 → 3/3**，生成调用 **5 → 3**，重写 **2 → 0**，Fail-Safe **0 → 0**；五对（Q14 ×3 + Q15 + Q24）总 Token **21,800 → 13,949**，生成耗时 **84,708 → 27,259 ms**。数据库侧只读回放（`transaction_read_only=on`），`rule_agent_task` 与 `task_audit_events` 前后均 **0 → 0**。
+
+**怎么做**（[PassageSpanIndexer.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/PassageSpanIndexer.java)）：发给 AI 之前，程序按中文句末标点（`。！？；`）和编号项（`（一）`、`1、`）把每条原文切成带编号的句子：
+
 ```text
 [P1-S1] 第二十四条 本科生在校期间累计不及格课程未超过……
 [P1-S2] 但因考试作弊受到留校察看及以上处分者，不授予学士学位。
 ```
-注意一个非常贴心的细节：如果某个标题或尾巴太短，非空白字符不足 `MIN_QUOTE_CHARS = 8` 个字，切分器会自动把它并进相邻句段里，确保切出来的每个句段**合起来与原全文 100% 无损相等**、绝不改写一个字符，而且单独选中它也不会触发“引文太短”报错。
 
-### 第 2 步：让 AI 做“结构化闭卷选择题”（`qwen-plus` + 三态 JSON）
-接着管线在无数据库事务状态下调用 [DashScopeHttpRuleChatClient.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/DashScopeHttpRuleChatClient.java)（默认模型 `qwen-plus`，写死 `temperature = 0.0`、`response_format = json_object`，单次超时 20s，最多输出 1024 tokens，且受外层 110 秒共享死线约束）。
+**一个贴心细节**：如果某句太短（非空白字符不足 8 个，`MIN_QUOTE_CHARS = 8`），会自动并入相邻句子。这样保证：
 
-`SYSTEM_PROMPT` 强迫 AI 只能输出一个严格 JSON，必须从三种状态里选一个：
-1. **`ANSWER`（能答）**：每一条结论 `statement` 后面**只能填 `"spanIds": ["P1-S1", "P1-S2"]`**（就像在考卷上只涂答题卡编号，**禁止模型自己输出旧的 `citations / quote / clause_no` 字段**）；如果多问里有一部分没查到，老实塞进 `unaddressed_gaps`，不许硬编；
-2. **`ABSTAIN`（查不到/超纲，礼貌拒答）**：比如学生顺带问了个人实时成绩查询或研究生规定，手册没写就主动选 `ABSTAIN`，`claims` 留空；
-3. **`NEED_CLARIFICATION`（条件还是缺了）**：如果前置门控没触发，AI 读完正文才发现“不同课程性质结论相反”，就只发一条 `clarification`（2..32 个明确候选值），不准重复追问已知条件。
+- 所有句子拼起来**和原文完全一样**，一个字都不改；
+- 单独选中任何一句，都不会因为“引文太短”被拒。
 
 ---
 
-### 高潮来了：防幻觉抓包 + 翻车兜底！
+### 第 2 步：让 AI 做“结构化选择题”
 
-#### 翻车高潮 5：如果 AI 偷偷编了一个不存在的句段号、乱用 2022 级的条款、或者在总结里夹带私货“根据第 99 条”，怎么抓包？
-AI 吐回 JSON 后，管线**绝对不让第二个大模型来当裁判**，而是交给纯 Java 写的铁面代码审稿人 [DeterministicCitationVerifier.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/DeterministicCitationVerifier.java) 调用 `verifyWithSpans(...)`，在 **不到 1 毫秒（`ADR-008` 实测均值 `0.08 ms`）** 内完成五重死磕核验：
+调用 [DashScopeHttpRuleChatClient.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/DashScopeHttpRuleChatClient.java)：
 
-1. **查格式与白名单（抓乱填号与旧格式）**：
-   - 在 span 模式下，要是 AI 不听话还吐旧字段（`citations / passage_id / clause_no / quote`），或者 `spanIds` 不是合法非空数组，直接打上 **`INVALID_SPAN_CITATIONS`**；
-   - 要是 AI 自己编了个 `[P1-S99]` 或 `[P9-S1]` 出来，对照刚才服务端编好的 `spans` 表一查没有，当场抓包 **`UNKNOWN_SPAN_ID`**！
-2. **服务端拼装与精确区间回填（代替 AI 抄写）**：
-   - 把 AI 选中的同一条父条款下相邻的 `spanIds` 用 `PassageSpanIndexer.mergeAdjacent(...)` 合并（遵守单段 `MAX_QUOTE_CHARS = 4096` 上限；**跨条款或者中间隔了未选句子绝不强行拼接**），然后直接从内存原文里截取真实字面量，并算出精确的 **UTF-16 字符偏移 `[startInclusive, endExclusive)`**！
-3. **查年级隔离（防跨年级串话）**：
-   - 既然学生声明了 `declaredCohort = "2023"`，核验器再复查一遍引用来源的 `applicableCohorts`，敢用非 `ALL` 非 `2023` 的片段直接记 **`CROSS_COHORT_PASSAGE`**；
-   - 更绝的是，核验器会用正则 `(20[1-3][0-9])级` 扫描 AI 写的**总结结论 `statement` 正文**！假如引用的都是全校通用条文，AI 却自己凭记忆在总结里加了一句“2022 级同学除外”——因为所引原文里压根没出现“2022级”这几个字，直接判定 **`CLAIM_COHORT_CONTAMINATION`（跨年级污染）**！
-4. **查条款号一致性与“无中生有条款号”**：
-   - 核验器再用正则 `第(...条)` 扫描结论 `statement` 里的每一个条款号！如果 AI 总结里写了“根据第十八条规定可以拿学位证”，但这条主张绑定的原文碎片 `clauseNo` 和正文里根本找不到“第十八条”，立刻拦截 **`UNGROUNDED_CLAUSE_REFERENCE`（无根条款引用）**！
-5. **查逐字区间对齐与长度**：回填后依然走 `verifyExactSpan()` 复验原文匹配、`MIN_QUOTE_CHARS = 8` 和 `4096` 上限，绝不因引入 `spanIds` 而削弱原有安全底线。
+| 设置 | 值 | 为什么 |
+|---|---|---|
+| 模型 | `qwen-plus` | — |
+| `temperature` | `0.0` | 尽量让输出稳定 |
+| `response_format` | `json_object` | 只能输出 JSON |
+| 单次超时 | 20 秒 | 还受整轮 110 秒约束 |
+| 最多输出 | 1024 tokens | 控制成本 |
 
-> **比喻边界**：现实里人类审稿人不但查你引的页码对不对，还能看出“你虽然引对了原文，但把人家说的‘补考没过不能再补考’歪曲成了‘首次挂科不能补考’”。但代码里的 `DeterministicCitationVerifier` **做不到逻辑推理纠偏**——这正是 `ADR-016` 阶段二 `RuleAgentApplicabilityExperimentTest` 专门实验和提醒的边界：纯代码核验能把“编造引用、错位偏移、条款号幻觉、跨年级污染”清成 **0**，但“引用全是真的，结论推理却把适用资格搞反了”需要靠 Prompt 适用性约束（尚在离线实验中，未盲目改生产 Prompt）或后续语义审校补位。
+`SYSTEM_PROMPT` 要求 AI 只能从三种状态里选一种：
 
-#### 抓包失败后怎么收场？（1 次补考机会 + Fail-Safe 安全降级）
-1. **唯一的 1 次补考（`DEFAULT_MAX_REWRITE_ATTEMPTS = 1`）**：首轮核验没过（或者 AI 犯傻又追问了学生已经告诉它的条件 / 超过 2 轮澄清预算），管线记录一笔 **`VERIFICATION_RETRY`** 补充审计，把具体违规码（如 `[UNGROUNDED_CLAUSE_REFERENCE] ...`）拼接成修复提示，拿着**完全同一批 `labeledPassages` 和 `spanIds`** 让 AI 原地重写 1 次。
-2. **重写再失败 / 模型挂了 → Fail-Safe 安全降级**：如果第 2 次还是核验不过，或者百炼接口抛了超时 / 429 限流 / 401 鉴权 / 断网异常，管线**绝不放行任何未经核验的总结**，当场触发 **`FAIL_SAFE_DEGRADED`**：
-   - 任务状态变成 **`TaskStatus.FAILED` + `AgentRunState.FAILED`**，`coverage = Coverage.NONE`，`claims = []`；
-   - **体面兜底**：系统不会只给学生看一个冷冰冰的“500 系统错误”，而是从刚才捞到的校规里挑最多 **3 条**，用 `safeExcerpt()`（从索引 0 截取最多 800 字且保护 UTF-16 高低代理对不被劈断）打包成 **`EvidenceRole.SCOPE`** 塞进结果里，告诉学生：“自动总结没通过安全核验，请直接对照下面关联校规原文自行核对”。
-   - **千万区分 `LLM_ABSTAIN` vs `FAIL_SAFE`**：前者是 AI 看完觉得“手册没写这事”（正常结论，`TaskStatus.RESOLVED`，0 证据）；后者是“系统或核验翻车了不敢给你下结论”（故障拦截，`TaskStatus.FAILED`，附最多 3 条 `SCOPE` 原文）。
-
-### 第 3 步：记好“三模型防重复账本”与 `V26` 可观测性
-跑完生成，结果即将交给第 2 讲的短事务 B 落盘。这里有两个极易踩雷的可观测性细节（见 `ADR-012` 与 [V26 迁移](../../knowledge/src/main/resources/db/migration/V26__add_rule_agent_observability_columns.sql)）：
-1. **审计与正文隔离**：`task_audit_events.detail_json` 会记下 `intercept_stage`（到底在哪一步退出）、检索/重排/LLM/核验各自毫秒耗时，以及 `top_k_candidates`——但 **`top_k_candidates` 严格只存白名单元数据**（`chunkId`、条款号、各种分数、`adopted` 是否采纳），**严禁把条文正文文本塞进审计表**（控制体积且守住原文授权边界）。
-2. **三模型 Token 账本怎么防止“SQL `SUM()` 算重钱”？**  
-   一轮请求可能经历了“Embedding + Rerank + 第1次Chat + 核验重试 + 第2次Chat”。如果每次写 `VERIFICATION_RETRY` 和 `FAIL_SAFE_DEGRADED` 都顺手记一次累计 Token，以后财务查表一跑 `SUM(total_tokens)` 直接把第 1 次调用算重两三遍！  
-   所以代码规定得死死的：
-   - `VERIFICATION_RETRY` 事件里的 `token_usage_json` 只记当次增量的 **`scope = "attempt_delta"`**（且不写总汇总字段）；
-   - `FAIL_SAFE_DEGRADED` 事件**不再写 Token**（`null`）；
-   - 最终的终态或等待事件（`TASK_COMPLETED / TASK_WAITING_USER / TASK_FAILED`）才统一写入唯一一份 **`scope = "turn_summary"`**，把 `embedding_tokens`、`rerank_tokens`、`chat_prompt_tokens`、`chat_completion_tokens`、`grand_total_tokens` 以及 `calls[]` 明细一次结清！
+| 状态 | 什么时候用 | 要求 |
+|---|---|---|
+| `ANSWER`（能答） | 条文能回答问题 | 每条结论只填 `"spanIds": ["P1-S1", "P1-S2"]`，**不准**输出旧的 `citations / quote / clause_no`；多个子问题中没查到的部分，写进 `unaddressed_gaps`，不许硬编 |
+| `ABSTAIN`（拒答） | 手册没写，比如问个人实时成绩、研究生规定 | `claims` 留空 |
+| `NEED_CLARIFICATION`（追问） | 读完发现“不同课程性质结论相反” | 只能发 1 个追问，给出 2～32 个明确选项，不准重复问已知条件 |
 
 ---
 
-### 第 4 步：最后一公里——前端和读接口怎么防“断网重发”与“旧校规误导”？
+### 第 3 步：程序审稿——五项检查
 
-结果落库了，现在看学生面前的浏览器（[rule-task-workflow.js](../../agent/frontend/src/state/rule-task-workflow.js)、[rule-agent-contract.js](../../agent/frontend/src/api/rule-agent-contract.js)）和后端读接口（[RuleAgentTaskController.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/web/RuleAgentTaskController.java)）是怎么守住最后一道防线的：
+AI 交稿后，**不交给另一个 AI 检查**，而是交给普通 Java 代码 [DeterministicCitationVerifier.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/DeterministicCitationVerifier.java) 的 `verifyWithSpans(...)`。实测平均只要 **0.08 毫秒**（`ADR-008`）。
 
-1. **合同死磕校验（`validateRuleAgentSnapshot`）**：每次收到后端快照，前端 `fields()` 都要逐层数清楚字段总数和字段名（包括 `modelAttemptCount 0..5`、`toolStepCount 0..6`、证据最多 8 条 / `32768` 字节、每条 `CLAIM` 至少连着 1 条证据、`CONFLICT` 至少连着 2 条证据），少一个或多一个字段立刻抛 `RuleAgentContractError` 拒收。
-2. **轮询单调性保护**：前端 `refresh()` 轮询最长等 15 分钟（`900,000ms`），每次拿回快照都校验：`taskId / runId / turnId` 必须一致，**`version` 绝不能倒退**，已经 `terminated=true` 的任务绝不能在同版本变回未终止。
-3. **点击提交突然断网了怎么办？（`pending` 与 `recover`，绝不自动重发！）**：
-   - 学生在地铁里点“提交”，请求发出去了但因为隧道断网没收到 `202` 响应（`NETWORK_UNAVAILABLE` / 无 HTTP 状态码）。
-   - 前端**绝对不能在后台帮用户静默重发**（万一服务器刚才其实收到了，重发就会搞成两次扣额度），而是把请求锁进 **`state.pending = { action, clientRequestId }`**，提示“受理结果尚未确认，请按原请求查询”。
-   - 学生出隧道后点“查询原请求”，`recover()` 会拿着原本那个 `clientRequestId` 去查 `GET /requests/{action}/{requestId}` 把之前的受理小票捞回来！如果学生等烦了想放弃转去问新问题，点一下会触发 **`abandonPending()`**——它把旧请求放进 `state.abandonedRequest`（以后依然能按原键查到旧单子），同时腾空 `state.pending` 允许学生用全新 `clientRequestId` 问新问题！
-4. **换账号、多窗口防串台**：只要登录态里的 `session.state.epoch` 一变（比如登出或切换账号），前端立刻同步执行 `reset()` 清空现场并销毁内存里的提问预览；点右侧原文详情时还有 `originalGeneration` 计数，防慢返回的旧原文覆盖掉学生刚点的新原文。
-5. **杀手锏——“已撤回旧校规实时撤回防线”**：  
-   假设学生上午 10:00 查完“挂科两门能拿学位证”，页面挂着还没关；上午 10:05 教务处发现某条校规录错了，在后台把它撤回或下架了。10:06 学生刷新页面（`GET /{taskId}`）或点开右侧原文框（`GET /{taskId}/originals/{token}`）：
-   - 后端控制器在锁外实时把快照里的**每一条 `Evidence`** 丢给 `currentEvidence()` 重新查库验明正身——核对 `sourceId`、`chunkId`、`revision`、`checksum`（SHA-256）、`startInclusive/endExclusive` 和 `quote` 全都要和当前库里**依然有效且学生可见**的原文一字不差！点原文还会验 `originalToken` 确实在自己这份已授权快照里（猜出别人的 `token` 也看不了）；
-   - 一旦发现原文已被撤回或改版，后端直接甩回 **`409 TASK_EXPIRED`**！
-   - 前端一抓到 `404` 或 `409`，**立刻把本地历史记录删掉、清空旧答案、把 `evidenceUnavailable` 设为 `true`**，弹窗提示：“任务或依据已过期，旧结果已撤回，请重新查证”，绝不让作废校规在屏幕上多停留一秒！
+**什么是“确定性核验”**：同样的输入，永远得到同样的结果。不靠猜，靠逐字比对和规则。
 
----
+| # | 检查什么 | 抓到时的错误码 | 例子 |
+|---|---|---|---|
+| 1 | 格式对不对、编号存不存在 | `INVALID_SPAN_CITATIONS`、`UNKNOWN_SPAN_ID` | AI 还在输出旧字段；或编了一个 `P1-S99` |
+| 2 | 程序回填原文 | — | 把相邻编号合并（`mergeAdjacent`），截取真实原文，算出精确位置（UTF-16 偏移） |
+| 3 | 年级有没有串 | `CROSS_COHORT_PASSAGE`、`CLAIM_COHORT_CONTAMINATION` | 学生是 2023 级，却引用了 2022 级专用条文；或结论里写了“2022 级除外”，但引用的原文里根本没有“2022级”这几个字 |
+| 4 | 条款号有没有根据 | `UNGROUNDED_CLAUSE_REFERENCE` | 结论写“根据第十八条”，但引用的原文里找不到“第十八条” |
+| 5 | 回填后再逐字复查 | — | 原文匹配、最少 8 个字符、最多 4096 字符 |
 
-## 二、【不这么写会出什么线上惨案】
+**第 2 项的两条合并规则**：
 
-### 惨案 1：如果还是让大模型手抄 `quote` 且用另一个大模型（LLM-as-a-Judge）去核验
-- **线上惨案**：
-  1. **手抄必抖，误杀好答案**：真实长条文动辄两三百字，模型自己抄着抄着就会把“全角逗号”抄成半角、把“第（二）款”缩写成省略号，导致大量完全正确的回答因为 `QUOTE_NOT_IN_PASSAGE` 白白多花一次重试钱甚至降级失败；
-  2. **同源盲区 + 无法算字节偏移**：用大模型审大模型，不仅每次回答平白多花约 3.5 秒和翻倍 Token 钱（见 `ADR-008`），而且大模型根本**不具备毫秒级精确核对数字（“24 学分”写成“20 学分”）和返回真实 UTF-16 `[startInclusive, endExclusive)` 下标的能力**，导致前端点击原文无法精准高亮定位，还会放跑幻觉。
+- 单段最长 4096 字符（`MAX_QUOTE_CHARS = 4096`）。
+- **跨条款、或中间隔着没选的句子，绝不强行拼接**。比如选了 `P1-S1` 和 `P1-S3`，会生成两段独立的引文，不会把 `P1-S2` 夹进去。
 
-### 惨案 2：如果在 `VERIFICATION_RETRY` 和 `TASK_COMPLETED` 里都写全量累计 Token
-- **线上惨案**：假设某题第 1 次生成花了 800 tokens，核验失败触发重写第 2 次花了 900 tokens。如果你在 `VERIFICATION_RETRY` 事件里写入了当前累计 800，然后又在 `FAIL_SAFE_DEGRADED` 和 `TASK_FAILED` 里各自写入了总计 1700——到了月底老板问“上个月校规查证一共烧了多少钱”，数据分析同学在 `task_audit_events` 上一跑 `SUM(total_tokens)`，算出来的账单直接变成 `800 + 1700 + 1700 = 4200` tokens，成本被虚高放大了两倍多！
-
-### 惨案 3：如果 `GET /{taskId}` 只把数据库里存好的 `snapshot_json` 原封不动吐出去，不做实时 `OriginalReader` 核验
-- **线上惨案**：一份已核验发布的快照一旦存进 `rule_agent_task.snapshot_json` 就像刻在石头上。假如几天后学校废止了旧手册、或者某份含错别字的征求意见稿被撤回（`SUPERSEDED / DRAFT`），在任务 15 分钟有效期或历史列表恢复期间，学生只要一刷新还是能看到旧快照给出的“肯定答复”，等于政府网站发了撤稿通知、缓存页却还在继续误导群众。每次 `GET` 实时重验 `checksum/revision/span`，彻底锁死“已撤回就立刻收回结论”。
+> **比喻边界**：人类审稿人不仅查页码，还能看出“你引对了原文，但理解反了”。代码做不到这一点。
+>
+> 例子：原文说“**补考**仍不及格者不得再申请补考”，AI 正确引用了这句，却总结成“**首次**挂科也不能补考”。编号是真的、条款号是对的、年级也没串，程序全部放行。
+>
+> 这正是 `ADR-016` 阶段二（`RuleAgentApplicabilityExperimentTest`）专门研究的边界：程序核验能把“编造引用、位置错误、条款号幻觉、年级污染”清零，但“引用全对、推理把适用条件搞反”只能靠 Prompt 约束或以后的语义审校。2026-12-02 的真实在线 9 对（18 次）对照给出的结论是 **`NO-GO`**：加适用性约束后错误肯定 **2/9 → 3/9**、错误否定 **2/9 → 3/9**、明确可答项误拒 **0/9 → 0/9**、有据细节漏答 **0/9 → 1/9**，首轮通过 **9/9 → 8/9**，总 Token **17,472 → 20,766**，生成耗时 **35,597 → 39,302 ms**。因此生产继续用阶段一的 Prompt，约束只保留为诊断臂。
 
 ---
 
-## 三、【架构选型对比与代价权衡（Trade-offs）】
+### 第 4 步：审稿不过怎么办？
 
-| 选型议题 | 本系统方案 | 常见替代方案 | 为什么选当前方案 | 付出的代价与未来瓶颈（流量涨 10 倍怎么改） |
+**① 一次重写机会**（`DEFAULT_MAX_REWRITE_ATTEMPTS = 1`）
+
+首轮不通过（或者 AI 重复追问已知条件、超过 2 轮追问预算），记一笔 `VERIFICATION_RETRY`，把具体错误码（如 `[UNGROUNDED_CLAUSE_REFERENCE] ...`）写进修改提示，用**完全相同的条文和编号**让 AI 重写一次。
+
+**② 还不过，或者 AI 调用本身失败 → Fail-Safe**
+
+第二次仍然不通过，或者调用超时、被限流（429）、鉴权失败（401）、断网，就触发 `FAIL_SAFE_DEGRADED`：
+
+| 项目 | 值 |
+|---|---|
+| 工单状态 | `TaskStatus.FAILED` + `AgentRunState.FAILED` |
+| 覆盖度 | `Coverage.NONE` |
+| 结论 | 空（`claims = []`） |
+| 给学生看什么 | 从检索结果里挑最多 **3 条**原文，作为 `EvidenceRole.SCOPE`，提示“自动总结没通过安全核验，请直接对照下面的原文” |
+
+原文用 `safeExcerpt()` 截取（最多 800 字，不会把一个汉字的编码劈成两半）。
+
+**千万别混淆这两种情况**：
+
+| | `LLM_ABSTAIN`（AI 拒答） | `FAIL_SAFE`（安全降级） |
+|---|---|---|
+| 意思 | AI 读完觉得“手册没写这件事” | 系统或核验出了问题，不敢下结论 |
+| 工单状态 | `RESOLVED` | `FAILED` |
+| 运行状态 | `INCOMPLETE` | `FAILED` |
+| 原文 | 无 | 附最多 3 条 `SCOPE` 原文 |
+
+---
+
+### 第 5 步：记账——别把 Token 算重
+
+生成结束后，结果交给第 2 讲的短事务 B 写库。这里有两个可观测性细节（`ADR-012`，[V26 迁移](../../knowledge/src/main/resources/db/migration/V26__add_rule_agent_observability_columns.sql)）：
+
+**① 审计里不存条文正文**
+
+`task_audit_events.detail_json` 记录：在哪一步退出（`intercept_stage`）、各阶段耗时、前 8 条候选（`top_k_candidates`）。但候选**只存元数据**（`chunkId`、条款号、各种分数、是否采用），不存正文。原因：控制体积，也守住原文授权边界。
+
+**② Token 账本不重复计算**
+
+一轮可能有：向量 + 重排 + 第 1 次 AI + 核验失败 + 第 2 次 AI。如果每个事件都写一次“累计 Token”，以后 `SUM()` 会把第 1 次算好几遍。
+
+规则是：
+
+| 事件 | 写什么 |
+|---|---|
+| `VERIFICATION_RETRY` | 只写这一次的增量，`scope = "attempt_delta"` |
+| `FAIL_SAFE_DEGRADED` | 不写 Token（`null`） |
+| 终态事件（`TASK_COMPLETED / TASK_WAITING_USER / TASK_FAILED`） | 写**唯一一份**汇总，`scope = "turn_summary"`：向量、重排、AI 输入、AI 输出、总计，以及每次调用的明细 `calls[]` |
+
+---
+
+### 第 6 步：最后一公里——前端和读接口
+
+结果写进数据库了。现在看浏览器（[rule-task-workflow.js](../../agent/frontend/src/state/rule-task-workflow.js)、[rule-agent-contract.js](../../agent/frontend/src/api/rule-agent-contract.js)）和后端读接口（[RuleAgentTaskController.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/web/RuleAgentTaskController.java)）怎么守住最后一道线。
+
+#### ① 逐字段验收
+
+每次收到快照，`validateRuleAgentSnapshot` 都逐层核对字段数量和名称，以及一系列规则：
+
+- `modelAttemptCount` 在 0～5，`toolStepCount` 在 0～6；
+- 证据最多 8 条、总共不超过 32768 字节；
+- 每个结论至少绑 1 条证据，每个冲突至少绑 2 条。
+
+不符合就抛 `RuleAgentContractError`，不显示。
+
+#### ② 轮询不能“倒退”
+
+前端每 800ms 轮询一次，最长 15 分钟。每次检查：
+
+- `taskId / runId / turnId` 必须一致；
+- `version` 不能变小；
+- 已经结束的任务，不能在同一版本又变回“未结束”。
+
+#### ③ 提交时断网：不自动重发
+
+```mermaid
+stateDiagram-v2
+    [*] --> Normal
+    state "正常" as Normal
+    state "结果未知（pending）" as Pending
+    state "已放弃（abandoned）" as Abandoned
+    Normal --> Pending: 提交时断网，没收到 202
+    Pending --> Normal: 点“查询原请求”recover()，按原编号查回小票
+    Pending --> Abandoned: 点“放弃”abandonPending()
+    Abandoned --> Normal: 用新编号提新问题（旧编号仍可查）
+```
+
+- **为什么不能自动重发**：前端不知道服务器“没收到”还是“收到了只是回执丢了”。如果其实收到了，重发就会生成两张工单。
+- **怎么做**：把请求锁进 `state.pending = { action, clientRequestId }`，提示“受理结果尚未确认，请按原请求查询”。
+- **恢复**：`recover()` 用**原来的编号**查 `GET /requests/{action}/{requestId}`，把小票找回来。
+- **放弃**：`abandonPending()` 把旧请求移到 `state.abandonedRequest`（以后仍能按原编号查到），清空 `pending`，学生可以用新编号提新问题。
+
+#### ④ 换账号、多窗口不串台
+
+- 登录状态里的 `session.state.epoch` 一变（登出或换账号），前端立刻 `reset()` 清空现场。
+- 点右侧原文时有一个递增计数 `originalGeneration`。慢回来的旧请求对不上当前计数，直接丢弃，不会覆盖新内容。
+
+#### ⑤ 校规被撤回时，旧结论立刻收回
+
+**场景**：学生 10:00 查完，页面没关。10:05 教务处发现某条校规录错了，把它撤回。10:06 学生刷新页面（`GET /{taskId}`）或点开原文（`GET /{taskId}/originals/{token}`）。
+
+**后端做什么**：每次读取都把快照里的**每一条证据**交给 `currentEvidence()` 重新查库，核对 `sourceId`、`chunkId`、`revision`、`checksum`（SHA-256）、起止位置、引文文本，必须和库里**当前有效且学生可见**的原文完全一致。点原文时还会验证 `originalToken` 确实属于自己这份快照（猜出别人的 token 也看不了）。
+
+**发现原文已撤回或改版**：返回 `409 TASK_EXPIRED`。
+
+**前端收到 404 或 409**：删除本地历史记录、清空旧答案、设置 `evidenceUnavailable = true`，提示“任务或依据已过期，旧结果已撤回，请重新查证”。
+
+> **注意区分**：普通网络抖动**不会**清空结果，只提示稍后重试；只有 404 / 409 才被当作“撤回信号”。
+
+#### ⑥ 离线回放页的样式边界由 CI 死守
+
+学生端（`RuleCheckView.vue`）和离线回放页（`RuleCheckReplayView.vue`，`VITE_ENTRY_MODE=replay`）各有独立视图，但共享部分组件与基础样式，一旦串包回放就不再等价于线上。CI（[agent-eval-chain.yml](../../.github/workflows/agent-eval-chain.yml) + [verify_replay_css.py](../../knowledge/scripts/verify_replay_css.py)）每次都**分别构建两个入口**，然后校验四件事：
+
+- 回放包构建产物 `RuleCheckReplayView-*.css` 必须恰好 1 个常规文件、大小 **6,685 字节**且原始字节 SHA-256 与登记值一致（防止样式被悄悄改动或混入同名目录）；
+- 学生包 `assets/` 里必须恰好存在 1 个 `RuleCheckView-*.css` 常规文件（缺失、重复或同名目录报 `STUDENT_VIEW_CSS_MISSING_OR_DUPLICATE`）；
+- 学生包 `assets/` 里**不允许**出现任何 `RuleCheckReplayView-*.css`（含同名目录，入口隔离被破坏就直接阻断）；
+- 两端共用的 `index-*.css` 必须各恰好 1 个且**逐字节一致**（否则渲染基线已经分叉）。
+
+通过时输出字节数与摘要哈希；失败时只回 `passed: false` 与固定错误码（如 `REPLAY_CSS_SIZE_DRIFT`、`STUDENT_VIEW_CSS_MISSING_OR_DUPLICATE`、`REPLAY_CSS_LEAKED_TO_STUDENT`、`SHARED_INDEX_CSS_MISMATCH`），不输出样式正文或路径细节。
+
+---
+
+## 2. 【不这么写会出什么线上惨案】
+
+### 惨案 1：继续让 AI 抄原文，再用另一个 AI 来检查
+
+| | |
+|---|---|
+| **偷懒写法** | AI 自己抄 `quote`；再调一次大模型判断“有没有幻觉”（LLM-as-a-Judge） |
+| **问题 ①：抄写必然出错** | 长条文两三百字，AI 会把全角逗号抄成半角、把“第（二）款”缩写成省略号。大量正确答案因此重写或降级 |
+| **问题 ②：AI 检查 AI 不可靠** | 每次多花约 3.5 秒和一倍 Token（`ADR-008`）；同类模型有相同盲区；它也给不出精确的字符位置，前端没法高亮 |
+| **现在怎么挡** | 编号 + 程序回填 + 程序核验 |
+
+### 惨案 2：每个事件都写累计 Token
+
+| | |
+|---|---|
+| **偷懒写法** | `VERIFICATION_RETRY`、`FAIL_SAFE_DEGRADED`、`TASK_FAILED` 都写当前累计值 |
+| **算一笔账** | 第 1 次 800 tokens，第 2 次 900 tokens。三个事件分别写 800、1700、1700 |
+| **会发生什么** | 月底 `SUM(total_tokens)` 得到 `4200`，实际只有 `1700`，成本虚高一倍多 |
+| **现在怎么挡** | 过程事件只写增量，终态事件写唯一一份汇总 |
+
+### 惨案 3：`GET /{taskId}` 直接返回存好的快照，不重新核对
+
+| | |
+|---|---|
+| **偷懒写法** | 快照存进 `snapshot_json` 后，每次读取原样返回 |
+| **会发生什么** | 学校废止了旧手册，或撤回了含错误的征求意见稿。学生刷新页面，还是看到旧的“肯定答复”。就像网站发了撤稿通知，缓存页还在继续误导 |
+| **现在怎么挡** | 每次读取都重新核对 `checksum / revision / 位置`，撤回了就返回 409 |
+
+---
+
+## 3. 【架构选型对比与代价权衡】
+
+| 议题 | 本系统怎么做 | 常见替代做法 | 为什么选当前做法 | 代价 / 以后怎么演进 |
 |---|---|---|---|---|
-| **1. 引用提取与防幻觉核验** | **句段稳定 ID（`spanIds`）服务端合并回填 + 纯 Java 代码四维确定性核验（`0.08ms`）+ 1 次重写 + `SCOPE` Fail-Safe** | **模型手抄 `quote` + 模糊相似度放宽** 或 **LLM-as-a-Judge 互检** | 手抄长句必然有概率漏字；放宽模糊匹配会漏掉关键数字篡改；LLM 互检既贵且慢（+3.5s）还算不出精确 UTF-16 高亮偏移 | **代价**：纯代码核验只守得住“词面忠实+年级/条款号不乱”，**守不住语义推理越界**（如把“补考挂科禁再补考”外推成“首次挂科不能补考”，需靠 `ADR-016` 适用性 Prompt 约束）；且服务端句段切分对奇葩标点敏感。**演进**：在线验证适用性约束后合并 Prompt；若未来新增“多条款数学推算”，保留 Layer-1 不动，在后面挂低频异步 LLM Layer-2 审计。 |
-| **2. 前端契约与防陈旧** | **前端精确键数校验 + `GET` 每次实时重查 `Evidence` `checksum/revision` + 断网 `pending/recover` 绝不重发** | **前端忽略未知字段 + 信任历史缓存快照 + 断网自动重试 POST** | 断网自动重发新请求键会产生僵尸重复计费任务；忽略未知字段会让残缺数据结构静默上屏；不重查原文会让撤回文件继续展示 | **代价**：**每次前端轮询（每 800ms 一次）`GET /{taskId}` 只要快照里有 `result`，都要对至多 8 条证据调一次 `OriginalReader` 查库核对**，并发涨 10 倍时读库 QPS 会明显上升。**演进**：高并发下可给 `knowledge_source` / `knowledge_chunk` 版本号与撤回状态加一层极短 TTL（如 3～5 秒）内存/Redis 失效事件缓存，或用版本号广播清缓存，既保留实时撤回又能把 `OriginalReader` 读库压力降掉 90%。 |
-| **3. 可观测性与审计落库** | **`V26` 单任务主表加 3 列 + `task_audit_events` 加 `turn_id/run_id` + 分层 `attempt_delta/turn_summary` JSON** | **全套 Micrometer/Prometheus + OTel + 独立多张检索/调用宽表** | 不改 `pom.xml` 无额外中间件依赖，一条 SQL 就能按 `task_id/turn_id` 精确对账三模型 Token、延迟分位数和 Top-K 分数 | **代价**：`detail_json` 靠文本 JSON 解析，表涨到数百万行时全表 JSON 聚合统计会变慢。**演进**（`ADR-012`）：`task_audit_events` 超 500 万行时迁 `JSONB` 建 GIN 索引与冷热分区归档，并叠加 Actuator/Prometheus 做实时大盘告警。 |
+| **引用与防幻觉** | 句子编号（`spanIds`）+ 程序回填 + 程序核验（0.08ms）+ 1 次重写 + `SCOPE` Fail-Safe | AI 抄 `quote` + 模糊匹配放宽；或 AI 检查 AI | 抄写必然漏字；模糊匹配会漏掉关键数字被改；AI 互检又贵又慢（+3.5 秒），也给不出精确高亮位置 | **代价**：程序只能保证“字面忠实 + 年级和条款号不乱”，**保证不了推理正确**（比如把“补考不及格”外推到“首次不及格”）；句子切分对奇怪标点敏感。**演进**：适用性约束已完成真实在线 9 对复核（`ADR-016` 阶段二判 **`NO-GO`**：错误肯定/否定都从 `2/9` 升到 `3/9`），生产保持阶段一 Prompt，须待 §5 反事实用例满足“错误肯定与错误否定归零、明确可答项无误拒，且引用核验与生成预算可接受”再重评；以后有“跨多条推算”需求时，保留程序核验不动，在后面加低频的异步 AI 二审 |
+| **前端合同与防过期** | 逐字段校验 + 每次读取重新核对证据 + 断网不重发 | 忽略未知字段 + 信任缓存 + 断网自动重试 POST | 自动重发会产生重复工单；忽略字段会让残缺数据上屏；不重新核对会让撤回的条文继续显示 | **代价**：每 800ms 轮询一次，只要快照里有结果，就要对最多 8 条证据查库核对。并发涨 10 倍时读库压力明显上升。**演进**：给条文的版本和撤回状态加 3～5 秒短缓存，或撤回时广播清缓存，读库压力可降低约 90%，仍能及时撤回 |
+| **可观测性** | `V26` 给任务表加 3 列，审计表加 `turn_id / run_id`，Token 分 `attempt_delta / turn_summary` 两层 | Prometheus + OpenTelemetry + 多张宽表 | 不加依赖、不加中间件；一条 SQL 就能按 `task_id / turn_id` 对账三种模型的 Token、延迟和候选分数 | **代价**：`detail_json` 是文本 JSON，表到几百万行时聚合统计会慢。**演进**（`ADR-012`）：审计表超过 500 万行时改用 `JSONB` + GIN 索引并按冷热分区，再接 Actuator / Prometheus 做实时告警 |
 
 ---
 
-## 四、【面试官三层连环追问（含高分回答与扣分点）】
+## 4. 【面试官三层连环追问】
 
-### 追问组 A：确定性核验、`spanIds` 升级与“语义盲区”
+> 先按骨架自己说，再展开对照口语示范。
 
-- **L1（原理核实）：`DeterministicCitationVerifier` 具体核验哪几条规则？我看最新代码让大模型只选 `spanIds` 不抄原文了，这是为什么？这样改完还需不需要保留核验器？**
-  - **面试官想听的核心点**：`ADR-016` 为什么要引入 `PassageSpanIndexer` + `spanIds`；同时点明回填后依然必须全量跑原有的 4 大类确定性核验不变量。
-  - **高分口语化回答示范**：“早期确实是让模型抄写原文 `quote`，但长条款容易漏字、丢换行引发无谓重写。所以在 `main` 分支最新代码里，我们先用 `PassageSpanIndexer` 在门控后把原文按句末标点和编号项切成可逆的 `P1-S1`、`P1-S2` 句段（小于 8 个非空白字符的碎片自动并进邻段），大模型只涂答题卡返回 `spanIds`，服务端再用 `mergeAdjacent` 把连续句段无损拼起来回填真实正文和 UTF-16 偏移。  
-    **但核验器不仅不能删，还得更严格！** `verifyWithSpans` 干五件事：**第一**，抓格式和编造，吐旧字段报 `INVALID_SPAN_CITATIONS`，乱编 ID 报 `UNKNOWN_SPAN_ID`；**第二**，核对条款号一致（`CLAUSE_NO_MISMATCH`）；**第三**，年级防污染，既查引用片段的 `applicableCohorts`，又用正则扫 `statement` 正文有没有夹带原文没出现的异年级字样（`CROSS_COHORT_PASSAGE` / `CLAIM_COHORT_CONTAMINATION`）；**第四**，条款号归因，扫描结论正文里的所有‘第 X 条’，必须在所引原文里确实出现过（`UNGROUNDED_CLAUSE_REFERENCE`）；**第五**，复核长度和精确 UTF-16 区间。首次不通过给 1 次带具体错误码的重试，再不过直接转 `FAIL_SAFE_DEGRADED`。”
-  - **常见扣分雷区**：回答成“大模型自己抄写 `quote`”（没看当前 `main` 最新代码 `PassageSpanIndexer`），或者以为改用 `spanIds` 之后就不用 `DeterministicCitationVerifier` 了（错，条款号归因、跨年级污染、非法 ID 全靠它抓）。
+### 追问组 A：程序核验与它的盲区
 
-- **L2（极端翻车施压）：考你一个最毒的边界：假如有条校规写的是“补考仍不及格者，只能重修，不得再申请补考”，模型如实选对了这句的 `spanIds`，但在 `statement` 里总结成“首次期末挂科也不能申请补考”。你的 `DeterministicCitationVerifier` 能拦住这种胡说吗？另外，`LLM_ABSTAIN` 和 `FAIL_SAFE_DEGRADED` 在业务语义和任务状态上有什么不同？**
-  - **面试官想听的核心点**：坦诚承认确定性核验的“适用前提外推盲区”（`ADR-016` Q15/Q24），并准确区分 `ABSTAIN`（`RESOLVED`）与 `FAIL_SAFE`（`FAILED`）。
-  - **高分口语化回答示范**：“实话实说：**纯代码核验器拦不住这一个！** 因为它选的 `spanIds` 是真的、条款号是对的、也没有跨年级词面污染，词面忠实度 100% 合格，但逻辑上把‘补考不及格’的禁则越界外推到了‘首次不及格’上。这恰好就是我们最近在 `ADR-016` 里专门做 Q15/Q24 对照实验发现的问题——目前我们在测试桩里加了考核状态适用性约束提示（明确区分首次不及格、取消资格、补考不及格和缺考，缺乏直接规定时写进 `unaddressed_gaps`），等真实在线环境对比确认不会误杀正常可答题之后，再独立合入生产 `SYSTEM_PROMPT`。  
-    至于第二个问题区别特别大：**`LLM_ABSTAIN` 是‘正常结案的礼貌拒答’**，模型核对检索条文后确认手册没覆盖这个诉求，系统返回 **`TaskStatus.RESOLVED` + `AgentRunState.INCOMPLETE`**，证据为空，给学生明确指引去教务处咨询；而 **`FAIL_SAFE_DEGRADED` 是‘执行或防幻觉拦截失败’**（模型超时/429、或者两次核验不过），任务状态是 **`TaskStatus.FAILED` + `AgentRunState.FAILED`**、`coverage=NONE`，但会用 `EvidenceRole.SCOPE` 最多附带 3 条检索到的校规原文给学生自己对照看，绝不吐未证实的自然语言结论。”
-  - **常见扣分雷区**：吹牛说“我们的核验器什么幻觉都能拦住”；或者把 `ABSTAIN` 也说成 `FAILED`。
+#### L1 原理：核验器查哪几项？为什么改成只填编号？改了之后核验器还要吗？
 
-- **L3（架构拷打与代价反问）：既然纯规则挡不住“适用前提外推”，未来如果还要支持“学分自动加减计算、跨多条校规综合推理”，你觉得这套零 LLM 裁判的核验架构还撑得住吗？怎么演进才不会让延迟和成本翻倍？**
-  - **面试官想听的核心点**：Layer-1（毫秒级硬核验）不可取代 + 旁路/分层/轻量专门验证器思路（NLI 小模型或条件式二层裁判）。
-  - **高分口语化回答示范**：“Layer-1 确定性核验永远是基座，因为不管上面加什么推理，‘引文是不是出自白名单、UTF-16 偏移对不对、条款号有没有瞎编’永远应该用 0.08 毫秒确定性代码算，绝不该花钱找大模型猜。至于未来新增的**跨条款计算或前提推理越界**，我认为不能上来就全量串行挂第二个 `qwen-plus`（那样每题固定翻倍耗时），可以分三步走：**第一**，把高频高危的适用前提（像 Q15/Q24 的四种考核状态、课程类型）做进结构化槽位和 Prompt 约束里先防住；**第二**，数值加减类规则可以抽成结构化公式或让模型输出运算表达式，由 Java 代码算术核对；**第三**，只对‘命中高风险关键词、且跨了多条证据、或处于边界条件’的小部分请求（比如 10%），在异步发布前或旁路触发一次轻量 NLI（自然语言推理）或专门小模型做蕴含关系检查（Entailment Check），既控住了延迟和成本，又补齐了语义防线。”
-  - **常见扣分雷区**：要么主张“全删了直接全用大模型审大模型”，要么坚持“只用正则硬写死所有中文语义推理”。
+**考点**：`ADR-016` 的动机；回填后核验依然必须完整执行。
+
+**答题骨架**：
+1. 改编号的原因：AI 抄长条文会漏字，导致正确答案被误判。
+2. 做法：`PassageSpanIndexer` 切句编号（太短的并入邻句）→ AI 只填编号 → `mergeAdjacent` 回填原文和偏移。
+3. 核验器**更不能删**，五项：格式与编号 → 条款号一致 → 年级污染 → 条款号有根据 → 长度与位置复查。
+4. 首次不过给 1 次重写，再不过就 Fail-Safe。
+
+<details>
+<summary>展开：口语示范</summary>
+
+“早期是让模型抄原文 `quote`，但长条款容易漏字、丢换行，造成无谓重写。所以现在的 `main` 先用 `PassageSpanIndexer` 在门控后把原文按句末标点和编号项切成 `P1-S1`、`P1-S2`，不足 8 个非空白字符的碎片并入邻句。模型只返回 `spanIds`，服务端用 `mergeAdjacent` 把连续句子拼起来，回填真实原文和 UTF-16 偏移。
+
+核验器不但不能删，还得更严。`verifyWithSpans` 做五件事：第一，抓格式和编造，吐旧字段报 `INVALID_SPAN_CITATIONS`，乱编编号报 `UNKNOWN_SPAN_ID`；第二，条款号一致性 `CLAUSE_NO_MISMATCH`；第三，年级污染，既查引用片段的适用年级，又扫结论正文里有没有原文中没出现的年级字样；第四，条款号必须有根据，结论里每个‘第 X 条’都要在所引原文中出现，否则 `UNGROUNDED_CLAUSE_REFERENCE`；第五，复查长度和精确区间。首次不过给 1 次带错误码的重写，再不过转 `FAIL_SAFE_DEGRADED`。”
+
+</details>
+
+**扣分雷区**：还说“AI 自己抄 `quote`”（没看最新代码）；以为改成编号后就不需要核验器了。
+
+#### L2 施压：原文“补考仍不及格者不得再申请补考”，AI 选对了编号，却总结成“首次挂科也不能补考”。能拦住吗？`LLM_ABSTAIN` 和 `FAIL_SAFE` 有什么区别？
+
+**考点**：坦诚承认盲区（`ADR-016` 阶段二的 Q15 / Q24 对照与 `NO-GO` 结论）；准确区分两种结果。
+
+**答题骨架**：
+1. **拦不住**。编号真实、条款号对、年级没串，字面完全合格，错在逻辑外推。
+2. 应对：`ADR-016` 阶段二在测试桩里试过“考核状态适用性”约束（区分首次不及格、取消资格、补考不及格、缺考；没有直接规定就写进 `unaddressed_gaps`），但 2026-12-02 真实在线 9 对（18 次）复核判为 **`NO-GO`**：错误肯定与错误否定都从 `2/9` 升到 `3/9`，还多出一次重写、总 Token 从 `17,472` 涨到 `20,766`。所以生产 Prompt 不采用，须等 `ADR-016` §5 的反事实用例满足“错误肯定/否定归零、明确可答项无误拒，且引用核验与生成预算可接受”后再评。
+3. `LLM_ABSTAIN`：正常结案，`RESOLVED + INCOMPLETE`，无证据。
+4. `FAIL_SAFE`：故障拦截，`FAILED + FAILED`，`coverage = NONE`，附最多 3 条 `SCOPE` 原文。
+
+<details>
+<summary>展开：口语示范</summary>
+
+“实话说，纯代码核验拦不住这一个。它选的编号是真的、条款号是对的、也没有年级字样污染，字面忠实度完全合格，但逻辑上把‘补考不及格’的禁止规定外推到了‘首次不及格’。这正是我们在 `ADR-016` 里用 Q15、Q24 做对照实验发现的问题。阶段二在测试桩里加了考核状态适用性约束，明确区分首次不及格、取消资格、补考不及格和缺考，缺乏直接规定时写进 `unaddressed_gaps`。但 2026-12-02 用真实在线 9 对、18 次运行做了成对复核，结论是 **`NO-GO`**：错误肯定和错误否定都从 `2/9` 变成 `3/9`，明确可答项误拒虽然还是 `0/9`，却新出现 `1/9` 有据细节漏答，首轮通过从 `9/9` 掉到 `8/9`，总 Token 从 17,472 涨到 20,766，耗时从 35,597 ms 涨到 39,302 ms。所以生产继续用阶段一的 Prompt，这个约束只留在实验测试里做诊断；要重启得按 ADR §5 的复议条件，先用不同检索结果和多轮重检的反事实用例把错误肯定、错误否定都压到零，同时保证明确可答项无误拒且引用核验与生成预算可接受。
+
+第二问区别很大。`LLM_ABSTAIN` 是正常结案的礼貌拒答：模型核对条文后确认手册没覆盖，返回 `RESOLVED + INCOMPLETE`，证据为空，引导学生去问教务处。`FAIL_SAFE_DEGRADED` 是执行或核验失败，比如模型超时、429，或者两次核验不过，状态是 `FAILED + FAILED`、`coverage=NONE`，但会用 `EvidenceRole.SCOPE` 附最多 3 条原文让学生自己对照，绝不输出未经证实的结论。”
+
+</details>
+
+**扣分雷区**：吹“我们的核验器什么幻觉都能拦”；把 `ABSTAIN` 说成 `FAILED`。
+
+#### L3 拷打：以后要支持“学分自动加减”“跨多条综合推理”，零 AI 裁判的架构还撑得住吗？怎么演进才不让延迟和成本翻倍？
+
+**考点**：程序核验作为底座不可替代；分层、旁路、按需加语义检查。
+
+**答题骨架**：
+1. 程序核验永远是底座：引文是否来自白名单、位置对不对、条款号有没有编，都该用 0.08ms 的代码查，不该花钱让 AI 猜。
+2. 不要全量串行再加一个 AI（每题延迟翻倍）。分三步：
+   - 把高频高危的适用条件做成结构化槽位和 Prompt 约束；
+   - 数值计算让 AI 输出表达式，由 Java 算；
+   - 只对高风险的小部分请求（如约 10%），旁路触发轻量 NLI 或小模型做蕴含检查。
+
+<details>
+<summary>展开：口语示范</summary>
+
+“确定性核验永远是基座。不管上面加什么推理，‘引文是不是出自白名单、偏移对不对、条款号有没有瞎编’都应该用 0.08 毫秒的代码算，不该花钱让大模型猜。至于跨条款计算或前提外推，我不会一上来全量串行再挂一个 `qwen-plus`，那样每题耗时都翻倍。可以分三步：第一，把高频高危的适用前提，比如 Q15/Q24 的四种考核状态、课程类型，做进结构化槽位和 Prompt 约束先防住；第二，数值加减类规则让模型输出运算表达式，由 Java 代码核算；第三，只对命中高风险关键词、跨多条证据或处于边界条件的小部分请求，比如 10%，在发布前或旁路触发一次轻量 NLI 或专门小模型做蕴含检查。这样既控住延迟和成本，又补上语义防线。”
+
+</details>
+
+**扣分雷区**：主张“全部改成 AI 审 AI”；或者坚持“用正则写死所有中文语义推理”。
 
 ---
 
-### 追问组 B：前端状态安全、幂等恢复与实时撤回
+### 追问组 B：前端安全、断网恢复与实时撤回
 
-- **L1（原理核实）：学生在网页点下“提交”或“回复澄清”后突然断网，浏览器没收到结果，为什么前端不能自动重试提交？你们是怎么设计 `pending`、`abandonedRequest` 和 `recover()` 的？**
-  - **面试官想听的核心点**：`clientRequestId` 在提交前就已经在前端生成好；区分“确定没受理”和“受理结果未知”，绝不制造重复任务。
-  - **高分口语化回答示范**：“因为在发起 POST 请求前，前端 `rule-task-workflow.js` 就已经用 `keyFactory()` 生成了一个固定的 `clientRequestId`。断网或者收到无状态码的 `NETWORK_UNAVAILABLE / BAD_RESPONSE` 时，前端根本不知道服务端是**根本没收到**，还是**已经受理建单写进数据库了、只是回执丢在路上了**。如果自动换新键重试会创建重复工单；哪怕带原键盲目重复打 POST 也可能刚好撞在网络恢复的并发窗口里。  
-    所以我们的原则是**把‘结果未知’当成可能已受理**：立刻把动作和原 `clientRequestId` 记进 `state.pending`，界面提示‘受理结果尚未确认，请按原请求查询’。之后点重试触发 `recover()`，去调只读的 `GET /tasks/requests/{action}/{requestId}`，直接把后端幂等表里已经存下的那张 `Accepted` 受理单取回来接上轮询！如果用户不想再等这笔未知的请求、想直接问别的新问题，点放弃时会调 `abandonPending()`，把这笔请求转移到 `state.abandonedRequest`（原请求键依然留着随时可查），清空 `pending` 让用户用新生成的 `clientRequestId` 开新任务。”
-  - **常见扣分雷区**：以为断网重试直接重新调 `POST /tasks` 就行（如果重新生成 key 必然重复创建任务；且前端 `mutate()` 明确在 `pending` 存在时锁死不重发，只走 `lookup` 幂等查询）。
+#### L1 原理：提交时断网，为什么前端不能自动重试？`pending`、`abandonedRequest`、`recover()` 怎么设计的？
 
-- **L2（极端翻车施压）：学生已经查完答案并且页面开着，后台发现某条校规有误刚把它撤回（`SUPERSEDED` 或撤稿）了。接下来会发生什么？如果这名学生还同时在另一个浏览器标签页登出了账号、或者点了两个不同的原文高亮按钮且第一个响应慢后返回呢？**
-  - **面试官想听的核心点**：`GET /{taskId}` 与 `GET /{taskId}/originals/{token}` 的全量 `currentEvidence` 复核、`409 TASK_EXPIRED` 触发前端清理撤回、`session.state.epoch` 清场、`originalGeneration` 代际防串。
-  - **高分口语化回答示范**：“这三个场景在控制器和前端状态机里都有精确防线：**第一，资料被撤回**：只要学生刷新、轮询 `GET /{taskId}`，或者点开右侧原文 `GET /{taskId}/originals/{token}`，控制器都在锁外遍历快照里的每一条 `Evidence` 调 `currentEvidence()`，跟库里最新记录比对 `sourceId、chunkId、revision、checksum、起止位置和引文文本`。因为原件已被撤回，校验失败立刻返回 `409 TASK_EXPIRED`；前端 `refresh()` 或 `openOriginal()` 一收到 `404/409`，马上清除 `history` 记录、`reset()` 清空旧结论，置 `evidenceUnavailable = true`，绝不继续展示已失效校规。  
-    **第二，另开标签页切换/登出账号**：我们的认证每次请求都过 `PreviewIdentityRepository.requireCurrent` 并校验 Session 里的 `Owner(actorId, sessionNonce)`；前端 `watch(() => session.state.epoch)` 只要发现身份代际变化，会同步调用 `reset()` 把面板和内存里的原题预览 `WeakMap` 一并清空，`LOGOUT / IDENTITY_CHANGED` 时还会清空本地历史。  
-    **第三，连续点两条原文发生乱序返回**：前端每次点 `openOriginal` 都会递增 `originalGeneration` 局部变量，等请求回来如果 `originalRound !== originalGeneration`，直接当成过期响应静默丢弃，不会把第一条慢回来的原文盖到第二条面板上。”
-  - **常见扣分雷区**：漏掉 `GET /{taskId}` 本身也会检查全部 `Evidence`（以为只有点 `GET /originals/{token}` 才会触发 `409`）；或者没注意前端对 `404/409` 和普通网络错误的**差异化处理**（普通网络抖动只写 `originalError` 或提示继续查询，**保留**旧结果；只有 `404/409` 才当成**撤回信号**清空现场）。
+**考点**：编号在提交前就生成；区分“确定没受理”和“结果未知”。
 
-- **L3（架构拷打与代价反问）：我算一笔账：现在前端每 800 毫秒轮询一次 `GET /{taskId}`，而 `GET /{taskId}` 每次如果快照有 `result`（比如 `ACTIVE` 带着上一轮旧结果或者终态刷新），都要把快照里所有 `Evidence` 拿去调一遍 `OriginalReader` 核对数据库。并发涨 10 倍，这岂不是把读库拖死了？**
-  - **面试官想听的核心点**：看透 `ACTIVE` 带着 `previousResult` 时轮询触发 `currentEvidence` 的读库放大风险，给出合理的分级缓存或版本号比对优化。
-  - **高分口语化回答示范**：“您指出的这个问题非常真实！目前控制器的确在每次 `GET /{taskId}` 时只要 `snapshot.result() != null` 就会遍历最多 8 条证据去调 `currentEvidence()`，而且在第二轮澄清跑的过程中（`ACTIVE` 态保留着上轮 `previousResult`），每 800ms 轮询一次都会查库复核，在单机演示阶段没压力，但如果同时几百人在线轮询、并发涨十倍，这部分的无效重复读库占比会很大。  
-    演进上很好优化，有两步几乎零风险的解法：**第一步**，`OriginalReader` 在查询时把多条 `chunkId` 合并成单条批量 `WHERE chunk.id = ANY(?)` 查询（避免循环 8 次产生 N+1 查询）；**第二步**，校规的发布与撤回属于**极低频事件**（一天最多一两次），完全可以维护一个全局单调递增的“校规知识库版本水印”（或按 `sourceId` 在本地缓存 + 短 TTL 1～3 秒，或者后台一撤回资料立刻发送一条清理缓存的本地/Redis 事件），快照读写时只要水印没变就直接放行，一旦后台撤回资料更新了水印，1 秒内全集群立刻回到实时查库拦截 `409 TASK_EXPIRED`——这样能把 95% 以上的读库压力砍掉，同时照样守住撤回红线。”
-  - **常见扣分雷区**：死咬“绝对不能用任何缓存”，或者干脆说“那就删掉 `GET /{taskId}` 的实时复核只查一次”（那样会破坏撤回一致性红线）。
+**答题骨架**：
+1. 提交前 `keyFactory()` 已生成固定的 `clientRequestId`。
+2. 断网时不知道服务器收没收到。换新编号重试会重复建单；原编号盲目重发也可能撞上并发窗口。
+3. 原则：**结果未知 = 可能已受理**。记进 `state.pending`，提示按原请求查询。
+4. `recover()`：调只读的 `GET /tasks/requests/{action}/{requestId}`，找回原小票。
+5. `abandonPending()`：旧请求移到 `abandonedRequest`（仍可查），清空 `pending`，用新编号提新问题。
+
+<details>
+<summary>展开：口语示范</summary>
+
+“发 POST 之前，`rule-task-workflow.js` 已经用 `keyFactory()` 生成了固定的 `clientRequestId`。断网或收到没有状态码的 `NETWORK_UNAVAILABLE / BAD_RESPONSE` 时，前端不知道服务器是根本没收到，还是已经建单了只是回执丢了。如果换新编号重试会建出重复工单；即使带原编号盲目重发，也可能刚好撞上网络恢复的并发窗口。
+
+所以原则是把‘结果未知’当成‘可能已受理’：把动作和原编号记进 `state.pending`，界面提示‘受理结果尚未确认，请按原请求查询’。之后点重试触发 `recover()`，调只读的 `GET /tasks/requests/{action}/{requestId}`，把防重表里存好的那张受理单取回来接上轮询。如果用户不想等了要问新问题，点放弃调 `abandonPending()`，把这笔请求移到 `state.abandonedRequest`，原编号还能随时查，然后清空 `pending`，用新编号开新任务。”
+
+</details>
+
+**扣分雷区**：以为断网后重新调 `POST /tasks` 就行。实际上 `pending` 存在时 `mutate()` 会锁住，不重发，只走只读查询。
+
+#### L2 施压：页面开着时校规被撤回，会怎样？同时另一个标签页登出了，或者连点两条原文、第一个响应慢回来呢？
+
+**考点**：读接口的全量证据核对、409 触发清理、`epoch` 清场、`originalGeneration` 防乱序。
+
+**答题骨架**：
+1. **撤回**：刷新、轮询或点原文时，`currentEvidence()` 逐条核对 → 返回 `409 TASK_EXPIRED` → 前端清历史、`reset()`、`evidenceUnavailable = true`。
+2. **登出 / 换账号**：每次请求都过 `PreviewIdentityRepository.requireCurrent` 和 `Owner` 校验；前端监听 `session.state.epoch`，变化就 `reset()`，`LOGOUT / IDENTITY_CHANGED` 时清空本地历史。
+3. **乱序**：每次点原文 `originalGeneration` +1，回来时对不上就丢弃。
+
+<details>
+<summary>展开：口语示范</summary>
+
+“三个场景都有防线。第一，资料被撤回：只要学生刷新、轮询 `GET /{taskId}`，或者点开原文 `GET /{taskId}/originals/{token}`，控制器都在锁外逐条调 `currentEvidence()`，和库里最新记录比对 `sourceId、chunkId、revision、checksum`、起止位置和引文。原件已撤回，校验失败就返回 `409 TASK_EXPIRED`；前端 `refresh()` 或 `openOriginal()` 一收到 404/409，马上清除历史、`reset()` 清空旧结论，设 `evidenceUnavailable = true`。
+
+第二，另一个标签页登出或换账号：每次请求都经过 `PreviewIdentityRepository.requireCurrent` 并校验 Session 里的 `Owner(actorId, sessionNonce)`；前端 `watch(() => session.state.epoch)` 发现身份代际变化，就同步 `reset()`，把面板和内存里的预览一起清掉，`LOGOUT / IDENTITY_CHANGED` 时还会清空本地历史。
+
+第三，连点两条原文乱序返回：每次 `openOriginal` 都递增 `originalGeneration`，请求回来如果编号对不上当前值，就当过期响应丢掉，不会把慢回来的第一条盖到第二条上。”
+
+</details>
+
+**扣分雷区**：以为只有点原文才会触发 409（其实 `GET /{taskId}` 也会核对全部证据）；没注意前端对 404 / 409 和普通网络错误的**区别处理**（普通网络错误保留旧结果）。
+
+#### L3 拷打：前端每 800ms 轮询，每次都要核对最多 8 条证据，并发涨 10 倍不是把读库拖垮了吗？
+
+**考点**：看到读放大风险，给出低风险优化。
+
+**答题骨架**：
+1. 承认：只要 `snapshot.result() != null` 就会核对，第二轮运行期间（`ACTIVE` 带着旧结果）每 800ms 都查一次。单机演示没问题，几百人同时在线就明显浪费。
+2. 优化一：8 条证据合并成一次批量查询（`WHERE chunk.id = ANY(?)`），消除 N+1。
+3. 优化二：发布和撤回是极低频事件，维护一个全局“知识库版本水印”或按 `sourceId` 加 1～3 秒短缓存，撤回时更新水印或广播清缓存。水印不变就放行，变了就回到实时核对。
+
+<details>
+<summary>展开：口语示范</summary>
+
+“这个问题很真实。控制器确实每次 `GET /{taskId}` 只要 `snapshot.result() != null` 就会遍历最多 8 条证据调 `currentEvidence()`。第二轮澄清运行期间，`ACTIVE` 状态带着上轮的 `previousResult`，每 800ms 轮询都会查库。单机演示没压力，但几百人同时在线、并发涨十倍，这部分重复读库会很多。
+
+优化很简单，有两步低风险的做法：第一，`OriginalReader` 把多个 `chunkId` 合并成一次 `WHERE chunk.id = ANY(?)` 批量查询，避免循环 8 次；第二，校规发布和撤回一天最多一两次，完全可以维护一个全局单调递增的知识库版本水印，或者按 `sourceId` 做 1～3 秒的短缓存，后台一撤回就更新水印或发一条清缓存事件。水印没变就直接放行，变了就回到实时查库，1 秒内照样能返回 409。这样能砍掉绝大部分读库压力，同时守住撤回红线。”
+
+</details>
+
+**扣分雷区**：死守“绝对不能用缓存”；或者说“那就只在第一次核对，以后不查了”（破坏撤回一致性）。
 
 ---
 
-## 五、【本讲 3 句人话总结 + 对应必看源码清单】
+## 5. 【3 句人话总结 + 必看源码清单】
 
-### 3 句大白话总结
-1. 最新 `main` 分支靠 **`PassageSpanIndexer` 给原文编 `P<n>-S<n>` 句段号**，把“逐字抄写”从 AI 手里接回服务端，再用 **`DeterministicCitationVerifier.verifyWithSpans`（0.08ms）** 死死盯住非法 ID、条款号归因和跨年级污染。
-2. 核验不过只给 **1 次重写机会**，再不过或调模型报错立刻走 **`FAIL_SAFE_DEGRADED`（任务 `FAILED`，只通过 `SCOPE` 附最多 3 条原文）**；同时严格区分 **`LLM_ABSTAIN`（`RESOLVED`）** 与故障降级，且用 `attempt_delta / turn_summary` 防止 Token 重复记账。
-3. 前端拿 **`rule-agent-contract.js` 精确数键防漏字段**，断网用 **`pending / recover()` 按原键查询绝不重发**，后端每次读快照和原文都重验校验和与生效状态，**资料一撤回立刻 `409` 收回旧结论**。
+### 3 句话
 
-### 本讲对应必看源码清单
-1. **[PassageSpanIndexer.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/PassageSpanIndexer.java)**：全文件只有 81 行，精读 `index()` 的最小 8 字符防碎合并和 `mergeAdjacent()` 的相邻区间合并。
-2. **[DeterministicCitationVerifier.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/DeterministicCitationVerifier.java)**：重点看 `verifyWithSpans`、`backfillCitations` 与 5 项校验（白名单/条款号/年级/`verifyExactSpan`/条款号归因），对照 `ADR-016` 理解其边界。
-3. **[HybridOnlineRuleAgentPipeline.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/HybridOnlineRuleAgentPipeline.java)**：顺着 `runWithinDeadline`（第 151～510 行）走完检索→门控→生成→核验重写→Fail-Safe，再看 `buildTurnSummaryTokenUsageJson`（第 1318 行）防止重复计费。
-4. **[RuleAgentTaskController.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/web/RuleAgentTaskController.java)**：精读 `snapshot()`、`original()` 和 `currentEvidence()`（第 102～231 行），看透“发布有效不等于现在仍可展示”。
-5. **[rule-task-workflow.js](../../agent/frontend/src/state/rule-task-workflow.js)**：重点看 `refresh()`、`mutate()`、`recover()`、`abandonPending()` 和 `openOriginal()`（第 63～130 行）。
+1. **`PassageSpanIndexer` 给原文编号，AI 只选编号**，原文由程序回填；再用 **`DeterministicCitationVerifier.verifyWithSpans`（0.08ms）** 盯住假编号、无根据的条款号和年级污染。
+2. 核验不过**只给 1 次重写**；再不过或调用出错就 **Fail-Safe（`FAILED`，只附最多 3 条原文）**；分清 **AI 拒答（`RESOLVED`）** 和安全降级；Token 用 **`attempt_delta / turn_summary`** 防重复计算。
+3. 前端**逐字段验收**；断网用 **`pending / recover()` 按原编号查询，不重发**；每次读取都**重新核对原文**，撤回了就 **409 收回旧结论**。
+
+### 必看源码（按顺序）
+
+| 顺序 | 文件 | 先看什么 |
+|---|---|---|
+| 1 | [PassageSpanIndexer.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/PassageSpanIndexer.java) | 只有约 80 行：`index()` 的短句合并、`mergeAdjacent()` 的相邻合并 |
+| 2 | [DeterministicCitationVerifier.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/DeterministicCitationVerifier.java) | `verifyWithSpans`、`backfillCitations` 和五项检查 |
+| 3 | [HybridOnlineRuleAgentPipeline.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/HybridOnlineRuleAgentPipeline.java) | 顺着 `runWithinDeadline` 走完：检索 → 门控 → 生成 → 核验 → 重写 → Fail-Safe；再看 `buildTurnSummaryTokenUsageJson` |
+| 4 | [RuleAgentTaskController.java](../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/web/RuleAgentTaskController.java) | `snapshot()`、`original()`、`currentEvidence()`：发布时有效 ≠ 现在仍可展示 |
+| 5 | [rule-task-workflow.js](../../agent/frontend/src/state/rule-task-workflow.js) | `refresh()`、`mutate()`、`recover()`、`abandonPending()`、`openOriginal()` |
+
+---
+
+## 6. 闭卷自测
+
+<details>
+<summary>1. AI 选了 P1-S1 和 P1-S3（没选 P1-S2），最终会生成几段引文？</summary>
+
+两段。`mergeAdjacent` 只合并相邻且同一条款的句子，中间隔着没选的句子就不拼接。两段证据都可以绑到同一个结论上。
+
+</details>
+
+<details>
+<summary>2. 结论里写了“根据第十八条”，但引用的原文里没有“第十八条”，会怎样？</summary>
+
+核验报 `UNGROUNDED_CLAUSE_REFERENCE`。首次会带着错误码让 AI 重写一次；再不过就 Fail-Safe。
+
+</details>
+
+<details>
+<summary>3. 页面上前端收到普通网络错误和收到 409，处理有什么不同？</summary>
+
+普通网络错误：保留旧结果，提示稍后重试。409（或 404）：视为撤回信号，清空历史和旧答案，设 `evidenceUnavailable = true`。
+
+</details>

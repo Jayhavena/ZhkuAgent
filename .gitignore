@@ -51,3 +51,11 @@ build/
 
 # 插件生成的本地工作区配置（每台机器各自一份，含 backend 选择），不进版本库。
 /docs/agents/workspace.yaml
+
+# DeepSeek 离线批处理产物（可能含原文片段），不进版本库。
+artifacts/deepseek-batch-*/
+
+# KB enrichment 离线批处理中间输入与大体积 JSON/JSONL 产物，不进版本库（仅保留脚本、Prompt 与 Markdown 报告）。
+tools/offline-deepseek-batch/kb_enrichment/inputs/
+tools/offline-deepseek-batch/kb_enrichment/outputs/*.json
+tools/offline-deepseek-batch/kb_enrichment/outputs/*.jsonl

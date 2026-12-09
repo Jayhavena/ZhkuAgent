@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.net.HttpCookie;
 import java.net.URLEncoder;
 import java.net.http.HttpResponse;
@@ -7,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -15,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** 通过隔离库与真实 HTTP 验证活动会话的长期凭据续期。 */
 @Timeout(90)
+@Tag(TestLayers.TEMPDB)
 class RuleCheckSlidingLoginHttpTest {
     private static final String REMEMBER = "ZHKU_RULE_CHECK_REMEMBER";
 

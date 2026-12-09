@@ -1,5 +1,7 @@
 package com.zhku.knowledge.security;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase;
 import java.nio.CharBuffer;
 import java.sql.Connection;
@@ -12,6 +14,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /** 真库身份验证，不代表框架登录、Cookie或HTTP权限已经完成。 */
+@Tag(TestLayers.TEMPDB)
 class PreviewIdentityRepositoryIntegrationTest {
     private UUID id;
     private String login;

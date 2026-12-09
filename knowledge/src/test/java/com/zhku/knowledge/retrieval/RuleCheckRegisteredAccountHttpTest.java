@@ -1,11 +1,14 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.net.URLEncoder;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -15,6 +18,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 真实HTTP注册账号；应用、迁移和连接前的专用临时库守卫均复用既有夹具。 */
 @Timeout(90)
+@Tag(TestLayers.TEMPDB)
 class RuleCheckRegisteredAccountHttpTest {
     private static String name() { return "reg-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20); }
     private static String secret() { return "Synthetic-" + UUID.randomUUID(); }

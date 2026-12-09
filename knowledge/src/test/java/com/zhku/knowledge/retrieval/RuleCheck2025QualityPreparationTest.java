@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.*;
 import com.zhku.knowledge.*;
 import com.zhku.knowledge.rulecheck.*;
@@ -12,6 +14,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.*;
 
 /** 真实条款用于请求装配，不用替身计划宣称模型或产品通过。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025QualityPreparationTest {
     private final Path root=Path.of("..").toAbsolutePath().normalize();
     private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules();

@@ -1,0 +1,71 @@
+{
+  "topic": "step3-parallel-retrieval-and-ttft",
+  "verification_level": "REAL_PG16 + MOCK_OR_H2 + SYNTHETIC_VECTOR + PENDING_ONLINE_EVAL",
+  "embedding_mode": "DETERMINISTIC_STUB_1024_AND_TIMED_EMBEDDING",
+  "online_eval_status": "PENDING_ONLINE_EVAL",
+  "base_commit": "79ca0188",
+  "sample_size": {
+    "step3_targeted_offline_classes": 13,
+    "step3_targeted_offline_tests": 101,
+    "pg16_tempdb_classes": 5,
+    "pg16_tempdb_tests": 30,
+    "full_offline_gate_agent_runtime": 42,
+    "full_offline_gate_knowledge": 1830,
+    "full_offline_gate_total": 1872,
+    "core_regression_tests": 348,
+    "core_regression_criteria": 21
+  },
+  "baseline": {
+    "description": "Pre-Step 3 serial PgHybridRuleRetriever, serial supplementary loop, and no V31 TTFT columns at 79ca0188",
+    "parallel_branches_enabled": false,
+    "supplementary_subqueries_concurrent": false,
+    "v31_ttft_columns_present": false,
+    "sse_stream_audit_table_present": false
+  },
+  "candidates": {
+    "step3_parallel_retrieval_and_ttft": {
+      "serial_vs_parallel_equivalence_with_conflict_detection": true,
+      "dense_sleep_overlaps_lexical_readonly_connection": true,
+      "parent_backtrack_statement_timeout_bound": true,
+      "dense_branch_timeout_degrades_to_lexical": true,
+      "lexical_57014_and_slow_branch_preserve_lexical_timeout_fallback": true,
+      "outer_run_timeout_propagates_cancellation": true,
+      "virtual_thread_context_and_mdc_propagated_and_cleaned": true,
+      "closed_or_terminal_context_rejects_child_callable": true,
+      "supplementary_scope_cas_exact_cap_16_threads": true,
+      "supplementary_wave_index_order_deterministic_under_reversed_delays": true,
+      "post_failure_wave_item_excluded_from_business_merge_but_audited": true,
+      "v31_pg16_and_h2_schema_valid": true,
+      "main_chain_ttft_persisted_queryable_by_trace_and_rendered": true,
+      "sse_local_preview_database_wired_and_bounded_queue_drained_on_close": true,
+      "pg16_container_cleanup_confirmed": true
+    }
+  },
+  "commands": [
+    {
+      "command": "mvn -B -pl knowledge -am -Dtest=RuleAgentConcurrentContextAndSubqueryTest,SseTtftAndAuditPersistenceTest,SseConversationStreamerLifecycleTest,SseConversationLifecycleHttpTest,ConversationStreamProcessorTest,ZhkuLocalPreviewStreamingConfigurationTest,RuleAgentRunDeadlineTest,RuleAgentProviderBudgetAndTailLatencyTest,RuleAgentTaskReliabilityJdbcTest,RuleAgentP0ReliabilityHttpTest,HybridOnlineRuleAgentPipelineTest,RuleAgentTraceInspectCliTest,RuleAgentBudgetedRetrievalAndPackingTest -Dsurefire.failIfNoSpecifiedTests=false test",
+      "exit_code": 0,
+      "passed_classes": 13,
+      "passed": 101
+    },
+    {
+      "command": "python3 knowledge/scripts/run_tempdb_suite.py --classes PgHybridParallelRetrievalAndTtftTempDbTest,RuleHybridRetrievalTempDbTest,RuleAgentTaskReliabilityTempDbTest,KnowledgeSchemaTest,RetrievalSchemaTest",
+      "exit_code": 0,
+      "passed_classes": 5,
+      "passed_tests": 30,
+      "cleanup_confirmed": true
+    },
+    {
+      "command": "mvn -B -pl knowledge -am test",
+      "exit_code": 0,
+      "agent_runtime_passed": 42,
+      "knowledge_passed": 1830
+    },
+    {
+      "command": "python3 knowledge/scripts/verify_core_regression.py --reports knowledge/target/surefire-reports",
+      "exit_code": 0,
+      "tests": 348,
+      "criteria": 21
+    }
+  ]
+}

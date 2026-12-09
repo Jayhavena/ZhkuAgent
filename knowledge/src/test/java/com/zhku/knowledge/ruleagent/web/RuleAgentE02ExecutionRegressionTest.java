@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.knowledge.ruleagent.*;
+import com.zhku.knowledge.testing.TestLayers;
 import java.math.BigDecimal;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -90,6 +91,7 @@ class RuleAgentE02ExecutionRegressionTest {
         Path file = fixture.resolve(planPath()); Files.createDirectories(file.getParent());
         Files.write(file, RuleAgentThreeQuestionPackage.JSON.writeValueAsBytes(plan));
     }
+    // 供应商响应是回环夹具，但正式构包入口仍会读取审核资产，含外置手册原件。
     void freezeSyntheticFixture() throws Exception {
         RuleAgentThreeQuestionHostTest.hash = RuleAgentThreeQuestionPackage.prepare(fixture, assets, batch);
     }
@@ -175,6 +177,7 @@ class RuleAgentE02ExecutionRegressionTest {
         assertThat(batch).doesNotExist();
     }
 
+    @Tag(TestLayers.EXTERNAL_ASSET)
     @ParameterizedTest(name = "历史预留 {0} 元时不得新增外发")
     @ValueSource(strings = {"4.02", "4.0200001", "3.2172083"})
     void exhaustedOrInsufficientRealBudgetRejectsBeforeCredentialsAndPreservesReservation(String historical) throws Exception {
@@ -189,6 +192,7 @@ class RuleAgentE02ExecutionRegressionTest {
         assertThat(batch.resolve("provider-exchanges.jsonl")).doesNotExist();
     }
 
+    @Tag(TestLayers.EXTERNAL_ASSET)
     @Test void exactlyOneReservationRemainingSendsOnceWithTheRealWireContractAndThenStops() throws Exception {
         freezeSyntheticFixture();
         RuleAgentThreeQuestionHostTest.reserved = new BigDecimal("3.2172082");
@@ -213,6 +217,7 @@ class RuleAgentE02ExecutionRegressionTest {
         assertThat(RuleAgentThreeQuestionHostTest.calls).hasValue(1);
     }
 
+    @Tag(TestLayers.EXTERNAL_ASSET)
     @Test void fifthHttpCallIsAllowedButANewProviderCannotSpendASixthCall() throws Exception {
         freezeSyntheticFixture();
         var first = provider();
@@ -231,6 +236,7 @@ class RuleAgentE02ExecutionRegressionTest {
         assertThat(traces().stream().filter(t -> "BEGIN".equals(t.path("phase").asText())).count()).isEqualTo(5);
     }
 
+    @Tag(TestLayers.EXTERNAL_ASSET)
     @ParameterizedTest(name = "{0} 不重试、不退款、封闭scope")
     @CsvSource({
             "HTTP_429, MODEL_RATE_LIMIT",
@@ -270,6 +276,7 @@ class RuleAgentE02ExecutionRegressionTest {
         assertThat(traces().stream().filter(t -> "BEGIN".equals(t.path("phase").asText())).count()).isEqualTo(1);
     }
 
+    @Tag(TestLayers.EXTERNAL_ASSET)
     @Test void requestAbove65536Utf8BytesIsRejectedBeforeReservationCredentialsOrHttp() throws Exception {
         freezeSyntheticFixture();
         RuleAgentThreeQuestionHostTest.reserved = new BigDecimal(PER_CALL_RESERVE);
@@ -301,6 +308,7 @@ class RuleAgentE02ExecutionRegressionTest {
         assertThat(wireCalls).hasValue(0); assertThat(credentialReads).hasValue(0);
     }
 
+    @Tag(TestLayers.EXTERNAL_ASSET)
     @ParameterizedTest(name = "已Prepare包遇到 {0} 必须在发前拒绝")
     @ValueSource(strings = {"EXPIRED_TARIFF", "TAMPERED_PACKAGE"})
     void preparedPackageIsRecheckedBeforeCredentialsAndHttp(String change) throws Exception {

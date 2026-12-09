@@ -1,5 +1,7 @@
 package com.zhku.knowledge.campusagent;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.conversation.InMemoryConversationStore;
@@ -15,6 +17,7 @@ import com.zhku.knowledge.tools.CourseCreditSummaryTool;
 import com.zhku.knowledge.web.CampusAgentPreviewController;
 import com.zhku.knowledge.web.LocalPreviewAnswerChain;
 import com.zhku.knowledge.web.LocalPreviewConversationFacade;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -39,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 临时 PostgreSQL 中验证审核发布、五级规则链、受控工具和 HTTP 回答的真实数据边界。 */
+@Tag(TestLayers.TEMPDB)
 class CampusCreditAgentJdbcEndToEndTest {
     private static final String URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();
     private static final String USER = System.getProperty("zhku.db.user", "zhkuagent");

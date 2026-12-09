@@ -719,6 +719,54 @@
 .rule-app .evidence-checksum { font-family: var(--za-font-mono); font-size: 11.5px; }
 .rule-app .evidence-audit-note { margin-top: 6px; color: var(--za-ink-muted); font-size: 11.5px; }
 
+/* 回答级轻量反馈：终态后仅固定枚举，保持纸面安静，不引入自由文本输入。 */
+.rule-app .answer-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--za-border-hairline);
+}
+.rule-app .feedback-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.rule-app .feedback-label { color: var(--za-ink-secondary); font-size: 13px; }
+.rule-app .feedback-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.rule-app .feedback-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--za-border-hairline);
+  border-radius: var(--za-radius-md);
+  background: var(--za-bg-subtle);
+}
+.rule-app .feedback-reason {
+  height: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--za-border-hairline);
+  border-radius: 999px;
+  background: var(--za-bg-surface);
+  color: var(--za-ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.rule-app .feedback-reason:hover:not(:disabled) { border-color: var(--za-border-strong); background: var(--za-bg-hover); }
+.rule-app .feedback-reason--selected,
+.rule-app .feedback-reason--selected:hover:not(:disabled) {
+  border-color: var(--za-accent);
+  background: var(--za-accent-soft);
+  color: var(--za-accent);
+}
+.rule-app .feedback-submit { margin-left: auto; }
+.rule-app .feedback-confirmed { color: var(--za-ink-secondary); font-size: 13px; line-height: 1.6; }
+.rule-app .feedback-error { color: var(--za-status-danger-fg); font-size: 12.5px; line-height: 1.5; }
+
 /* 来源核对 / 原文面板：桌面端作为右侧独立滚动 L1 卡片；移动端切换为 Bottom Sheet 抽屉。 */
 @keyframes za-panel-in {
   from { opacity: 0; transform: translateX(8px); }

@@ -1,5 +1,7 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.conversation.*;
 import com.zhku.knowledge.conversation.elective.*;
 import com.zhku.knowledge.security.*;
@@ -7,6 +9,7 @@ import java.sql.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import static org.assertj.core.api.Assertions.*;
@@ -15,6 +18,7 @@ import static org.mockito.Mockito.*;
 
 /** 实际Session/来源SQL与四层领域链；不是HTTP或供应商验收。 */
 @Timeout(30)
+@Tag(TestLayers.TEMPDB)
 class ControlledConversationFacadeTest {
     @Test void rebuiltFacadeContinuesOnlyThePersistedRetakeClarification() throws Exception {
         try (var f = new Fixture()) {

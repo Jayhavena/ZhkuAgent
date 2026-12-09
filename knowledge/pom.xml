@@ -6,6 +6,8 @@
   <name>ZhkuAgent Knowledge</name>
   <properties>
     <zhku.data-root>${project.basedir}</zhku.data-root>
+    <!-- 仅作为未传入 zhku.rulecheck.evidenceDir 时的默认离线诊断目录，不满足外置留档契约。 -->
+    <zhku.test.scratchEvidenceDir>${project.build.directory}/surefire-evidence</zhku.test.scratchEvidenceDir>
     <!-- Spring AI 版本锁定：1.0.x 对应 Spring Boot 3.4.x；升级需同步评估 Boot 版本与合同测试。 -->
     <spring-ai.version>1.0.9</spring-ai.version>
   </properties>
@@ -44,7 +46,18 @@
     <dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><scope>test</scope></dependency>
   </dependencies>
   <build><plugins>
-    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><configuration><workingDirectory>${zhku.data-root}</workingDirectory></configuration></plugin>
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-surefire-plugin</artifactId>
+      <configuration>
+        <workingDirectory>${zhku.data-root}</workingDirectory>
+        <systemPropertyVariables>
+          <!-- 不默认注入 zhku.rulecheck.evidenceDir，保留可选导出与留档门禁的调用方显式控制。 -->
+          <zhku.test.scratchEvidenceDir>${zhku.test.scratchEvidenceDir}</zhku.test.scratchEvidenceDir>
+          <zhku.repo.root>${project.basedir}/..</zhku.repo.root>
+        </systemPropertyVariables>
+      </configuration>
+    </plugin>
     <!-- 原入口保留；受控入口独立打包，不让认证配置污染旧单人模式。普通jar供CLI使用。 -->
     <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId><executions>
       <execution><id>repackage</id><configuration><skip>true</skip></configuration></execution>
@@ -56,4 +69,60 @@
       <execution><id>persistent</id><goals><goal>repackage</goal></goals><configuration><classifier>persistent</classifier><mainClass>com.zhku.knowledge.controlled.PersistentRuleCheckLocalHost</mainClass></configuration></execution>
     </executions></plugin>
   </plugins></build>
+  <profiles>
+    <!-- 普通构建只运行离线层；显式 -Dtest 保留历史脚本的精确选择行为。 -->
+    <profile>
+      <id>default-offline-test-layer</id>
+      <activation><property><name>!test</name></property></activation>
+      <properties><excludedGroups>tempdb | online | external-asset | manual-host | windows-only</excludedGroups></properties>
+    </profile>
+    <!-- 单独的数据库层只使用专用临时库，排除还需要其他环境的测试。 -->
+    <profile>
+      <id>test-tempdb</id>
+      <properties>
+        <groups>tempdb</groups>
+        <excludedGroups>online | external-asset | manual-host | windows-only</excludedGroups>
+      </properties>
+    </profile>
+    <!-- 在线或外部资产层可以同时依赖临时库；交互宿主需另外显式运行。 -->
+    <profile>
+      <id>test-online</id>
+      <properties>
+        <groups>online</groups>
+        <excludedGroups>manual-host | windows-only</excludedGroups>
+      </properties>
+    </profile>
+    <profile>
+      <id>test-external-asset</id>
+      <properties>
+        <groups>external-asset</groups>
+        <excludedGroups>manual-host | windows-only</excludedGroups>
+      </properties>
+    </profile>
+    <!-- 人工租约和 Windows 专属测试保留各自入口与原有启用条件。 -->
+    <profile>
+      <id>test-manual-host</id>
+      <properties>
+        <groups>manual-host</groups>
+        <excludedGroups>windows-only</excludedGroups>
+      </properties>
+    </profile>
+    <!--
+      SubmissionNginxHttpTest（tempdb + external-asset + windows-only）与
+      SubmissionBrowserSupplementTest（tempdb + external-asset + manual-host + windows-only）
+      因叠加多个外部前置条件而故意不进入单层 Profile，须按前置条件准备后通过显式 -Dtest=... 运行。
+    -->
+    <profile>
+      <id>test-windows</id>
+      <properties>
+        <groups>windows-only</groups>
+        <excludedGroups>tempdb | online | external-asset | manual-host</excludedGroups>
+      </properties>
+    </profile>
+    <!-- Maven 3.6.3 使用非空占位标签覆盖默认排除；该值不在测试标签集合中。 -->
+    <profile>
+      <id>test-all</id>
+      <properties><excludedGroups>__zhku_no_such_tag__</excludedGroups></properties>
+    </profile>
+  </profiles>
 </project>

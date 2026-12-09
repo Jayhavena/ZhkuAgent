@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.zhku.knowledge.*;
 import com.zhku.knowledge.rulecheck.*;
@@ -10,6 +12,8 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 来源拟题而非16题参考；验证补充装配、实际身份以及资料撤回边界。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025ReportAssemblyTest {
     private final Path root=Path.of("..").toAbsolutePath().normalize();
     private Reviewed2025ReportCatalogue trial;

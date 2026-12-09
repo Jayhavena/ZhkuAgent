@@ -1,4 +1,7 @@
 package com.zhku.knowledge.ruleagent;
+
+import com.zhku.knowledge.testing.TestLayers;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.*;
@@ -12,14 +15,24 @@ class RuleAgentRequestPathTest {
  Path root(){Path p=Path.of("").toAbsolutePath();while(!Files.exists(p.resolve("knowledge/pom.xml")))p=p.getParent();return p;}
  @Test void hostBindsNewDirectoryWithoutReusingClosed55()throws Exception{var f=RuleAgentOnlineProbeHost.class.getDeclaredField("PACKAGE");f.setAccessible(true);assertThat(f.get(null)).isEqualTo(NEW);}
  @Test void launcherUsesTheSameFreshDirectoryForPackageLiveAndLogs()throws Exception{
-  String directory=NEW.substring(0,NEW.lastIndexOf('/')+1);String script=Files.readString(root().resolve("knowledge/scripts/start-rule-agent-probe.ps1"));
-  assertThat(script).contains("$package=Join-Path $root '"+NEW+"'","$env:ZHKU_RULE_AGENT_EVIDENCE='"+directory+"live-'","$launcherLog=Join-Path $root ('"+directory+"launcher-'");
+  String script=Files.readString(root().resolve("knowledge/scripts/start-rule-agent-probe.ps1"));
+  // 默认包路径与宿主一致；覆盖参数后，回执和启动日志仍跟随同一批次。
+  assertThat(script).contains(
+      "[string]$PackageRelativePath='"+NEW+"'",
+      "$package=[IO.Path]::GetFullPath((Join-Path $root $PackageRelativePath))",
+      "$batchRoot=Split-Path -Parent $package",
+      "$env:ZHKU_RULE_AGENT_PROBE_PACKAGE=$PackageRelativePath",
+      "$evidencePath=Join-Path $batchRoot ('live-'+[guid]::NewGuid().ToString('N'))",
+      "$env:ZHKU_RULE_AGENT_EVIDENCE=$evidencePath.Substring($root.Length+1).Replace('\\','/')",
+      "$launcherLog=Join-Path $batchRoot ('launcher-'+[guid]::NewGuid().ToString('N')+'.log')",
+      "$directory=Join-Path $root $env:ZHKU_RULE_AGENT_EVIDENCE");
  }
  @Test void hostRejectsExistingTargetBeforeReadingAnyAssets()throws Exception{
   Path target=scratch.resolve(NEW);assertThat(target.normalize().startsWith(scratch.normalize())).isTrue();Files.createDirectories(target.getParent());Files.writeString(target,"ORIGINAL_TARGET");
   var m=RuleAgentOnlineProbeHost.class.getDeclaredMethod("prepare",Path.class);m.setAccessible(true);
   assertThatThrownBy(()->m.invoke(null,scratch)).isInstanceOfSatisfying(InvocationTargetException.class,e->assertThat(e.getCause()).isInstanceOf(FileAlreadyExistsException.class));assertThat(Files.readString(target)).isEqualTo("ORIGINAL_TARGET");
  }
+ @Tag(TestLayers.WINDOWS_ONLY)
  @Test void launcherRejectsExistingNewTargetBeforeInvokingBuilder()throws Exception{
   Path scripts=scratch.resolve("knowledge/scripts");Files.createDirectories(scripts);Files.createDirectories(scratch.resolve("scripts"));
   Files.copy(root().resolve("knowledge/scripts/start-rule-agent-probe.ps1"),scripts.resolve("start-rule-agent-probe.ps1"));Files.copy(root().resolve("scripts/Invoke-ZhkuOwnedProcess.ps1"),scratch.resolve("scripts/Invoke-ZhkuOwnedProcess.ps1"));

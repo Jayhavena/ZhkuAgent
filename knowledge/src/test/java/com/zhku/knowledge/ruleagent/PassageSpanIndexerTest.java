@@ -3,7 +3,9 @@ package com.zhku.knowledge.ruleagent;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
+import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.ConclusionType;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.VerifiedCitation;
+import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.VerificationResult;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.Violation;
 import com.zhku.knowledge.ruleagent.DeterministicCitationVerifier.ViolationCode;
 import java.util.List;
@@ -25,6 +27,32 @@ class PassageSpanIndexerTest {
                 .isEqualTo(content);
         assertThat(spans.get("P3-S2").text(content)).startsWith("（一）").endsWith("；");
         assertThat(spans.get("P3-S4").text(content)).contains("🐾相关条件！”").endsWith("附。  ");
+    }
+
+    @Test
+    void tableRowsPreserveUtf16CitationsAndMidPassageHeaderSurvivesPacking() {
+        String intro = "𠮷字所在段落引出换算规定。\r\n";
+        String header = "附表1 课程规则\r\n| 项目 | 规定 |\r\n| --- | --- |\r\n";
+        String firstRow = "| CS-101 | (1) 计入绩点。保留三位！；|\r\n";
+        String secondRow = "| A | B |\r\n| CS-102 | 绩点为 3.50 |\r\n| C | D |\r\n";
+        String suffix = "以上成绩纳入学籍管理系统。";
+        String content = intro + header + firstRow + secondRow + suffix;
+        var passages = Map.of("P1", passage("第十条", content));
+        var spans = PassageSpanIndexer.index(passages);
+        assertThat(spans.values()).extracting(span -> span.text(content))
+                .containsExactly(intro, header, firstRow, secondRow, suffix);
+        assertThat(spans.get("P1-S2").start()).isEqualTo(intro.length());
+
+        var packed = EvidenceContextPacker.pack("绩点", List.of(), Map.of(), passages, spans,
+                intro.length() + header.length(), true);
+        assertThat(packed.spans().keySet()).containsExactly("P1-S1", "P1-S2");
+
+        var citation = verify(passages, "\"spanIds\":[\"P1-S3\"]");
+        assertThat(citation.passed()).isTrue();
+        assertThat(citation.verifiedClaims().getFirst().citations()).singleElement().satisfies(proof -> {
+            assertThat(proof.startInclusive()).isEqualTo(intro.length() + header.length());
+            assertThat(proof.verbatimQuote()).isEqualTo(firstRow);
+        });
     }
 
     @Test
@@ -241,6 +269,478 @@ class PassageSpanIndexerTest {
         assertThat(ungrounded.passed()).isFalse();
         assertThat(ungrounded.violations()).extracting(Violation::code)
                 .containsExactly(ViolationCode.UNGROUNDED_CLAUSE_REFERENCE);
+    }
+
+    @Test
+    void qualificationPublishingConclusionTypesExceptionClausesAndClarificationBranchingAreEnforced() {
+        RulePassage makeup = passage("第十六条", "第十六条 缺考或补考不及格者只能重修，不能再参加补考。");
+        RulePassage publicRule = passage("第十八条", "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。");
+        RulePassage procedure = passage("第四十七条", "第四十七条 在课程开设学期第二周内通过教务管理系统申请重修。");
+        RulePassage firstFail = passage("第二十二条",
+                "第二十二条 必修课与专业选修课首次考核不合格且未违纪者，可参加补考。");
+        var passages = Map.of("P1", makeup, "P2", publicRule, "P3", procedure, "P4", firstFail);
+
+        // 1. 四种 ConclusionType 在启用发布约束后的确定性放行路径。
+        var deny = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"补考不及格","statement":"补考不及格者不能再参加补考。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "补考不及格还能再补考吗？", Map.of());
+        assertThat(deny.passed()).isTrue();
+        assertThat(deny.verifiedClaims().getFirst().conclusionType()).isEqualTo(ConclusionType.ELIGIBILITY_DENY);
+        assertThat(deny.verifiedClaims().getFirst().applicabilityCondition()).isEqualTo("补考不及格");
+
+        var affirm = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"首次考核不合格","statement":"首次考核不合格且未违纪者可以参加补考。",
+                "spanIds":["P4-S1"]}],"unaddressed_gaps":[]}
+                """, null, "首次考核不及格可以补考吗？", Map.of("courseType", "REQUIRED"));
+        assertThat(affirm.passed()).as("violations: %s", affirm.violations()).isTrue();
+        assertThat(affirm.verifiedClaims().getFirst().conclusionType()).isEqualTo(ConclusionType.ELIGIBILITY_AFFIRM);
+
+        var guide = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"应在课程开设学期第二周内通过教务管理系统申请重修。",
+                "spanIds":["P3-S1"]}],"unaddressed_gaps":[]}
+                """, null, "重修怎么申请？", Map.of());
+        assertThat(guide.passed()).isTrue();
+        assertThat(guide.verifiedClaims().getFirst().conclusionType()).isEqualTo(ConclusionType.PROCESS_GUIDE);
+        assertThat(guide.verifiedClaims().getFirst()).satisfies(claim -> {
+            assertThat(claim.statement()).contains("第二周", "教务管理系统");
+            assertThat(claim.citations()).singleElement()
+                    .satisfies(cite -> assertThat(cite.verbatimQuote()).isEqualTo(procedure.content()));
+        });
+
+        // EVIDENCE_GAP 显式缺口可免引文，但仍生成无引文的可发布缺口 claim。
+        var gap = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"EVIDENCE_GAP",
+                "applicability_condition":"","statement":"现有片段未提供报名页面网址。",
+                "spanIds":[]}],"unaddressed_gaps":[]}
+                """, null, "报名网址是什么？", Map.of());
+        assertThat(gap.passed()).isTrue();
+        assertThat(gap.verifiedClaims()).singleElement().satisfies(claim -> {
+            assertThat(claim.conclusionType()).isEqualTo(ConclusionType.EVIDENCE_GAP);
+            assertThat(claim.citations()).isEmpty();
+        });
+
+        // 2. 但书例外可支撑肯定资格结论（"但……除外"分支必须与动作、前提同时匹配）。
+        RulePassage exceptionClause = passage("第二十四条",
+                "第二十四条 必修课考核不合格者不得参加补考。但经批准因公派出国学习的除外。");
+        var exceptionApproved = DeterministicCitationVerifier.verifyWithSpans("""
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"因公派出国学习","statement":"经批准因公派出国学习的可以参加补考。",
+                "spanIds":["P1-S1","P1-S2"]}],"unaddressed_gaps":[]}
+                """, Map.of("P1", exceptionClause), PassageSpanIndexer.index(Map.of("P1", exceptionClause)),
+                null, true, "必修课考核不合格可以补考吗？", Map.of());
+        assertThat(exceptionApproved.passed()).isTrue();
+        assertThat(exceptionApproved.verifiedClaims().getFirst().conclusionType())
+                .isEqualTo(ConclusionType.ELIGIBILITY_AFFIRM);
+
+        // 3. 越权资格与标签混装必须被拒。
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"","statement":"补考不及格者不能再参加补考。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, "补考不及格还能再补考吗？")).containsExactly(ViolationCode.MISSING_APPLICABILITY_CONDITION);
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"首次考核不及格","statement":"首次考核不及格者可以参加补考。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, "首次考核不及格可以补考吗？")).contains(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"公共选修课不能补考，只能重修。",
+                "spanIds":["P2-S1"]}],"unaddressed_gaps":[]}
+                """, "公共选修课不能补考吗？")).containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"EVIDENCE_GAP",
+                "applicability_condition":"","statement":"公共选修课不能补考，只能重修。",
+                "spanIds":[]}],"unaddressed_gaps":[]}
+                """, "公共选修课不能补考吗？")).containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+
+        // 4. 澄清：必须同时满足已声明条件未重复、spanIds 非空且所引句段真实分叉。
+        var branching = verified(Map.of("P2", passage("第十八条",
+                "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选修课成绩不合格者可申请重修学习。")), """
+                {"decision":"NEED_CLARIFICATION","claims":[],"unaddressed_gaps":[],
+                "clarification":{"condition_id":"courseType","question":"请确认课程性质？",
+                "allowed_values":["公共选修课","专业选修课"],"spanIds":["P2-S1","P2-S2"]}}
+                """, null, "选修课挂科怎么处理？", Map.of());
+        assertThat(branching.passed()).isTrue();
+        assertThat(branching.parsedOutput().clarification().spanIds()).containsExactly("P2-S1", "P2-S2");
+
+        var missingSpans = verified(passages, """
+                {"decision":"NEED_CLARIFICATION","claims":[],"unaddressed_gaps":[],
+                "clarification":{"condition_id":"courseType","question":"请确认课程性质？",
+                "allowed_values":["公共选修课","必修课"],"spanIds":[]}}
+                """, null, "选修课挂科怎么处理？", Map.of());
+        assertThat(missingSpans.passed()).isFalse();
+        assertThat(missingSpans.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_CLARIFICATION);
+
+        var nonBranching = verified(passages, """
+                {"decision":"NEED_CLARIFICATION","claims":[],"unaddressed_gaps":[],
+                "clarification":{"condition_id":"courseType","question":"请确认课程性质？",
+                "allowed_values":["公共选修课","必修课"],"spanIds":["P1-S1"]}}
+                """, null, "成绩不理想还能补考吗？", Map.of());
+        assertThat(nonBranching.passed()).isFalse();
+        assertThat(nonBranching.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_CLARIFICATION);
+
+        var alreadyDeclared = verified(passages, """
+                {"decision":"NEED_CLARIFICATION","claims":[],"unaddressed_gaps":[],
+                "clarification":{"condition_id":"courseType","question":"请确认课程性质？",
+                "allowed_values":["公共选修课","必修课"],"spanIds":["P2-S1"]}}
+                """, null, "选修课挂科怎么处理？", Map.of("courseType", "REQUIRED"));
+        assertThat(alreadyDeclared.passed()).isFalse();
+        assertThat(alreadyDeclared.violations()).extracting(Violation::code)
+                .contains(ViolationCode.INVALID_CLARIFICATION);
+    }
+
+    @Test
+    void companionRetakePathInEligibilityDenyMustBeBackedByCitedPassage() {
+        // 否定结论常与“只能重修”同句出现；禁则命中不代表同句处理路径也有依据，否则会外推未引用的重修资格。
+        RulePassage retake = passage("第十六条", "第十六条 缺考或补考不及格者只能重修，不能再参加补考。");
+        RulePassage onlyDeny = passage("第二十条", "第二十条 缺考者不能参加补考。");
+        var passages = Map.of("P1", retake, "P2", onlyDeny);
+
+        var backed = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"缺考","statement":"缺考者不能参加补考，只能重修。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "缺考还能补考吗？", Map.of());
+        assertThat(backed.passed()).as("violations: %s", backed.violations()).isTrue();
+        assertThat(backed.verifiedClaims().getFirst().conclusionType()).isEqualTo(ConclusionType.ELIGIBILITY_DENY);
+
+        // 引文只禁补考、未提重修时，同句附带的“只能重修”必须被拒，避免把缺考禁则扩写成重修安排。
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"缺考","statement":"缺考者不能参加补考，只能重修。",
+                "spanIds":["P2-S1"]}],"unaddressed_gaps":[]}
+                """, "缺考还能补考吗？")).containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+
+        // “不安排重修”是资格禁则而非流程附项；若误判为流程，PROCESS_GUIDE 会借此发布否定决定。
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"缺考","statement":"缺考者不安排重修。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, "缺考还能重修吗？")).containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+    }
+
+    @Test
+    void parentheticalNegatedStagesDoNotLeakIntoEligibilityDeny() {
+        // 括注中被排除的“补考不及格/取消资格”不是正向前提；未剔除会把这些情形误并入禁则而错误拒答。
+        RulePassage makeup = passage("第十六条", "第十六条 缺考或补考不及格者只能重修，不能再参加补考。");
+        RulePassage parenthetical = passage("第二十条",
+                "第二十条 缺考者（即缺考，非补考不及格或被取消考核资格）不能参加补考。");
+        var passages = Map.of("P1", makeup, "P2", parenthetical);
+        String statement = "无故缺考（非补考不及格或被取消考核资格）不能参加补考。";
+
+        // 两段引文中一段同时含补考不及格、一段只含缺考，均须把目标情形收敛为“缺考”。
+        for (String spanId : List.of("P1-S1", "P2-S1")) {
+            var result = verified(passages, """
+                    {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                    "applicability_condition":"无故缺考","statement":"%s",
+                    "spanIds":["%s"]}],"unaddressed_gaps":[]}
+                    """.formatted(statement, spanId), null, "无故缺考还能补考吗？", Map.of());
+            assertThat(result.passed()).as("%s violations: %s", spanId, result.violations()).isTrue();
+        }
+    }
+
+    @Test
+    void evidenceGapMaskingIsClauseLocalAndRejectsSmuggledDenial() {
+        // 缺口措辞只应屏蔽本分句；若替换跨过分号，会连“但确定不能补考”一起吞掉，放过标签混装。
+        for (String statement : List.of("是否允许补考，规章未作明示规定。", "现有条文未明示是否允许补考。")) {
+            var result = verified(Map.of(), """
+                    {"decision":"ANSWER","claims":[{"conclusion_type":"EVIDENCE_GAP",
+                    "applicability_condition":"","statement":"%s","spanIds":[]}],"unaddressed_gaps":[]}
+                    """.formatted(statement), null, "能否补考？", Map.of());
+            assertThat(result.passed()).as("%s violations: %s", statement, result.violations()).isTrue();
+            assertThat(result.verifiedClaims()).singleElement()
+                    .satisfies(claim -> assertThat(claim.conclusionType()).isEqualTo(ConclusionType.EVIDENCE_GAP));
+        }
+
+        assertThat(violationCodes(Map.of(), """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"EVIDENCE_GAP",
+                "applicability_condition":"","statement":"是否允许补考，规章未作明示规定；但确定不能补考。",
+                "spanIds":[]}],"unaddressed_gaps":[]}
+                """, "能否补考？")).containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+    }
+
+    @Test
+    void proceduralReinstatementMustBeVerbatimBackedAndNotSmuggleEligibility() {
+        // 复学流程须以原文“经核准”步骤为依据；仅有流程标签不能替代被引正文中的资格路径。
+        RulePassage approval = passage("第五十三条", "第五十三条 休学期满，经学校核准后方可复学。");
+        RulePassage registration = passage("第五十四条", "第五十四条 休学期满须按时返校办理注册手续。");
+        var passages = Map.of("P1", approval, "P2", registration);
+
+        var guide = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"经学校核准后方可复学。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "休学后怎么复学？", Map.of());
+        assertThat(guide.passed()).as("violations: %s", guide.violations()).isTrue();
+        assertThat(guide.verifiedClaims().getFirst().conclusionType()).isEqualTo(ConclusionType.PROCESS_GUIDE);
+
+        // 所引条文只讲按时返校注册，未支撑“即可复学”，流程标签下夹带资格决定必须拒答。
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"休学期满即可复学。",
+                "spanIds":["P2-S1"]}],"unaddressed_gaps":[]}
+                """, "休学后怎么复学？")).containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+    }
+
+    @Test
+    void enumeratedSubSpanQuoteRecoversStemButKeepsVerbatimCoordinates() {
+        // 只引用子项时缺少总起句前提；总起句仅可用于解释，引用坐标与原文必须仍指向子项本身。
+        String stem = "第八条 凡有下列情形之一者，不得参加补考：\n";
+        String item = "（二）无故缺考的；";
+        var passages = Map.of("P1", passage("第八条", stem + item));
+
+        var result = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"无故缺考","statement":"无故缺考者不得参加补考。",
+                "spanIds":["P1-S2"]}],"unaddressed_gaps":[]}
+                """, null, "无故缺考还能补考吗？", Map.of());
+        assertThat(result.passed()).as("violations: %s", result.violations()).isTrue();
+        assertThat(result.verifiedClaims().getFirst().conclusionType()).isEqualTo(ConclusionType.ELIGIBILITY_DENY);
+        assertThat(result.verifiedClaims().getFirst().citations()).singleElement().satisfies(cite -> {
+            assertThat(cite.verbatimQuote()).isEqualTo(item);
+            assertThat(cite.startInclusive()).isEqualTo(stem.length());
+            assertThat(cite.endExclusive()).isEqualTo(stem.length() + item.length());
+        });
+    }
+
+    @Test
+    void affirmFallbackResolvesActionFromConditionOrUnambiguousQuestion() {
+        // 结论未写“可以/允许”时需回退推断动作；动作来源必须唯一，避免把一项条件套到另一项动作上。
+        // 该引文不含课程类别，确保用例只检验动作回退推断而不被课程敏感性干扰。
+        RulePassage firstFail = passage("第二十二条",
+                "第二十二条 首次考核不合格且未违纪者，可参加补考。");
+        var passages = Map.of("P1", firstFail);
+        String claimStatement = "首次考核不合格。";
+
+        var fromCondition = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"首次考核不合格，安排补考。","statement":"%s",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """.formatted(claimStatement), null, "首次考核不合格怎么办？", Map.of());
+        assertThat(fromCondition.passed()).as("violations: %s", fromCondition.violations()).isTrue();
+
+        // 问句只含一个动作时可回退补全，前提已由引文支撑。
+        var fromQuestion = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"首次考核不合格","statement":"%s",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """.formatted(claimStatement), null, "首次考核不合格可以补考吗？", Map.of());
+        assertThat(fromQuestion.passed()).as("violations: %s", fromQuestion.violations()).isTrue();
+
+        // 问句同时含补考与重修两个动作且结论未指明动作时不得任选其一，否则会错配资格结论。
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"考核不合格","statement":"考核不合格。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, "考核不合格可以补考还是重修？"))
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+    }
+
+    @Test
+    void declaredConditionsCannotBeOverriddenByHiddenApplicabilityPremises() {
+        // 已声明条件会写进发布结果的 when 字段；claim 若隐去阶段/课程却保留另一前提，
+        // 学生看到的适用条件会与声明冲突，因此必须拒绝，不能悄悄采用隐藏前提。
+        RulePassage makeup = passage("第十六条", "第十六条 缺考或补考不及格者只能重修，不能再参加补考。");
+        RulePassage publicElective = passage("第十八条", "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。");
+        var passages = Map.of("P1", makeup, "P2", publicElective);
+        var firstFail = Map.of("assessmentStatus", "FIRST_FAIL");
+
+        // 声明首次不及格，却用“补考不及格”作隐藏前提且陈述不写阶段：跨阶段代换必须拒绝。
+        var hiddenStage = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"补考不及格","statement":"不能再参加补考。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "补考不及格后还能再补考吗？", firstFail);
+        assertThat(hiddenStage.passed()).isFalse();
+        assertThat(hiddenStage.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+
+        // 陈述明确写出阶段时，引用同一条文仍应放行；否则会把合法上下文答案一并误杀。
+        var explicitStage = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"补考不及格","statement":"缺考或补考不及格者不能再参加补考。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "补考不及格后还能再补考吗？", firstFail);
+        assertThat(explicitStage.passed()).as("violations: %s", explicitStage.violations()).isTrue();
+
+        var required = Map.of("courseType", "REQUIRED");
+
+        // 声明必修课，却把“公共选修课”藏进前提并删去陈述中的课程类别：课程范围被静默替换必须拒绝。
+        var hiddenCourse = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"公共选修课","statement":"不安排重修。",
+                "spanIds":["P2-S1"]}],"unaddressed_gaps":[]}
+                """, null, "公选课成绩不合格能重修吗？", required);
+        assertThat(hiddenCourse.passed()).isFalse();
+        assertThat(hiddenCourse.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+
+        var explicitCourse = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"公共选修课","statement":"公共选修课成绩不合格者不安排重修。",
+                "spanIds":["P2-S1"]}],"unaddressed_gaps":[]}
+                """, null, "公选课成绩不合格能重修吗？", required);
+        assertThat(explicitCourse.passed()).as("violations: %s", explicitCourse.violations()).isTrue();
+    }
+
+    @Test
+    void processGuideAndUnaddressedGapSlotsCannotSmuggleEligibilityDecisions() {
+        // PROCESS_GUIDE/EVIDENCE_GAP/unaddressed_gaps 是低约束出口；若允许夹带资格许可或禁止，
+        // 模型可用“流程建议/缺口说明”绕过资格门槛，因此三者都必须按 INVALID_CONCLUSION_TYPE 拦截。
+        RulePassage makeup = passage("第十六条", "第十六条 缺考或补考不及格者只能重修，不能再参加补考。");
+        RulePassage publicElective = passage("第十八条", "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。");
+        RulePassage procedure = passage("第四十七条", "第四十七条 在课程开设学期第二周内通过教务管理系统申请重修。");
+        var passages = Map.of("P1", makeup, "P2", publicElective, "P3", procedure);
+
+        var processGuide = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"您可以直接报名参加补考。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "怎么补考？", Map.of());
+        assertThat(processGuide.passed()).isFalse();
+        assertThat(processGuide.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+
+        var evidenceGap = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"EVIDENCE_GAP",
+                "applicability_condition":"","statement":"您可以直接报名参加补考。",
+                "spanIds":[]}],"unaddressed_gaps":[]}
+                """, null, "怎么补考？", Map.of());
+        assertThat(evidenceGap.passed()).isFalse();
+        assertThat(evidenceGap.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+
+        // unaddressed_gaps 只应承载“未知/缺口”描述；把可执行资格结论放进去同样属于标签混装。
+        var gapList = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"应在课程开设学期第二周内通过教务管理系统申请重修。",
+                "spanIds":["P3-S1"]}],"unaddressed_gaps":["您可以直接报名参加补考。"]}
+                """, null, "怎么补考？", Map.of());
+        assertThat(gapList.passed()).isFalse();
+        assertThat(gapList.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+
+        // 纯缺口描述（含出处转述与“是否允许”问句）应继续放行，避免修复后连正常拒答都被误伤。
+        var legitimateGap = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"应在课程开设学期第二周内通过教务管理系统申请重修。",
+                "spanIds":["P3-S1"]}],
+                "unaddressed_gaps":["规章未明示首次考核不及格是否允许补考（P2仅规定‘不安排重修’）"]}
+                """, null, "首次不及格能补考吗？", Map.of());
+        assertThat(legitimateGap.passed()).as("violations: %s", legitimateGap.violations()).isTrue();
+    }
+
+    @Test
+    void exceptionScopingAndNegativePrerequisitesSurviveEligibilityDenialAndAffirmation() {
+        // 但书只修饰紧邻禁则，且否定前提不可省略；否则“不得……但……除外”会被抹成绝对禁止，
+        // “且未违纪”被删掉后会放宽资格范围，二者都会把无依据结论发布给学生。
+        RulePassage approvalException = passage("第二十四条",
+                "第二十四条 必修课考核不合格者不得参加补考，但经学院批准的除外。");
+        RulePassage crossSentence = passage("第二十五条",
+                "第二十五条 补考不得参加。重修不得申请，但经批准的除外。");
+        RulePassage withPrerequisite = passage("第二十二条",
+                "第二十二条 必修课与专业选修课首次考核不合格且未违纪者，可参加补考。");
+        var passages = Map.of("P1", approvalException, "P2", crossSentence, "P3", withPrerequisite);
+
+        var blanketDeny = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"必修课考核不合格","statement":"必修课考核不合格者不得参加补考。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "必修课考核不合格可以补考吗？", Map.of());
+        assertThat(blanketDeny.passed()).isFalse();
+        assertThat(blanketDeny.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+
+        var preservedException = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"必修课考核不合格","statement":"除经学院批准外，必修课考核不合格者不得参加补考。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "必修课考核不合格可以补考吗？", Map.of());
+        assertThat(preservedException.passed()).as("violations: %s", preservedException.violations()).isTrue();
+
+        // 后一句“重修……但经批准除外”不能借给前一句“补考不得参加”，跨句借例外会错发补考许可。
+        var crossSentenceBorrowing = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"经批准","statement":"经批准可以参加补考。",
+                "spanIds":["P2-S1","P2-S2"]}],"unaddressed_gaps":[]}
+                """, null, "经批准可以补考吗？", Map.of());
+        assertThat(crossSentenceBorrowing.passed()).isFalse();
+        assertThat(crossSentenceBorrowing.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+
+        // 省略“且未违纪”等于扩大补考资格；否定性前提必须保留在结论中。
+        var droppedPrerequisite = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"必修课首次考核不合格","statement":"必修课首次考核不合格者可参加补考。",
+                "spanIds":["P3-S1"]}],"unaddressed_gaps":[]}
+                """, null, "首次考核不合格可以补考吗？", Map.of());
+        assertThat(droppedPrerequisite.passed()).isFalse();
+        assertThat(droppedPrerequisite.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+
+        var keptPrerequisite = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"必修课首次考核不合格","statement":"必修课首次考核不合格且未违纪者可以参加补考。",
+                "spanIds":["P3-S1"]}],"unaddressed_gaps":[]}
+                """, null, "首次考核不合格可以补考吗？", Map.of());
+        assertThat(keptPrerequisite.passed()).as("violations: %s", keptPrerequisite.violations()).isTrue();
+    }
+
+    @Test
+    void modelClarificationMustCiteRealRuleDivergenceAndGroundEveryOption() {
+        // 同一规则并列多个课程类别不等于分叉；若把共享结果当成分支条件，会制造无效追问。
+        // 同时，每个 allowed_values 选项都必须能在所引句段中找到出处，防止模型编造候选值。
+        RulePassage sharedRule = passage("第二十二条",
+                "第二十二条 必修课与专业选修课首次考核不合格且未违纪者，可参加补考。");
+        var passages = Map.of("P1", sharedRule);
+
+        var sharedRuleCoMention = verified(passages, """
+                {"decision":"NEED_CLARIFICATION","claims":[],"unaddressed_gaps":[],
+                "clarification":{"condition_id":"courseType","question":"请确认课程性质？",
+                "allowed_values":["必修课","专业选修课"],"spanIds":["P1-S1"]}}
+                """, null, "挂科怎么办？", Map.of());
+        assertThat(sharedRuleCoMention.passed()).isFalse();
+        assertThat(sharedRuleCoMention.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_CLARIFICATION);
+
+        var ungroundedValues = verified(passages, """
+                {"decision":"NEED_CLARIFICATION","claims":[],"unaddressed_gaps":[],
+                "clarification":{"condition_id":"courseType","question":"请确认课程性质？",
+                "allowed_values":["甲","乙"],"spanIds":["P1-S1"]}}
+                """, null, "挂科怎么办？", Map.of());
+        assertThat(ungroundedValues.passed()).isFalse();
+        assertThat(ungroundedValues.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_CLARIFICATION);
+
+        // 所引条文只出现必修课/专业选修课，额外加入公共选修课即属于无出处选项。
+        var extraValue = verified(passages, """
+                {"decision":"NEED_CLARIFICATION","claims":[],"unaddressed_gaps":[],
+                "clarification":{"condition_id":"courseType","question":"请确认课程性质？",
+                "allowed_values":["必修课","专业选修课","公共选修课"],"spanIds":["P1-S1"]}}
+                """, null, "挂科怎么办？", Map.of());
+        assertThat(extraValue.passed()).isFalse();
+        assertThat(extraValue.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_CLARIFICATION);
+    }
+
+    private static VerificationResult verified(
+            Map<String, RulePassage> passages, String json, String cohort, String question,
+            Map<String, String> conditions) {
+        return DeterministicCitationVerifier.verifyWithSpans(
+                json, passages, PassageSpanIndexer.index(passages), cohort, true, question, conditions);
+    }
+
+    private static List<ViolationCode> violationCodes(
+            Map<String, RulePassage> passages, String json, String question) {
+        return verified(passages, json, null, question, Map.of()).violations().stream()
+                .map(Violation::code).toList();
     }
 
     private static void assertCitationMatches(VerifiedCitation citation, String expectedLabel, String expectedQuote) {

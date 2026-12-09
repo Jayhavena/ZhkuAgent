@@ -1,0 +1,116 @@
+[
+  {
+    "case_id": "p1a-http-429-budget-storm-loopback",
+    "test": "baselineUnlimitedVsBoundedCallAllowanceStopsHttp429RetryAndFailoverStorm",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentProviderBudgetAndTailLatencyTest.java",
+    "line": 146,
+    "verification_level": "LOOPBACK_CONTRACT",
+    "baseline_scope": "MEASURED_SAME_HARNESS_ABLATION unlimited vs bounded(6)",
+    "baseline": "RuleAgentProviderCallBudget.unlimited()：12 个并发提交任务（不是 12 路执行并发；执行并发受 BoundedVirtualTaskExecutor(4,16) 限制为最多 4 路）、maxRetries=2、重排备用模型开启、服务端对重排与对话均返回 429，baseline_http_calls=72，baseline_degraded=12。",
+    "candidate": "同一回环服务与客户端配置，仅把共享额度收紧为 bounded(6)：candidate_http_calls=6（恰好等于 allowance）、candidate_rejected=16、candidate_budget_rejected_tasks=12、candidate_embedding_budget_degraded=8；额度耗尽后 0 次新增重试、0 次备用模型调用，12 个拒绝任务的 detail_json 均含 budget_rejected=true、call_budget 对象与降级原因。",
+    "embedding_contract": "PgHybridRuleRetriever 在向量路捕获额度耗尽后返回 vectorFallbackReason=CALL_BUDGET_EXHAUSTED 的 RuleRetrievalResult；HybridOnlineRuleAgentPipeline 即使词法检索返回 0 候选、重排被跳过，仍据此标记 budget_rejected=true 与 EMBEDDING_CALL_BUDGET_EXHAUSTED。",
+    "boundary": "仅本地 127.0.0.1 JDK HttpServer，不代表真实 DashScope WAN 限流或网络尾延迟。",
+    "tags": ["SHARED_CALL_BUDGET", "HTTP_429", "RETRY_STORM", "FALLBACK_SUPPRESSION", "EMBEDDING_BUDGET_DEGRADATION", "LOOPBACK_CONTRACT", "MEASURED_SAME_HARNESS_ABLATION"]
+  },
+  {
+    "case_id": "p1a-embedding-budget-degradation-contract",
+    "test": "embeddingBudgetExhaustionDegradesThroughPgRetrieverContractAndPersistsTypedAuditDetail",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentProviderBudgetAndTailLatencyTest.java",
+    "line": 230,
+    "verification_level": "MOCK_OR_H2+LOOPBACK_CONTRACT",
+    "baseline": "反事实为额度耗尽以 RetrieverUnavailableException 穿透管线，或在词法 0 候选、重排跳过时丢失向量路归因；本轮未单独运行该旧行为做 measured baseline。",
+    "candidate": "bounded(0) 嵌入额度：向量路返回 vectorAvailable=false、vectorFallbackReason=CALL_BUDGET_EXHAUSTED，词法路同时不可用；V26 detail_json 落盘 budget_rejected=true、timeout_rejected=false、degradation_reason=EMBEDDING_CALL_BUDGET_EXHAUSTED、intercept_stage=RETRIEVAL_FULLY_DEGRADED，且无 fail_safe_code；实际 HTTP 请求=0、budget.consumed=0、budget.rejected>0，证明拒绝发生在 sendAsync 之前。",
+    "boundary": "以显式复刻 PgHybridRuleRetriever.retrieveVectorBranch 的降级契约验证；不发起真实供应商请求。",
+    "tags": ["EMBEDDING_BUDGET_DEGRADATION", "RETRIEVER_CONTRACT", "TYPED_AUDIT_DETAIL", "NO_SEND_BEFORE_REJECT", "MOCK_OR_H2", "LOOPBACK_CONTRACT"]
+  },
+  {
+    "case_id": "p1a-slow-downstream-monotonic-deadline-loopback",
+    "test": "slowDownstreamRespectsMonotonicDeadlineWithoutPostExpiryBudgetBurn",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentProviderBudgetAndTailLatencyTest.java",
+    "line": 289,
+    "verification_level": "LOOPBACK_CONTRACT",
+    "baseline": "反事实为未受截止约束的固定分段超时：下游 1500 ms、客户端 maxRetries=2 时可能重试并重复占用额度；本轮未单独运行该旧行为，仅以无预算约束的慢响应服务构造边界。",
+    "candidate": "runBudget=300 ms、下游 sleep=1500 ms：任务在预算点收口为 STOPPED，detail_json 的 timeout_rejected=true、budget_rejected=false、degradation_reason=RUN_TIMEOUT、issue 含 BUDGET_EXCEEDED；chat HTTP 请求=1、总 HTTP 请求=1、budget.consumed=1、budget.rejected=0，证明预算到期后没有再睡退避或重试烧额度。",
+    "boundary": "回环 sleep 模拟慢下游，不是真实供应商长尾；反事实未作为独立 measured baseline 运行。",
+    "tags": ["MONOTONIC_DEADLINE", "RUN_TIMEOUT", "TIMEOUT_VS_BUDGET_SEPARATION", "NO_POST_EXPIRY_RETRY", "BUDGET_NOT_BURNED", "LOOPBACK_CONTRACT"]
+  },
+  {
+    "case_id": "p1a-midflight-cancel-loopback",
+    "test": "midFlightCancelUnderSlowDownstreamInterruptsHttpAndReleasesPool",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentProviderBudgetAndTailLatencyTest.java",
+    "line": 340,
+    "verification_level": "LOOPBACK_CONTRACT",
+    "baseline": "反事实为取消只改数据库状态而不断开在途 HTTP：请求会继续占用连接与执行许可；本轮未单独运行该旧行为，以 gate 阻塞的慢响应验证修复后的收敛。",
+    "candidate": "对话 HTTP 被服务端 gate 阻塞时下发 Cancel：任务已 RUNNING 且按 trace 采样的 Hikari 活跃连接=0；在服务端仍被 gate 阻塞、尚未放行响应时，客户端必须先观测到任务收敛为 STOPPED（latch 仅在 finally 清理阶段释放，避免放行动作掩盖中断生效），detail_json 的 cancel_rejected=true、queue_wait_ms/exec_ms 非空非负，issue 含 CANCELLED；随后以有界等待确认 executor.activePermits()==0，完成后 Hikari 活跃连接=0、activeJobs=0，审计含 TASK_STOPPED。",
+    "boundary": "单 JVM 内 gate 阻塞与客户端断开，不等于真实公网连接池/负载均衡器行为。",
+    "tags": ["MIDFLIGHT_CANCEL", "STOPPED_BEFORE_LATCH_RELEASE", "HTTP_INTERRUPT", "POOL_RELEASE", "CANCEL_REJECTED", "BOUNDED_PERMIT_DRAIN", "LOOPBACK_CONTRACT"]
+  },
+  {
+    "case_id": "p1a-hikari-contention-tail-latency-h2-loopback",
+    "test": "hikariPoolContentionMixedWorkloadReportsThroughputP95AndZeroDbConnectionsInHttp",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentProviderBudgetAndTailLatencyTest.java",
+    "line": 395,
+    "verification_level": "MOCK_OR_H2+LOOPBACK_CONTRACT",
+    "baseline": "反事实为外调期间持有数据库连接：慢下游会把 Hikari 池拖死；本轮未关闭该修复做独立基线，而是用按已验证 trace 的边界采样直接断言外调期间连接数为 0。",
+    "candidate": "16 个并发提交任务（8 正常 200、4 慢 900 ms、4 HTTP 429），Hikari maximumPoolSize=4、BoundedVirtualTaskExecutor(4,16)（最多 4 路并发执行 + 16 槽队列；16 为提交任务数而非执行并发数）、runBudget=450 ms：throughput_tps=17.95、queue_wait_p50=5 ms / p95=484 ms、exec_p50=54 ms / p95=451 ms / max=451 ms、budget_rejected_tasks=2、timeout_rejected_tasks=4、degraded_tasks=8、total_prompt_tokens=960、total_completion_tokens=240、total_tokens=1200、max_hikari_active_during_http=0。",
+    "hikari_sampling": "Hikari 活跃连接只对通过校验的 X-Trace-Id 采样，采样点固定为 HTTP 处理器入口与写出 HTTP 响应之前两处，两处均观测到该任务自身活跃连接为 0；这是边界快照，不是对响应体读取全过程的持续异步/内核级 profiling。",
+    "v26_timing": "queue_wait_ms、claim_ms、exec_ms 均以 hasNonNull 严格断言存在，禁止缺键时 asLong() 静默归零。",
+    "boundary": "H2 PostgreSQL 兼容模式 + 本地回环，不是真实 PG16 连接池，也不是真实供应商 WAN；exec_p95/exec_max 为单次运行快照。",
+    "tags": ["H2_POSTGRES_MODE", "HIKARI_POOL", "TAIL_LATENCY", "TWO_BOUNDARY_TRACE_SAMPLING", "ZERO_DB_CONNECTION_DURING_HTTP", "STRICT_NON_NULL_TIMING", "BUDGET_REJECTED", "TIMEOUT_REJECTED", "LOOPBACK_CONTRACT"]
+  },
+  {
+    "case_id": "p1a-shared-budget-bean-wiring",
+    "test": "hybridModeWiresSingleSharedBoundedCallBudgetIntoFactory",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/controlled/PersistentStudentTaskConfigurationTest.java",
+    "line": 119,
+    "verification_level": "MOCK_OR_H2",
+    "baseline": "反事实为每个客户端/工厂各持一份额度：同一应用上下文中会出现多个 RuleAgentProviderCallBudget 或工厂额度与客户端额度不同源；本轮未构造该错误装配做独立基线。",
+    "candidate": "hybrid 模式 + zhku.rule-agent.online.call-allowance=6：上下文只有 1 个 RuleAgentProviderCallBudget Bean，snapshot().bounded()=true、limit=6，HybridOnlineRuleAgentFactory.callBudget() 与该 Bean 为同一实例，且不存在 legacy Options Bean。",
+    "boundary": "装配契约验证不发起任何模型请求，也不读取真实密钥。",
+    "tags": ["SINGLE_BUDGET_BEAN", "HYBRID_ASSEMBLY", "FACTORY_SHARED_INSTANCE", "NO_LEGACY_OPTIONS", "MOCK_OR_H2"]
+  },
+  {
+    "case_id": "p1a-allowance-env-parsing",
+    "test": "callAllowanceEnvironmentParsingHonorsEnvVarAndRejectsNegative",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/controlled/PersistentStudentTaskConfigurationTest.java",
+    "line": 135,
+    "verification_level": "MOCK_OR_H2",
+    "baseline": "反事实为同时配置显式属性与环境变量时行为不确定，或负数额度被静默当作无限；本轮未运行旧解析器做独立基线。",
+    "candidate": "仅 ZHKU_RULE_AGENT_CALL_ALLOWANCE=6 时得到 bounded/limit=6；同时配置 zhku.rule-agent.online.call-allowance=3 与 ZHKU_RULE_AGENT_CALL_ALLOWANCE=6 时显式属性优先得到 3；ZHKU_RULE_AGENT_CALL_ALLOWANCE=-1 抛 IllegalArgumentException；hybrid 上下文同样只读取环境变量名而不接触真实密钥。",
+    "boundary": "纯配置解析与 Bean 装配，无网络、无数据库。",
+    "tags": ["CONFIG_PRECEDENCE", "ENV_VAR_FALLBACK", "NEGATIVE_REJECTED", "MOCK_OR_H2"]
+  },
+  {
+    "case_id": "p1a-default-hybrid-assembly-no-legacy",
+    "test": "onlineDefaultHybridAssemblyCreatesOnlyHybridFactoryWithoutLegacyOptions",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/controlled/PersistentStudentTaskConfigurationTest.java",
+    "line": 64,
+    "verification_level": "MOCK_OR_H2",
+    "baseline": "旧路径默认装配 RuleAgentOnlineFactory 并依赖 Options 额度；本轮不把旧装配作为 measured baseline，只校验默认分支不再创建它。",
+    "candidate": "缺省 pipeline-mode 时上下文只有一个 HybridOnlineRuleAgentFactory，不存在 RuleAgentOnlineFactory、RuleAgentSimulatedDemoFactory 或 RuleAgentOnlineHttpConfiguration.Options；装配期零检索、零模型调用。",
+    "boundary": "仅 Spring 上下文装配契约，不验证在线问答质量。",
+    "tags": ["DEFAULT_HYBRID", "NO_LEGACY_FACTORY", "ZERO_CALL_ASSEMBLY", "MOCK_OR_H2"]
+  },
+  {
+    "case_id": "p1a-offline-default-gate",
+    "test": "verify_offline_gate.py + verify_core_regression.py",
+    "test_file": "knowledge/scripts/verify_offline_gate.py",
+    "line": 1,
+    "verification_level": "MOCK_OR_H2+LOOPBACK_CONTRACT",
+    "baseline": "ADR-017 既有默认离线门禁；本 ADR 只新增额度/截止/取消用例，不以旧门禁数字估算净收益。",
+    "candidate": "clean 后 agent-runtime 5 suites / 42 tests + knowledge 226 suites / 1,747 tests = 1,789 tests，0 失败/错误/跳过（scope: ADR_017_DEFAULT_OFFLINE_GATE）；核心回归 348 tests / 21 criteria 通过（scope: OFFLINE_OR_LOOPBACK_NOT_MODEL_QUALITY）；定向 9 类 140/140。",
+    "boundary": "离线门禁不调用公网模型；门禁数字受测试类增量影响，不能跨提交直接比较。",
+    "tags": ["ADR_017_DEFAULT_OFFLINE_GATE", "CORE_REGRESSION", "ZERO_FAILURES", "MOCK_OR_H2", "LOOPBACK_CONTRACT"]
+  },
+  {
+    "case_id": "p1a-pg16-core-preset-compatibility",
+    "test": "run_tempdb_suite.py --preset core",
+    "test_file": "knowledge/scripts/run_tempdb_suite.py",
+    "line": 1,
+    "verification_level": "REAL_PG16",
+    "baseline": "P1-A 未新增迁移，因此不存在“旧 Schema vs 新 Schema”的 PG16 消融基线；该运行是兼容性回归，不是性能基线。",
+    "candidate": "pgvector/pgvector:0.8.6-pg16-bookworm 上 --preset core：4/4 类、25/25 tests 通过，cleanupConfirmed=true；KnowledgeSchemaTest 1（17,707 ms）、RetrievalSchemaTest 1（17,181 ms）、RuleAgentTaskReliabilityTempDbTest 19（21,478 ms）、RuleHybridRetrievalTempDbTest 4（18,449 ms）。V1–V29 全量迁移通过，V30 不存在，schemaVersion=3 不变。",
+    "boundary": "只验证 Schema 与既有可靠性/混合检索在 PG16 上仍通过；未在 PG16 上重跑 P1-A 回环压测，也未调用真实模型。",
+    "tags": ["REAL_PG16", "V1_TO_V29", "SCHEMA_VERSION_3", "NO_V30_DDL", "CORE_PRESET"]
+  }
+]

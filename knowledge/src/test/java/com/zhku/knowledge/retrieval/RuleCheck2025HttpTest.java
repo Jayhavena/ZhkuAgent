@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zhku.knowledge.rulecheck.*;
 import java.nio.file.*;
@@ -14,6 +16,8 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 真实已审条款经过学生认证/HTTP/SQL/定位；固定开发ID控制，不评价自然语言选题。 */
 @Timeout(90)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025HttpTest {
     @Test void productionControlledBeansUseActualScopedReplayAndWithdrawnEvidence()throws Exception {
         Path root=Path.of("..").toAbsolutePath().normalize();

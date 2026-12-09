@@ -1,5 +1,8 @@
 package com.zhku.knowledge.controlled;
 
+import com.zhku.knowledge.testing.TestLayers;
+import org.junit.jupiter.api.Tag;
+
 import com.zhku.knowledge.web.ZhkuLocalPreviewApplication;
 import com.zhku.knowledge.governance.web.ZhkuLocalAdminApplication;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -10,6 +13,7 @@ import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServic
 import static org.assertj.core.api.Assertions.*;
 
 /** 静态排除及原入口实际HTTP；此处没有受控身份或模型夹具。 */
+@Tag(TestLayers.TEMPDB)
 class LegacyPreviewSecurityCompatibilityTest {
     @org.junit.jupiter.api.BeforeAll static void migrate() {
         com.zhku.knowledge.campusagent.archive.ArchiveTestDatabase.migrate();

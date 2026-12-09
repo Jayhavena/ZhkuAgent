@@ -1,8 +1,11 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
  * 来源版本、切分版本与内容哈希，且维度不符时整轮索引失败——不允许把不同维度的
  * 向量混进同一 profile。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class JdbcRetrievalIndexingTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

@@ -1,0 +1,64 @@
+[
+  {
+    "case_id": "step4-rerank-dropoff-adr013-and-1ulp-tie",
+    "tests": [
+      "rerankDropoffDropsWeakNoiseButAuditsCutoffCounts",
+      "adr013BoundaryKeepsSecondaryPassageAtAbsoluteFloor",
+      "abstainThresholdStillRejectsTop1BelowDefaultWithoutCallingModel",
+      "droppedWeakConflictingVersionRecomputesConflictsAndAvoidsClarification",
+      "exactDecimalTieAtRelativeFloorSurvivesOneUlpRoundingWhileStrictlyLowerDrops",
+      "runtimePropertiesRestorePreStep4CandidateSetAcrossCliAndHttp"
+    ],
+    "file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentCutoffAndPromptHardeningTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "Default 0.39 drops weak tail (0.92 vs 0.34 < 0.3588) and recomputes conflicts; preserves ADR-013 (0.75 vs 0.30, and <0.75 FAST_ABSTAIN); tolerates 1-ULP rounding on 0.80*0.39=0.312 and 0.75*0.40=0.30 while dropping 0.3119; CLI & Spring HTTP bind min-passage-rerank-score=0 and rerank-relative-drop-ratio=0 to restore pre-Step-4 candidates.",
+    "observed": "All 6 test cases passed offline.",
+    "tags": ["RERANK_DROPOFF", "ADR_013", "ONE_ULP_TIE", "RUNTIME_ROLLBACK", "REVIEW_ACCEPTED_FIX"]
+  },
+  {
+    "case_id": "step4-rrf-fallback-floor-cap-and-conflict-window",
+    "tests": [
+      "rrfFallbackRelativeFloorDropsWeakTailEvenWhenCapIsAboveInputCount",
+      "rrfFallbackCapDropsTailPassagesEvenWhenRelativeFloorIsDisabled",
+      "rrfFallbackCapPreservesVersionConflictClarificationAndConflictingEvidence"
+    ],
+    "file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentCutoffAndPromptHardeningTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "Relative floor 0.50 drops weak RRF tail (0.010 < 0.015) with cap=8; cap=3 drops tail when floor=0.0; when rrfFallbackMaxPassages=1 and two conflicting cohort passages score 0.030 and 0.029, pre-cap conflictWindow preserves WAITING_USER conflict clarification and binds both cohort quotes.",
+    "observed": "All 3 RRF fallback & conflict preservation tests passed offline.",
+    "tags": ["RRF_FALLBACK", "VERSION_CONFLICT", "REVIEW_ACCEPTED_FIX"]
+  },
+  {
+    "case_id": "step4-lost-in-the-middle-and-xml-utf16-spans",
+    "tests": [
+      "reorderLostInTheMiddlePlacesStrongestAtEdges",
+      "fivePassagePromptUsesEdgesForStrongestEvidenceAndVerifiesCitations",
+      "assembleEscapesXmlMetacharactersWithoutMutatingEvidenceContentOrSpans",
+      "assembledPromptVerifiesEscapedPassageCitationWithExactUtf16Quote",
+      "injectedPromptTagsAreEscapedAndVerifiedQuoteKeepsRawRuleText"
+    ],
+    "file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/EvidencePromptAssemblerAndBudgetTest.java / RuleAgentCutoffAndPromptHardeningTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "Reorders n=0..8 deterministically (6 -> [P1,P3,P5,P6,P4,P2]); escapes XML tags across all user-data sections; keeps RulePassage.content() and non-zero UTF-16 Span offsets (with supplementary surrogate pair '𠮷' before and inside P2-S2 plus <, >, &) intact so DeterministicCitationVerifier extracts exact unescaped raw quotes.",
+    "observed": "All U-order, XML escaping, and UTF-16 supplementary-plane citation verification assertions passed.",
+    "tags": ["LOST_IN_THE_MIDDLE", "XML_PROMPT_FENCES", "UTF16_SURROGATE_SPANS", "REVIEW_ACCEPTED_FIX"]
+  },
+  {
+    "case_id": "step4-prompt-token-budget-eviction-and-failsafe-isolation",
+    "tests": [
+      "ledgerMatchesRenderedMessageTokenCountWithoutPerBlockRoundingDrift",
+      "fitEvictsOldestHistoryTurnsOneByOneBeforeTouchingPassages",
+      "fitSubtractsHistoryEnvelopeOnlyAfterAllTurnsAreEvicted",
+      "tightPromptBudgetEvictsTailPassagesAndRejectsCitationsToEvictedPassage",
+      "tinyPromptBudgetFailsSafeBeforeCallingModelAndReturnsRawEvidence",
+      "postAssemblyFailSafePublishesOnlyBudgetRetainedPassagesNotEvictedOnes",
+      "pipelineConstructorRejectsReservedOutputTokensSmallerThanClientMaxTokens",
+      "blockedRewritePreservesRound1SubmittedAuditAndShowsOverBudgetOnRetrievalPreview"
+    ],
+    "file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/EvidencePromptAssemblerAndBudgetTest.java / RuleAgentCutoffAndPromptHardeningTest.java",
+    "verification_level": "MOCK_OR_H2",
+    "expected": "Unrounded quarter-token unit sum matches exact rendered system+user tokens with zero drift; evicts oldest history first then tail passages down to P1; Fail-Safe never leaks evicted P2/P3 passages; rejects reservedOutputTokens < chatClient.maxOutputTokens(); blocked rewrite round 2 records over_limit=true in prompt_budget_rounds without clobbering round 1 context_chars or evidence_prompt_order, and retrieval-only inspection prints prompt_budget_over_limit.",
+    "observed": "All budget, eviction, fail-safe isolation, max_tokens guard, and rewrite-audit tests passed offline.",
+    "tags": ["PROMPT_TOKEN_BUDGET", "FAIL_SAFE_ISOLATION", "OUTPUT_RESERVATION_GUARD", "REVIEW_ACCEPTED_FIX"]
+  }
+]

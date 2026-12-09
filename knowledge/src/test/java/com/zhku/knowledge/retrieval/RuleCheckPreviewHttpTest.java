@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.knowledge.rulecheck.RuleCheckApplicationService;
 import com.zhku.knowledge.rulecheck.RuleCheckDecision;
@@ -22,6 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 实际本机HTTP与专用临时库认证；合成账号不赋予任何真实资料资格。 */
 @Timeout(60)
+@Tag(TestLayers.TEMPDB)
 class RuleCheckPreviewHttpTest {
     static final String PREFIX="/api/zhku/controlled-preview/v2";
     static final ObjectMapper JSON=new ObjectMapper();

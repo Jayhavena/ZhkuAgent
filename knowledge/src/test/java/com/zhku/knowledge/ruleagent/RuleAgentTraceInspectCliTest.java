@@ -35,7 +35,7 @@ class RuleAgentTraceInspectCliTest {
     private static final Settings SETTINGS = Settings.onlineDefaults("test-profile");
 
     @Test
-    void fullReportUsesActualUntruncatedPromptsAndRecordsCitationRewrite() {
+    void fullReportUsesActualPackedPromptsAndRecordsCitationRewrite() {
         RulePassage fused = passage(null);
         RulePassage reranked = fused.withRerankScore(0.92);
         List<ChatRequest> calls = new ArrayList<>();
@@ -73,7 +73,8 @@ class RuleAgentTraceInspectCliTest {
                 "生成调用=2 | 核验重写=1 | 核验次数=2", "COMPLETED_WITH_EVIDENCE", "可在考后三日内补办缓考", "c1 → e1 (CLAIM)");
         for (ChatRequest call : calls) {
             assertThat(report).contains(call.systemPrompt(), call.userPrompt());
-            assertThat(call.userPrompt()).contains("[P1-S1] 第二十三条 " + QUOTE, "【父条款原文末尾】");
+            assertThat(call.userPrompt()).contains("[P1-S1] 第二十三条 " + QUOTE)
+                    .doesNotContain("【父条款原文末尾】");
         }
         assertThat(calls.getLast().userPrompt()).contains("上一次 JSON 输出未通过确定性核验");
         assertThat(report).doesNotContain("诊断预览");
@@ -180,7 +181,8 @@ class RuleAgentTraceInspectCliTest {
                 (request, observer) -> new TimedRetrievalResult(new RuleRetrievalResult(
                         List.of(candidate), List.of(), true, true, false, true, "TIMEOUT"), 1, 1), chat);
         assertThat(report).contains("低分拒答条件满足=不适用", "通过门控后保留候选数=1",
-                "通过生成前门控", "[P1-S1] 第二十三条 " + QUOTE, "【父条款原文末尾】");
+                "通过生成前门控", "[P1-S1] 第二十三条 " + QUOTE)
+                .doesNotContain("【父条款原文末尾】");
         verify(chat, never()).complete(any());
     }
 

@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
@@ -11,6 +13,7 @@ import static com.zhku.knowledge.retrieval.RuleCheckPreviewHttpTest.*;
 
 /** 实际临时库/HTTP工程链；仅特定live批次等待本机浏览器，普通回归不等待。 */
 @Timeout(720)
+@Tag(TestLayers.TEMPDB)
 class RuleCheckBrowserHttpTest {
     // 仅随机临时库账号的公开合成口令，不读取/复用真实用户密码，不进入生产配置。
     static final String SYNTHETIC_PASSWORD="Synthetic-Rulecheck-Only-2026!";

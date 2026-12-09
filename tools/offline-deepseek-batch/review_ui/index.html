@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>学生手册审阅台</title>
+<style>
+:root{color-scheme:light;--ink:#182839;--muted:#506476;--line:#d9e3ec;--paper:#fff;--wash:#f1f6fa;--accent:#075a58;--selected:#ddf4ed;--critical:#8f3732;font-family:system-ui,"Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--wash);color:var(--ink);line-height:1.55}
+header{background:var(--paper);border-bottom:1px solid var(--line);padding:1rem clamp(1rem,3vw,3rem) .85rem}
+.top,.toolbar,.actions{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+h1{font-size:1.28rem;margin:0} h2{font-size:1.17rem;margin:.45rem 0 .75rem} h3{font-size:1rem;margin:0 0 .7rem}
+nav,.controls,.tags{display:flex;flex-wrap:wrap;gap:.45rem}
+nav{margin-top:1rem}
+button{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--line);border-radius:.55rem;background:var(--paper);color:var(--ink);padding:.52rem .75rem}
+button:hover{border-color:var(--accent)} button:disabled{opacity:.48;cursor:default}
+button[aria-pressed=true]{color:#064b46;background:var(--selected);border-color:#238879}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #2b8d9e;outline-offset:2px}
+.primary{background:var(--accent);color:white;border-color:var(--accent)}
+small,.muted,.metadata{color:var(--muted)}
+.badge{display:inline-block;color:var(--critical);background:#fbeae7;border-radius:.4rem;padding:.3rem .55rem;font-weight:700}
+main{padding:1rem clamp(1rem,3vw,3rem) 2rem;max-width:1700px;margin:auto}
+.toolbar{margin-bottom:.8rem} progress{width:min(30vw,19rem);height:.65rem;accent-color:var(--accent)}
+.grid{display:grid;grid-template-columns:minmax(17rem,2fr) minmax(0,3fr);gap:1rem;align-items:start}
+.panel,.option{background:var(--paper);border:1px solid var(--line);border-radius:.85rem;padding:1rem;min-width:0}
+.panel.left{max-height:calc(100dvh - 11rem);overflow:auto}
+.option{padding:.7rem;background:#f8fafc}.option.active{border-color:#228778}
+.options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem}
+.options .controls button{padding:.34rem .42rem;font-size:.79rem}
+.answer,pre,p{white-space:pre-wrap;overflow-wrap:anywhere} p{margin:.5rem 0} .answer{margin:.7rem 0}
+.option .answer{min-height:6rem}
+.evidence{border-top:1px solid var(--line);padding-top:.65rem;margin-top:.75rem}
+.sentence{padding:.24rem .4rem;margin:.23rem 0;border-radius:.25rem;overflow-wrap:anywhere}
+.sentence.marked{background:#fff0af;border-left:3px solid #a8750a}
+.sentence code{margin-right:.45rem;color:var(--muted)}
+.tags button{border-radius:1rem;font-size:.83rem}
+.tags button[aria-pressed=true]{color:var(--critical);background:#fbeae7;border-color:#ad4a43}
+.controls.rating button{min-height:2.7rem}
+.field{display:grid;gap:.35rem;margin:.9rem 0}
+input{font:inherit;border:1px solid var(--line);border-radius:.45rem;padding:.5rem;width:100%}
+details{margin-top:.75rem} summary{cursor:pointer;color:var(--accent);font-weight:600}
+table{border-collapse:collapse;width:100%;margin:1rem 0} th,td{text-align:left;padding:.45rem;border-bottom:1px solid var(--line)} th{background:var(--wash)}
+.scroll{overflow:auto}.feedback{color:var(--critical);margin:.4rem 0;font-weight:600}
+@media(max-width:960px){.grid{grid-template-columns:1fr}.panel.left{max-height:44dvh}.options .answer{min-height:0}}
+@media(max-width:620px){.options{grid-template-columns:1fr}.toolbar progress{width:6rem}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><div><h1>学生手册审阅台</h1><small id="mode"></small></div><button id="lock" disabled>锁定当前队列并生成报告</button></div>
+  <nav id="queues" aria-label="审阅队列"></nav>
+</header>
+<main>
+  <div id="status" class="feedback" role="status" aria-live="polite"></div>
+  <div id="view"></div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const view = $("view");
+const ratings = ["PASS", "FAIL", "UNJUDGEABLE"];
+const clarify = ["NEEDS_CLARIFICATION", "DIRECT_ANSWER", "INVALID_CASE"];
+const choices = {
+  "3a": ratings.map(r => [r, r]),
+  "2b": clarify.map((r, i) => [r, ["真需要追问", "单轮可直答-非必要", "题目有问题"][i]]),
+  "e4": [[2, "2-核心支持"], [1, "1-仅相关"], [0, "0-无关"]]
+};
+const modes = {
+  OFFLINE_NO_JURY: "离线 · 尚无真实陪审团投票",
+  DUAL_JUDGE: "双裁判 · SILVER_TRIAGE_ONLY",
+  SINGLE_JUDGE_DEGRADED: "单裁判降级 · SILVER_TRIAGE_ONLY"
+};
+let catalog, queue = "priority", items = [], report, position = 0, draft, active = "A", candidate, busy = false;
+
+function node(type, text, cls) {
+  const n = document.createElement(type);
+  if (text !== undefined && text !== null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+function button(text, invoke, pressed, cls) {
+  const b = node("button", text, cls);
+  b.type = "button";
+  if (pressed !== undefined) b.setAttribute("aria-pressed", pressed);
+  b.onclick = invoke;
+  return b;
+}
+async function request(path, body) {
+  const response = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+  });
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || "请求失败");
+  return value;
+}
+async function action(fn) {
+  if (busy) return;
+  busy = true;
+  $("status").textContent = "";
+  try { await fn(); }
+  catch (error) { $("status").textContent = error.message; }
+  finally { busy = false; }
+}
+async function load(name, resume = true) {
+  const nextCatalog = await request("/api/queues");
+  const result = await request("/api/items?queue=" + name);
+  catalog = nextCatalog;
+  queue = name;
+  items = result.items;
+  report = result.report;
+  if (resume) {
+    const first = items.findIndex(item => !item.decision);
+    position = Math.max(0, first);
+  }
+  setPosition(position);
+}
+function setPosition(index) {
+  position = items.length ? Math.min(Math.max(index, 0), items.length - 1) : 0;
+  const item = items[position];
+  draft = {
+    note: item?.decision?.note || "", tags: structuredClone(item?.decision?.tags || {}),
+    rating: item?.decision?.rating, ratings: {...item?.decision?.ratings}, best: item?.decision?.best
+  };
+  active = "A";
+  candidate = item?.anchor;
+  render(false);
+}
+function refreshHeader() {
+  $("mode").textContent = modes[catalog.triageMode];
+  $("queues").replaceChildren(...catalog.queues.map(q => button(
+    q.title + " · " + q.done + "/" + q.total, () => action(() => load(q.id)), queue === q.id
+  )));
+  const current = catalog.queues.find(q => q.id === queue);
+  $("lock").disabled = current.locked || current.total === 0 || current.done !== current.total;
+  return current;
+}
+function field(parent, label, value) {
+  if (!value?.length) return;
+  parent.append(node("p", label, "metadata"));
+  if (Array.isArray(value)) {
+    const list = node("ul");
+    for (const text of value) list.append(node("li", text));
+    parent.append(list);
+  } else parent.append(node("p", value));
+}
+function evidence(item, focused) {
+  const left = node("section", null, "panel left");
+  left.append(node("div", item.caseId, "muted"), node("h2", item.question));
+  field(left, "已知条件 / 学生背景", item.context);
+  field(left, "待核终态", item.expected);
+  field(left, "必答事实", item.facts);
+  field(left, "禁止结论", item.forbidden);
+  const cites = focused?.citations || [];
+  for (const chunk of item.evidence) {
+    const box = node("div", null, "evidence");
+    box.append(node("h3", chunk.chunkId + " · " + chunk.path), node("small", chunk.locator));
+    for (const [i, sentence] of chunk.sentences.entries()) {
+      const marked = cites.some(c => c.chunkId === chunk.chunkId && c.index === i);
+      const p = node("p", null, "sentence" + (marked ? " marked" : ""));
+      p.append(node("code", "[S" + i + "]"), document.createTextNode(sentence));
+      box.append(p);
+    }
+    left.append(box);
+  }
+  if (!item.evidence.length) left.append(node("p", "归档里没有可用条款。", "muted"));
+  return left;
+}
+function ratingButtons(item, option = "answer") {
+  const container = node("div", null, "controls rating");
+  const available = item.kind === "3c" ? ratings.map(r => [r, r]) : choices[item.kind];
+  for (const [i, [value, label]] of available.entries()) {
+    const selected = item.kind === "3c" ? draft.ratings[option] : draft.rating;
+    container.append(button((i + 1) + " · " + label, () => select(value, option), value === selected));
+  }
+  return container;
+}
+function select(value, option = active) {
+  if (items[position].kind === "3c") {
+    draft.ratings[option] = value;
+    active = option;
+  } else draft.rating = value;
+  render();
+}
+function answerDetails(container, answer) {
+  container.append(node("p", answer.answer, "answer"), node("small", answer.hardCheck));
+  if (answer.citations.length) container.append(node("p", answer.citations.map(
+    c => c.chunkId + " [S" + c.index + "]"
+  ).join("、"), "metadata"));
+}
+function compare(container, item) {
+  if (!item.comparison || !Object.keys(item.comparison).length) return;
+  const details = node("details");
+  details.append(node("summary", "展开机器与陪审团对照"));
+  for (const [option, result] of Object.entries(item.comparison.jury || {})) {
+    details.append(node("h3", (option === "answer" ? "裁判" : "方案 " + option) + " · " + result.routing));
+    for (const [channel, vote] of Object.entries(result.votes)) {
+      details.append(node("p", "Judge " + channel + " · " + (vote.verdict || vote.error)
+        + (vote.tags?.length ? " · " + vote.tags.join("、") : "") + (vote.reason ? "\n" + vote.reason : "")));
+    }
+  }
+  const machine = item.comparison.machine;
+  if (machine?.overallDraftVerdict) details.append(node("p", "原机器草稿 · " + machine.overallDraftVerdict
+    + " · " + (machine.criticalFailureTags || []).join("、")));
+  if (machine?.candidates) {
+    for (const c of machine.candidates) details.append(node("p", c.chunkId + " · " + c.relevanceGrade + " · " + c.reason));
+  }
+  container.append(details);
+}
+function rightPanel(item) {
+  const panel = node("section", null, "panel");
+  if (item.kind === "3c") {
+    const options = node("div", null, "options");
+    for (const [label, answer] of Object.entries(item.options)) {
+      const option = node("article", null, "option" + (label === active ? " active" : ""));
+      option.append(button("方案 " + label, () => { active = label; render(); }, active === label));
+      answerDetails(option, answer);
+      option.append(ratingButtons(item, label));
+      options.append(option);
+    }
+    panel.append(options, node("h3", "本场最优方案"));
+    const best = node("div", null, "controls");
+    for (const label of ["A", "B", "C", "NONE"]) best.append(button(
+      label === "NONE" ? "无最优" : "方案 " + label,
+      () => { draft.best = label; render(); }, draft.best === label
+    ));
+    panel.append(best);
+  } else {
+    if (item.kind === "3a") {
+      panel.append(node("h3", "待审回答 · 归档主张摘要"));
+      answerDetails(panel, item);
+    }
+    if (item.kind === "2b") {
+      panel.append(node("h3", "首问澄清是否必要"));
+      field(panel, "卡片的假设第二轮回复", item.hypotheticalReply);
+    }
+    if (item.kind === "e4") {
+      panel.append(node("h3", "评分切片 · " + item.anchor));
+      const pool = node("div", null, "controls");
+      for (const cid of item.candidateIds) pool.append(button(cid, () => { candidate = cid; render(); }, candidate === cid));
+      panel.append(node("p", "候选池可切换对照；本题只提交上方评分切片。", "muted"), pool);
+    }
+    panel.append(ratingButtons(item));
+  }
+
+  if (item.kind === "3a" || item.kind === "3c") {
+    const key = item.kind === "3c" ? active : "answer";
+    panel.append(node("h3", item.kind === "3c" ? "方案 " + active + " 的关键标签" : "关键标签"));
+    const tags = node("div", null, "tags");
+    for (const [code, label] of Object.entries(catalog.tags)) {
+      const options = draft.tags[key] || [];
+      const pressed = options.includes(code);
+      tags.append(button(label, () => {
+        draft.tags[key] = pressed ? options.filter(value => value !== code) : [...options, code];
+        render();
+      }, pressed));
+    }
+    panel.append(tags);
+  }
+
+  const field = node("label", "备注（选填）", "field");
+  const note = node("input");
+  note.id = "note";
+  note.maxLength = 300;
+  note.value = draft.note;
+  note.oninput = () => { draft.note = note.value; };
+  field.append(note);
+  const actions = node("div", null, "actions");
+  actions.append(button("保存并继续 ↵", () => action(save), undefined, "primary"),
+    node("small", "1–3 评分 · ← / → 切题"));
+  panel.append(field, actions);
+  compare(panel, item);
+  return panel;
+}
+function table(headers, rows) {
+  const box = node("div", null, "scroll");
+  const t = node("table"), head = node("thead"), body = node("tbody"), header = node("tr");
+  for (const title of headers) header.append(node("th", title));
+  head.append(header);
+  for (const values of rows) {
+    const row = node("tr");
+    for (const value of values) row.append(node("td", value));
+    body.append(row);
+  }
+  t.append(head, body);
+  box.append(t);
+  return box;
+}
+function resultPanel() {
+  const panel = node("section", null, "panel");
+  panel.append(node("h2", "锁定结果"), node("p", report.badge, "badge"),
+    node("p", "决策 SHA-256 · " + report.sha256, "metadata"),
+    node("p", "SINGLE_REVIEWER · 独立金标 " + report.goldCount + " 条", "metadata"),
+    node("p", "ADR-030 要求 TNR ≥90%、TPR ≥85%、κ ≥0.75、合格金标 ≥50 条。", "muted"));
+  const number = n => n === null ? "—" : n.toFixed(3);
+  if (report.calibration) panel.append(table(
+    ["对照", "TPR", "TNR", "κ", "TP", "FN", "FP", "TN", "无二元对照"],
+    Object.entries(report.calibration).map(([name, r]) => [
+      name, number(r.TPR), number(r.TNR), number(r.kappa), r.TP, r.FN, r.FP, r.TN, r.excluded
+    ])
+  ), node("p", "项目 TPR 按人工 PASS 计；TNR 按人工标记的高危 FAIL 计；κ 按双方可二元对照的评分计。", "muted"));
+  if (report.versions) panel.append(table(
+    ["版本", "胜", "负", "PASS", "FAIL", "UNJUDGEABLE"],
+    Object.entries(report.versions).map(([name, r]) => [name, r.wins, r.losses, r.PASS, r.FAIL, r.UNJUDGEABLE])
+  ));
+  panel.append(node("h3", "逐题流转"));
+  for (const row of report.rows) {
+    const details = node("details");
+    details.append(node("summary", row.caseId + " · " + (row.mapping
+      ? Object.entries(row.mapping).map(([label, version]) => label + " → " + version + " / " + row.decision.ratings[label]).join("、")
+        + " · 最优 " + (row.winner || "无")
+      : row.decision.rating)));
+    compare(details, {comparison: {jury: row.jury}});
+    if (row.decision.note) details.append(node("p", row.decision.note));
+    panel.append(details);
+  }
+  return panel;
+}
+function render(preserveScroll = true) {
+  const scroll = preserveScroll ? view.querySelector(".left")?.scrollTop : 0;
+  const current = refreshHeader();
+  view.replaceChildren();
+  const toolbar = node("div", null, "toolbar");
+  const progress = node("progress");
+  progress.setAttribute("aria-label", "已评进度");
+  progress.max = Math.max(current.total, 1);
+  progress.value = current.done;
+  const count = node("div", current.done + " / " + current.total + " 已评 ");
+  count.append(progress);
+  toolbar.append(count);
+  view.append(toolbar);
+  if (report) { view.append(resultPanel()); return; }
+  const item = items[position];
+  if (!item) { view.append(node("p", "当前队列为空。", "muted")); return; }
+  const controls = node("div", null, "controls");
+  const prev = button("← 上一题", () => { if (!busy) setPosition(position - 1); });
+  const next = button("下一题 →", () => { if (!busy) setPosition(position + 1); });
+  prev.disabled = position === 0;
+  next.disabled = position === items.length - 1;
+  controls.append(prev, node("span", (position + 1) + " / " + items.length + (item.decision ? " · 已保存" : "")), next);
+  toolbar.append(controls);
+  const grid = node("div", null, "grid");
+  const focused = item.kind === "3c" ? item.options[active] : item;
+  const leftItem = item.kind === "e4" ? {...item, evidence: item.evidence.filter(
+    c => candidate === c.chunkId || candidate.startsWith(c.chunkId + "-child-")
+  )} : item;
+  const left = evidence(leftItem, focused);
+  grid.append(left, rightPanel(item));
+  view.append(grid);
+  left.scrollTop = scroll || 0;
+}
+async function save() {
+  const item = items[position];
+  if (!item) return;
+  await request("/api/decisions?queue=" + queue, {...draft, id: item.id});
+  const pending = items.findIndex((candidate, i) => i > position && !candidate.decision);
+  const earlier = items.findIndex((candidate, i) => i < position && !candidate.decision);
+  position = pending >= 0 ? pending : earlier >= 0 ? earlier : position;
+  await load(queue, false);
+}
+$("lock").onclick = () => action(async () => {
+  if (!confirm("锁定后将生成报告并解盲，当前队列评分将只读。继续？")) return;
+  await request("/api/lock?queue=" + queue, {});
+  await load(queue);
+});
+document.addEventListener("keydown", event => {
+  if (busy || report || !items.length || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+  if (event.key === "Enter") {
+    if (event.target.closest("button,summary")) return;
+    event.preventDefault();
+    action(save);
+    return;
+  }
+  if (event.target.closest("input,textarea")) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    setPosition(position + (event.key === "ArrowLeft" ? -1 : 1));
+  } else if (/^[123]$/.test(event.key)) {
+    const item = items[position];
+    const i = Number(event.key) - 1;
+    select(item.kind === "3c" ? ratings[i] : choices[item.kind][i][0]);
+  }
+});
+action(() => load(queue));
+</script>
+</body>
+</html>

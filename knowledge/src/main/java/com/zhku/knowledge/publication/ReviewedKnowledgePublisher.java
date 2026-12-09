@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -35,7 +36,7 @@ public final class ReviewedKnowledgePublisher {
      * <p>若任一片段写入失败，整个事务回滚，避免来源显示为已发布却没有完整引用片段。</p>
      */
     public void publish(ReviewedKnowledgePublication publication) {
-        publishInScope(publication, "LEGACY", "LEGACY", false, ignored -> null);
+        publishInScope(publication, "LEGACY", "LEGACY", PublicationMode.IMMEDIATE, ignored -> null);
     }
 
     /**
@@ -52,7 +53,7 @@ public final class ReviewedKnowledgePublisher {
                 publication,
                 requireScopeText(documentFamily, "资料族不能为空"),
                 requireScopeText(knowledgeScope, "知识范围不能为空"),
-                true,
+                PublicationMode.REPLACE,
                 ignored -> null
         );
     }
@@ -70,16 +71,35 @@ public final class ReviewedKnowledgePublisher {
                 publication,
                 requireScopeText(documentFamily, "资料族不能为空"),
                 requireScopeText(knowledgeScope, "知识范围不能为空"),
-                true,
+                PublicationMode.REPLACE,
                 Objects.requireNonNull(afterPublication, "事务回调不能为空")
         );
     }
+
+    public void publishAsIndexing(
+            ReviewedKnowledgePublication publication, String documentFamily, String knowledgeScope) {
+        publishAsIndexing(publication, documentFamily, knowledgeScope, ignored -> null);
+    }
+
+    public <T> T publishAsIndexing(
+            ReviewedKnowledgePublication publication, String documentFamily, String knowledgeScope,
+            PublicationTransactionWork<T> afterPublication) {
+        return publishInScope(
+                publication,
+                requireScopeText(documentFamily, "资料族不能为空"),
+                requireScopeText(knowledgeScope, "知识范围不能为空"),
+                PublicationMode.STAGE,
+                Objects.requireNonNull(afterPublication, "事务回调不能为空")
+        );
+    }
+
+    private enum PublicationMode { IMMEDIATE, REPLACE, STAGE }
 
     private <T> T publishInScope(
             ReviewedKnowledgePublication publication,
             String documentFamily,
             String knowledgeScope,
-            boolean archiveCurrentScope,
+            PublicationMode mode,
             PublicationTransactionWork<T> afterPublication
     ) {
         Objects.requireNonNull(publication, "发布资料不能为空");
@@ -89,7 +109,7 @@ public final class ReviewedKnowledgePublisher {
             boolean originalAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             try {
-                if (archiveCurrentScope) {
+                if (mode == PublicationMode.REPLACE) {
                     archivePublishedScope(
                             connection,
                             publication.sourceId(),
@@ -97,18 +117,19 @@ public final class ReviewedKnowledgePublisher {
                             knowledgeScope
                     );
                 }
-                upsertSource(
-                        connection,
-                        publication,
-                        documentFamily,
-                        knowledgeScope
-                );
+                boolean staging = mode == PublicationMode.STAGE;
+                upsertSource(connection, publication, documentFamily, knowledgeScope, staging);
+                if (staging) {
+                    deleteOmittedStagedChunks(connection, publication);
+                }
                 for (ReviewedKnowledgeChunk chunk : publication.chunks().stream()
                         .sorted(Comparator.comparingInt(
                                 ReviewedKnowledgeChunk::chunkIndex
                         ))
                         .toList()) {
-                    upsertChunk(connection, publication.sourceId(), chunk);
+                    upsertChunk(connection, publication.sourceId(), chunk,
+                            staging ? documentFamily.toLowerCase(Locale.ROOT) : null,
+                            publication.sourceVersion());
                 }
                 T result = afterPublication.execute(connection);
                 connection.commit();
@@ -199,21 +220,31 @@ public final class ReviewedKnowledgePublisher {
             Connection connection,
             ReviewedKnowledgePublication publication,
             String documentFamily,
-            String knowledgeScope
+            String knowledgeScope,
+            boolean staging
     ) throws SQLException {
+        // 预发布必须使用新版本身份，避免重试把已上线或已归档的同 ID 资料原地覆盖或重新激活。
+        String stagedColumns = staging ? ", target_visibility_scope, effective_status, doc_family_id, doc_version" : "";
+        String stagedValues = staging ? ", ?, 'DRAFT', ?, ?" : "";
+        String stagedUpdates = staging ? """
+                , target_visibility_scope = EXCLUDED.target_visibility_scope,
+                  effective_status = EXCLUDED.effective_status,
+                  doc_family_id = EXCLUDED.doc_family_id, doc_version = EXCLUDED.doc_version
+                WHERE knowledge_source.publication_status NOT IN ('PUBLISHED', 'ARCHIVED')
+                """ : "";
         String sql = """
                 INSERT INTO knowledge_source (
                     id, title, source_type, source_url, source_version,
                     publication_status, published_at, content_checksum,
                     visibility_scope, publication_scope, review_notice,
-                    sharing_rights_confirmed, document_family, knowledge_scope
-                ) VALUES (?, ?, ?, ?, ?, 'PUBLISHED', ?, ?, ?, ?, ?, ?, ?, ?)
+                    sharing_rights_confirmed, document_family, knowledge_scope%s
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?%s)
                 ON CONFLICT (id) DO UPDATE SET
                     title = EXCLUDED.title,
                     source_type = EXCLUDED.source_type,
                     source_url = EXCLUDED.source_url,
                     source_version = EXCLUDED.source_version,
-                    publication_status = 'PUBLISHED',
+                    publication_status = EXCLUDED.publication_status,
                     published_at = EXCLUDED.published_at,
                     content_checksum = EXCLUDED.content_checksum,
                     visibility_scope = EXCLUDED.visibility_scope,
@@ -222,29 +253,33 @@ public final class ReviewedKnowledgePublisher {
                     sharing_rights_confirmed = EXCLUDED.sharing_rights_confirmed,
                     document_family = EXCLUDED.document_family,
                     knowledge_scope = EXCLUDED.knowledge_scope,
-                    updated_at = CURRENT_TIMESTAMP
-                """;
+                    updated_at = CURRENT_TIMESTAMP%s
+                """.formatted(stagedColumns, stagedValues, stagedUpdates);
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, publication.sourceId());
             statement.setString(2, publication.sourceTitle());
             statement.setString(3, publication.sourceType());
             statement.setString(4, publication.sourceUrl());
             statement.setString(5, publication.sourceVersion());
+            statement.setString(6, staging ? "INDEXING" : "PUBLISHED");
             // PostgreSQL JDBC 不会推断 Instant 的 SQL 类型，显式转为时间戳才能稳定写入 TIMESTAMPTZ。
-            statement.setTimestamp(6, Timestamp.from(publication.reviewedAt()));
-            statement.setString(7, checksumOfPublication(publication));
-            statement.setString(
-                    8,
-                    publication.studentVisible()
-                            ? "STUDENT_VISIBLE"
-                            : "INTERNAL_ONLY"
-            );
-            statement.setString(9, publication.publicationScope());
-            statement.setString(10, publication.reviewNotice());
-            statement.setBoolean(11, publication.sharingRightsConfirmed());
-            statement.setString(12, documentFamily);
-            statement.setString(13, knowledgeScope);
-            statement.executeUpdate();
+            statement.setTimestamp(7, staging ? null : Timestamp.from(publication.reviewedAt()));
+            statement.setString(8, checksumOfPublication(publication));
+            String targetVisibility = publication.studentVisible() ? "STUDENT_VISIBLE" : "INTERNAL_ONLY";
+            statement.setString(9, staging ? "INTERNAL_ONLY" : targetVisibility);
+            statement.setString(10, publication.publicationScope());
+            statement.setString(11, publication.reviewNotice());
+            statement.setBoolean(12, publication.sharingRightsConfirmed());
+            statement.setString(13, documentFamily);
+            statement.setString(14, knowledgeScope);
+            if (staging) {
+                statement.setString(15, targetVisibility);
+                statement.setString(16, documentFamily.toLowerCase(Locale.ROOT));
+                statement.setString(17, publication.sourceVersion());
+            }
+            if (statement.executeUpdate() != 1) {
+                throw new IllegalStateException("来源已发布或已归档，请使用新来源 ID 暂存新版本");
+            }
         }
     }
 
@@ -271,23 +306,48 @@ public final class ReviewedKnowledgePublisher {
         }
     }
 
+    private static void deleteOmittedStagedChunks(
+            Connection connection, ReviewedKnowledgePublication publication) throws SQLException {
+        // 暂存重试以本次审核的片段清单为准；若旧片段已有索引引用，外键阻止覆盖历史。
+        var retainedIndices = connection.createArrayOf("integer", publication.chunks().stream()
+                .map(ReviewedKnowledgeChunk::chunkIndex).toArray(Integer[]::new));
+        try (PreparedStatement statement = connection.prepareStatement("""
+                DELETE FROM knowledge_chunk WHERE source_id = ? AND NOT (chunk_index = ANY (?))
+                """)) {
+            statement.setObject(1, publication.sourceId());
+            statement.setArray(2, retainedIndices);
+            statement.executeUpdate();
+        } finally {
+            retainedIndices.free();
+        }
+    }
+
     private void upsertChunk(
             Connection connection,
             UUID sourceId,
-            ReviewedKnowledgeChunk chunk
+            ReviewedKnowledgeChunk chunk,
+            String stagedDocumentFamily,
+            String sourceVersion
     ) throws SQLException {
+        boolean staging = stagedDocumentFamily != null;
         String sql = """
                 INSERT INTO knowledge_chunk (
                     id, source_id, chunk_index, section_title,
-                    source_locator, page_number, content, content_checksum
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    source_locator, page_number, content, content_checksum%s
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?%s)
                 ON CONFLICT (source_id, chunk_index) DO UPDATE SET
                     section_title = EXCLUDED.section_title,
                     source_locator = EXCLUDED.source_locator,
                     page_number = EXCLUDED.page_number,
                     content = EXCLUDED.content,
-                    content_checksum = EXCLUDED.content_checksum
-                """;
+                    content_checksum = EXCLUDED.content_checksum%s
+                """.formatted(
+                staging ? ", doc_family_id, doc_version, effective_status" : "",
+                staging ? ", ?, ?, 'DRAFT'" : "",
+                staging ? """
+                        , doc_family_id = EXCLUDED.doc_family_id,
+                          doc_version = EXCLUDED.doc_version, effective_status = EXCLUDED.effective_status
+                        """ : "");
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, stableChunkId(sourceId, chunk.chunkIndex()));
             statement.setObject(2, sourceId);
@@ -297,6 +357,10 @@ public final class ReviewedKnowledgePublisher {
             statement.setInt(6, chunk.pageNumber());
             statement.setString(7, chunk.content());
             statement.setString(8, sha256(chunk.content()));
+            if (staging) {
+                statement.setString(9, stagedDocumentFamily);
+                statement.setString(10, sourceVersion);
+            }
             statement.executeUpdate();
         }
     }

@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
 import java.net.*;
 import java.nio.file.*;
@@ -15,6 +17,9 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 仅测试源码提供显式浏览器租约；身份、审核资料和 HTTP 装配复用真实临时库整链。 */
 @Timeout(1000)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
+@Tag(TestLayers.MANUAL_HOST)
 class RuleAgentReviewedBrowserLeaseTest {
     @Test void actualReviewedIdentityBrowserLeaseRequiresExplicitStopAndReleasesOwnedResources() throws Exception {
         Assumptions.assumeTrue(Boolean.getBoolean("zhku.t06.reviewedBrowserLease"), "浏览器租约默认关闭，未验收");

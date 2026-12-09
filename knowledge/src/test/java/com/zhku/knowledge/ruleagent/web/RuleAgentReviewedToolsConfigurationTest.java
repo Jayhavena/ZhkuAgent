@@ -1,4 +1,6 @@
 package com.zhku.knowledge.ruleagent.web;
+
+import com.zhku.knowledge.testing.TestLayers;
 import com.zhku.knowledge.retrieval.Reviewed2025ControlledCatalogue;
 import com.zaxxer.hikari.HikariDataSource;
 import java.nio.file.*;
@@ -60,6 +62,7 @@ class RuleAgentReviewedToolsConfigurationTest {
         }
         verifyNoInteractions(catalogue);
     }
+    @Tag(TestLayers.EXTERNAL_ASSET)
     @Test void externalQualificationAndConfiguredToolCreationDoNotConnect()throws Exception{
         String configured=System.getProperty("zhku.t06.reviewedRoot");Assumptions.assumeTrue(configured!=null,"仅显式只读外部资料路径才执行资格检查");
         Path root=Path.of(configured);var assets=new RuleAgentReviewedToolsConfiguration.Assets(root);assets.qualify();

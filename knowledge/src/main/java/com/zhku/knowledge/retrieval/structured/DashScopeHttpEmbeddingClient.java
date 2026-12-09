@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.knowledge.retrieval.EmbeddingClient;
 import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
 import com.zhku.knowledge.ruleagent.DashScopeHttpTransport;
+import com.zhku.knowledge.ruleagent.RuleAgentProviderCallBudget;
 import com.zhku.knowledge.ruleagent.RuleAgentRunDeadline;
 import com.zhku.knowledge.ruleagent.RuleAgentTraceContext;
 import java.io.IOException;
@@ -52,6 +53,7 @@ public final class DashScopeHttpEmbeddingClient implements EmbeddingClient {
     private final DashScopeEmbeddingConfig config;
     private final Function<String, String> envReader;
     private final HttpClient httpClient;
+    private final RuleAgentProviderCallBudget callBudget;
     private final AtomicInteger cumulativePromptTokens = new AtomicInteger();
     private final AtomicInteger cumulativeTotalTokens = new AtomicInteger();
     private final AtomicLong totalRequests = new AtomicLong();
@@ -60,7 +62,18 @@ public final class DashScopeHttpEmbeddingClient implements EmbeddingClient {
         this(config, System::getenv);
     }
 
+    public DashScopeHttpEmbeddingClient(DashScopeEmbeddingConfig config, RuleAgentProviderCallBudget callBudget) {
+        this(config, System::getenv, callBudget);
+    }
+
     public DashScopeHttpEmbeddingClient(DashScopeEmbeddingConfig config, Function<String, String> envReader) {
+        this(config, envReader, RuleAgentProviderCallBudget.unlimited());
+    }
+
+    public DashScopeHttpEmbeddingClient(
+            DashScopeEmbeddingConfig config, Function<String, String> envReader, RuleAgentProviderCallBudget callBudget
+    ) {
+        this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.config = Objects.requireNonNull(config, "config 不能为空");
         this.envReader = Objects.requireNonNull(envReader, "envReader 不能为空");
         this.httpClient = HttpClient.newBuilder()
@@ -151,7 +164,8 @@ public final class DashScopeHttpEmbeddingClient implements EmbeddingClient {
                         .header(RuleAgentTraceContext.TRACE_HEADER, traceId)
                         .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
 
-                HttpResponse<String> response = DashScopeHttpTransport.send(httpClient, request, config.readTimeout());
+                HttpResponse<String> response = DashScopeHttpTransport.send(
+                        httpClient, request, config.readTimeout(), callBudget, "embedding");
                 long latencyMs = Math.max(0L, (System.nanoTime() - startedNs) / 1_000_000L);
                 int status = response.statusCode();
 
@@ -173,6 +187,8 @@ public final class DashScopeHttpEmbeddingClient implements EmbeddingClient {
                 throw new RetrieverUnavailableException(
                         "百炼向量请求失败: status=" + status + ", model=" + config.model()
                                 + ", body=" + summarizeSafeErrorBody(response.body()));
+            } catch (RuleAgentProviderCallBudget.ExhaustedException exhausted) {
+                throw new RetrieverUnavailableException("CALL_BUDGET_EXHAUSTED:" + exhausted.getMessage(), exhausted);
             } catch (HttpTimeoutException timeout) {
                 RuleAgentRunDeadline.checkActive();
                 if (attempt < maxAttempts) {

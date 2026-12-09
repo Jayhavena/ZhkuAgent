@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
@@ -10,6 +12,9 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 有界浏览器宿主：已审真实资料、固定开发选题、临时账号；JUnit退出不等于页面验收通过。 */
 @Timeout(720)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
+@Tag(TestLayers.MANUAL_HOST)
 class RuleCheck2025BrowserHttpTest {
     static final String SYNTHETIC_PASSWORD="Synthetic-Rulecheck-Only-2026!";
     @Test void boundedReviewed2025BrowserHostClosesNormally()throws Exception {

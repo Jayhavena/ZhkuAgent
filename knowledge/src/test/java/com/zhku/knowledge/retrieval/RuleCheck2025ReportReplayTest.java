@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.*;
 import com.zhku.knowledge.*;
 import com.zhku.knowledge.rulecheck.*;
@@ -12,6 +14,8 @@ import java.util.concurrent.atomic.*;
 import static org.assertj.core.api.Assertions.*;
 
 /** 真实选题响应回到冻结应用/SQL；基线同资料同响应，仅变词法策略，不算独立在线重复。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025ReportReplayTest {
     private static final String BASE="docs/evidence/rule-check-refactor/2026-10-10/package-03/";
     private static final String PACKAGE_SHA="1a93f2bc1925a6c1abe985f5959757bdd166e63fdf70f5758badadb23423ab3c";

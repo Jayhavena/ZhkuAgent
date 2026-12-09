@@ -192,6 +192,24 @@ class RuleCheckPreviewSecurityConfigurationTest {
     @RestController static class Sentinel{
         @RequestMapping(value=P+"/rule-check",method={RequestMethod.GET,RequestMethod.POST}) String check(){return "AUTHORIZED_SENTINEL";}
         @GetMapping(P+"/rule-check/originals/{handle}") String original(){return "AUTHORIZED_ORIGINAL_SENTINEL";}
+        @PostMapping(P+"/tasks/{taskId}/feedback") String feedback(){return "FEEDBACK_SENTINEL";}
+    }
+    @Test void feedbackEndpointRequiresUserRoleAndCsrf(){
+        run((mvc,repository)->{
+            String path=P+"/tasks/"+UUID.randomUUID()+"/feedback";
+            String body="{\"rating\":\"HELPFUL\"}";
+            // 匿名请求同时带 CSRF，确认 401 来自认证而不是先被 CSRF 拦成 403。
+            mvc.perform(post(path).contentType("application/json").content(body).with(csrf()))
+                    .andExpect(status().isUnauthorized());
+            var user=login(mvc,"user-a");
+            mvc.perform(post(path).contentType("application/json").session(user).content(body))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(path).contentType("application/json").session(user).with(csrf()).content(body))
+                    .andExpect(status().isOk()).andExpect(content().string("FEEDBACK_SENTINEL"));
+            mvc.perform(post(path).contentType("application/json")
+                    .session(login(mvc,"maintainer")).with(csrf()).content(body))
+                    .andExpect(status().isForbidden());
+        });
     }
     @Test void onlyUserGetOriginalNamespaceIsAuthorized(){run((mvc,repository)->{
         String path=P+"/rule-check/originals/"+UUID.randomUUID();

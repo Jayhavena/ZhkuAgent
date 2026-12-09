@@ -1,6 +1,11 @@
 package com.zhku.knowledge.retrieval;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -22,6 +27,54 @@ public interface RetrievalIndexRepository {
 
     /** 同版本同哈希的重复索引返回 false；内容漂移必须失败，不能静默复用旧向量。 */
     boolean appendEntry(UUID runId, String profileId, IndexableChunk chunk, String chunkingVersion, float[] embedding);
+
+    record ExistingEntryFingerprint(String sourceVersion, String contentChecksum, String retrievalTextSha256) {
+        public ExistingEntryFingerprint(String sourceVersion, String contentChecksum) {
+            this(sourceVersion, contentChecksum, null);
+        }
+    }
+
+    default Map<UUID, ExistingEntryFingerprint> findExistingEntriesForProfile(
+            String profileId, String chunkingVersion, Collection<UUID> chunkIds) {
+        return Map.of();
+    }
+
+    record EmbeddingReuseKey(String contentChecksum, String contextKey) {}
+
+    default Map<String, float[]> findReusableVectorsByChecksumAndModel(
+            String provider, String embeddingModel, int dimensions, Collection<String> contentChecksums) {
+        return Map.of();
+    }
+
+    /** 按正文哈希与上下文键查找同空间已完成运行的向量，防止跨文档/跨章节误复用。 */
+    default Map<EmbeddingReuseKey, float[]> findReusableVectorsByContext(
+            String provider, String embeddingModel, int dimensions, Collection<EmbeddingReuseKey> keys) {
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        Set<String> checksums = new LinkedHashSet<>();
+        for (EmbeddingReuseKey key : keys) {
+            checksums.add(key.contentChecksum());
+        }
+        Map<String, float[]> byChecksum = findReusableVectorsByChecksumAndModel(
+                provider, embeddingModel, dimensions, checksums);
+        Map<EmbeddingReuseKey, float[]> result = new HashMap<>();
+        for (EmbeddingReuseKey key : keys) {
+            if (key.contextKey().isEmpty()) {
+                float[] vector = byChecksum.get(key.contentChecksum());
+                if (vector != null) {
+                    result.put(key, vector);
+                }
+            }
+        }
+        return result;
+    }
+
+    default void completeRunAndActivateSources(
+            UUID runId, String profileId, String chunkingVersion, Collection<UUID> indexingSourceIds,
+            boolean archivePreviousInScope, int indexedEntries) {
+        completeRun(runId, indexedEntries);
+    }
 
     /** 标记运行成功完成。 */
     void completeRun(UUID runId, int indexedEntries);

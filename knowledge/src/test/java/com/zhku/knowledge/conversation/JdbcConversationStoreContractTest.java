@@ -1,8 +1,13 @@
 package com.zhku.knowledge.conversation;
 
+import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.agent.agent.runtime.AgentStopReason;
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +18,7 @@ import javax.sql.DataSource;
 import java.lang.reflect.Constructor;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
@@ -21,10 +27,16 @@ import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** JDBC 会话存储的 S01–S11 可执行契约。 */
+@Tag(TestLayers.TEMPDB)
 class JdbcConversationStoreContractTest {
 
     private static final Instant START = Instant.parse("2026-09-14T00:00:00Z");
@@ -223,6 +235,7 @@ class JdbcConversationStoreContractTest {
         StoreResult firstCancel = store.cancel(sessionId, 0, clockAt(START.plusSeconds(1)));
         StoreResult secondCancel = store.cancel(sessionId, 1, clockAt(START.plusSeconds(2)));
 
+        assertThat(firstCancel.outcome()).isEqualTo(StoreResult.Outcome.CANCELLED);
         assertThat(firstCancel.state())
                 .extracting(
                         ConversationState::status,
@@ -304,6 +317,82 @@ class JdbcConversationStoreContractTest {
                         ConversationState::revision
                 )
                 .containsExactly(null, null, 1L);
+    }
+
+    @Test
+    void shouldRollbackAnonymousPendingWriteWhenRunStopsWhileWaitingOnRowLock() throws Exception {
+        UUID sessionId = newSessionId();
+        store.create(active(sessionId, expiresAfter(START)));
+        AgentRunContext context = AgentRunContext.create("选修课重修");
+        assertThat(context.start()).isTrue();
+        var workerStarted = new CountDownLatch(1);
+        var workerOutcome = new CompletableFuture<StoreResult>();
+
+        try (Connection blocker = DATA_SOURCE.getConnection();
+             Connection observer = DATA_SOURCE.getConnection()) {
+            blocker.setAutoCommit(false);
+            try (PreparedStatement lock = blocker.prepareStatement(
+                    "SELECT session_id FROM conversation_session WHERE session_id = ? FOR UPDATE")) {
+                lock.setObject(1, sessionId);
+                try (ResultSet locked = lock.executeQuery()) {
+                    assertThat(locked.next()).isTrue();
+                }
+            }
+
+            Thread worker = Thread.ofPlatform().name("jdbc-lock-wait-worker").start(() -> {
+                try (var ignored = ConversationRunGuard.bind(context)) {
+                    workerStarted.countDown();
+                    workerOutcome.complete(store.savePending(
+                            sessionId,
+                            0,
+                            PendingIntent.ELECTIVE_RETAKE_AFTER_FAILURE,
+                            PendingField.COURSE_TYPE,
+                            expiresAfter(START.plusSeconds(10)),
+                            clockAt(START.plusSeconds(10))
+                    ));
+                } catch (Throwable failure) {
+                    workerOutcome.completeExceptionally(failure);
+                }
+            });
+
+            try {
+                assertThat(workerStarted.await(5, TimeUnit.SECONDS)).isTrue();
+                boolean blockedOnLock = false;
+                long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                try (PreparedStatement inspect = observer.prepareStatement("""
+                        SELECT 1 FROM pg_stat_activity
+                        WHERE state = 'active'
+                          AND wait_event_type = 'Lock'
+                          AND query LIKE '%UPDATE conversation_session%'
+                        """)) {
+                    while (System.nanoTime() < deadlineNanos) {
+                        try (ResultSet rows = inspect.executeQuery()) {
+                            if (rows.next()) {
+                                blockedOnLock = true;
+                                break;
+                            }
+                        }
+                        Thread.sleep(20);
+                    }
+                }
+                assertThat(blockedOnLock).as("SQL UPDATE 必须已进入 PostgreSQL 并阻塞在行锁上").isTrue();
+                // 仅通过上下文停止请求通知（不中断工作线程），验证事务提交前按运行态拦截并回滚。
+                assertThat(context.requestStop(AgentStopReason.SSE_TIMEOUT)).isTrue();
+            } finally {
+                blocker.commit();
+            }
+
+            worker.join(TimeUnit.SECONDS.toMillis(5));
+            // CompletableFuture.get() 对 completeExceptionally(CancellationException) 直接抛出 CancellationException。
+            assertThatThrownBy(workerOutcome::get)
+                    .isInstanceOf(CancellationException.class);
+        }
+
+        ConversationState current = store.find(sessionId, clockAt(START.plusSeconds(11))).state();
+        assertThat(current.status()).isEqualTo(ConversationStatus.ACTIVE);
+        assertThat(current.revision()).isZero();
+        assertThat(current.pendingIntent()).isNull();
+        assertThat(current.pendingField()).isNull();
     }
 
     @Test

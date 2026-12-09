@@ -1,5 +1,7 @@
 package com.zhku.knowledge.governance;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.conversation.ConversationStore;
@@ -26,6 +28,7 @@ import com.zhku.knowledge.routing.AnswerRoute;
 import com.zhku.knowledge.telemetry.JdbcAnonymousTelemetryRepository;
 import com.zhku.knowledge.web.LocalPreviewAnswerChain;
 import com.zhku.knowledge.web.LocalPreviewConversationFacade;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +60,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>这些用例只读调用检索/生成组件。若链路把模型异常泄漏成回答、漏记遥测、写入自由文本，
  * 或把模型降级误标成检索未命中，用户可见回复或数据库断言会失败。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class GracefulDegradationTest {
 
     private static final String DATABASE_URL = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();

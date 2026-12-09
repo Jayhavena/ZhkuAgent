@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.fasterxml.jackson.databind.*;
 import com.zhku.knowledge.*;
 import com.zhku.knowledge.rulecheck.*;
@@ -12,6 +14,8 @@ import static org.assertj.core.api.Assertions.*;
 import static com.zhku.knowledge.rulecheck.RuleCheckDecision.Status.*;
 
 /** 曝光响应的本地执行回归：不验证新提示下模型是否会生成同样计划，也不充当独立确认集。 */
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleCheck2025TargetedRepairTest {
     private final Path root=Path.of("..").toAbsolutePath().normalize();
     private final ObjectMapper mapper=new ObjectMapper().findAndRegisterModules();

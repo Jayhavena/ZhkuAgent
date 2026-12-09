@@ -1,9 +1,12 @@
 package com.zhku.knowledge.ingestion;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
 
@@ -72,6 +75,7 @@ class PdfPageTextExtractorTest {
         }
     }
 
+    @Tag(TestLayers.EXTERNAL_ASSET)
     @Test
     void shouldExtractCitableTextFromLocalStudentHandbook()
             throws IOException {

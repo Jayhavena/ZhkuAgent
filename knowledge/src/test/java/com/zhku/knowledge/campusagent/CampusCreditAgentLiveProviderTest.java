@@ -1,5 +1,7 @@
 package com.zhku.knowledge.campusagent;
 
+import com.zhku.knowledge.testing.TestLayers;
+
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
 import com.zhku.knowledge.ZhkuFlywayTestSupport;
 import com.zhku.knowledge.conversation.InMemoryConversationStore;
@@ -18,6 +20,7 @@ import com.zhku.knowledge.tools.modelcall.CourseCreditChatModelFactory;
 import com.zhku.knowledge.web.CampusAgentPreviewController;
 import com.zhku.knowledge.web.LocalPreviewAnswerChain;
 import com.zhku.knowledge.web.LocalPreviewConversationFacade;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -40,6 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** 仅在显式选择时验证真实模型选工具；审核资料只写入专用临时 PostgreSQL。 */
 @EnabledIfEnvironmentVariable(named = "DASHSCOPE_API_KEY", matches = ".+")
 @EnabledIfSystemProperty(named = "zhku.campus.live", matches = "true")
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.ONLINE)
 class CampusCreditAgentLiveProviderTest {
 
     @Test

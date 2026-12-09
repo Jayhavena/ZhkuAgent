@@ -1,4 +1,6 @@
 package com.zhku.knowledge.retrieval;
+
+import com.zhku.knowledge.testing.TestLayers;
 import com.zhku.knowledge.ruleagent.*;
 import com.zhku.knowledge.rulecheck.*;
 import com.zhku.knowledge.ZhkuDatabaseTestConfig;
@@ -14,6 +16,8 @@ import static org.assertj.core.api.Assertions.*;
 
 /** 真实已审核原文及实际SQL；测试问句固定，不评分Agent自然语言能力。 */
 @Timeout(90)
+@Tag(TestLayers.TEMPDB)
+@Tag(TestLayers.EXTERNAL_ASSET)
 class RuleAgentEvidenceDatabaseTest {
     @Test void actualSearchReadOverlayAndWithdrawalUseProductionPorts()throws Exception{
         Path root=Path.of("..").toAbsolutePath().normalize();String target=System.getProperty("zhku.db.url");RuleCheckDatabaseTestTarget.verify(target);
