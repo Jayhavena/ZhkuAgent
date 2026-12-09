@@ -1059,7 +1059,8 @@ class RuleAgentTaskReliabilityJdbcTest {
 
                 assertThat(capturedContexts).hasSize(1);
                 AgentRunContext activeWorkerContext = capturedContexts.getFirst();
-                assertThat(activeWorkerContext.isStopRequested()).isTrue();
+                // 工作线程可能在 cancel() 返回前已从 STOP_REQUESTED 推进到终态 CANCELLED，两种状态均已进入停止收敛。
+                assertThat(activeWorkerContext.state()).isIn(AgentRunState.STOP_REQUESTED, AgentRunState.CANCELLED);
                 assertThat(activeWorkerContext.stopReason()).isEqualTo(AgentStopReason.USER_REQUEST);
                 assertThat(workerInterrupted.await(5, TimeUnit.SECONDS)).isTrue();
                 assertThat(awaitStatus(store, owner, accepted.taskId(), TaskStatus.STOPPED).taskStatus())
