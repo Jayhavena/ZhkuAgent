@@ -92,7 +92,8 @@ class RuleAgentP0ReliabilityHttpTest {
                 new ClassPathResource("db/migration/V27__persist_rule_agent_cancel_intent.sql"),
                 new ClassPathResource("db/migration/V28__add_rule_agent_orphan_queued_index.sql"),
                 new ClassPathResource("db/migration/V29__add_rule_agent_capacity_lock.sql"),
-                new ClassPathResource("db/migration/V31__add_ttft_ms_and_sse_stream_audit.sql"))
+                new ClassPathResource("db/migration/V31__add_ttft_ms_and_sse_stream_audit.sql"),
+                new ClassPathResource("db/migration/V34__create_rule_agent_quota_tables.sql"))
                 .execute(currentDb);
     }
 

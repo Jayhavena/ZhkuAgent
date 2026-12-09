@@ -218,6 +218,9 @@ class RuleAgentCutoffAndPromptHardeningTest {
                 .withPropertyValues(
                         "zhku.rule-agent-http.enabled=true",
                         "zhku.rule-agent-http.online-enabled=true",
+                        "zhku.rule-agent.quota.daily-provider-calls=20",
+                        "zhku.rule-agent.quota.actor-daily-tasks=20",
+                        "zhku.rule-agent.quota.actor-window-tasks=10",
                         "zhku.rule-agent.online.supplementary-retrieval-enabled=false",
                         "zhku.rule-agent.online.min-passage-rerank-score=0",
                         "zhku.rule-agent.online.rerank-relative-drop-ratio=0")

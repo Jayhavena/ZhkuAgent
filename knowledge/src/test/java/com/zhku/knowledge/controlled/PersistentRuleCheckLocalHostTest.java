@@ -14,9 +14,13 @@ class PersistentRuleCheckLocalHostTest {
         var env=new java.util.HashMap<>(ENV);
         env.putAll(Map.of("ZHKU_STUDENT_EXECUTION_MODE","ONLINE","ZHKU_RULE_AGENT_MODE","ONLINE",
             "DASHSCOPE_API_KEY","synthetic-key-never-sent","ZHKU_RULE_AGENT_AUTHORIZATION_ID","TEST-CONFIGURATION-ONLY",
-            "ZHKU_RULE_AGENT_CALL_ALLOWANCE","2"));
+            "ZHKU_RULE_AGENT_CALL_ALLOWANCE","2",
+            "ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS","20",
+            "ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS","5"));
         var args=List.of(PersistentRuleCheckLocalHost.options(new String[0],env::get));
-        assertThat(args).contains("--zhku.rule-agent-launch.executor=ONLINE","--zhku.rule-agent-http.online-enabled=true");
+        assertThat(args).contains("--zhku.rule-agent-launch.executor=ONLINE","--zhku.rule-agent-http.online-enabled=true",
+            "--zhku.rule-agent.quota.daily-provider-calls=2","--zhku.rule-agent.quota.actor-daily-tasks=20",
+            "--zhku.rule-agent.quota.actor-window-tasks=5");
         assertThat(args).noneMatch(x->x.contains("synthetic-key")||x.contains("DASHSCOPE_API_KEY"));
         for(String key:List.of("ZHKU_RULECHECK_TASK_BATCH_DIRECTORY","ZHKU_RULECHECK_TASK_PACKAGE_SHA256","ZHKU_RULECHECK_TASK_SUMMARY_SHA256")) {
             env.put(key,"synthetic-old-replay");
@@ -25,6 +29,14 @@ class PersistentRuleCheckLocalHostTest {
             env.remove(key);
         }
         env.put("ZHKU_RULE_AGENT_CALL_ALLOWANCE","25");
+        assertThatThrownBy(()->PersistentRuleCheckLocalHost.options(new String[0],env::get)).isInstanceOf(IllegalArgumentException.class);
+        env.put("ZHKU_RULE_AGENT_CALL_ALLOWANCE","2");
+        env.remove("ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS");
+        assertThatThrownBy(()->PersistentRuleCheckLocalHost.options(new String[0],env::get)).isInstanceOf(IllegalArgumentException.class);
+        env.put("ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS","0");
+        assertThatThrownBy(()->PersistentRuleCheckLocalHost.options(new String[0],env::get)).isInstanceOf(IllegalArgumentException.class);
+        env.put("ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS","20");
+        env.remove("ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS");
         assertThatThrownBy(()->PersistentRuleCheckLocalHost.options(new String[0],env::get)).isInstanceOf(IllegalArgumentException.class);
     }
     @Test void stopDrainsTasksBeforeClosingApplicationResources() throws Exception {

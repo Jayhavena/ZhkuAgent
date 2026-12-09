@@ -1,0 +1,204 @@
+package com.zhku.knowledge.ruleagent;
+
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import com.zhku.knowledge.ZhkuFlywayTestSupport;
+import com.zhku.knowledge.ruleagent.RuleAgentProviderCallBudget.ExhaustedException;
+import com.zhku.knowledge.testing.TestLayers;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * PG16 真实 V34 持久化配额与提交频控验收。
+ *
+ * <p>H2 PostgreSQL 模式无法完全替代真实 PostgreSQL 16 的行锁争用、
+ * 唯一约束冲突回滚（23505 / 25P02）与 CHECK 约束；这里在隔离临时库上实测全套语义。</p>
+ */
+@Timeout(180)
+@Tag(TestLayers.TEMPDB)
+class RuleAgentQuotaTempDbTest {
+
+    private static final Pattern ISOLATED =
+            Pattern.compile("^jdbc:postgresql://127\\.0\\.0\\.1:([0-9]{4,5})/zhkuagent_rulecheck_e2e$");
+    private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
+
+    private static HikariDataSource dataSource;
+    private static JdbcTemplate jdbc;
+
+    @BeforeAll
+    static void migrateCleanPg16TempDb() {
+        String url = System.getProperty("zhku.db.url", System.getenv("ZHKU_DB_URL"));
+        Assumptions.assumeTrue(url != null && !url.isBlank(),
+                "未提供 zhku.db.url / ZHKU_DB_URL：专用 PG16 临时库未配置，本项未验证");
+
+        ZhkuDatabaseTestConfig.verifyTarget(url);
+        var matcher = ISOLATED.matcher(url);
+        assertThat(matcher.matches()).as("必须使用专用回环临时库 zhkuagent_rulecheck_e2e").isTrue();
+        assertThat(Integer.parseInt(matcher.group(1))).as("拒绝原演示库端口 54329").isNotEqualTo(54329);
+
+        String password = ZhkuDatabaseTestConfig.databasePassword();
+        Assumptions.assumeTrue(password != null && !password.isBlank(),
+                "缺少环境变量 ZHKU_DB_PASSWORD：本项未验证");
+
+        HikariConfig hikari = new HikariConfig();
+        hikari.setJdbcUrl(url);
+        hikari.setUsername("zhkuagent");
+        hikari.setPassword(password);
+        hikari.setMaximumPoolSize(16);
+        hikari.setPoolName("zhku-rule-agent-quota-pg16-tempdb");
+        dataSource = new HikariDataSource(hikari);
+        jdbc = new JdbcTemplate(dataSource);
+
+        Integer preTables = jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.tables "
+                        + "WHERE table_schema NOT IN ('pg_catalog','information_schema')",
+                Integer.class);
+        assertThat(preTables).as("PG16 专用临时库迁移前必须为空库").isZero();
+
+        ZhkuFlywayTestSupport.migrate(url, "zhkuagent", password);
+    }
+
+    @AfterAll
+    static void closePool() {
+        if (dataSource != null) {
+            dataSource.close();
+            dataSource = null;
+            jdbc = null;
+        }
+    }
+
+    @BeforeEach
+    void cleanQuotaTables() {
+        jdbc.update("DELETE FROM rule_agent_task_rate_event");
+        jdbc.update("DELETE FROM rule_agent_daily_quota");
+    }
+
+    @Test
+    void v34MigrationAddsTablesConstraintsAndIndexes() {
+        List<String> quotaCols = jdbc.queryForList(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'rule_agent_daily_quota'",
+                String.class);
+        assertThat(quotaCols).contains("quota_date", "scope_type", "scope_key", "used_count", "updated_at");
+
+        List<String> rateCols = jdbc.queryForList(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'rule_agent_task_rate_event'",
+                String.class);
+        assertThat(rateCols).contains("id", "actor_id", "submitted_at");
+
+        List<String> indexes = jdbc.queryForList(
+                "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'rule_agent_task_rate_event'",
+                String.class);
+        assertThat(indexes).contains("idx_rule_agent_task_rate_actor_submitted");
+
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO rule_agent_daily_quota(quota_date, scope_type, scope_key, used_count) "
+                        + "VALUES (DATE '2026-12-09', 'UNKNOWN_SCOPE', 'GLOBAL', 1)"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void pg16ConcurrentReservationsNeverExceedLimitsAndPersistAcrossRepositoryReconstruction() throws Exception {
+        Instant now = Instant.parse("2026-12-09T04:00:00Z");
+        Clock fixedClock = Clock.fixed(now, ZoneId.of("UTC"));
+        LocalDate quotaDate = now.atZone(SHANGHAI).toLocalDate();
+
+        JdbcRuleAgentQuotaRepository firstRepo = new JdbcRuleAgentQuotaRepository(dataSource);
+        RuleAgentProviderCallBudget budget = RuleAgentProviderCallBudget.persistentDaily(
+                6, firstRepo, fixedClock, SHANGHAI);
+
+        int threads = 20;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        AtomicInteger callOk = new AtomicInteger();
+        AtomicInteger callRejected = new AtomicInteger();
+        try (var pool = Executors.newFixedThreadPool(threads)) {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    go.await();
+                    try {
+                        budget.acquire("pg16-concurrent-call");
+                        callOk.incrementAndGet();
+                    } catch (ExhaustedException ex) {
+                        callRejected.incrementAndGet();
+                    }
+                    return null;
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+            for (Future<?> f : futures) {
+                f.get(15, TimeUnit.SECONDS);
+            }
+        }
+        assertThat(callOk.get()).isEqualTo(6);
+        assertThat(callRejected.get()).isEqualTo(14);
+
+        // 模拟应用重启：新建仓储和配额实例后仍保留 6 次消耗，后续调用继续被拒。
+        RuleAgentProviderCallBudget restarted = RuleAgentProviderCallBudget.persistentDaily(
+                6, new JdbcRuleAgentQuotaRepository(dataSource), fixedClock, SHANGHAI);
+        assertThat(restarted.snapshot().consumed()).isEqualTo(6);
+        assertThat(restarted.snapshot().remaining()).isZero();
+        assertThatThrownBy(() -> restarted.acquire("after-restart"))
+                .isInstanceOf(ExhaustedException.class);
+
+        // 单用户日任务 + 滑窗并发抢占测试（日限 5，窗限 3，窗口 60s，12 线程并发）-> 仅 3 通过、9 被 RATE_LIMIT。
+        UUID actorId = UUID.randomUUID();
+        CountDownLatch actorReady = new CountDownLatch(12);
+        CountDownLatch actorGo = new CountDownLatch(1);
+        AtomicInteger actorOk = new AtomicInteger();
+        AtomicInteger actorRateLimited = new AtomicInteger();
+        try (var pool = Executors.newFixedThreadPool(12)) {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                futures.add(pool.submit(() -> {
+                    actorReady.countDown();
+                    actorGo.await();
+                    var decision = firstRepo.tryReserveActorTaskSubmission(
+                            quotaDate, actorId, 5, 3, Duration.ofSeconds(60), now);
+                    if (decision.allowed()) {
+                        actorOk.incrementAndGet();
+                    } else if (decision.rejectionReason() == RuleAgentQuotaRepository.TaskRejectionReason.RATE_LIMIT_EXCEEDED) {
+                        actorRateLimited.incrementAndGet();
+                    } else {
+                        throw new AssertionError("意外拒绝原因: " + decision.rejectionReason());
+                    }
+                    return null;
+                }));
+            }
+            assertThat(actorReady.await(5, TimeUnit.SECONDS)).isTrue();
+            actorGo.countDown();
+            for (Future<?> f : futures) {
+                f.get(15, TimeUnit.SECONDS);
+            }
+        }
+        assertThat(actorOk.get()).isEqualTo(3);
+        assertThat(actorRateLimited.get()).isEqualTo(9);
+    }
+}

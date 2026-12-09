@@ -78,7 +78,10 @@ class PersistentStudentTaskConfigurationTest {
                 "zhku.rule-agent-http.enabled=true",
                 "zhku.rule-agent-http.online-enabled=true",
                 "zhku.rule-agent-launch.enabled=true",
-                "zhku.rule-agent-launch.executor=ONLINE")
+                "zhku.rule-agent-launch.executor=ONLINE",
+                "zhku.rule-agent.quota.daily-provider-calls=20",
+                "zhku.rule-agent.quota.actor-daily-tasks=20",
+                "zhku.rule-agent.quota.actor-window-tasks=10")
             .run(c -> {
                 assertThat(c).hasNotFailed();
                 assertThat(c).hasSingleBean(HybridOnlineRuleAgentFactory.class);
@@ -116,11 +119,37 @@ class PersistentStudentTaskConfigurationTest {
             "zhku.rule-agent-launch.enabled=true","zhku.rule-agent-launch.executor=ONLINE").run(c->assertThat(c).hasFailed());
     }
 
+    @Test void onlineHybridStartupFailsFastWithoutExplicitQuotasOrWithZeroQuota() {
+        // 缺少供应商日调用额度或缺少单用户日配额/频控时必须启动即报错，绝不静默放行 unlimited()。
+        stubOnlineAssembly()
+            .withPropertyValues(
+                RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY + "=" + RuleAgentOnlineHttpConfiguration.MODE_HYBRID,
+                "zhku.rule-agent.quota.actor-daily-tasks=20",
+                "zhku.rule-agent.quota.actor-window-tasks=10")
+            .run(c -> assertThat(c).hasFailed());
+
+        stubOnlineAssembly()
+            .withPropertyValues(
+                RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY + "=" + RuleAgentOnlineHttpConfiguration.MODE_HYBRID,
+                "zhku.rule-agent.quota.daily-provider-calls=0",
+                "zhku.rule-agent.quota.actor-daily-tasks=20",
+                "zhku.rule-agent.quota.actor-window-tasks=10")
+            .run(c -> assertThat(c).hasFailed());
+
+        stubOnlineAssembly()
+            .withPropertyValues(
+                RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY + "=" + RuleAgentOnlineHttpConfiguration.MODE_HYBRID,
+                "zhku.rule-agent.quota.daily-provider-calls=20")
+            .run(c -> assertThat(c).hasFailed());
+    }
+
     @Test void hybridModeWiresSingleSharedBoundedCallBudgetIntoFactory() {
         stubOnlineAssembly()
             .withPropertyValues(
                 RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY + "=" + RuleAgentOnlineHttpConfiguration.MODE_HYBRID,
-                "zhku.rule-agent.online.call-allowance=6")
+                "zhku.rule-agent.online.call-allowance=6",
+                "zhku.rule-agent.quota.actor-daily-tasks=20",
+                "zhku.rule-agent.quota.actor-window-tasks=10")
             .run(c -> {
                 assertThat(c).hasNotFailed();
                 assertThat(c).hasSingleBean(RuleAgentProviderCallBudget.class);
@@ -132,7 +161,7 @@ class PersistentStudentTaskConfigurationTest {
             });
     }
 
-    @Test void callAllowanceEnvironmentParsingHonorsEnvVarAndRejectsNegative() {
+    @Test void callAllowanceEnvironmentParsingHonorsEnvVarAndRejectsMissingOrNonPositive() {
         StandardEnvironment env = new StandardEnvironment();
         env.getPropertySources().addFirst(new MapPropertySource("p1a-test",
             Map.of("ZHKU_RULE_AGENT_CALL_ALLOWANCE", "6")));
@@ -146,6 +175,16 @@ class PersistentStudentTaskConfigurationTest {
             Map.of("zhku.rule-agent.online.call-allowance", "3", "ZHKU_RULE_AGENT_CALL_ALLOWANCE", "6")));
         assertThat(RuleAgentProviderCallBudget.fromEnvironment(precedence).snapshot().limit()).isEqualTo(3);
 
+        StandardEnvironment missing = new StandardEnvironment();
+        assertThatThrownBy(() -> RuleAgentProviderCallBudget.fromEnvironment(missing))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        StandardEnvironment zero = new StandardEnvironment();
+        zero.getPropertySources().addFirst(new MapPropertySource("p1a-zero",
+            Map.of("ZHKU_RULE_AGENT_CALL_ALLOWANCE", "0")));
+        assertThatThrownBy(() -> RuleAgentProviderCallBudget.fromEnvironment(zero))
+            .isInstanceOf(IllegalArgumentException.class);
+
         StandardEnvironment negative = new StandardEnvironment();
         negative.getPropertySources().addFirst(new MapPropertySource("p1a-negative",
             Map.of("ZHKU_RULE_AGENT_CALL_ALLOWANCE", "-1")));
@@ -156,7 +195,9 @@ class PersistentStudentTaskConfigurationTest {
         stubOnlineAssembly()
             .withPropertyValues(
                 RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY + "=" + RuleAgentOnlineHttpConfiguration.MODE_HYBRID,
-                "ZHKU_RULE_AGENT_CALL_ALLOWANCE=6")
+                "ZHKU_RULE_AGENT_CALL_ALLOWANCE=6",
+                "ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS=20",
+                "ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS=10")
             .run(c -> {
                 assertThat(c).hasNotFailed();
                 RuleAgentProviderCallBudget budget = c.getBean(RuleAgentProviderCallBudget.class);
