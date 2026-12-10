@@ -1,5 +1,25 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-10 Pilot-S3b 持久登录/会话并发 503 修复与 11 类 TempDB 遗留失败治理（`fix/pilot-s3b-concurrency-503-and-tempdb-fixes`）
+
+- **0 基线与边界声明**：基于最新 `origin/main`（PR #20 合入提交 `fc60610de183e597ffcb0a0a5aed3005a71d40af`）新建独立分支 `fix/pilot-s3b-concurrency-503-and-tempdb-fixes`，严禁修改或推送 `main`。保持 `PgHybridRuleRetriever`、`RuleVersionConflictDetector`、`PreviewSecurityConfiguration`（`/rule-check*` 与 `/tasks/runtime` 封锁）、`agent/frontend/`、`tools/offline-deepseek-batch/` 及 `docs/engineering-ledger/` 零改动。
+- **1 修复 E 类及同源 `SynchronousQueue` 并发 `503`（`4b2ec40`）**：
+  - [PreviewIdentityRepository](knowledge/src/main/java/com/zhku/knowledge/security/PreviewIdentityRepository.java) 在 `acquire(work, allowWait)` 已取得物理名额且 `closed`/`workers.isShutdown()` 为假时，移除 `RejectedExecutionException` 捕获中的 `!allowWait` 拦截，在原 `work.deadline` 内执行有界 `SynchronousQueue` 交接重试（`Thread.yield()` 4 次后按剩余预算 `sleep <= 1ms`）；
+  - [ConversationJdbcAccess](knowledge/src/main/java/com/zhku/knowledge/conversation/ConversationJdbcAccess.java) 将 `workers.execute(...)` 移出 `synchronized (admission)` 并执行同源有界交接重试，避免持锁休眠阻塞并发准入或 `close()`，未成功投递时在 `finally` 中回收 `active` 与 `slots`；
+  - 在 [PreviewIdentityCurrentConcurrencyTest](knowledge/src/test/java/com/zhku/knowledge/security/PreviewIdentityCurrentConcurrencyTest.java) 与 [OwnedConversationStoreFailureTest](knowledge/src/test/java/com/zhku/knowledge/conversation/OwnedConversationStoreFailureTest.java) 新增双线程高密度交接并发回归单测（`21/21` 全过，保留满槽快速失败与 2 并发槽位契约），`RuleCheckPersistentLoginSecurityHttpTest` 真实 PG16 连续复跑 `3/3` 次全绿（每次 `5/5`，`cleanupConfirmed=true`）。
+- **2 修复 D 类连接池关闭顺序及连带暴露的 2 处测试夹具回归（`a3feff3`）**：
+  - [ControlledCampusTestFixtures](knowledge/src/test/java/com/zhku/knowledge/controlled/ControlledCampusTestFixtures.java) 将 `Running` 构造器改为接收外部非 Spring 托管的 `probeSource` 并在 [ControlledCampusTestFixtures.start](knowledge/src/test/java/com/zhku/knowledge/controlled/ControlledCampusTestFixtures.java#L139) 与 [ConversationHttpRestartProbe.start](knowledge/src/test/java/com/zhku/knowledge/controlled/ConversationHttpRestartProbe.java#L27) 传入 `data.source()`，保留 `context.close()` 后核验 `pg_stat_activity` 归零的防泄漏契约；
+  - 消除该卡点后暴露并仅在测试侧同步修复 2 处既有夹具漂移：[ControlledCampusSubmissionHttpTest](knowledge/src/test/java/com/zhku/knowledge/controlled/ControlledCampusSubmissionHttpTest.java) 新增 `faultHikari` 保持 `HikariDataSource` 类型满足 `controlledCampusArchiveOwner` 注入同时拦截提交 ACK 丢失；[ControlledManualDemo.submit](knowledge/src/test/java/com/zhku/knowledge/controlled/ControlledManualDemo.java#L126) 补传 3C 契约要求的 `Idempotency-Key` 并从 `SubmissionReply` 顶层读取 `runId`；8 个 D 类测试在真实 PG16 全部通过。
+- **3 修复 F 类消融夹具与 C 类 Flyway 版本断言（`3e8d7d7`）**：
+  - [RuleHybridRetrievalAblationTempDbTest](knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/RuleHybridRetrievalAblationTempDbTest.java) 在 `deterministicTopicVector1024()` 中剥离 `ADR-025` 统一拼接的 `[标题 | 版本 / 年级 | 章节路径]\n` 头信息避免章节标题串染正文主题轴，并引入共享领域桥接分量（常规 `v[0]=0.35f, v[1]=0.35f` vs Cat4 `v[0]=0.25f, v[1]=0.0f`）消除 240 条正交历史干扰项导致的小样本 HNSW 图不可达（不改生产检索代码、不削弱 `conflictPositiveRecall == 1.0` 等任何断言；实测 `E4` `recall@1=0.9524`、`recall@5=1.0000`、`conflict_positive_recall=1.0000`、`conflict_false_positive_count=0`，`E3` Cat4 `1.0000` vs `E2` `0.0000`），真实 PG16 连续跑 `3/3` 次通过；
+  - [CampusRunArchiveSchemaIntegrationTest](knowledge/src/test/java/com/zhku/knowledge/campusagent/archive/CampusRunArchiveSchemaIntegrationTest.java) 将 `migrationIsRepeatableAndHighestVersionIs21` 改为核验 Flyway 重复执行幂等、零失败迁移、`V18–V21` 全成功及 `max(version::integer) >= 21`（`4/4` 通过）。
+- **4 11/11 真 PG16 联跑、全量离线门禁与诚实边界（`2026-12-10`）**：
+  - `run_tempdb_suite.py` 单次联跑全部 11 个目标 `@Tag("tempdb")` 类（`pgvector/pgvector:0.8.6-pg16-bookworm`）：**11/11 类、40/40 项全绿**，`cleanupConfirmed=true`，`docker ps -a` 零容器残留；
+  - `mvn -B -pl knowledge -am clean test`：`agent-runtime` **42/42**（5 suites）+ `knowledge` **1,933/1,933**（242 suites）= **1,975/1,975**（0 失败/错误/跳过）；
+  - `verify_offline_gate.py`：**1,975/1,975**（`passed=true`）；`verify_core_regression.py`：**350/350**（21 项标准，`passed=true`）；
+  - `python3 -B -m unittest discover -s knowledge/scripts/tests -v`：**224/224**（`149.183s`，全部通过）；
+  - 诚实边界：其余 10 个既有 `@Tag("tempdb")` 失败（4 个 A 类 `/rule-check*` `denyAll()` 403 与 6 个 B 类空容器公共选修测试夹具）按范围故意未改；公网 DashScope 模型真实评测保持 `PENDING_ONLINE_EVAL`。
+
 ## 2026-12-10 Pilot-S3a 受控试点启动契约修复、PG16 备份恢复演练与实库扫雷（`feat/pilot-s3a-tempdb-backup-and-ops`）
 
 - **0 基线确认与独立开发分支**：基于最新 `origin/main`（PR #19 合入提交 `383f290fd1601853639e2ead8a041a058a0de14a`）新建 `feat/pilot-s3a-tempdb-backup-and-ops`，全程严禁修改或推送 `main`，保持 [JdbcStructuredRuleIngestor](knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/JdbcStructuredRuleIngestor.java) 入库与索引同事务逻辑不拆分，严禁修改 `agent/frontend/`、`tools/offline-deepseek-batch/` 与 [PreviewSecurityConfiguration](knowledge/src/main/java/com/zhku/knowledge/security/PreviewSecurityConfiguration.java) 的 `/rule-check*` `denyAll()` 封锁。
