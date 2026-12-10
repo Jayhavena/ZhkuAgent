@@ -84,6 +84,10 @@ class RuleAgentTaskToolsRegistryTest {
     @Test void officialConfigurationRejectsLocalTestProvider(){
         var local=new RuleAgentProvider.Settings(java.net.URI.create("http://127.0.0.1:1/chat/completions"),RuleAgentProvider.MODEL,"LOCAL_TEST_ONLY");
         assertThatThrownBy(()->new RuleAgentOnlineHttpConfiguration.Options(local,()->"synthetic",t->{},1)).isInstanceOf(IllegalArgumentException.class);
+        var official=new RuleAgentProvider.Settings(RuleAgentProvider.BEIJING,RuleAgentProvider.MODEL,"PILOT_TEST_ONLY");
+        assertThat(new RuleAgentOnlineHttpConfiguration.Options(official,()->"synthetic",t->{},5000).allowance()).isEqualTo(5000);
+        assertThatThrownBy(()->new RuleAgentOnlineHttpConfiguration.Options(official,()->"synthetic",t->{},0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->new RuleAgentOnlineHttpConfiguration.Options(official,()->"synthetic",t->{},5001)).isInstanceOf(IllegalArgumentException.class);
     }
     @Test void configuredFrozenFactoryCreatesTaskToolsWithoutReadingKeyOrOpeningClient(){
         var options=new RuleAgentOnlineHttpConfiguration.Options(new RuleAgentProvider.Settings(RuleAgentProvider.BEIJING,RuleAgentProvider.MODEL,"T06_CONFIG_ONLY_NO_DISPATCH"),()->{throw new AssertionError("本轮禁止密钥读取/外发");},t->{},1);

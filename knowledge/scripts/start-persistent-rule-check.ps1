@@ -1,21 +1,19 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
 .SYNOPSIS
-    长期持久身份库（正式账号）本地启动器：身份库用命名卷，规则库仍是一次性临时库。
+    受控试点持久双库本地启动器：身份库与规章库均默认使用命名 Docker 卷持久化，支持 -EphemeralRuleDb 回退临时库。
 
 .DESCRIPTION
-    设计取舍（不放这些取舍，后面的人会照着改动把"重启后账号还在"这件事弄丢）：
+    设计取舍（不放这些取舍，后面的人会照着改动把"重启后账号与配额/历史还在"这件事弄丢）：
 
     1) 身份库必须用【命名 Docker 卷】（zhkuagent-rulecheck-identity-data）。
        账号表 preview_identity、持久登录 token 表 preview_persistent_login 都写在 /var/lib/postgresql/data。
-       若像规则库那样用 --tmpfs，容器一删数据立刻消失，"长期账号"就是假的；命名卷让容器可随时删除重建而数据仍在本机卷里。
-       因此 Stop 只停不删身份库容器，卷永不自动删除（本脚本没有任何删除身份库卷的代码路径）。
+       因此 Stop 只停不删身份库容器，卷永不自动删除（本脚本没有任何删除命名卷的代码路径）。
 
-    2) 规则库仍是一次性临时库（容器名 zhkuagent-rulecheck-rules-<随机>，--tmpfs）。
-       规则库只承载可由 Flyway 重新初始化的规则/条款索引，重建零成本；用 tmpfs 保证每次启动都是干净状态，
-       避免上一轮演示残留的脏数据影响判定。它不参与任何身份/会话数据。
+    2) 规章库默认亦用【命名 Docker 卷】（zhkuagent-rulecheck-rules-data），避免重启丢失 V34 配额账本与任务记录。
+       如需回退旧版一次性清空临时库（如自动化隔离验证），可显式传入 -EphemeralRuleDb 切回 --tmpfs 容器。
 
-    3) 身份库用户名/密码随机生成一次后写入 tmp/rule-check-identity/state.json。
+    3) 身份库与持久规章库用户名/密码随机生成一次后写入 tmp/rule-check-identity/state.json。
        容器的 POSTGRES_USER/POSTGRES_PASSWORD 在创建时固化，重建容器若换密码就再也登不进旧卷里的数据目录，
        所以必须复用同一套凭据；状态文件位于仓库根 .gitignore 已忽略的 tmp/ 下，只在本机落地，绝不打印密码。
 
@@ -29,8 +27,9 @@
        所以 Start 会派生一个隐藏的 PowerShell 监管进程抱住宿主的 stdin，Stop 通过放置 stop.request 让它写下 STOP。
        监管进程若被杀，宿主 stdin 同样关闭并自行退出，不会留下无法停止的孤儿。
 
-    6) Stop 策略（帮助文本一并声明）：向 stdin 写 STOP → 等宿主退出 → 删除规则库临时容器 →
-       docker stop 身份库容器（保留容器与卷，端口全部释放）。绝不 docker rm 身份库容器，绝不删除卷。
+    6) Stop 策略（帮助文本一并声明）：向 stdin 写 STOP → 等宿主退出 →
+       若以 -EphemeralRuleDb 启动则删除临时规章容器，否则仅 docker stop 持久规章容器（保留容器与卷）；
+       docker stop 身份库容器（保留容器与卷，端口全部释放）。绝不删除命名卷。
 
 .PARAMETER Action
     Check / Start / Stop / Restart / Status；Supervise 为内部监管模式，不要手工调用。
@@ -50,6 +49,9 @@
 .PARAMETER BuildOnly
     只执行离线打包然后退出。
 
+.PARAMETER EphemeralRuleDb
+    显式切回 --tmpfs 一次性临时规章库模式（仅用于兼容临时演示/测试，试点期严禁开启）。
+
 .EXAMPLE
     knowledge\scripts\start-persistent-rule-check.cmd -Action Check
 .EXAMPLE
@@ -65,6 +67,7 @@ param(
     [ValidateRange(1024, 65535)][int]$BackendPort = 58130,
     [switch]$SkipBuild,
     [switch]$BuildOnly,
+    [switch]$EphemeralRuleDb,
     [ValidatePattern('^[a-z0-9][a-z0-9-]{0,31}$')][string]$InstanceName,
     [string]$HandbookPdf = '',
     [string]$AssetsRoot = '',
@@ -98,10 +101,15 @@ $ruleDbName = 'zhkuagent_rulecheck_e2e'
 $ruleDbUser = 'zhkuagent'
 $identityContainerName = 'zhkuagent-rulecheck-identity'
 $identityVolumeName = 'zhkuagent-rulecheck-identity-data'
+$ruleContainerName = 'zhkuagent-rulecheck-rules'
+$ruleVolumeName = 'zhkuagent-rulecheck-rules-data'
 if ($InstanceName) {
     $identityContainerName += '-' + $InstanceName
     $identityVolumeName += '-' + $InstanceName
+    $ruleContainerName += '-' + $InstanceName
+    $ruleVolumeName += '-' + $InstanceName
 }
+$script:ruleEphemeral = [bool]$EphemeralRuleDb
 $hostReadySeconds = 120
 
 . (Join-Path $root 'scripts/ZhkuDocker.ps1')
@@ -299,6 +307,7 @@ function Invoke-Check {
         docker = [ordered]@{ cliAvailable = $false; engineReady = $false; imagePresent = $false; image = $image }
         ports = @()
         identity = [ordered]@{ container = $identityContainerName; volume = $identityVolumeName; containerExists = $false; containerRunning = $false; volumeExists = $false; credentialsReadable = $false }
+        rules = [ordered]@{ container = $ruleContainerName; volume = $ruleVolumeName; containerExists = $false; containerRunning = $false; volumeExists = $false; credentialsReadable = $false; ephemeral = $script:ruleEphemeral }
         state = [ordered]@{ path = $statePath; exists = (Test-Path -LiteralPath $statePath -PathType Leaf) }
         gitIgnored = $false
     }
@@ -324,7 +333,13 @@ function Invoke-Check {
                 $report.identity.containerExists = $true
                 $report.identity.containerRunning = $container.Running
             }
-            $rules = Invoke-Docker @('ps', '--filter', 'name=zhkuagent-rulecheck-rules-', '--format', '{{.Names}}') 20
+            $report.rules.volumeExists = (Test-VolumeExists $ruleVolumeName)
+            $ruleContainerInfo = Get-ContainerInfo $ruleContainerName
+            if ($ruleContainerInfo) {
+                $report.rules.containerExists = $true
+                $report.rules.containerRunning = $ruleContainerInfo.Running
+            }
+            $rules = Invoke-Docker @('ps', '--filter', 'name=zhkuagent-rulecheck-rules', '--format', '{{.Names}}') 20
             if ($rules.ExitCode -eq 0 -and $rules.Output) { $report.rulesContainers = @($rules.Output -split "`n" | Where-Object { $_.Trim() }) }
         }
     } catch {
@@ -332,12 +347,15 @@ function Invoke-Check {
     }
     $state = Read-State
     if ($state) {
-        # 身份库凭据可读 = 状态文件里用户名/密码都在，且与容器实际环境一致；不一致时后续 Start 会明确拒绝。
+        # 身份库与持久规章库凭据可读 = 状态文件里凭据完整，且与容器实际环境一致；不一致时后续 Start 会明确拒绝。
         $report.identity.credentialsReadable = [bool]($state['identityDbUser'] -and $state['identityDbPassword'])
+        $report.rules.credentialsReadable = [bool]($state['ruleDbPassword'] -or $state['rulePassword'])
         $report.state.identityDbUser = $state['identityDbUser']
         $report.state.hostPid = $state['hostPid']
         $report.state.ruleContainer = $state['ruleContainer']
         if ($report.identity.credentialsReadable) { $script:knownSecrets += [string]$state['identityDbPassword'] }
+        if ($state['ruleDbPassword']) { $script:knownSecrets += [string]$state['ruleDbPassword'] }
+        if ($state['rulePassword']) { $script:knownSecrets += [string]$state['rulePassword'] }
     }
     $ignore = & git -C $root check-ignore -q 'tmp/rule-check-identity/state.json' 2>$null
     $report.gitIgnored = ($LASTEXITCODE -eq 0)
@@ -363,12 +381,27 @@ function New-RuleContainerName {
 function Invoke-Start {
     # 真实模型入口只由命令行显式选择；环境中残留的ONLINE不能让默认启动外发。
     if ($ExecutionMode -eq 'ONLINE') {
-        foreach ($name in @('DASHSCOPE_API_KEY','ZHKU_RULE_AGENT_AUTHORIZATION_ID','ZHKU_RULE_AGENT_CALL_ALLOWANCE')) {
+        foreach ($name in @('DASHSCOPE_API_KEY','ZHKU_RULE_AGENT_AUTHORIZATION_ID','ZHKU_RULE_AGENT_CALL_ALLOWANCE','ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS','ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS')) {
             if (-not (Get-StudentEnvironmentValue $name)) { throw ('在线模式缺少环境配置：' + $name) }
         }
         $allowance = 0
-        if (-not [int]::TryParse((Get-StudentEnvironmentValue 'ZHKU_RULE_AGENT_CALL_ALLOWANCE'),[ref]$allowance) -or $allowance -lt 1 -or $allowance -gt 24) {
-            throw '在线模式要求1至24次显式宿主调用额度'
+        if (-not [int]::TryParse((Get-StudentEnvironmentValue 'ZHKU_RULE_AGENT_CALL_ALLOWANCE'),[ref]$allowance) -or $allowance -lt 1 -or $allowance -gt 5000) {
+            throw '在线模式要求1至5000次显式宿主调用额度'
+        }
+        $actorDailyTasks = 0
+        if (-not [int]::TryParse((Get-StudentEnvironmentValue 'ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS'),[ref]$actorDailyTasks) -or $actorDailyTasks -lt 1) {
+            throw '单用户每日任务上限 ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS 必须为大于0的整数'
+        }
+        $actorWindowTasks = 0
+        if (-not [int]::TryParse((Get-StudentEnvironmentValue 'ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS'),[ref]$actorWindowTasks) -or $actorWindowTasks -lt 1) {
+            throw '单用户提交频控上限 ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS 必须为大于0的整数'
+        }
+        $windowSecondsRaw = Get-StudentEnvironmentValue 'ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS'
+        if ($windowSecondsRaw) {
+            $windowSeconds = 0
+            if (-not [int]::TryParse($windowSecondsRaw,[ref]$windowSeconds) -or $windowSeconds -lt 1) {
+                throw '单用户提交频控窗口秒数 ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS 必须为大于0的整数'
+            }
         }
     }
     $script:stage = 'preflight'
@@ -386,6 +419,7 @@ function Invoke-Start {
     $state = Read-State
     if ($state) {
         if ($state['identityDbPassword']) { $script:knownSecrets += [string]$state['identityDbPassword'] }
+        if ($state['ruleDbPassword']) { $script:knownSecrets += [string]$state['ruleDbPassword'] }
         if ($state['rulePassword']) { $script:knownSecrets += [string]$state['rulePassword'] }
         $existingPid = $state['hostPid']
         if ($existingPid) {
@@ -461,24 +495,79 @@ function Invoke-Start {
     $state['lastAction'] = 'Start'
     Save-State $state
 
-    # ---- 规则库：一次性临时容器 + tmpfs ----
+    # ---- 规则库：默认命名卷持久化（保留 -EphemeralRuleDb 显式切换 --tmpfs 临时库以兼容旧演示/测试） ----
     $script:stage = 'rules'
-    if (-not (Test-PortFree $RulePort)) { throw ('规则库端口 ' + $RulePort + ' 已被占用') }
-    $rulePassword = New-RandomSecret 24
-    $script:knownSecrets += $rulePassword
-    $ruleContainer = New-RuleContainerName
-    $script:ruleContainer = $ruleContainer
-    $previousDbPassword = $env:POSTGRES_PASSWORD
-    try {
-        $env:POSTGRES_PASSWORD = $rulePassword
-        $created = Invoke-Docker @('run', '-d', '--pull', 'never', '--name', $ruleContainer,
-            '--publish', ('127.0.0.1:' + $RulePort + ':5432'),
-            '--tmpfs', '/var/lib/postgresql/data',
-            '--env', ('POSTGRES_USER=' + $ruleDbUser), '--env', ('POSTGRES_DB=' + $ruleDbName),
-            '--env', 'POSTGRES_PASSWORD', $image) 60
-    } finally { $env:POSTGRES_PASSWORD = $previousDbPassword }
-    if ($created.ExitCode -ne 0) { throw ('规则库临时容器创建失败：' + (ConvertTo-SafeText $created.Output)) }
+    $rulePassword = $null
+    $ruleContainer = $null
+    $activeRuleVolume = $null
+    if ($script:ruleEphemeral) {
+        if (-not (Test-PortFree $RulePort)) { throw ('规则库端口 ' + $RulePort + ' 已被占用') }
+        $rulePassword = New-RandomSecret 24
+        $script:knownSecrets += $rulePassword
+        $ruleContainer = New-RuleContainerName
+        $script:ruleContainer = $ruleContainer
+        $previousDbPassword = $env:POSTGRES_PASSWORD
+        try {
+            $env:POSTGRES_PASSWORD = $rulePassword
+            $created = Invoke-Docker @('run', '-d', '--pull', 'never', '--name', $ruleContainer,
+                '--publish', ('127.0.0.1:' + $RulePort + ':5432'),
+                '--tmpfs', '/var/lib/postgresql/data',
+                '--env', ('POSTGRES_USER=' + $ruleDbUser), '--env', ('POSTGRES_DB=' + $ruleDbName),
+                '--env', 'POSTGRES_PASSWORD', $image) 60
+        } finally { $env:POSTGRES_PASSWORD = $previousDbPassword }
+        if ($created.ExitCode -ne 0) { throw ('规则库临时容器创建失败：' + (ConvertTo-SafeText $created.Output)) }
+    } else {
+        if (-not (Test-VolumeExists $ruleVolumeName)) {
+            $created = Invoke-Docker @('volume', 'create', $ruleVolumeName) 20
+            if ($created.ExitCode -ne 0) { throw '创建规则库命名卷失败' }
+        }
+        $activeRuleVolume = $ruleVolumeName
+        if ($state -and $state['ruleDbPassword']) {
+            $rulePassword = [string]$state['ruleDbPassword']
+        } elseif ($state -and $state['rulePassword']) {
+            $rulePassword = [string]$state['rulePassword']
+        } else {
+            $rulePassword = New-RandomSecret 24
+        }
+        $script:knownSecrets += $rulePassword
+        $ruleContainer = $ruleContainerName
+        $existingRuleContainer = Get-ContainerInfo $ruleContainerName
+        if ($existingRuleContainer) {
+            if ($existingRuleContainer.User -and $existingRuleContainer.User -ne $ruleDbUser) { throw '规则库容器实际用户名与预期不一致；不要删卷，先人工核对 tmp/rule-check-identity/state.json' }
+            if ($state -and $state['ruleDbPassword'] -and $existingRuleContainer.Password -and $existingRuleContainer.Password -ne $rulePassword) { throw '规则库容器实际密码与状态文件不一致；不要删卷，先人工核对' }
+            if ($existingRuleContainer.Volume -ne $ruleVolumeName) { throw '规则库容器未挂载预期命名卷；拒绝启动以免写入错误数据目录' }
+            if ($existingRuleContainer.Database -ne $ruleDbName) { throw '规则库容器 POSTGRES_DB 与预期不一致' }
+            if ($existingRuleContainer.HostPort -and $existingRuleContainer.HostPort -ne $RulePort) { throw ('规则库容器已发布到 ' + $existingRuleContainer.HostPort + '，与本次 -RulePort ' + $RulePort + ' 不一致；请沿用原端口或先自行删除该容器') }
+            if (-not $existingRuleContainer.Running) {
+                $started = Invoke-Docker @('start', $ruleContainerName) 40
+                if ($started.ExitCode -ne 0) { throw '持久规则库容器启动失败' }
+            }
+        } else {
+            if (-not (Test-PortFree $RulePort)) { throw ('规则库端口 ' + $RulePort + ' 已被占用') }
+            $previousDbPassword = $env:POSTGRES_PASSWORD
+            try {
+                $env:POSTGRES_PASSWORD = $rulePassword
+                $created = Invoke-Docker @('run', '-d', '--pull', 'never', '--name', $ruleContainerName,
+                    '--publish', ('127.0.0.1:' + $RulePort + ':5432'),
+                    '--mount', ('type=volume,source=' + $ruleVolumeName + ',target=/var/lib/postgresql/data'),
+                    '--env', ('POSTGRES_USER=' + $ruleDbUser), '--env', ('POSTGRES_DB=' + $ruleDbName),
+                    '--env', 'POSTGRES_PASSWORD', $image) 60
+            } finally { $env:POSTGRES_PASSWORD = $previousDbPassword }
+            if ($created.ExitCode -ne 0) { throw ('持久规则库容器创建失败：' + (ConvertTo-SafeText $created.Output)) }
+        }
+    }
     if (-not (Wait-DatabaseReady $ruleContainer $ruleDbUser $ruleDbName 90)) { throw '规则库 90 秒内未就绪' }
+    if (-not $script:ruleEphemeral) {
+        $earlyRuleState = ConvertTo-StateTable (Read-JsonFile $statePath)
+        $earlyRuleState['rulePort'] = $RulePort
+        $earlyRuleState['ruleContainer'] = $ruleContainer
+        $earlyRuleState['ruleVolume'] = $activeRuleVolume
+        $earlyRuleState['ruleEphemeral'] = $false
+        $earlyRuleState['ruleDbPassword'] = $rulePassword
+        $earlyRuleState['rulePassword'] = $rulePassword
+        $earlyRuleState['lastAction'] = 'Start'
+        Save-State $earlyRuleState
+    }
     $script:startSucceeded = $false
 
     # ---- 落状态并派生监管进程 ----
@@ -498,7 +587,15 @@ function Invoke-Start {
     $state['identityDbUser'] = $identityUser
     $state['identityDbPassword'] = $identityPassword
     $state['ruleContainer'] = $ruleContainer
-    $state['rulePassword'] = $rulePassword
+    $state['ruleVolume'] = $activeRuleVolume
+    $state['ruleEphemeral'] = $script:ruleEphemeral
+    if ($script:ruleEphemeral) {
+        $state['rulePassword'] = $rulePassword
+    } else {
+        # 持久规章卷在 Stop 后必须保留密码用于下次核验，不依赖一次性 rulePassword 清理语义。
+        $state['ruleDbPassword'] = $rulePassword
+        $state['rulePassword'] = $rulePassword
+    }
     $state['hostJar'] = $jarPath
     $state['executionMode'] = $ExecutionMode
     if ($HandbookPdf -or -not $state['handbookPdf']) { $state['handbookPdf'] = $HandbookPdf }
@@ -569,6 +666,7 @@ function Invoke-Stop {
         return
     }
     if ($state['identityDbPassword']) { $script:knownSecrets += [string]$state['identityDbPassword'] }
+    if ($state['ruleDbPassword']) { $script:knownSecrets += [string]$state['ruleDbPassword'] }
     if ($state['rulePassword']) { $script:knownSecrets += [string]$state['rulePassword'] }
 
     $hostPid = $state['hostPid']
@@ -601,8 +699,25 @@ function Invoke-Stop {
 
     $script:stage = 'cleanup'
     $ruleContainer = $state['ruleContainer']
-    if ($ruleContainer -and $ruleContainer -like 'zhkuagent-rulecheck-rules-*') {
-        [void](Invoke-Docker @('rm', '-f', $ruleContainer) 40)
+    $wasEphemeralRule = ([bool]$state['ruleEphemeral']) -or (
+        $ruleContainer -and $ruleContainer -ne $ruleContainerName -and $ruleContainer -like 'zhkuagent-rulecheck-rules-*'
+    )
+    $rulesAction = 'stopped'
+    if ($wasEphemeralRule) {
+        if ($ruleContainer -and $ruleContainer -like 'zhkuagent-rulecheck-rules-*') {
+            [void](Invoke-Docker @('rm', '-f', $ruleContainer) 40)
+        }
+        $state['ruleContainer'] = $null
+        $state['rulePassword'] = $null
+        $rulesAction = 'removed'
+    } else {
+        # 持久规章库容器只停不删，保留卷与 V34/任务数据供下次启动复用。
+        $ruleTarget = if ($ruleContainer) { [string]$ruleContainer } else { $ruleContainerName }
+        $ruleInfo = Get-ContainerInfo $ruleTarget
+        if ($ruleInfo -and $ruleInfo.Running) {
+            $stopRuleResult = Invoke-Docker @('stop', $ruleTarget) 90
+            if ($stopRuleResult.ExitCode -ne 0) { throw '持久规则库容器停止失败（容器与卷均保留）' }
+        }
     }
     # 身份库容器只停不删：容器里的 POSTGRES_* 与卷配对，删了虽然卷还在，但状态文件/容器凭据一致性的复核就失去依据。
     $identity = Get-ContainerInfo $identityContainerName
@@ -615,11 +730,9 @@ function Invoke-Stop {
     }
     $state['hostPid'] = $null
     $state['supervisorPid'] = $null
-    $state['ruleContainer'] = $null
-    $state['rulePassword'] = $null
     $state['lastAction'] = 'Stop'
     Save-State $state
-    Write-Output ('PERSISTENT_RULECHECK_STOPPED host=exited rulesContainer=removed identityContainer=stopped identityVolume=' + $identityVolumeName)
+    Write-Output ('PERSISTENT_RULECHECK_STOPPED host=exited rulesContainer=' + $rulesAction + ' rulesVolume=' + $ruleVolumeName + ' identityContainer=stopped identityVolume=' + $identityVolumeName)
     $script:exitCode = 0
 }
 
@@ -629,6 +742,8 @@ function Invoke-Status {
     $script:stage = 'status'
     $state = Read-State
     if ($state -and $state['identityDbPassword']) { $script:knownSecrets += [string]$state['identityDbPassword'] }
+    if ($state -and $state['ruleDbPassword']) { $script:knownSecrets += [string]$state['ruleDbPassword'] }
+    if ($state -and $state['rulePassword']) { $script:knownSecrets += [string]$state['rulePassword'] }
     $hostPid = $null; $hostAlive = $false; $supervisorAlive = $false
     if ($state) {
         $hostPid = $state['hostPid']
@@ -640,14 +755,16 @@ function Invoke-Status {
             $supervisorAlive = [bool](Get-Process -Id ([int]$state['supervisorPid']) -ErrorAction SilentlyContinue)
         }
     }
-    $identity = $null; $volumeExists = $false; $rulesContainers = @()
+    $identity = $null; $volumeExists = $false; $ruleContainerInfo = $null; $ruleVolumeExists = $false; $rulesContainers = @()
     $dockerReady = $false
     try {
         Ensure-ZhkuDocker -TimeoutSeconds 15 -CheckOnly
         $dockerReady = $true
         $identity = Get-ContainerInfo $identityContainerName
         $volumeExists = Test-VolumeExists $identityVolumeName
-        $rules = Invoke-Docker @('ps', '--filter', 'name=zhkuagent-rulecheck-rules-', '--format', '{{.Names}}') 20
+        $ruleContainerInfo = Get-ContainerInfo $ruleContainerName
+        $ruleVolumeExists = Test-VolumeExists $ruleVolumeName
+        $rules = Invoke-Docker @('ps', '--filter', 'name=zhkuagent-rulecheck-rules', '--format', '{{.Names}}') 20
         if ($rules.ExitCode -eq 0 -and $rules.Output) { $rulesContainers = @($rules.Output -split "`n" | Where-Object { $_.Trim() }) }
     } catch { }
     $report = [ordered]@{
@@ -662,7 +779,17 @@ function Invoke-Status {
             volumeExists = $volumeExists
             publishedPort = $(if ($identity) { $identity.HostPort } else { $null })
         }
-        rules = [ordered]@{ port = $RulePort; listening = (Test-PortListening $RulePort); containers = $rulesContainers }
+        rules = [ordered]@{
+            container = $ruleContainerName
+            exists = [bool]$ruleContainerInfo
+            running = $(if ($ruleContainerInfo) { $ruleContainerInfo.Running } else { $false })
+            volume = $ruleVolumeName
+            volumeExists = $ruleVolumeExists
+            ephemeral = $(if ($state -and $null -ne $state['ruleEphemeral']) { [bool]$state['ruleEphemeral'] } else { $script:ruleEphemeral })
+            port = $RulePort
+            listening = (Test-PortListening $RulePort)
+            containers = $rulesContainers
+        }
         dockerReady = $dockerReady
     }
     Write-Output ($report | ConvertTo-Json -Depth 6)
@@ -712,7 +839,9 @@ function Invoke-Supervisor {
         $variables['ZHKU_RULECHECK_ROOT'] = if ($state['assetsRoot']) { [string]$state['assetsRoot'] } else { $root }
         $variables['ZHKU_RULECHECK_PORT'] = [string]$backendPort
         $variables['ZHKU_DB_URL'] = 'jdbc:postgresql://127.0.0.1:' + $rulePort + '/' + $ruleDbName
-        $variables['ZHKU_DB_PASSWORD'] = [string]$state['rulePassword']
+        # 切回 -EphemeralRuleDb 时必须优先使用本次临时密码，防止误取历史持久卷密码导致鉴权失败。
+        $ruleDbPassword = if ([bool]$state['ruleEphemeral']) { [string]$state['rulePassword'] } elseif ($state['ruleDbPassword']) { [string]$state['ruleDbPassword'] } else { [string]$state['rulePassword'] }
+        $variables['ZHKU_DB_PASSWORD'] = $ruleDbPassword
         $variables['ZHKU_RULECHECK_IDENTITY_DB_URL'] = 'jdbc:postgresql://127.0.0.1:' + $identityPort + '/' + $identityDbName
         $variables['ZHKU_RULECHECK_IDENTITY_DB_USER'] = [string]$state['identityDbUser']
         $variables['ZHKU_RULECHECK_IDENTITY_DB_PASSWORD'] = [string]$state['identityDbPassword']
@@ -722,13 +851,17 @@ function Invoke-Supervisor {
         }
         $mode = if ($state['executionMode']) { [string]$state['executionMode'] } else { 'SIMULATED' }
         $variables['ZHKU_STUDENT_EXECUTION_MODE'] = $mode
-        foreach ($name in @('ZHKU_RULE_AGENT_MODE','ZHKU_RULE_AGENT_AUTHORIZATION_ID','ZHKU_RULE_AGENT_CALL_ALLOWANCE')) { [void]$variables.Remove($name) }
+        foreach ($name in @('ZHKU_RULE_AGENT_MODE','ZHKU_RULE_AGENT_AUTHORIZATION_ID','ZHKU_RULE_AGENT_CALL_ALLOWANCE','ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS','ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS','ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS')) { [void]$variables.Remove($name) }
         if ($mode -eq 'ONLINE') {
             $variables['ZHKU_RULE_AGENT_MODE'] = 'ONLINE'
-            foreach ($name in @('DASHSCOPE_API_KEY','ZHKU_RULE_AGENT_AUTHORIZATION_ID','ZHKU_RULE_AGENT_CALL_ALLOWANCE')) {
+            foreach ($name in @('DASHSCOPE_API_KEY','ZHKU_RULE_AGENT_AUTHORIZATION_ID','ZHKU_RULE_AGENT_CALL_ALLOWANCE','ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS','ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS')) {
                 $value = Get-StudentEnvironmentValue $name
                 if (-not $value) { throw ('监管进程无法读取在线环境配置：' + $name) }
                 $variables[$name] = $value
+            }
+            $windowSeconds = Get-StudentEnvironmentValue 'ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS'
+            if ($windowSeconds) {
+                $variables['ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS'] = $windowSeconds
             }
         }
         $process = [Diagnostics.Process]::Start($info)
@@ -775,6 +908,8 @@ function Invoke-Supervisor {
                         ruleDbPort = $rulePort
                         identityContainer = $identityContainerName
                         ruleContainer = [string]$state['ruleContainer']
+                        ruleVolume = $state['ruleVolume']
+                        ephemeralRuleDb = [bool]$state['ruleEphemeral']
                     }
                     Write-JsonFile $readyFile $ready
                     $log.WriteLine('ready reported')
@@ -858,8 +993,8 @@ try {
     Write-Output ('PERSISTENT_RULECHECK_FAILED stage=' + $script:stage + ' reason=' + $reason)
     exit 1
 } finally {
-    # 只回收本次自己创建、且启动失败时已无意义的资源；身份库容器与卷始终保留。
-    if ($script:ruleContainer -and -not $script:startSucceeded) {
+    # 只回收 -EphemeralRuleDb 本次自建的一次性临时规章容器；持久身份库与持久规章库容器及卷始终保留。
+    if ($script:ruleEphemeral -and $script:ruleContainer -and -not $script:startSucceeded) {
         $existing = Get-ContainerInfo $script:ruleContainer
         if ($existing) { [void](Invoke-Docker @('rm', '-f', $script:ruleContainer) 40) }
     }

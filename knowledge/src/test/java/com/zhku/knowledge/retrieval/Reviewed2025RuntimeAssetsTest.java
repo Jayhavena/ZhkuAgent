@@ -14,6 +14,35 @@ class Reviewed2025RuntimeAssetsTest {
   if(System.getProperty("os.name").startsWith("Windows"))
    assertThat(Reviewed2025ControlledCatalogue.assetKey(Path.of("C:/repo"),Path.of("D:/handbook.pdf"))).isEqualTo("@external/student-handbook.pdf");
  }
+ @Test void handbookPdfPrefersModuleAndRepoRawBeforeLegacyAndMigrationLayouts(@org.junit.jupiter.api.io.TempDir Path workspace) throws Exception {
+  String relative="data/raw/2025版学生手册2025.9.2.pdf";
+  Path repoRoot=workspace.resolve("repo");
+  Path modulePdf=repoRoot.resolve("knowledge").resolve(relative);
+  Path repoPdf=repoRoot.resolve(relative);
+  Path siblingPdf=repoRoot.resolveSibling("SuperAgent-zhkuagent-mvp").resolve(relative);
+  Path migratedPdf=workspace.resolve("worktrees/projects/SuperAgent-zhkuagent-mvp").resolve(relative);
+  Path explicitPdf=workspace.resolve("explicit.pdf");
+  for(Path candidate:java.util.List.of(modulePdf,repoPdf,siblingPdf,migratedPdf,explicitPdf)){
+   Files.createDirectories(candidate.getParent());
+   Files.writeString(candidate,"pdf");
+  }
+  String previous=System.getProperty("zhku.t06.handbookPdf");
+  try {
+   System.setProperty("zhku.t06.handbookPdf",explicitPdf.toString());
+   assertThat(Reviewed2025ControlledCatalogue.handbookPdf(repoRoot)).isEqualTo(explicitPdf.toAbsolutePath().normalize());
+   System.clearProperty("zhku.t06.handbookPdf");
+   assertThat(Reviewed2025ControlledCatalogue.handbookPdf(repoRoot)).isEqualTo(modulePdf);
+   Files.delete(modulePdf);
+   assertThat(Reviewed2025ControlledCatalogue.handbookPdf(repoRoot)).isEqualTo(repoPdf);
+   Files.delete(repoPdf);
+   assertThat(Reviewed2025ControlledCatalogue.handbookPdf(repoRoot)).isEqualTo(siblingPdf);
+   Files.delete(siblingPdf);
+   assertThat(Reviewed2025ControlledCatalogue.handbookPdf(repoRoot)).isEqualTo(migratedPdf);
+  } finally {
+   if(previous==null)System.clearProperty("zhku.t06.handbookPdf");
+   else System.setProperty("zhku.t06.handbookPdf",previous);
+  }
+ }
  @Tag(TestLayers.EXTERNAL_ASSET)
  @Test void zeroCallPackageBindsTopicRuntimeAsset() throws Exception {
   var method=RuleAgentOnlineProbeHost.class.getDeclaredMethod("packageNode",Path.class);method.setAccessible(true);

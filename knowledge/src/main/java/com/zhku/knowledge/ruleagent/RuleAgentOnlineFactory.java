@@ -14,7 +14,8 @@ public final class RuleAgentOnlineFactory implements RuleAgentTaskStore.Factory,
     }
     public RuleAgentOnlineFactory(RuleAgentProvider.Settings settings,Supplier<String> key,BiFunction<Owner,UUID,RuleAgentEvidenceTools> tools,Consumer<RuleAgentProvider.Trace> audit,Consumer<RuleAgentProvider.Exchange> exchangeAudit,int allowance,Clock clock){
         this.exchangeAudit=exchangeAudit;
-        if(allowance<1||allowance>24)throw new IllegalArgumentException("本批调用额度非法");
+        // 同步受控试点全局批次上界，单轮并发端口上限与每任务执行约束不变。
+        if(allowance<1||allowance>5000)throw new IllegalArgumentException("本批调用额度非法");
         this.settings=Objects.requireNonNull(settings);this.key=Objects.requireNonNull(key);this.tools=Objects.requireNonNull(tools);this.audit=Objects.requireNonNull(audit);this.allowance=new AtomicInteger(allowance);this.clock=Objects.requireNonNull(clock);
     }
     public RuleAgentTaskStore.Work open(Owner owner,UUID task){
