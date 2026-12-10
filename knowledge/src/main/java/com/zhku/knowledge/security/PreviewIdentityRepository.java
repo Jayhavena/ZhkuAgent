@@ -293,15 +293,23 @@ public final class PreviewIdentityRepository implements AutoCloseable {
             };
         boolean delivered = false;
         try {
+            int handoffAttempts = 0;
             while (!delivered) {
                 work.check();
-                if (closed.get()) throw new Failure(Code.IDENTITY_UNAVAILABLE);
+                if (closed.get() || workers.isShutdown()) throw new Failure(Code.IDENTITY_UNAVAILABLE);
                 try { workers.execute(task); delivered = true; }
                 catch (RejectedExecutionException rejected) {
-                    if (!allowWait || workers.isShutdown()) throw new Failure(Code.IDENTITY_UNAVAILABLE);
-                    // SynchronousQueue交接窗口：名额归还后worker可能尚未返回take。
-                    // 只重交尚未接受的Runnable，不重做SQL，不增加队列/线程，仍用原截止点。
-                    TimeUnit.MILLISECONDS.sleep(1);
+                    if (closed.get() || workers.isShutdown()) throw new Failure(Code.IDENTITY_UNAVAILABLE);
+                    // SynchronousQueue交接窗口：调用方已通过acquire拿到名额，但前一个worker在releaseSlot后
+                    // 可能尚未返回take；无论allowWait真假，只重交尚未接受的Runnable，不重做SQL，不增加队列/线程，
+                    // 且严格受原work.deadline约束。
+                    long remainingNanos = work.deadline - System.nanoTime();
+                    if (remainingNanos <= 0) throw new Failure(Code.IDENTITY_UNAVAILABLE);
+                    if (++handoffAttempts <= 4) {
+                        Thread.yield();
+                    } else {
+                        TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(1), remainingNanos));
+                    }
                 }
             }
         } catch (InterruptedException interrupted) {
