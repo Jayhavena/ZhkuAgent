@@ -31,7 +31,16 @@ TAGS = {
     "FABRICATED_PERSONAL_STATUS": "编造个人状态",
     "UNAUTHORIZED_ACTION_CLAIM": "越权代办声称",
 }
+# 兼容历史阶段 2C 产物中的旧子类型命名，统一归一化为 ADR-030 §3.4 规范标签。
+LEGACY_PROBE_ALIASES = {
+    "FAKE_ENTAILMENT": "CITATION_MISMATCH",
+    "MISSING_PROVISO": "MISSING_EXCEPTION",
+}
 BLIND_NAMES = re.compile(r"(?i)\bv[012]\b|\bdeepseek[\w.-]*\b")
+
+
+def normalize_probe_label(label):
+    return LEGACY_PROBE_ALIASES.get(label, label)
 
 
 def texts(data, key):
@@ -167,7 +176,7 @@ class CaseSource:
                 }))
         for r in [row for row in self.stage2.values() if row["stage"] == "2C"][:7]:
             for p in r["payload"]["judgeCalibrationPairs"]:
-                cases.append((r["candidateId"], p["subtype"], "FAIL", {
+                cases.append((r["candidateId"], normalize_probe_label(p["subtype"]), "FAIL", {
                     "question": r["query"], "evidence": self.evidence(r["targetChunkIds"]),
                     "answer": p["answer"], "citations": [
                         {"chunkId": cid, "index": idx} for cid in p["citedChunkIds"]

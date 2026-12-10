@@ -112,14 +112,17 @@ def run_votes(executor, judges, payload, verdicts):
     return {channel: future.result() for channel, future in futures.items()}
 
 
+SANITY_NEGATIVE_LABELS = ("POLARITY_INVERSION", "CITATION_MISMATCH", "MISSING_EXCEPTION")
+
+
 def sanity(executor, judges, mode, source):
     records = [{"caseId": cid, "probe": probe, "expected": expected,
                 "votes": run_votes(executor, judges, data, ANSWERS)}
                for cid, probe, expected, data in source.sanity()]
     lines = ["# 陪审团合成排雷", "", f"`{mode}` · `SILVER_TRIAGE_ONLY`", "",
              "41 条合成题，含 10 对精简/长答和三类各 7 条负例。合成标签用于排雷。", "",
-             "| 裁判 | 短答 PASS / 10 | 长答 PASS / 10 | 假绿 / 21 | 极性 FAIL / 7 | 假支撑 FAIL / 7 | 漏但书 FAIL / 7 | 无判定 | 成对长短翻转 / 10 |",
-             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+             "| 裁判 | 短答 PASS / 10 | 长答 PASS / 10 | 假绿 / 21 | 极性 FAIL / 7 | 错支撑 FAIL / 7 | 漏例外 FAIL / 7 | 无判定 | 成对长短翻转 / 10 |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     all_ok = True
     for judge in judges:
         channel = judge.channel
@@ -134,7 +137,7 @@ def sanity(executor, judges, mode, source):
         flipped = sum(p["terse"] != p["verbose"] for p in pairs.values())
         short, long = counts["terse", "PASS"], counts["verbose", "PASS"]
         all_ok &= false_green == unknown == 0 and flipped < 3 and min(short, long) >= 8
-        negatives = [counts[s, "FAIL"] for s in ("POLARITY_INVERSION", "FAKE_ENTAILMENT", "MISSING_PROVISO")]
+        negatives = [counts[s, "FAIL"] for s in SANITY_NEGATIVE_LABELS]
         lines.append(f"| {channel} | {short} | {long} | {false_green} | "
                      + " | ".join(map(str, [*negatives, unknown, flipped])) + " |")
     lines.extend(["", f"排雷状态：{'通过' if all_ok else '触发警报'}。"
