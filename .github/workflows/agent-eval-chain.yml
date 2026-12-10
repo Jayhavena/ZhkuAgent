@@ -82,6 +82,12 @@ jobs:
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_offline_llm_judge.py" -v
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_slice_eval_gate.py" -v
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_export_weekly_bad_cases.py" -v
+      - name: ADR-030 离线评测工具与 P0 门禁（纯标准库）
+        run: |
+          python3 -B -m unittest discover -s tools/offline-deepseek-batch/tests -p "test_*.py" -v
+          python3 -B -m unittest discover -s tools/offline-deepseek-batch/audit_fixes -p "test_e4_validation.py" -v
+          python3 -B tools/offline-deepseek-batch/review_ui/smoke_review.py --mode generic --input tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl
+          python3 -B tools/offline-deepseek-batch/p0/validate_p0_gates.py --summary target/p0-gates-summary.json
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
