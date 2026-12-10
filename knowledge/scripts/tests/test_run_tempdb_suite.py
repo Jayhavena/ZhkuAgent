@@ -381,6 +381,27 @@ class DiscoveryTests(unittest.TestCase):
         ):
             self.assertNotIn(suffix, discovered)
 
+    def test_archive_db_classes_match_repository_tempdb_sources(self):
+        test_root = REPO_ROOT / "knowledge/src/test/java"
+        discovered = runner.discover_tempdb_classes(test_root)
+        archive_markers = (
+            "ArchiveTestDatabase",
+            "ControlledCampusTestFixtures",
+            "CampusRunSubmissionStoreIntegrationTest",
+            "ControlledManualDemo",
+        )
+        detected = set()
+        for fqcn in discovered:
+            source_path = test_root.joinpath(*fqcn.split(".")).with_suffix(".java")
+            content = source_path.read_text(encoding="utf-8")
+            # RuleCheckLegacyBrowserHttpTest 仅借用 ControlledCampusTestFixtures 静态常量，实际走 ZhkuDatabaseTestConfig。
+            if "ZhkuDatabaseTestConfig.databaseUrl" in content or "ZhkuDatabaseTestConfig.databasePassword" in content:
+                if "ArchiveTestDatabase" not in content:
+                    continue
+            if any(marker in content for marker in archive_markers):
+                detected.add(fqcn)
+        self.assertEqual(detected, runner.ARCHIVE_DB_CLASSES)
+
 
 class CliModeTests(unittest.TestCase):
     def _run_main(self, argv, discovered):
@@ -429,6 +450,29 @@ class CliModeTests(unittest.TestCase):
         self.assertTrue(payload["plan"][0]["dualPostgres"])
         self.assertEqual(payload["plan"][0]["databases"],
                          [runner.PRIMARY_DB_NAME, runner.IDENTITY_DB_NAME])
+        self.assertEqual(backend.calls, [])
+
+    def test_list_and_dry_run_include_archive_db_routing(self):
+        archive_fqcn = "com.zhku.knowledge.controlled.ControlledManualDemoTest"
+        rulecheck_fqcn = "com.zhku.knowledge.KnowledgeSchemaTest"
+        backend = FakeBackend(REPO_ROOT, docker_info_rc=1)
+        with mock.patch.object(runner.subprocess, "run", backend):
+            code, list_payload, _ = self._run_main(
+                ["--list", "--repo-root", str(REPO_ROOT)],
+                [archive_fqcn, rulecheck_fqcn],
+            )
+            self.assertEqual(code, 0)
+            self.assertIn(archive_fqcn, list_payload["archiveDbClasses"])
+            self.assertEqual(len(list_payload["archiveDbClasses"]), 27)
+            dry_code, dry_payload, _ = self._run_main(
+                ["--dry-run", "--classes", f"{archive_fqcn},{rulecheck_fqcn}"],
+                [archive_fqcn, rulecheck_fqcn],
+            )
+        self.assertEqual(dry_code, 0)
+        self.assertEqual(dry_payload["plan"][0]["primaryDatabase"], runner.ARCHIVE_DB_NAME)
+        self.assertEqual(dry_payload["plan"][0]["databases"], [runner.ARCHIVE_DB_NAME])
+        self.assertEqual(dry_payload["plan"][1]["primaryDatabase"], runner.PRIMARY_DB_NAME)
+        self.assertEqual(dry_payload["plan"][1]["databases"], [runner.PRIMARY_DB_NAME])
         self.assertEqual(backend.calls, [])
 
     def test_blank_image_is_rejected(self):
@@ -531,6 +575,8 @@ class SingleClassLifecycleTests(unittest.TestCase):
         maven_argv, maven_env = backend.maven_calls[0]
         self.assertIn("-Ptest-tempdb", maven_argv)
         self.assertIn(f"-Dtest={self.FQCN}", maven_argv)
+        self.assertIn("-DfailIfNoTests=false", maven_argv)
+        self.assertIn("surefire:test", maven_argv)
         self.assertTrue(any(arg.startswith("-Dzhku.db.url=jdbc:postgresql://127.0.0.1:")
                             for arg in maven_argv))
         self.assertIn(f"-Dzhku.db.user={runner.DB_USER}", maven_argv)
@@ -538,6 +584,28 @@ class SingleClassLifecycleTests(unittest.TestCase):
         self.assertFalse(any("password" in arg.lower() for arg in maven_argv))
         self.assertNotIn("ZHKU_TEST_DUAL_POSTGRES_DISPOSABLE", maven_env)
 
+        self.assertEqual(backend.rm_calls, ["0" * 63 + "1"])
+
+    def test_archive_class_routes_to_archive_database_and_forbids_54329(self):
+        archive_fqcn = "com.zhku.knowledge.campusagent.archive.CampusRunArchiveSchemaIntegrationTest"
+        backend = FakeBackend(self.repo, report_tests=2)
+        with mock.patch.object(runner.subprocess, "run", backend):
+            result = runner.run_single_class(
+                archive_fqcn, self.repo, runner.DEFAULT_IMAGE, 5, run_id="run-arc")
+        self.assertTrue(result["passed"], result)
+        self.assertEqual(result["primaryDatabase"], runner.ARCHIVE_DB_NAME)
+        self.assertTrue(result["cleanupConfirmed"])
+        create_argv, _ = backend.create_calls[0]
+        self.assertIn(f"POSTGRES_DB={runner.ARCHIVE_DB_NAME}", create_argv)
+        maven_argv, maven_env = backend.maven_calls[0]
+        self.assertTrue(maven_env["ZHKU_DB_URL"].startswith("jdbc:postgresql://127.0.0.1:"))
+        self.assertTrue(maven_env["ZHKU_DB_URL"].endswith(f"/{runner.ARCHIVE_DB_NAME}"))
+        self.assertNotIn(":54329/", maven_env["ZHKU_DB_URL"])
+        self.assertTrue(any(
+            arg.startswith("-Dzhku.db.url=jdbc:postgresql://127.0.0.1:")
+            and arg.endswith(f"/{runner.ARCHIVE_DB_NAME}")
+            for arg in maven_argv
+        ))
         self.assertEqual(backend.rm_calls, ["0" * 63 + "1"])
 
     def test_maven_environment_is_scrubbed(self):
