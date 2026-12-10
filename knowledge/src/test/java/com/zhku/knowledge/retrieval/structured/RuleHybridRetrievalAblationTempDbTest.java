@@ -1188,68 +1188,71 @@ class RuleHybridRetrievalAblationTempDbTest {
         return new EmbeddingClient() {
             @Override
             public float[] embed(String text) {
+                String body = stripEmbeddingHeader(text);
                 float[] v = new float[1024];
-                v[0] = 0.02f;
+                // 共享领域桥接分量：保持常规手册与多版本条款在 HNSW 图中的连通性，避免 240 条正交干扰项形成孤立子图导致图不可达。
+                v[0] = 0.35f;
+                v[1] = 0.35f;
 
                 // 考核管理泛域轴（补考/缓考/旷考/重修共享部分近邻相似度，模拟易混概念竞争）
-                if (containsAny(text, "考核", "考试", "挂科", "考砸", "补考", "缓考", "旷考", "重修")) {
+                if (containsAny(body, "考核", "考试", "挂科", "考砸", "补考", "缓考", "旷考", "重修")) {
                     v[10] += 0.45f;
                 }
-                if (containsAny(text, "补考", "考砸", "期初补考", "免费补考")) {
+                if (containsAny(body, "补考", "考砸", "期初补考", "免费补考")) {
                     v[11] += 1.0f;
                 }
-                if (containsAny(text, "旷考", "无故不参加", "迟到", "零分")) {
+                if (containsAny(body, "旷考", "无故不参加", "迟到", "零分")) {
                     v[12] += 1.15f;
                 }
-                if (containsAny(text, "缓考", "急病", "住院", "三甲医院", "考后三日")) {
+                if (containsAny(body, "缓考", "急病", "住院", "三甲医院", "考后三日")) {
                     v[13] += 0.95f;
                 }
-                if (containsAny(text, "重修", "替代考核", "毕业班")) {
+                if (containsAny(body, "重修", "替代考核", "毕业班")) {
                     v[14] += 0.90f;
                 }
-                if (containsAny(text, "公共选修课", "公选课")) {
+                if (containsAny(body, "公共选修课", "公选课")) {
                     v[15] += 0.85f;
                 }
-                if (containsAny(text, "必修课", "专业选修课", "专选")) {
+                if (containsAny(body, "必修课", "专业选修课", "专选")) {
                     v[16] += 0.70f;
                 }
-                if (containsAny(text, "网络公选课", "网课", "一半学分")) {
+                if (containsAny(body, "网络公选课", "网课", "一半学分")) {
                     v[17] += 1.25f;
                 }
-                if (containsAny(text, "网上选课", "系统选课", "未经选课", "没在系统选课", "成绩无效")) {
+                if (containsAny(body, "网上选课", "系统选课", "未经选课", "没在系统选课", "成绩无效")) {
                     v[18] += 1.25f;
                 }
-                if (containsAny(text, "缺课", "三分之一", "取消期末考试资格", "取消考试资格", "免听", "竞赛请假")) {
+                if (containsAny(body, "缺课", "三分之一", "取消期末考试资格", "取消考试资格", "免听", "竞赛请假")) {
                     v[19] += 1.30f;
                 }
-                if (containsAny(text, "学士学位", "记过", "留校察看", "处分", "学位评定")) {
+                if (containsAny(body, "学士学位", "记过", "留校察看", "处分", "学位评定")) {
                     v[20] += 1.30f;
                 }
-                if (containsAny(text, "每学期总修读学分上限", "总修读学分上限", "毕业总学分")) {
+                if (containsAny(body, "每学期总修读学分上限", "总修读学分上限", "毕业总学分")) {
                     v[21] += 1.30f;
                 }
-                if (containsAny(text, "转专业", "平均学分绩点", "排名前", "跨学科大类")) {
+                if (containsAny(body, "转专业", "平均学分绩点", "排名前", "跨学科大类")) {
                     v[22] += 1.25f;
                 }
-                if (containsAny(text, "休学", "保留学籍")) {
+                if (containsAny(body, "休学", "保留学籍")) {
                     v[23] += 1.25f;
                 }
-                if (containsAny(text, "但有下列情形", "除外", "例外")) {
+                if (containsAny(body, "但有下列情形", "除外", "例外")) {
                     v[24] += 0.35f;
                 }
 
                 // Category 4 四个独立主题轴（200..203）：2021 干扰项 cosine ~0.99+，2024 目标条款 cosine ~0.80
-                if (containsAny(text, "双导师", "卓越农林", "实验班", "产教融合")) {
-                    encodeCategory4Vector(v, 200, text);
+                if (containsAny(body, "双导师", "卓越农林", "实验班", "产教融合")) {
+                    encodeCategory4Vector(v, 200, body);
                 }
-                if (containsAny(text, "微专业", "结业证书")) {
-                    encodeCategory4Vector(v, 201, text);
+                if (containsAny(body, "微专业", "结业证书")) {
+                    encodeCategory4Vector(v, 201, body);
                 }
-                if (containsAny(text, "联合培养", "交换学习", "外校交流", "交流一学期")) {
-                    encodeCategory4Vector(v, 202, text);
+                if (containsAny(body, "联合培养", "交换学习", "外校交流", "交流一学期")) {
+                    encodeCategory4Vector(v, 202, body);
                 }
-                if (containsAny(text, "第二课堂", "二课", "素拓", "劳动教育", "劳育")) {
-                    encodeCategory4Vector(v, 203, text);
+                if (containsAny(body, "第二课堂", "二课", "素拓", "劳动教育", "劳育")) {
+                    encodeCategory4Vector(v, 203, body);
                 }
 
                 return l2Normalize(v);
@@ -1262,9 +1265,22 @@ class RuleHybridRetrievalAblationTempDbTest {
         };
     }
 
-    private static void encodeCategory4Vector(float[] v, int axis, String text) {
-        v[0] = 0.05f;
-        var matcher = DISTRACTOR_INDEX_PATTERN.matcher(text);
+    private static String stripEmbeddingHeader(String text) {
+        // ADR-025 统一在入库向量前拼接 "[标题 | 版本 / 年级 | 章节路径]\n"；剥离头信息仅匹配正文，避免章节标题串染相邻条款。
+        if (text.startsWith("[")) {
+            int newline = text.indexOf('\n');
+            if (newline > 0) {
+                return text.substring(newline + 1);
+            }
+        }
+        return text;
+    }
+
+    private static void encodeCategory4Vector(float[] v, int axis, String body) {
+        // 保留 v[0] 与主手册子图相连，同时置零 v[1]，防止 240 条历史干扰项在无年级过滤时成为比常规条款更近的引力井。
+        v[0] = 0.25f;
+        v[1] = 0.0f;
+        var matcher = DISTRACTOR_INDEX_PATTERN.matcher(body);
         if (matcher.find()) {
             int idx = Integer.parseInt(matcher.group(1));
             float alpha = 0.992f - (idx - 1) * 0.0024f;
@@ -1273,7 +1289,7 @@ class RuleHybridRetrievalAblationTempDbTest {
             v[axis + 10] += beta * 0.75f;
             int bucket = 300 + Math.floorMod((axis - 200) * 60 + idx, 240);
             v[bucket] += beta * 0.65f;
-        } else if (text.contains("2024级") && containsAny(text, "第四十一条", "第四十二条", "第四十三条", "第四十四条")) {
+        } else if (body.contains("2024级") && containsAny(body, "第四十一条", "第四十二条", "第四十三条", "第四十四条")) {
             v[axis] += 0.78f;
             v[axis + 10] += 0.62f;
         } else {

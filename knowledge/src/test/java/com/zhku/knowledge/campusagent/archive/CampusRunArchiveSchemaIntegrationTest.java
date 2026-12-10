@@ -63,14 +63,38 @@ class CampusRunArchiveSchemaIntegrationTest {
     }
 
     @Test
-    void migrationIsRepeatableAndHighestVersionIs21() throws Exception {
-        ArchiveTestDatabase.migrate();
+    void migrationIsRepeatableAndAppliesArchiveMigrations() throws Exception {
+        int appliedBefore;
         try (var c = ArchiveTestDatabase.dataSource().getConnection();
                 var s = c.createStatement();
                 var r = s.executeQuery(
-                        "SELECT max(version::integer) FROM flyway_schema_history WHERE success AND version IS NOT NULL")) {
+                        "SELECT count(*) FROM flyway_schema_history WHERE version IS NOT NULL AND success")) {
             r.next();
-            assertThat(r.getInt(1)).isEqualTo(21);
+            appliedBefore = r.getInt(1);
+        }
+        ArchiveTestDatabase.migrate();
+        try (var c = ArchiveTestDatabase.dataSource().getConnection();
+                var s = c.createStatement()) {
+            try (var r = s.executeQuery(
+                    "SELECT count(*) FROM flyway_schema_history WHERE version IS NOT NULL AND success")) {
+                r.next();
+                assertThat(r.getInt(1)).isEqualTo(appliedBefore);
+            }
+            try (var r = s.executeQuery("SELECT count(*) FROM flyway_schema_history WHERE NOT success")) {
+                r.next();
+                assertThat(r.getInt(1)).isZero();
+            }
+            try (var r = s.executeQuery(
+                    "SELECT count(*) FROM flyway_schema_history WHERE version IN ('18', '19', '20', '21') AND success")) {
+                r.next();
+                assertThat(r.getInt(1)).isEqualTo(4);
+            }
+            try (var r = s.executeQuery(
+                    "SELECT max(version::integer) FROM flyway_schema_history WHERE success AND version IS NOT NULL")) {
+                r.next();
+                // 保持与后续增量迁移兼容，只断言归档基线 V18-V21 已落地且最高版本不回退。
+                assertThat(r.getInt(1)).isGreaterThanOrEqualTo(21);
+            }
         }
     }
 }
