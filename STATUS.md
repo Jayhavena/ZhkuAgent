@@ -1,5 +1,31 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-10 Pilot-S3a 受控试点启动契约修复、PG16 备份恢复演练与实库扫雷（`feat/pilot-s3a-tempdb-backup-and-ops`）
+
+- **0 基线确认与独立开发分支**：基于最新 `origin/main`（PR #19 合入提交 `383f290fd1601853639e2ead8a041a058a0de14a`）新建 `feat/pilot-s3a-tempdb-backup-and-ops`，全程严禁修改或推送 `main`，保持 [JdbcStructuredRuleIngestor](knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/JdbcStructuredRuleIngestor.java) 入库与索引同事务逻辑不拆分，严禁修改 `agent/frontend/`、`tools/offline-deepseek-batch/` 与 [PreviewSecurityConfiguration](knowledge/src/main/java/com/zhku/knowledge/security/PreviewSecurityConfiguration.java) 的 `/rule-check*` `denyAll()` 封锁。
+- **1 修复试点启动契约与启动脚本漂移（`713153b`）**：
+  - [PersistentRuleCheckLocalHost](knowledge/src/main/java/com/zhku/knowledge/controlled/PersistentRuleCheckLocalHost.java)、[RuleAgentOnlineHttpConfiguration](knowledge/src/main/java/com/zhku/knowledge/ruleagent/web/RuleAgentOnlineHttpConfiguration.java) 与 [RuleAgentOnlineFactory](knowledge/src/main/java/com/zhku/knowledge/ruleagent/RuleAgentOnlineFactory.java) 将在线调用日上限 `ZHKU_RULE_AGENT_CALL_ALLOWANCE` 由 `1..24` 放宽至 `1..5000`（保留 `>=1`、`LOCAL_TEST_ONLY` 拦截与单次任务上限），同时在宿主 `options()` 注入 `ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS` 可选覆盖并保留默认 `60` 秒；
+  - [Reviewed2025ControlledCatalogue](knowledge/src/main/java/com/zhku/knowledge/retrieval/Reviewed2025ControlledCatalogue.java) 的 `handbookPdf()` 在 `-Dzhku.t06.handbookPdf` 之后优先查找本仓 `knowledge/data/raw/2025版学生手册2025.9.2.pdf` 与 `data/raw/...`，再回退历史同级/迁移目录；
+  - [start-persistent-rule-check.ps1](knowledge/scripts/start-persistent-rule-check.ps1) 在 `ONLINE` 模式补齐 `ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS`、`ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS`、`ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS` 校验与透传，并将规章库默认改为命名卷 `zhkuagent-rulecheck-rules-data` 持久化（保留 `-EphemeralRuleDb` 显式开关与 `Invoke-Supervisor` 临时密码优先选择以兼容自动化隔离测试）；同步更新 [PersistentRuleCheckLocalHostTest](knowledge/src/test/java/com/zhku/knowledge/controlled/PersistentRuleCheckLocalHostTest.java)、[RuleAgentTaskToolsRegistryTest](knowledge/src/test/java/com/zhku/knowledge/ruleagent/web/RuleAgentTaskToolsRegistryTest.java)、[Reviewed2025RuntimeAssetsTest](knowledge/src/test/java/com/zhku/knowledge/retrieval/Reviewed2025RuntimeAssetsTest.java)（含非外部 PDF 的定位单测）及 [test_start_persistent_rule_check.py](knowledge/scripts/tests/test_start_persistent_rule_check.py)。
+- **2 PG16 + pgvector 离线备份恢复演练（`3b00299`）**：
+  - 新增 [verify_pgvector_backup_restore.py](knowledge/scripts/verify_pgvector_backup_restore.py) 与单测 [test_verify_pgvector_backup_restore.py](knowledge/scripts/tests/test_verify_pgvector_backup_restore.py)（`6/6`）：自动启动避开 `54329` 的临时 `pgvector/pgvector:0.8.6-pg16-bookworm` 源容器（等待 `pg_isready` 与 `127.0.0.1` TCP `SELECT 1`），通过 `KnowledgeSchemaTest` 执行真实 Flyway `V1–V34`，写入合成本源、父子切片、1024 维向量索引与 V34 配额账本，经 `pg_dump -Fc --no-owner --no-privileges` 导出后在全新空白 PG16 容器执行 `pg_restore --exit-on-error` 并比对；
+  - **真实 PG16 演练实跑通过**：`latestFlywayVersion="34"`（30 条迁移行）、`backupBytes=119347`、8 张表行数一致、`pg_trgm`+`vector`+`idx_retrieval_index_entry_embedding_1024_hnsw` 一致、`SET LOCAL hnsw.iterative_scan=relaxed_order` 下 `<=>` Top-1 `chunkId` 一致且 `top1DistanceDelta=0.0`（`0.1999999881`）、V34 配额（`GLOBAL_PROVIDER_CALL:GLOBAL=42`、`ACTOR_DAILY_TASK=7`）一致、`cleanupConfirmed=true`、零容器残留。
+- **3 `run_tempdb_suite.py` 归档库路由与 80 类纯 `@Tag("tempdb")` 全量实库扫雷（`bf3e049`）**：
+  - 更新 [run_tempdb_suite.py](knowledge/scripts/run_tempdb_suite.py) 与 [test_run_tempdb_suite.py](knowledge/scripts/tests/test_run_tempdb_suite.py)（`84/84`）：新增 `ARCHIVE_DB_NAME = "zhkuagent_run_archive_e2e"` 与 27 个归档/会话集成测试类路由，并将单类 Maven 调用由 `test` 优化为 `compile surefire:test`（避免每类重复编译 398 个测试源文件）；
+  - **80/80 类全部在真实 PG16 临时库跑完**（4 批 × 20 类，`80/80 cleanupConfirmed=true`，零容器残留）：**59/80 类通过**（共 **330** 项单项测试，包括 `KnowledgeSchemaTest`、`RetrievalSchemaTest`、`RuleAgentQuotaTempDbTest`、`RuleAgentTaskReliabilityTempDbTest`、`RuleCheckDualPostgresRememberMeRestartTest`、核心结构化混合检索及 14/27 个归档类）；**21/80 类既有遗留失败**在本 PR 内保持生产/测试语义不动并分 6 类完整归档供后续治理：
+    - A 类（4 类）：Pilot-S1 `/rule-check*` `denyAll()` 返回 403（`RuleCheckBrowserHttpTest`、`RuleCheckOriginalHttpTest`、`RuleCheckPreviewHttpTest`、`RuleCheckRegisteredAccountHttpTest`）；
+    - B 类（6 类）：未在独立空容器执行 Flyway/预置公共选修数据而报 `relation "knowledge_chunk"/"knowledge_source"` 或表缺失（`PublicElectiveGroundedAnswerAcceptanceTest`、`PublicElectiveKeywordSearchAcceptanceTest`、`PublicElectiveRetakeSharedCorpusTest`、`JdbcElectiveRetakeEvidenceFinderIntegrationTest`、`JdbcCreditLimitEvidenceFinderIntegrationTest`、`AnonymousTelemetryTest`）；
+    - C 类（1 类）：`CampusRunArchiveSchemaIntegrationTest` 硬编码最高 Flyway 版本 `21`（实际已到 `34`）；
+    - D 类（8 类）：`ControlledCampusTestFixtures$Running.remainingConnections()` 在 `context.close()` 关闭 Spring `HikariDataSource` 后借连触发 `受控连接退出未确认`（5 个进程内测试 + `ControlledCampusIdentityProcessTest`/`ControlledManualDemoTest`/`SubmissionHttpRestartTest` 3 个子进程测试）；
+    - E 类（1 类）：`RuleCheckPersistentLoginSecurityHttpTest` 并发持久登录恢复出现 `[503, 200]`；
+    - F 类（1 类）：`RuleHybridRetrievalAblationTempDbTest` `e4Report.conflictPositiveRecall()` 实测 `0.5`（断言 `1.0`）。
+- **4 单机运维手册、离线全门禁与诚实边界（`2026-12-10`）**：
+  - 新增 [controlled-pilot-single-host-runbook.md](docs/operations/controlled-pilot-single-host-runbook.md) 并在 [docs/README.md](docs/README.md) 建索引；
+  - `mvn -B -pl knowledge -am clean test`：`agent-runtime` **42/42**（5 suites）+ `knowledge` **1,931/1,931**（242 suites）= **1,973/1,973**（0 失败/错误/跳过）；
+  - `verify_offline_gate.py`：**1,973/1,973**（`passed=true`）；`verify_core_regression.py`：**350/350**（21 项标准，`passed=true`）；
+  - `python3 -B -m unittest discover -s knowledge/scripts/tests -v`：**224/224**（`146.913s`，全部通过）；
+  - 诚实边界：`JdbcStructuredRuleIngestor` 保持不拆；2025 手册全量 PDF 切片/P0-6 `scope-lock.json` 冻结及公网真实模型评测仍待补跑（`PENDING_ONLINE_EVAL`）；上述 21 个既有 `@Tag("tempdb")` 失败保留作后续单分类处理。
+
 ## 2026-12-09 Pilot-S2b-lite P0-5 试标校准落盘与评测工具修复（`feat/pilot-s2b-lite-p0-5-and-tools`）
 
 - **0 基线确认与独立开发分支**：基于 `origin/main`（PR #18 合入提交 `1d4867ab2ad810d29f80995b41d0e477e35d71ea`）新建 `feat/pilot-s2b-lite-p0-5-and-tools`，严禁触碰 `main`、`knowledge/src/main/`、`agent/frontend/`、`docs/engineering-ledger/` 与 `scope-lock.json`（`frozen=false` 保持不变）。
