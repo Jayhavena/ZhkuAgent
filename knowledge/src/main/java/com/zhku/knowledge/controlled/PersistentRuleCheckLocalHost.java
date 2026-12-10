@@ -52,6 +52,9 @@ public final class PersistentRuleCheckLocalHost {
         }
     }
 
+    /** 受控小规模试点全站日调用上限放宽至 5000；单次任务并发/轮次仍由 RuleAgentContract 与单用户配额独立兜底。 */
+    static final int MAX_ONLINE_CALL_ALLOWANCE = 5000;
+
     static String[] options(String[] args, Function<String, String> environment) {
         if (args.length != 0) throw new IllegalArgumentException("参数只由本机启动环境提供");
         var root = Path.of(required(environment, "ZHKU_RULECHECK_ROOT")).toAbsolutePath().normalize();
@@ -73,7 +76,8 @@ public final class PersistentRuleCheckLocalHost {
             }
             com.zhku.knowledge.ruleagent.RuleAgentProvider.Settings.environment(env);
             onlineAllowance=Integer.parseInt(required(environment,"ZHKU_RULE_AGENT_CALL_ALLOWANCE"));
-            if(onlineAllowance<1||onlineAllowance>24)throw new IllegalArgumentException("在线宿主额度必须为1至24");
+            if(onlineAllowance<1||onlineAllowance>MAX_ONLINE_CALL_ALLOWANCE)
+                throw new IllegalArgumentException("在线宿主额度必须为1至"+MAX_ONLINE_CALL_ALLOWANCE);
             actorDailyTasks=Integer.parseInt(required(environment,"ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS"));
             if(actorDailyTasks<1)throw new IllegalArgumentException("单用户每日任务上限必须大于0");
             actorWindowTasks=Integer.parseInt(required(environment,"ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS"));

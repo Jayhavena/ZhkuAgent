@@ -27,12 +27,49 @@ from pathlib import Path
 
 DEFAULT_IMAGE = "pgvector/pgvector:0.8.6-pg16-bookworm"
 PRIMARY_DB_NAME = "zhkuagent_rulecheck_e2e"
+ARCHIVE_DB_NAME = "zhkuagent_run_archive_e2e"
+ALLOWED_PRIMARY_DB_NAMES = frozenset({PRIMARY_DB_NAME, ARCHIVE_DB_NAME})
 IDENTITY_DB_NAME = "zhkuagent_rulecheck_identity"
 DB_USER = "zhkuagent"
 # 该端口属于共享演示库；临时容器即使随机分配也必须避开，防止把验收流量打到演示数据上。
 FORBIDDEN_PORT = 54329
 EXCLUDED_TAGS = frozenset({"online", "external-asset", "manual-host", "windows-only"})
 DUAL_POSTGRES_CLASSES = frozenset({"com.zhku.knowledge.retrieval.RuleCheckDualPostgresRememberMeRestartTest"})
+# 归档/会话集成测试只允许专用归档库 zhkuagent_run_archive_e2e；其余 tempdb 类沿用查证验收库。
+ARCHIVE_DB_CLASSES = frozenset({
+    "com.zhku.knowledge.campusagent.CampusCreditAgentSubmissionTest",
+    "com.zhku.knowledge.campusagent.archive.CampusAgentResultVisibilityJdbcTest",
+    "com.zhku.knowledge.campusagent.archive.CampusRunArchiveBudgetTest",
+    "com.zhku.knowledge.campusagent.archive.CampusRunArchiveOwnerIntegrationTest",
+    "com.zhku.knowledge.campusagent.archive.CampusRunArchiveProcessRestartTest",
+    "com.zhku.knowledge.campusagent.archive.CampusRunArchiveSchemaIntegrationTest",
+    "com.zhku.knowledge.campusagent.archive.CampusRunArchiveStoreIntegrationTest",
+    "com.zhku.knowledge.campusagent.archive.CampusRunHistoryVisibilityIntegrationTest",
+    "com.zhku.knowledge.campusagent.archive.CampusRunOwnershipIntegrationTest",
+    "com.zhku.knowledge.campusagent.submission.CampusRunSubmissionSchemaIntegrationTest",
+    "com.zhku.knowledge.campusagent.submission.CampusRunSubmissionStoreIntegrationTest",
+    "com.zhku.knowledge.campusagent.submission.CampusSubmissionReadBudgetTest",
+    "com.zhku.knowledge.controlled.ControlledCampusHttpAcceptanceTest",
+    "com.zhku.knowledge.controlled.ControlledCampusIdentityProcessTest",
+    "com.zhku.knowledge.controlled.ControlledCampusSubmissionHttpTest",
+    "com.zhku.knowledge.controlled.ControlledConversationFacadeTest",
+    "com.zhku.knowledge.controlled.ControlledManualDemoTest",
+    "com.zhku.knowledge.controlled.ConversationHttpRestartTest",
+    "com.zhku.knowledge.controlled.LegacyPreviewSecurityCompatibilityTest",
+    "com.zhku.knowledge.controlled.SubmissionHttpRestartTest",
+    "com.zhku.knowledge.controlled.SubmissionResponseLossHttpTest",
+    "com.zhku.knowledge.controlled.demo.ControlledWebDemoSetupTest",
+    "com.zhku.knowledge.conversation.OwnedConversationSessionSchemaTest",
+    "com.zhku.knowledge.conversation.OwnedJdbcConversationStoreContractTest",
+    "com.zhku.knowledge.security.PreviewIdentityRepositoryIntegrationTest",
+    "com.zhku.knowledge.security.PreviewIdentitySchemaIntegrationTest",
+    "com.zhku.knowledge.web.CampusRunArchiveConfigurationIntegrationTest",
+})
+
+
+def primary_db_for_class(fqcn):
+    """为 tempdb 测试类分配专用库名；严禁回退或路由至共享演示库。"""
+    return ARCHIVE_DB_NAME if fqcn in ARCHIVE_DB_CLASSES else PRIMARY_DB_NAME
 CORE_PRESET_CLASSES = (
     "com.zhku.knowledge.KnowledgeSchemaTest",
     "com.zhku.knowledge.RetrievalSchemaTest",
@@ -584,7 +621,10 @@ def run_single_class(fqcn, repo_root, image, ready_timeout_seconds,
         dual_postgres = fqcn in DUAL_POSTGRES_CLASSES
     run_id = run_id or secrets.token_hex(8)
     sequence = next(_CONTAINER_SEQUENCE)
-    databases = [PRIMARY_DB_NAME]
+    primary_db = primary_db_for_class(fqcn)
+    if primary_db not in ALLOWED_PRIMARY_DB_NAMES:
+        raise ValueError("TEMPDB_CLASS_INVALID")
+    databases = [primary_db]
     if dual_postgres:
         databases.append(IDENTITY_DB_NAME)
 
@@ -689,7 +729,7 @@ def run_single_class(fqcn, repo_root, image, ready_timeout_seconds,
                 environment = _scrubbed_environment()
                 primary_port = used_ports[0]
                 environment["ZHKU_DB_URL"] = (
-                    f"jdbc:postgresql://127.0.0.1:{primary_port}/{PRIMARY_DB_NAME}")
+                    f"jdbc:postgresql://127.0.0.1:{primary_port}/{primary_db}")
                 environment["ZHKU_DB_USER"] = DB_USER
                 environment["ZHKU_DB_PASSWORD"] = passwords[0]
                 if dual_postgres:
@@ -699,11 +739,15 @@ def run_single_class(fqcn, repo_root, image, ready_timeout_seconds,
                     environment["ZHKU_RULECHECK_IDENTITY_DB_PASSWORD"] = passwords[1]
                     environment["ZHKU_TEST_DUAL_POSTGRES_DISPOSABLE"] = "yes"
 
+                # main() 已在循环前执行 _compile()（含 test-compile 与测试资源复制）；
+                # 若逐类走 test 生命周期会反复触发全量 398 个测试文件重编译，改为 compile surefire:test 仅保障类路径并把单类耗时降到数秒。
                 build = _run([
                     "mvn", "-B", "-pl", "knowledge", "-am", "-Ptest-tempdb",
                     f"-Dtest={fqcn}", "-Dsurefire.failIfNoSpecifiedTests=false",
-                    f"-Dzhku.db.url=jdbc:postgresql://127.0.0.1:{primary_port}/{PRIMARY_DB_NAME}",
-                    f"-Dzhku.db.user={DB_USER}", f"-Dzhku.db.username={DB_USER}", "test",
+                    "-DfailIfNoTests=false",
+                    f"-Dzhku.db.url=jdbc:postgresql://127.0.0.1:{primary_port}/{primary_db}",
+                    f"-Dzhku.db.user={DB_USER}", f"-Dzhku.db.username={DB_USER}",
+                    "compile", "surefire:test",
                 ], cwd=repo_root, env=environment)
                 if build is None or build.returncode != 0:
                     raise ValueError("TEMPDB_TEST_FAILED")
@@ -756,6 +800,7 @@ def run_single_class(fqcn, repo_root, image, ready_timeout_seconds,
         reason = "TEMPDB_TEST_FAILED"
     result = {
         "className": fqcn,
+        "primaryDatabase": primary_db,
         "dualPostgres": bool(dual_postgres),
         "passed": passed,
         "tests": tests,
@@ -785,15 +830,17 @@ def _compile(repo_root):
 
 
 def _plan(classes):
-    return [
-        {
+    planned = []
+    for fqcn in classes:
+        primary_db = primary_db_for_class(fqcn)
+        planned.append({
             "className": fqcn,
+            "primaryDatabase": primary_db,
             "dualPostgres": fqcn in DUAL_POSTGRES_CLASSES,
-            "databases": ([PRIMARY_DB_NAME, IDENTITY_DB_NAME]
-                          if fqcn in DUAL_POSTGRES_CLASSES else [PRIMARY_DB_NAME]),
-        }
-        for fqcn in classes
-    ]
+            "databases": ([primary_db, IDENTITY_DB_NAME]
+                          if fqcn in DUAL_POSTGRES_CLASSES else [primary_db]),
+        })
+    return planned
 
 
 def _selected_classes(args, discovered):
@@ -839,6 +886,7 @@ def main(argv=None):
                 "totalDiscovered": len(discovered),
                 "corePreset": list(CORE_PRESET_CLASSES),
                 "dualPostgresClasses": sorted(DUAL_POSTGRES_CLASSES),
+                "archiveDbClasses": sorted(ARCHIVE_DB_CLASSES),
                 "classes": discovered,
             }
         else:

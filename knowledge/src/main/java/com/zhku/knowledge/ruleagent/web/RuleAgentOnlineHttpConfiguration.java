@@ -47,7 +47,8 @@ public class RuleAgentOnlineHttpConfiguration {
             Objects.requireNonNull(settings);
             Objects.requireNonNull(key);
             Objects.requireNonNull(audit);
-            if ("LOCAL_TEST_ONLY".equals(settings.authorizationId()) || allowance < 1 || allowance > 24) {
+            // 保持受控小规模试点额度上界与 PersistentRuleCheckLocalHost 同步，保留 >=1 与 LOCAL_TEST_ONLY 拦截。
+            if ("LOCAL_TEST_ONLY".equals(settings.authorizationId()) || allowance < 1 || allowance > 5000) {
                 throw new IllegalArgumentException("在线HTTP装配须显式真实配置与有界额度");
             }
         }

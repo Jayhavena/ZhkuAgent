@@ -13,6 +13,7 @@
 | `superpowers/` | 计划（`plans/`）与规格（`specs/`），当前集成收口计划在这里 |
 | `reviews/` | 评审结论，如 obs 接口冻结评审、日志策略校验 |
 | `manual/` | 怎么跑起来：本机 Nginx 预览、受控校园网页演示 |
+| `operations/` | 单机受控试点运维手册：[`controlled-pilot-single-host-runbook.md`](operations/controlled-pilot-single-host-runbook.md) |
 | `releases/` | 版本说明与工程冻结：`v0.1.0-rc.1-engineering-freeze.md` |
 | `product/` | 产品语义与规则评审材料（rule-check 各批次） |
 | `collaboration/` | 跨会话协作记录：分工、并行竞态与排查过程，如 `2026-11-08-agent-eval-chain-ci-failure-triage.md` |

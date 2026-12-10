@@ -62,6 +62,7 @@ public class Reviewed2025ControlledCatalogue implements AutoCloseable {
     /**
      * 2026-10-24目录迁移把数据根从"仓库同级目录"移入仓库内 worktrees/projects。
      * 解析顺序：显式属性 zhku.t06.handbookPdf（绝对路径，供其他机器布局）→
+     * 本仓 knowledge/data/raw 与 data/raw →
      * 旧同级布局 SuperAgent-zhkuagent-mvp → 沿祖先回溯迁移布局
      * worktrees/projects/SuperAgent-zhkuagent-mvp。内容指纹仍由构造器校验，定位方式不放宽任何验证。
      */
@@ -70,6 +71,10 @@ public class Reviewed2025ControlledCatalogue implements AutoCloseable {
         String explicit=System.getProperty("zhku.t06.handbookPdf");
         if(explicit!=null&&!explicit.isBlank())return Path.of(explicit).toAbsolutePath().normalize();
         String file="data/raw/2025版学生手册2025.9.2.pdf";
+        Path moduleLocal=root.resolve("knowledge").resolve(file);
+        if(Files.isRegularFile(moduleLocal))return moduleLocal;
+        Path repoLocal=root.resolve(file);
+        if(Files.isRegularFile(repoLocal))return repoLocal;
         Path legacy=root.resolveSibling("SuperAgent-zhkuagent-mvp").resolve(file);
         if(Files.isRegularFile(legacy))return legacy;
         for(Path base=root;base!=null;base=base.getParent()){

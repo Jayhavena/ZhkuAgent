@@ -28,9 +28,27 @@ class PersistentRuleCheckLocalHostTest {
                 .isInstanceOf(IllegalArgumentException.class);
             env.remove(key);
         }
-        env.put("ZHKU_RULE_AGENT_CALL_ALLOWANCE","25");
+        env.put("ZHKU_RULE_AGENT_CALL_ALLOWANCE","300");
+        var pilotArgs=List.of(PersistentRuleCheckLocalHost.options(new String[0],env::get));
+        assertThat(pilotArgs).contains("--zhku.rule-agent.quota.daily-provider-calls=300",
+            "--zhku.rule-agent.online.call-allowance=300",
+            "--zhku.rule-agent.quota.actor-window-seconds=60");
+        env.put("ZHKU_RULE_AGENT_CALL_ALLOWANCE","5000");
+        assertThat(List.of(PersistentRuleCheckLocalHost.options(new String[0],env::get)))
+            .contains("--zhku.rule-agent.quota.daily-provider-calls=5000");
+        env.put("ZHKU_RULE_AGENT_CALL_ALLOWANCE","0");
+        assertThatThrownBy(()->PersistentRuleCheckLocalHost.options(new String[0],env::get)).isInstanceOf(IllegalArgumentException.class);
+        env.put("ZHKU_RULE_AGENT_CALL_ALLOWANCE","5001");
         assertThatThrownBy(()->PersistentRuleCheckLocalHost.options(new String[0],env::get)).isInstanceOf(IllegalArgumentException.class);
         env.put("ZHKU_RULE_AGENT_CALL_ALLOWANCE","2");
+        env.put("ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS","120");
+        assertThat(List.of(PersistentRuleCheckLocalHost.options(new String[0],env::get)))
+            .contains("--zhku.rule-agent.quota.actor-window-seconds=120");
+        for(String badWindow:List.of("0","  ")){
+            env.put("ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS",badWindow);
+            assertThatThrownBy(()->PersistentRuleCheckLocalHost.options(new String[0],env::get)).isInstanceOf(IllegalArgumentException.class);
+        }
+        env.remove("ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS");
         env.remove("ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS");
         assertThatThrownBy(()->PersistentRuleCheckLocalHost.options(new String[0],env::get)).isInstanceOf(IllegalArgumentException.class);
         env.put("ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS","0");
