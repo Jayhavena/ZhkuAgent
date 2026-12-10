@@ -125,9 +125,10 @@ public final class ControlledManualDemo implements AutoCloseable {
 
     private Outcome submit(User user) throws Exception {
         String body = JSON.writeValueAsString(Map.of("question", QUESTION, "courses", JSON.readTree(COURSES)));
-        var accepted = reply("受理Run", user.send("POST", PREFIX + "/runs", body, true));
+        // 对齐 3C 受控受理契约：POST /runs 须携带 UUID v4 Idempotency-Key，且响应为顶层含 runId 的 SubmissionReply。
+        var accepted = reply("受理Run", user.sendWithKey("POST", PREFIX + "/runs", body, true, UUID.randomUUID()));
         if (accepted.httpStatus() != 202) return accepted;
-        lastRun = UUID.fromString(accepted.body().path("run").path("runId").asText());
+        lastRun = UUID.fromString(accepted.body().path("runId").asText());
         // 替身正常任务很快收敛；轮询仍只观察事实，最多10秒，不自动重试提交。
         JsonNode terminal = user.awaitTerminal(lastRun);
         return emit(new Outcome("Run终态查询", 200, terminal));

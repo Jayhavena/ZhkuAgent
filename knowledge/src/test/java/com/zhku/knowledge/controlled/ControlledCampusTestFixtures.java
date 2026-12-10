@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -135,7 +136,7 @@ final class ControlledCampusTestFixtures {
                 "--zhku.controlled-preview.enabled=true", "--zhku.campus-agent.enabled=true",
                 "--zhku.campus-agent.archive.enabled=true", "--zhku.db.url=" + source.getUrl(),
                 "--zhku.db.username=" + source.getUsername());
-        var running = new Running(context);
+        var running = new Running(context, data.source());
         if (System.nanoTime() - started > Duration.ofSeconds(20).toNanos()) {
             running.close(); throw new AssertionError("20秒启动预算耗尽");
         }
@@ -145,10 +146,13 @@ final class ControlledCampusTestFixtures {
     static final class Running implements AutoCloseable {
         final ServletWebServerApplicationContext context;
         final int port;
-        final DataSource source;
-        Running(ServletWebServerApplicationContext context) {
-            this.context = context; port = context.getWebServer().getPort();
-            source = context.getBean(DataSource.class);
+        final DataSource probeSource;
+        Running(ServletWebServerApplicationContext context, DataSource probeSource) {
+            this.context = Objects.requireNonNull(context, "context 不能为空");
+            this.port = context.getWebServer().getPort();
+            // 使用外部非 Spring 托管的独立数据源探查 pg_stat_activity，
+            // 避免 context.close() 关闭托管 HikariDataSource 后无法确认受控连接已归零。
+            this.probeSource = Objects.requireNonNull(probeSource, "probeSource 不能为空");
         }
         User user() { return new User(port); }
         @Override public void close() { close(() -> { }); }
@@ -189,7 +193,7 @@ final class ControlledCampusTestFixtures {
                     .toList();
         }
         private int remainingConnections() {
-            try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+            try (var connection = probeSource.getConnection(); var statement = connection.createStatement()) {
                 statement.setQueryTimeout(1);
                 try (var result = statement.executeQuery("""
                         SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()

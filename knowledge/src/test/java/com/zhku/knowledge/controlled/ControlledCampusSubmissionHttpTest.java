@@ -90,6 +90,7 @@ class ControlledCampusSubmissionHttpTest {
         try(var app=start(data,model,context->context.registerBean("submissionTestCommitFault",org.springframework.beans.factory.config.BeanPostProcessor.class,
                 ()->new org.springframework.beans.factory.config.BeanPostProcessor(){
                     @Override public Object postProcessAfterInitialization(Object bean,String name) {
+                        if(bean instanceof com.zaxxer.hikari.HikariDataSource hikari)return faultHikari(hikari,armed);
                         return bean instanceof javax.sql.DataSource ds
                                 ?com.zhku.knowledge.campusagent.submission.CampusRunSubmissionStoreIntegrationTest.fault(ds,armed,true):bean;
                     }
@@ -142,5 +143,33 @@ class ControlledCampusSubmissionHttpTest {
                 System.out.println("3C-HTTP-A1 submissions=1 runs=1 dispatches=1 modelRequests=2");
             }
         }
+    }
+
+    private static com.zaxxer.hikari.HikariDataSource faultHikari(
+            com.zaxxer.hikari.HikariDataSource delegate,
+            java.util.concurrent.atomic.AtomicBoolean armed) {
+        javax.sql.DataSource faulted = com.zhku.knowledge.campusagent.submission
+                .CampusRunSubmissionStoreIntegrationTest.fault(delegate, armed, true);
+        // 保留 HikariDataSource 类型以满足归档 owner 装配，同时将连接/关闭全部委托给真实连接池。
+        return new com.zaxxer.hikari.HikariDataSource() {
+            @Override public java.sql.Connection getConnection() throws java.sql.SQLException { return faulted.getConnection(); }
+            @Override public java.sql.Connection getConnection(String username, String password) throws java.sql.SQLException {
+                return faulted.getConnection(username, password);
+            }
+            @Override public String getJdbcUrl() { return delegate.getJdbcUrl(); }
+            @Override public String getUsername() { return delegate.getUsername(); }
+            @Override public String getPassword() { return delegate.getPassword(); }
+            @Override public boolean isClosed() { return delegate.isClosed(); }
+            @Override public void close() { delegate.close(); }
+            @Override public <T> T unwrap(Class<T> iface) throws java.sql.SQLException { return delegate.unwrap(iface); }
+            @Override public boolean isWrapperFor(Class<?> iface) throws java.sql.SQLException { return delegate.isWrapperFor(iface); }
+            @Override public int getLoginTimeout() throws java.sql.SQLException { return delegate.getLoginTimeout(); }
+            @Override public void setLoginTimeout(int seconds) throws java.sql.SQLException { delegate.setLoginTimeout(seconds); }
+            @Override public java.io.PrintWriter getLogWriter() throws java.sql.SQLException { return delegate.getLogWriter(); }
+            @Override public void setLogWriter(java.io.PrintWriter out) throws java.sql.SQLException { delegate.setLogWriter(out); }
+            @Override public java.util.logging.Logger getParentLogger() throws java.sql.SQLFeatureNotSupportedException {
+                return delegate.getParentLogger();
+            }
+        };
     }
 }
