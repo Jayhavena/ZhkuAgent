@@ -174,6 +174,47 @@ class P0GatesAndFingerprintTest(unittest.TestCase):
             self.assertFalse(tampered["passed"])
             self.assertTrue(any("不一致" in err for err in tampered["errors"]))
 
+    def test_collect_jar_fingerprint_default_priority_avoids_admin_jar(self) -> None:
+        with TemporaryDirectory(prefix="test_s02_jar_prio_") as temporary:
+            temp_repo = Path(temporary)
+            target_dir = temp_repo / "knowledge" / "target"
+            target_dir.mkdir(parents=True)
+
+            jar_names = (
+                "knowledge-0.1.0-rc.1-admin.jar",
+                "knowledge-0.1.0-rc.1-controlled.jar",
+                "knowledge-0.1.0-rc.1-index.jar",
+                "knowledge-0.1.0-rc.1-persistent.jar",
+                "knowledge-0.1.0-rc.1-preview.jar",
+                "knowledge-0.1.0-rc.1.jar",
+                "knowledge-0.1.0-rc.1-sources.jar",
+                "knowledge-0.1.0-rc.1.jar.original",
+            )
+            digests: dict[str, str] = {}
+            for name in jar_names:
+                payload = f"payload-for-{name}".encode("utf-8")
+                (target_dir / name).write_bytes(payload)
+                digests[name] = hashlib.sha256(payload).hexdigest()
+
+            sha, rel = collect_env_fingerprint.collect_jar_fingerprint(temp_repo, None)
+            self.assertEqual(rel, "knowledge/target/knowledge-0.1.0-rc.1-persistent.jar")
+            self.assertEqual(sha, digests["knowledge-0.1.0-rc.1-persistent.jar"])
+
+            (target_dir / "knowledge-0.1.0-rc.1-persistent.jar").unlink()
+            sha, rel = collect_env_fingerprint.collect_jar_fingerprint(temp_repo, None)
+            self.assertEqual(rel, "knowledge/target/knowledge-0.1.0-rc.1-controlled.jar")
+            self.assertEqual(sha, digests["knowledge-0.1.0-rc.1-controlled.jar"])
+
+            (target_dir / "knowledge-0.1.0-rc.1-controlled.jar").unlink()
+            sha, rel = collect_env_fingerprint.collect_jar_fingerprint(temp_repo, None)
+            self.assertEqual(rel, "knowledge/target/knowledge-0.1.0-rc.1.jar")
+            self.assertEqual(sha, digests["knowledge-0.1.0-rc.1.jar"])
+
+            (target_dir / "knowledge-0.1.0-rc.1.jar").unlink()
+            sha, rel = collect_env_fingerprint.collect_jar_fingerprint(temp_repo, None)
+            self.assertEqual(rel, "knowledge/target/knowledge-0.1.0-rc.1-admin.jar")
+            self.assertEqual(sha, digests["knowledge-0.1.0-rc.1-admin.jar"])
+
 
 if __name__ == "__main__":
     unittest.main()

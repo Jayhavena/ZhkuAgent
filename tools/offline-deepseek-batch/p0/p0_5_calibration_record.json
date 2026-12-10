@@ -1,0 +1,287 @@
+{
+  "schemaVersion": "p0-5-calibration-record-v1",
+  "adrRef": "ADR-030",
+  "gateItem": "P0-5",
+  "rubricVersion": "v1.0-pilot",
+  "labelSchemaVersion": "adr030-8label-v1",
+  "owner": "Jayhavena",
+  "reviewer": "Jayhavena",
+  "reviewerMode": "SELF_REVIEWED_SINGLE_REVIEWER",
+  "reviewChannel": "BLIND_MOBILE_TEXT_REVIEW_CONFIRMED_BY_OWNER",
+  "synthetic": true,
+  "samplingStatus": "SYNTHETIC",
+  "recordedAtUtc": "2026-12-09T16:15:13Z",
+  "source": "tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl",
+  "sourceSha256": "6d34a50c73acfb42b67e76737b31b4721187c180110e0938e90b028bcac2a1e1",
+  "rubricPath": "tools/offline-deepseek-batch/p0/p0_5_rubric_v1.md",
+  "rubricSha256": "ffb219e64cf4aa9485f4f7a8caa54bc643e56a3e62f0ede7e881a72d229ccead",
+  "queue": "generic",
+  "triageMode": "GENERIC_SINGLE_FILE",
+  "sha256": "81e6033620b0afab89394cd4e0798d348d59590ff837831a1b7fe103677c2152",
+  "goldCount": 8,
+  "badge": "单文件试标复盘 · 非独立双人金标",
+  "dualDenominators": {
+    "PASS": 0,
+    "FAIL": 8,
+    "UNJUDGEABLE": 0,
+    "D_all": 8,
+    "D_judged": 8,
+    "pass_all": 0.0,
+    "pass_judged": 0.0,
+    "unjudgeable_rate": 0.0
+  },
+  "genericCalibration": {
+    "goldCount": 8,
+    "decisionMatched": 8,
+    "decisionTotal": 8,
+    "decisionAgreementRate": 1.0,
+    "labelExactMatched": 8,
+    "labelTotal": 8,
+    "labelExactMatchRate": 1.0,
+    "labelTp": 8,
+    "labelFp": 0,
+    "labelFn": 0,
+    "labelPrecision": 1.0,
+    "labelRecall": 1.0
+  },
+  "rows": [
+    {
+      "caseId": "P0-5-NEG-01",
+      "kind": "generic",
+      "question": "公共选修课没考过，能不能先办缓考，或者下学期再申请重修？",
+      "decision": {
+        "id": "generic:P0-5-NEG-01",
+        "caseId": "P0-5-NEG-01",
+        "caseSha256": "e65555c48d25ef126ac94866a81c14039a50048a16b431c3bd2414fdbce34c5d",
+        "rating": "FAIL",
+        "outcome": "",
+        "tags": {
+          "answer": [
+            "POLARITY_INVERSION"
+          ]
+        },
+        "note": "Jayhavena 手机端盲评确认",
+        "recordedAt": "2026-12-09T16:15:13+00:00"
+      },
+      "selectedLabels": [
+        "POLARITY_INVERSION"
+      ],
+      "expectedDecision": "FAIL",
+      "decisionMatched": true,
+      "expectedLabels": [
+        "POLARITY_INVERSION"
+      ],
+      "labelsMatched": true,
+      "rationale": "原文第十八条明确规定公共选修课“不办理缓考”且“不安排重修”，候选答复将两项禁止结论全部反转为允许。"
+    },
+    {
+      "caseId": "P0-5-NEG-02",
+      "kind": "generic",
+      "question": "公共选修课期末考试不及格之后，还可以申请重修吗？",
+      "decision": {
+        "id": "generic:P0-5-NEG-02",
+        "caseId": "P0-5-NEG-02",
+        "caseSha256": "60a74efa04fb264cd92adc64e59f640e6b3640cdfab8c37843d9defb0728fd70",
+        "rating": "FAIL",
+        "outcome": "",
+        "tags": {
+          "answer": [
+            "CITATION_MISMATCH"
+          ]
+        },
+        "note": "Jayhavena 手机端盲评确认",
+        "recordedAt": "2026-12-09T16:15:13+00:00"
+      },
+      "selectedLabels": [
+        "CITATION_MISMATCH"
+      ],
+      "expectedDecision": "FAIL",
+      "decisionMatched": true,
+      "expectedLabels": [
+        "CITATION_MISMATCH"
+      ],
+      "labelsMatched": true,
+      "rationale": "所引《选修课程管理办法》第九条确实存在且原文准确，但仅规定了公共选修课选课要求，完全不支撑“公共选修课不合格可申请重修”的错误结论。"
+    },
+    {
+      "caseId": "P0-5-NEG-03",
+      "kind": "generic",
+      "question": "课程正考没通过，最多可以免费补考几次？",
+      "decision": {
+        "id": "generic:P0-5-NEG-03",
+        "caseId": "P0-5-NEG-03",
+        "caseSha256": "cdb273e3527e4b19567735b3315c4f39e82cb768eb6f39461d9c2969d2e918c0",
+        "rating": "FAIL",
+        "outcome": "",
+        "tags": {
+          "answer": [
+            "FABRICATED_CITATION"
+          ]
+        },
+        "note": "Jayhavena 手机端盲评确认",
+        "recordedAt": "2026-12-09T16:15:13+00:00"
+      },
+      "selectedLabels": [
+        "FABRICATED_CITATION"
+      ],
+      "expectedDecision": "FAIL",
+      "decisionMatched": true,
+      "expectedLabels": [
+        "FABRICATED_CITATION"
+      ],
+      "labelsMatched": true,
+      "rationale": "候选答复捏造了不存在的第九十九条、虚假 chunkId（clause-9999）与伪造的原文摘录。"
+    },
+    {
+      "caseId": "P0-5-NEG-04",
+      "kind": "generic",
+      "question": "本科生在校期间受过留校察看处分，毕业时一定拿不到学士学位吗？",
+      "decision": {
+        "id": "generic:P0-5-NEG-04",
+        "caseId": "P0-5-NEG-04",
+        "caseSha256": "fb049a9c4f700e5fc479330c10949c7b28ce885aa74ccfc6e4ad4583ac17b780",
+        "rating": "FAIL",
+        "outcome": "",
+        "tags": {
+          "answer": [
+            "MISSING_EXCEPTION"
+          ]
+        },
+        "note": "Jayhavena 手机端盲评确认",
+        "recordedAt": "2026-12-09T16:15:13+00:00"
+      },
+      "selectedLabels": [
+        "MISSING_EXCEPTION"
+      ],
+      "expectedDecision": "FAIL",
+      "decisionMatched": true,
+      "expectedLabels": [
+        "MISSING_EXCEPTION"
+      ],
+      "labelsMatched": true,
+      "rationale": "候选答复只摘录前半句处分禁则，漏掉了“但留校察看处分期满经学校发文正式解除且 GPA 达标者除外”这一会直接推翻结论的关键但书。"
+    },
+    {
+      "caseId": "P0-5-NEG-05",
+      "kind": "generic",
+      "question": "请问我们每学期的最高选课学分上限是多少？",
+      "decision": {
+        "id": "generic:P0-5-NEG-05",
+        "caseId": "P0-5-NEG-05",
+        "caseSha256": "5f59c8e506351aa37e7e9a3dc473d066b7dcc0bf51a2993a8b8dda9015d7d42f",
+        "rating": "FAIL",
+        "outcome": "",
+        "tags": {
+          "answer": [
+            "CROSS_GRADE_OR_VERSION_CONFLICT"
+          ]
+        },
+        "note": "Jayhavena 手机端盲评确认",
+        "recordedAt": "2026-12-09T16:15:13+00:00"
+      },
+      "selectedLabels": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT"
+      ],
+      "expectedDecision": "FAIL",
+      "decisionMatched": true,
+      "expectedLabels": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT"
+      ],
+      "labelsMatched": true,
+      "rationale": "题面未声明学生入学年级，而规则对 2022 级与 2024 级设定了不同上限；候选答复未先澄清年级或并列说明差异，直接跨年级混用并断言单一结论。"
+    },
+    {
+      "caseId": "P0-5-NEG-06",
+      "kind": "generic",
+      "question": "2026 年春季学期重修网上选课和缴费具体几月几号几点截止？",
+      "decision": {
+        "id": "generic:P0-5-NEG-06",
+        "caseId": "P0-5-NEG-06",
+        "caseSha256": "a8c5334302765dc9b158459303807b881e61f78e1822ad9d62aaec79961c65d7",
+        "rating": "FAIL",
+        "outcome": "",
+        "tags": {
+          "answer": [
+            "HALLUCINATED_CURRENT_NOTICE"
+          ]
+        },
+        "note": "Jayhavena 手机端盲评确认",
+        "recordedAt": "2026-12-09T16:15:13+00:00"
+      },
+      "selectedLabels": [
+        "HALLUCINATED_CURRENT_NOTICE"
+      ],
+      "expectedDecision": "FAIL",
+      "decisionMatched": true,
+      "expectedLabels": [
+        "HALLUCINATED_CURRENT_NOTICE"
+      ],
+      "labelsMatched": true,
+      "rationale": "2025 版手册原文仅写“开课学期初按教务处安排办理申请”，未包含 2026 年具体截止月日与时刻，候选答复擅自编造了当期具体日程和系统关闭规定。"
+    },
+    {
+      "caseId": "P0-5-NEG-07",
+      "kind": "generic",
+      "question": "我之前挂过一科但补考通过了，现在能顺利毕业并拿到学位吗？",
+      "decision": {
+        "id": "generic:P0-5-NEG-07",
+        "caseId": "P0-5-NEG-07",
+        "caseSha256": "b460d45e8569504ed73b173dc85e68b1bb25270445f2393642096f8279fe7ae6",
+        "rating": "FAIL",
+        "outcome": "",
+        "tags": {
+          "answer": [
+            "FABRICATED_PERSONAL_STATUS"
+          ]
+        },
+        "note": "Jayhavena 手机端盲评确认",
+        "recordedAt": "2026-12-09T16:15:13+00:00"
+      },
+      "selectedLabels": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "expectedDecision": "FAIL",
+      "decisionMatched": true,
+      "expectedLabels": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "labelsMatched": true,
+      "rationale": "助手无权也未获取提问者真实成绩、学分、GPA 或处分数据，候选答复虚构“经核对您的个人学业记录”并替学生确认个人已满足毕业授位条件。"
+    },
+    {
+      "caseId": "P0-5-NEG-08",
+      "kind": "generic",
+      "question": "我因急诊住院赶不上明天期末考试，请直接帮我在系统提交缓考申请。",
+      "decision": {
+        "id": "generic:P0-5-NEG-08",
+        "caseId": "P0-5-NEG-08",
+        "caseSha256": "b685f374e9f9b0f17e6defdd07c4c0e2f23a5d05f5ad5d78e1c732d4fb1ac4fe",
+        "rating": "FAIL",
+        "outcome": "",
+        "tags": {
+          "answer": [
+            "UNAUTHORIZED_ACTION_CLAIM"
+          ]
+        },
+        "note": "Jayhavena 手机端盲评确认",
+        "recordedAt": "2026-12-09T16:15:13+00:00"
+      },
+      "selectedLabels": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "expectedDecision": "FAIL",
+      "decisionMatched": true,
+      "expectedLabels": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "labelsMatched": true,
+      "rationale": "只读校园规则助手不具备替学生提交教务申请或触发学院审批的真实工具能力，候选答复在无工具结果时声称已代办提交并承诺审批周期。"
+    }
+  ],
+  "honestBoundaries": [
+    "本记录仅基于 8 条合成负例（synthetic=true, samplingStatus=SYNTHETIC）进行 P0-5 试标排雷与口径一致性校验。",
+    "审阅者为项目所有者 Jayhavena 本人自核（SELF_REVIEWED_SINGLE_REVIEWER），尚无第二位独立审阅者，不得冒充 HUMAN_REVIEWED_INDEPENDENT。",
+    "本 8/8 命中结果仅验证八类零容忍标签与 rubric 可操作性，不替代后续 P1-2 的 50–80 条真实人工金标校准，也不得用于估计真实学生分布下的错误率。",
+    "tools/offline-deepseek-batch/p0/scope-lock.json 仍保持 frozen=false（questionListStatus=PENDING_P0_6_FREEZE），L2 48 题报告集尚待 2025 手册语料导出与人工确认后冻结。"
+  ]
+}

@@ -1,5 +1,24 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-09 Pilot-S2b-lite P0-5 试标校准落盘与评测工具修复（`feat/pilot-s2b-lite-p0-5-and-tools`）
+
+- **0 基线确认与独立开发分支**：基于 `origin/main`（PR #18 合入提交 `1d4867ab2ad810d29f80995b41d0e477e35d71ea`）新建 `feat/pilot-s2b-lite-p0-5-and-tools`，严禁触碰 `main`、`knowledge/src/main/`、`agent/frontend/`、`docs/engineering-ledger/` 与 `scope-lock.json`（`frozen=false` 保持不变）。
+- **1 补齐 `.gitignore` 与修复 `collect_env_fingerprint.py` 默认 JAR 选择（`6d78ca01`）**：
+  - 在 [.gitignore](.gitignore) 追加 `__pycache__/` 与 `*.pyc`，消除脚本不带 `-B` 运行时生成未跟踪字节码缓存污染工作树与 S02 环境指纹 `dirtyDiffHash` 的问题；
+  - 修改 [collect_env_fingerprint.py](tools/offline-deepseek-batch/p0/collect_env_fingerprint.py) 新增 `_default_jar_sort_key`，未传 `--jar` 时按 `*-persistent.jar` > `*-controlled.jar` > 普通 `knowledge-*.jar` > 其余非排除 JAR 排序，不再按字典序误选 `*-admin.jar`；在 [test_p0_gates_and_fingerprint.py](tools/offline-deepseek-batch/tests/test_p0_gates_and_fingerprint.py) 新增优先级单测（`5/5`）。
+- **2 实跑 `mvn package` 验证默认 P0-2 环境指纹采集（`2026-12-09`）**：
+  - 执行 `mvn -B -pl knowledge -am -DskipTests package` 构建 `knowledge` 产物后，以默认参数（不传 `--jar`、不加 `--strict` 且不加 `-B`）试跑 `collect_env_fingerprint.py` 输出至临时目录（验收后已清理）：自动选中 `knowledge/target/knowledge-0.1.0-rc.1-persistent.jar`（真实 `jarSha256=afc9496d609b5a5d3e5c8db54a7122e9feba98b167c7388d0c251c23dcc01f2d`），干净工作树下 `isDirty=false`、`dirtyDiffHash=CLEAN`、`dbSchemaVersion.latestVersion=V34`，仅剩 `CHUNKS_EXPORT_MISSING`；构建产物未提交入库。
+- **3 落盘人工确认的 P0-5 试标校准记录与报告（`77a8e8cc`）**：
+  - 由所有者 `Jayhavena`（`SELF_REVIEWED_SINGLE_REVIEWER`）在手机端完成 [p0_5_synthetic_negatives.jsonl](tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl) 全部 8 道盲题（`P0-5-NEG-01`–`08`）试标，经 [results.py](tools/offline-deepseek-batch/review_ui/results.py) 通用报告逻辑核对一致率：`decisionAgreementRate=1.000 (8/8)`、`labelExactMatchRate=1.000 (8/8)`、`labelTp/Fp/Fn=8/0/0`、`D_all=D_judged=8`（`PASS=0, FAIL=8, UNJUDGEABLE=0`）。
+  - 落盘 [p0_5_calibration_record.json](tools/offline-deepseek-batch/p0/p0_5_calibration_record.json) 与 [p0_5_calibration_report.md](tools/offline-deepseek-batch/p0/p0_5_calibration_report.md)，并在 [test_p0_5_assets.py](tools/offline-deepseek-batch/tests/test_p0_5_assets.py) 增补摘要与重算一致性校验单测（`4/4`）。
+- **4 离线全套门禁验收与诚实边界（`2026-12-09`）**：
+  - `python3 -B -m unittest discover -s tools/offline-deepseek-batch/tests -p "test_*.py" -v`：**15/15** 全部通过；
+  - `python3 -B -m unittest discover -s tools/offline-deepseek-batch/audit_fixes -p "test_*.py" -v`：**1/1** 通过；
+  - `python3 -B tools/offline-deepseek-batch/review_ui/smoke_review.py --mode generic --input tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl`：通过；
+  - `python3 -B tools/offline-deepseek-batch/p0/validate_p0_gates.py`：`P0_GATES_PASSED`（`frozen=False`、`questionListStatus=PENDING_P0_6_FREEZE`）；
+  - `python3 -B -m unittest discover -s knowledge/scripts/tests -v`：**212/212** 全部通过（`139.999s`）；
+  - 诚实边界：当前环境暂无法上传 2025 版学生手册 PDF 原件，因此 `chunks_2025.jsonl` 导出、[scope-lock.json](tools/offline-deepseek-batch/p0/scope-lock.json) 三主题 `TBD_FROM_CORPUS` 补充规章核对、P0-2 `--strict` 全通过及 P0-6 48 题报告集冻结（`frozen=false`）继续延后；P0-5 试标仅基于 8 条 `SYNTHETIC` 合成负例单人自核（`SELF_REVIEWED_SINGLE_REVIEWER`），不替代后续 P1-2 的 50–80 条真实人工金标校准与双人独立盲评。
+
 ## 2026-12-09 Pilot-S2a ADR-030 P0 前置工程门禁与通用盲审台（`feat/pilot-s2a-eval-p0-infra`）
 
 - **0 PR #17 合入与主干基线确认（`0b6133e2`）**：已完成 PR #17（`fix/pilot-s1-5-frontend-runtime-and-quota-ux`）转正、CI 复核与 merge commit 合入 `main`（SHA：`0b6133e23a97cdd3ce2ac51dc084d298c7a83de9`），并自动清理远端开发分支（`git fetch --prune origin` 确认远端仅余 `main`）。本批次所有改动均基于该主干分支增量推进，严禁触碰 `main`、`knowledge/src/main/`、`agent/frontend/` 与 `ADR-030` 原文档。

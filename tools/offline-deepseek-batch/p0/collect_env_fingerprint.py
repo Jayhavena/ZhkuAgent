@@ -95,6 +95,30 @@ def collect_git_state(repo_root: Path) -> tuple[str, str, dict[str, Any]]:
     }
 
 
+NON_PLAIN_CLASSIFIER_SUFFIXES = (
+    "-admin.jar",
+    "-index.jar",
+    "-preview.jar",
+    "-persistent.jar",
+    "-controlled.jar",
+)
+
+
+def _default_jar_sort_key(path: Path) -> tuple[int, str]:
+    # knowledge/pom.xml 会打包出多个 Spring Boot classifier JAR，按字母序会先命中 *-admin.jar，
+    # 而受控试点默认主宿主为 *-persistent.jar（其次 *-controlled.jar、普通 knowledge-*.jar）。
+    name = path.name
+    if name.endswith("-persistent.jar"):
+        tier = 0
+    elif name.endswith("-controlled.jar"):
+        tier = 1
+    elif name.startswith("knowledge-") and not name.endswith(NON_PLAIN_CLASSIFIER_SUFFIXES):
+        tier = 2
+    else:
+        tier = 3
+    return (tier, name)
+
+
 def collect_jar_fingerprint(repo_root: Path, jar_path: Path | None) -> tuple[str, str | None]:
     if jar_path is not None:
         resolved = jar_path if jar_path.is_absolute() else (repo_root / jar_path)
@@ -109,8 +133,11 @@ def collect_jar_fingerprint(repo_root: Path, jar_path: Path | None) -> tuple[str
     target_dir = repo_root / "knowledge" / "target"
     if target_dir.is_dir():
         candidates = sorted(
-            p for p in target_dir.glob("*.jar")
-            if not p.name.endswith(("-sources.jar", "-javadoc.jar", "-tests.jar", ".original"))
+            (
+                p for p in target_dir.glob("*.jar")
+                if not p.name.endswith(("-sources.jar", "-javadoc.jar", "-tests.jar", ".original"))
+            ),
+            key=_default_jar_sort_key,
         )
         if candidates:
             chosen = candidates[0]
