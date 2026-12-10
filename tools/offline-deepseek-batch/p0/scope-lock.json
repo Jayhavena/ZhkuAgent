@@ -76,22 +76,45 @@
         "regulations": [
           {
             "title": "仲恺农业工程学院选修课程管理办法",
-            "scopeNote": "公共选修课与专业选修课选课、免修、考核及缓考/重修边界",
+            "chunkCount": 20,
+            "scopeNote": "公共选修课与专业选修课的课程设置、选课人数/学分上限、选课退改、免修及考核/缓考/重修边界",
             "verifiedIn": [
               "docs/product/rule-check-2025-source-excerpts.md",
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           },
           {
             "title": "仲恺农业工程学院学分制学籍管理规定",
-            "scopeNote": "第四章 课程的选修、免听、免修与重修相关条款",
+            "chunkCount": 62,
+            "scopeNote": "第三章 课程与学分、第四章 课程的选修、免听、免修与重修相关条款",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           }
         ],
         "supplementaryRegulations": [
-          "TBD_FROM_CORPUS"
+          {
+            "title": "仲恺农业工程学院本科生修读辅修专业管理办法（修订）",
+            "chunkCount": 9,
+            "scopeNote": "第三条（二）（七）、第四条（三）：未修先修课可在公选课选修；修满辅修学分主修公选学分要求可减半，未修满时已获辅修学分抵充公选学分不超过规定公选学分一半"
+          },
+          {
+            "title": "仲恺农业工程学院应征入伍及退役学生学业安排工作细则（2020 年修订）",
+            "chunkCount": 16,
+            "scopeNote": "第七、八、十、十一条：退役学生免修创新创业类公共任选课、体育/军训/军事理论/形势与政策免修及跨年级补选申请"
+          },
+          {
+            "title": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订）",
+            "chunkCount": 28,
+            "scopeNote": "第十九至二十一条：交流生选课指导及国（境）外选修课程替换与学分认定审批流程"
+          },
+          {
+            "title": "仲恺农业工程学院本科生课外创新实践学分实施细则（2024 年修订）",
+            "chunkCount": 21,
+            "scopeNote": "第十二条：课外创新实践学分超出部分不得冲抵人才培养方案规定的其他课程（含选修课）学分"
+          }
         ]
       },
       {
@@ -103,35 +126,67 @@
         "regulations": [
           {
             "title": "仲恺农业工程学院本科课程考核管理规定（修订）",
-            "scopeNote": "课程正考、缓考、补考及第十章重修管理",
+            "chunkCount": 50,
+            "scopeNote": "考核组织、成绩评定与查询、缓考、补考及第十章重修管理",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           },
           {
             "title": "仲恺农业工程学院学分制学籍管理规定",
-            "scopeNote": "第五章 课程考核与学分绩点、第十一章 考勤与纪律",
+            "chunkCount": 62,
+            "scopeNote": "第四章 免听/免修与重修、第五章 课程考核与学分绩点、第十一章 考勤与纪律",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           },
           {
             "title": "仲恺农业工程学院课堂教学管理实施细则",
-            "scopeNote": "课堂考勤及与考核资格相关细则",
+            "chunkCount": 38,
+            "scopeNote": "第五章 学生课堂学习要求、考勤请假及与考核资格相关细则",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           },
           {
             "title": "仲恺农业工程学院学生违纪处分办法",
-            "scopeNote": "第三章第三节 违反学习、考试纪律、学术等行为界定及处分",
+            "chunkCount": 62,
+            "scopeNote": "第三章第三节 违反学习、考试纪律、学术等行为界定及处分（含作弊与重修限制衔接）",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           }
         ],
         "supplementaryRegulations": [
-          "TBD_FROM_CORPUS"
+          {
+            "title": "仲恺农业工程学院选修课程管理办法",
+            "chunkCount": 20,
+            "scopeNote": "第十五至十八条：选修课缺课取消考核资格、公共选修课不办理缓考且不合格不安排重修、专业选修课可申请重修"
+          },
+          {
+            "title": "仲恺农业工程学院本科生修读辅修专业管理办法（修订）",
+            "chunkCount": 9,
+            "scopeNote": "第三条（四）（五）：辅修课程冲突获批免听仍须交作业和期末考试、实践环节不得免修；辅修课重修仍不及格取消辅修资格"
+          },
+          {
+            "title": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订）",
+            "chunkCount": 28,
+            "scopeNote": "第二十二条：因国（境）外交流无法参加在读学期期末考核时，完成课程二分之一以上可申请替代考核，否则按规定申请缓考"
+          },
+          {
+            "title": "仲恺农业工程学院应征入伍及退役学生学业安排工作细则（2020 年修订）",
+            "chunkCount": 16,
+            "scopeNote": "第六、九条：退役复学首学期考试与实践考核平时成绩按专业平均分计；免修课程总评成绩（体育 90 分/其余专业年级平均）记档规则"
+          },
+          {
+            "title": "仲恺农业工程学院学生申诉处理办法",
+            "chunkCount": 35,
+            "scopeNote": "第三、四章：学生对考试违纪处分或相关学业处理决定不服提起申诉的受理范围与期限"
+          }
         ]
       },
       {
@@ -143,49 +198,95 @@
         "regulations": [
           {
             "title": "仲恺农业工程学院学分制学籍管理规定",
-            "scopeNote": "学制、选课学分上限、休学复学、毕业/结业资格主规定",
+            "chunkCount": 62,
+            "scopeNote": "入学注册、学习年限、转专业、休复学、学业预警/退学与毕业/结业/肄业主规定",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           },
           {
             "title": "仲恺农业工程学院普通本科学生学籍异动及学籍信息变更管理办法",
-            "scopeNote": "休学、复学、留降级、退学及学籍异动管理",
+            "chunkCount": 28,
+            "scopeNote": "休学、复学、留降级、退学等学籍异动及学籍信息变更办理规范",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           },
           {
             "title": "仲恺农业工程学院授予学士学位工作细则",
-            "scopeNote": "学士学位授予条件、处分除外条款与绩点标准",
+            "chunkCount": 16,
+            "scopeNote": "学士学位授予条件、处分除外条款、绩点标准、授予程序与学位复核",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           },
           {
             "title": "普通高等学校学生管理规定",
-            "scopeNote": "上位学籍管理与考核成绩记载原则",
+            "chunkCount": 68,
+            "scopeNote": "教育部令第 41 号上位学籍管理、成绩记载、处分及申诉原则",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           },
           {
             "title": "仲恺农业工程学院普通本科学生转专业实施细则（2024 年修订）",
-            "scopeNote": "转专业及辅修相关学籍变动边界",
+            "chunkCount": 21,
+            "scopeNote": "转专业条件、负面清单、办理流程与转入后学业学分衔接",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           },
           {
             "title": "仲恺农业工程学院本科生修读辅修专业管理办法（修订）",
-            "scopeNote": "辅修专业修读与学士学位/毕业联动边界",
+            "chunkCount": 9,
+            "scopeNote": "辅修修读资格、最长学习年限延长至六学年及辅修不合格不影响主修学籍/毕业/学位边界",
             "verifiedIn": [
-              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json"
+              "docs/engineering-ledger/evidence/pr04-full-handbook-stress/cases.json",
+              "2025版学生手册2025.9.2.pdf (SHA-256: dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653, chunks_2025.jsonl 1281 chunks)"
             ]
           }
         ],
         "supplementaryRegulations": [
-          "TBD_FROM_CORPUS"
+          {
+            "title": "仲恺农业工程学院本科毕业论文（设计）工作管理规定",
+            "chunkCount": 11,
+            "scopeNote": "本科毕业论文（设计）答辩资格、成绩构成及未通过/取消答辩资格对毕业环节的影响"
+          },
+          {
+            "title": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订）",
+            "chunkCount": 18,
+            "scopeNote": "学位论文雷同率与作假认定、取消学位申请资格、撤销已授学位及买卖代写开除学籍边界"
+          },
+          {
+            "title": "仲恺农业工程学院应征入伍及退役学生学业安排工作细则（2020 年修订）",
+            "chunkCount": 16,
+            "scopeNote": "第一至五、十二条：入伍保留入学资格/学籍至退役后 2 年、复学、退役转专业优待及提前毕业"
+          },
+          {
+            "title": "仲恺农业工程学院本科生课外创新实践学分实施细则（2024 年修订）",
+            "chunkCount": 21,
+            "scopeNote": "第三、十五条：自 2024 级本科生起适用，普通高考本科生须修满 4.0 学分、专升本须修满 2.0 学分方符合毕业学分要求"
+          },
+          {
+            "title": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订）",
+            "chunkCount": 28,
+            "scopeNote": "第六、七章：交流期间学籍注册、课程转换、未如期完成学业延期及未经同意逾期返校处理"
+          },
+          {
+            "title": "仲恺农业工程学院学生违纪处分办法",
+            "chunkCount": 62,
+            "scopeNote": "处分期限、留校察看/开除学籍处分及其解除与毕业/学士学位授予条件的联动"
+          },
+          {
+            "title": "仲恺农业工程学院学生申诉处理办法",
+            "chunkCount": 35,
+            "scopeNote": "对取消入学资格、退学处理及纪律处分决定不服提起校内申诉的时限与听证/复查程序"
+          }
         ]
       }
     ]
@@ -195,11 +296,509 @@
     "ruleCheckEvalContract": "docs/product/rule-check-eval-contract.md",
     "adr030": "docs/engineering-ledger/adr/ADR-030-controlled-pilot-evaluation-architecture.md",
     "rubric": "tools/offline-deepseek-batch/p0/p0_5_rubric_v1.md",
-    "syntheticNegatives": "tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl"
+    "syntheticNegatives": "tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl",
+    "r2CandidatesDraft": "tools/offline-deepseek-batch/p0/p0_6_r2_candidates_draft.jsonl"
   },
   "honestBoundaries": [
-    "frozen 当前为 false（questionListStatus=PENDING_P0_6_FREEZE）：S01 口径字段已定义，但 3×16=48 题真实报道集题号清单须待 P0-6 抽样并经人工确认后才可冻结。",
+    "frozen 保持为 false（questionListStatus=PENDING_P0_6_FREEZE）：已基于本地 2025 手册 1,281 条真切片完成三主题规章清单核对并起草 48 道 R2 候选（p0_6_r2_candidates_draft.jsonl，全量标 AI_DRAFT_PENDING_HUMAN_REVIEW），须经人工逐题复核并确认题号清单后才可冻结。",
     "reviewerMode 保持 SELF_REVIEWED_SINGLE_REVIEWER：当前尚无第二名独立审阅者，不可标注 HUMAN_REVIEWED_INDEPENDENT。",
-    "supplementaryRegulations 保留 TBD_FROM_CORPUS：全手册 1,281 切片本地导出（chunks_2025.jsonl）未入 Git 仓库，待本地语料导出核对后补充或确认是否仍有子办法归属三主题。"
-  ]
+    "2025 版手册原件 PDF 与 artifacts/ 切片导出文件（chunks_2025.jsonl）均被 .gitignore 忽略且不进入 Git 仓库；本文件仅记录经本地实测核验的规章编目、切片统计与指纹摘要，不评价 2026 现行通知，未执行公网在线评测（PENDING_ONLINE_EVAL）。"
+  ],
+  "corpusInventory": {
+    "sourcePdfFileName": "2025版学生手册2025.9.2.pdf",
+    "sourcePdfSha256": "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
+    "chunksExportSha256": "e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c",
+    "totalChunks": 1281,
+    "parentChunks": 1141,
+    "childChunks": 140,
+    "namedRegulationCount": 49,
+    "includedInPilotCount": 16,
+    "includedInPilotChunks": 503,
+    "excludedFromPilotNamedCount": 33,
+    "excludedFromPilotNamedChunks": 672,
+    "unnamedPrefixSections": [
+      {
+        "title": "仲恺农业工程学院章程（无 partTitle 前置八章：第一章 总 则—第八章 附 则）",
+        "chunkCount": 106,
+        "parentChunks": 96,
+        "childChunks": 10,
+        "pageRange": "13-33",
+        "pilotStatus": "EXCLUDED",
+        "excludeReason": "学校办学与治理总章程（切片器按无 partTitle 的 8 个顶级章节切分），不含学生选修/考核/学籍毕业具体执行细则"
+      }
+    ],
+    "includedRegulations": [
+      {
+        "title": "普通高等学校学生管理规定",
+        "chunkCount": 68,
+        "parentChunks": 68,
+        "childChunks": 0,
+        "pageRange": "34-47",
+        "topics": [
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院学分制学籍管理规定",
+        "chunkCount": 62,
+        "parentChunks": 60,
+        "childChunks": 2,
+        "pageRange": "49-60",
+        "topics": [
+          "elective_courses",
+          "assessment_makeup_retake",
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院授予学士学位工作细则",
+        "chunkCount": 16,
+        "parentChunks": 14,
+        "childChunks": 2,
+        "pageRange": "61-63",
+        "topics": [
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院本科课程考核管理规定（修订）",
+        "chunkCount": 50,
+        "parentChunks": 50,
+        "childChunks": 0,
+        "pageRange": "64-72",
+        "topics": [
+          "assessment_makeup_retake"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院选修课程管理办法",
+        "chunkCount": 20,
+        "parentChunks": 20,
+        "childChunks": 0,
+        "pageRange": "76-77",
+        "topics": [
+          "elective_courses",
+          "assessment_makeup_retake"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院课堂教学管理实施细则",
+        "chunkCount": 38,
+        "parentChunks": 38,
+        "childChunks": 0,
+        "pageRange": "78-83",
+        "topics": [
+          "assessment_makeup_retake"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院普通本科学生学籍异动及学籍信息变更管理办法",
+        "chunkCount": 28,
+        "parentChunks": 25,
+        "childChunks": 3,
+        "pageRange": "84-89",
+        "topics": [
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订）",
+        "chunkCount": 28,
+        "parentChunks": 28,
+        "childChunks": 0,
+        "pageRange": "93-98",
+        "topics": [
+          "elective_courses",
+          "assessment_makeup_retake",
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院本科生修读辅修专业管理办法（修订）",
+        "chunkCount": 9,
+        "parentChunks": 7,
+        "childChunks": 2,
+        "pageRange": "102-104",
+        "topics": [
+          "elective_courses",
+          "assessment_makeup_retake",
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院本科毕业论文（设计）工作管理规定",
+        "chunkCount": 11,
+        "parentChunks": 1,
+        "childChunks": 10,
+        "pageRange": "105-110",
+        "topics": [
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订）",
+        "chunkCount": 18,
+        "parentChunks": 18,
+        "childChunks": 0,
+        "pageRange": "111-114",
+        "topics": [
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院普通本科学生转专业实施细则（2024 年修订）",
+        "chunkCount": 21,
+        "parentChunks": 18,
+        "childChunks": 3,
+        "pageRange": "115-119",
+        "topics": [
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院应征入伍及退役学生学业安排工作细则（2020 年修订）",
+        "chunkCount": 16,
+        "parentChunks": 16,
+        "childChunks": 0,
+        "pageRange": "124-125",
+        "topics": [
+          "elective_courses",
+          "assessment_makeup_retake",
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院本科生课外创新实践学分实施细则（2024 年修订）",
+        "chunkCount": 21,
+        "parentChunks": 15,
+        "childChunks": 6,
+        "pageRange": "126-129",
+        "topics": [
+          "elective_courses",
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院学生违纪处分办法",
+        "chunkCount": 62,
+        "parentChunks": 50,
+        "childChunks": 12,
+        "pageRange": "219-235",
+        "topics": [
+          "assessment_makeup_retake",
+          "academic_status_graduation_degree"
+        ]
+      },
+      {
+        "title": "仲恺农业工程学院学生申诉处理办法",
+        "chunkCount": 35,
+        "parentChunks": 35,
+        "childChunks": 0,
+        "pageRange": "236-241",
+        "topics": [
+          "assessment_makeup_retake",
+          "academic_status_graduation_degree"
+        ]
+      }
+    ],
+    "excludedRegulations": [
+      {
+        "title": "高等学校学生行为准则",
+        "chunkCount": 3,
+        "parentChunks": 1,
+        "childChunks": 2,
+        "pageRange": "48-48",
+        "category": "通则规范",
+        "excludeReason": "高校学生一般行为倡导准则，不含具体选修、考核或学籍毕业细则"
+      },
+      {
+        "title": "仲恺农业工程学院学生综合测评管理办法",
+        "chunkCount": 39,
+        "parentChunks": 17,
+        "childChunks": 22,
+        "pageRange": "134-144",
+        "category": "奖助评优",
+        "excludeReason": "属综合素质测评与评优体系，不纳入本轮教务规则三主题试点"
+      },
+      {
+        "title": "仲恺农业工程学院全日制本科生国家奖助学金实施办法",
+        "chunkCount": 34,
+        "parentChunks": 29,
+        "childChunks": 5,
+        "pageRange": "153-159",
+        "category": "奖助评优",
+        "excludeReason": "属国家奖助学金评审资助条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院百名优秀学子评选办法",
+        "chunkCount": 12,
+        "parentChunks": 9,
+        "childChunks": 3,
+        "pageRange": "160-162",
+        "category": "奖助评优",
+        "excludeReason": "属校级荣誉评选，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院国际班学生英语奖学金实施办法（试行）",
+        "chunkCount": 8,
+        "parentChunks": 6,
+        "childChunks": 2,
+        "pageRange": "163-165",
+        "category": "奖助评优",
+        "excludeReason": "属特定项目奖学金评选，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院优秀本科毕业生评选办法",
+        "chunkCount": 13,
+        "parentChunks": 11,
+        "childChunks": 2,
+        "pageRange": "166-168",
+        "category": "奖助评优",
+        "excludeReason": "属毕业荣誉称号评选，不直接决定毕业或学士学位授予资格"
+      },
+      {
+        "title": "仲恺农业工程学院国家助学贷款管理办法",
+        "chunkCount": 16,
+        "parentChunks": 14,
+        "childChunks": 2,
+        "pageRange": "169-173",
+        "category": "资助贷款",
+        "excludeReason": "属学生资助与贷款条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生资助工作实施办法",
+        "chunkCount": 30,
+        "parentChunks": 30,
+        "childChunks": 0,
+        "pageRange": "174-178",
+        "category": "资助贷款",
+        "excludeReason": "属学生资助条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生勤工助学管理办法",
+        "chunkCount": 17,
+        "parentChunks": 15,
+        "childChunks": 2,
+        "pageRange": "179-182",
+        "category": "资助贷款",
+        "excludeReason": "属勤工助学资助条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院家庭经济困难大学新生资助管理办法",
+        "chunkCount": 15,
+        "parentChunks": 15,
+        "childChunks": 0,
+        "pageRange": "183-185",
+        "category": "资助贷款",
+        "excludeReason": "属家庭经济困难新生资助条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院家庭经济困难学生认定与管理办法",
+        "chunkCount": 20,
+        "parentChunks": 15,
+        "childChunks": 5,
+        "pageRange": "186-190",
+        "category": "资助贷款",
+        "excludeReason": "属困难生认定与资助条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院本科特殊困难学生临时补助实施办法",
+        "chunkCount": 12,
+        "parentChunks": 10,
+        "childChunks": 2,
+        "pageRange": "205-207",
+        "category": "资助贷款",
+        "excludeReason": "属临时困难补助条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生应征入伍服兵役国家资助管理办法",
+        "chunkCount": 19,
+        "parentChunks": 17,
+        "childChunks": 2,
+        "pageRange": "208-211",
+        "category": "资助贷款",
+        "excludeReason": "属服兵役学费补偿与国家资助条线，学业/学籍安排已由入伍学业细则覆盖"
+      },
+      {
+        "title": "仲恺农业工程学院退役士兵教育资助管理办法",
+        "chunkCount": 10,
+        "parentChunks": 10,
+        "childChunks": 0,
+        "pageRange": "212-213",
+        "category": "资助贷款",
+        "excludeReason": "属退役士兵学费资助条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院社会捐赠奖助学金管理办法",
+        "chunkCount": 19,
+        "parentChunks": 19,
+        "childChunks": 0,
+        "pageRange": "214-216",
+        "category": "奖助评优",
+        "excludeReason": "属社会捐赠奖助学金条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生教育收费管理规定",
+        "chunkCount": 47,
+        "parentChunks": 41,
+        "childChunks": 6,
+        "pageRange": "242-251",
+        "category": "财务收费",
+        "excludeReason": "属财务教育收费与退费管理条线，不纳入本轮教务三主题主考范围"
+      },
+      {
+        "title": "仲恺农业工程学院征兵工作实施办法",
+        "chunkCount": 17,
+        "parentChunks": 13,
+        "childChunks": 4,
+        "pageRange": "252-256",
+        "category": "武装征兵",
+        "excludeReason": "属学校征兵组织与动员考核办法，学业/学籍安排已由入伍学业细则覆盖"
+      },
+      {
+        "title": "仲恺农业工程学院实验室安全准入办法",
+        "chunkCount": 9,
+        "parentChunks": 7,
+        "childChunks": 2,
+        "pageRange": "257-258",
+        "category": "校园安全与日常管理",
+        "excludeReason": "属实验室安全准入与安全管理条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生网络行为管理办法",
+        "chunkCount": 13,
+        "parentChunks": 13,
+        "childChunks": 0,
+        "pageRange": "259-260",
+        "category": "校园安全与日常管理",
+        "excludeReason": "属校园网络行为管理条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院校园网管理办法（暂行）",
+        "chunkCount": 23,
+        "parentChunks": 23,
+        "childChunks": 0,
+        "pageRange": "261-264",
+        "category": "校园安全与日常管理",
+        "excludeReason": "属校园网运维与用户管理条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生档案管理规定",
+        "chunkCount": 26,
+        "parentChunks": 24,
+        "childChunks": 2,
+        "pageRange": "265-270",
+        "category": "档案与日常管理",
+        "excludeReason": "属学生人事档案归档与转递条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院班风评估办法",
+        "chunkCount": 14,
+        "parentChunks": 9,
+        "childChunks": 5,
+        "pageRange": "271-274",
+        "category": "思政与班级管理",
+        "excludeReason": "属班集体建设与班风评估条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生社区管理办法",
+        "chunkCount": 45,
+        "parentChunks": 43,
+        "childChunks": 2,
+        "pageRange": "275-283",
+        "category": "社区宿舍管理",
+        "excludeReason": "属宿舍与学生社区住宿安全管理条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院班主任助理管理办法（试行）",
+        "chunkCount": 11,
+        "parentChunks": 11,
+        "childChunks": 0,
+        "pageRange": "284-287",
+        "category": "学生骨干管理",
+        "excludeReason": "属班主任助理选聘考核条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院辅导员助理管理办法（试行）",
+        "chunkCount": 12,
+        "parentChunks": 12,
+        "childChunks": 0,
+        "pageRange": "288-292",
+        "category": "学生骨干管理",
+        "excludeReason": "属辅导员助理选聘考核条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生校园募捐管理办法（试行）",
+        "chunkCount": 13,
+        "parentChunks": 13,
+        "childChunks": 0,
+        "pageRange": "293-294",
+        "category": "校园安全与日常管理",
+        "excludeReason": "属校园募捐审批管理条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院大学生创新基金项目管理办法（修订）",
+        "chunkCount": 20,
+        "parentChunks": 20,
+        "childChunks": 0,
+        "pageRange": "296-300",
+        "category": "双创基金与社团",
+        "excludeReason": "属创新基金项目资助申报与结题管理，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院大学生创业基金项目管理办法（修订）",
+        "chunkCount": 24,
+        "parentChunks": 24,
+        "childChunks": 0,
+        "pageRange": "301-306",
+        "category": "双创基金与社团",
+        "excludeReason": "属创业基金项目资助申报与结题管理，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生社团建设管理办法",
+        "chunkCount": 34,
+        "parentChunks": 34,
+        "childChunks": 0,
+        "pageRange": "307-313",
+        "category": "双创基金与社团",
+        "excludeReason": "属学生社团注册与活动管理条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院学生志愿服务管理办法",
+        "chunkCount": 23,
+        "parentChunks": 23,
+        "childChunks": 0,
+        "pageRange": "314-317",
+        "category": "双创基金与社团",
+        "excludeReason": "属志愿服务组织管理条线，不在三主题范围内"
+      },
+      {
+        "title": "仲恺农业工程学院“第二课堂成绩单”制度实施管理办法（试行）",
+        "chunkCount": 37,
+        "parentChunks": 31,
+        "childChunks": 6,
+        "pageRange": "318-324",
+        "category": "第二课堂与医保",
+        "excludeReason": "属团委第二课堂成绩单体系，独立于教务第一课堂选修课/课程考核体系"
+      },
+      {
+        "title": "仲恺农业工程学院“第二课堂成绩单”学分认定办法（试行）",
+        "chunkCount": 10,
+        "parentChunks": 1,
+        "childChunks": 9,
+        "pageRange": "325-330",
+        "category": "第二课堂与医保",
+        "excludeReason": "属团委第二课堂学分认定细则，不纳入本轮教务规则三主题试点"
+      },
+      {
+        "title": "仲恺农业工程学院学生医疗保险普通门（急）诊医疗费用统筹管理办法（修订）",
+        "chunkCount": 27,
+        "parentChunks": 22,
+        "childChunks": 5,
+        "pageRange": "331-338",
+        "category": "第二课堂与医保",
+        "excludeReason": "属学生医疗保险报销管理条线，不在三主题范围内"
+      }
+    ]
+  }
 }

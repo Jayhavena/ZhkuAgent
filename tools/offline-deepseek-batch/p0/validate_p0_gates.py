@@ -119,11 +119,13 @@ def validate_scope_lock(scope_lock_path: Path, *, require_frozen: bool = False) 
             errors.append("l2EvaluationPlan.topics 必须恰好包含 3 个主题")
         else:
             global_qids: list[str] = []
+            topic_titles_by_id: list[tuple[str, list[str]]] = []
             for topic in topics:
                 tid = topic.get("topicId", "<unknown>")
                 if topic.get("l2QuestionTarget") != 16:
                     errors.append(f"主题 {tid} 的 l2QuestionTarget 必须为 16")
                 regs = topic.get("regulations")
+                topic_reg_titles: list[str] = []
                 if not isinstance(regs, list) or not regs:
                     errors.append(f"主题 {tid} 缺少已核对的 regulations 列表")
                 else:
@@ -131,8 +133,22 @@ def validate_scope_lock(scope_lock_path: Path, *, require_frozen: bool = False) 
                         title = reg.get("title") if isinstance(reg, dict) else None
                         if not isinstance(title, str) or not title.strip():
                             errors.append(f"主题 {tid} 存在空规章标题")
-                        if frozen and title and "TBD_FROM_CORPUS" in title:
-                            errors.append(f"主题 {tid} 在 frozen=true 时 regulations 仍含未定占位符 {title}")
+                        elif "TBD_FROM_CORPUS" in title:
+                            errors.append(f"主题 {tid} regulations 仍含未定占位符 {title}")
+                        else:
+                            topic_reg_titles.append(title)
+                supp_regs = topic.get("supplementaryRegulations")
+                if not isinstance(supp_regs, list):
+                    errors.append(f"主题 {tid} 缺少 supplementaryRegulations 数组")
+                else:
+                    for sreg in supp_regs:
+                        stitle = sreg.get("title") if isinstance(sreg, dict) else sreg
+                        if not isinstance(stitle, str) or not stitle.strip():
+                            errors.append(f"主题 {tid} supplementaryRegulations 存在空规章标题")
+                        elif "TBD_FROM_CORPUS" in stitle:
+                            errors.append(f"主题 {tid} supplementaryRegulations 仍含未定占位符 {stitle}")
+                        else:
+                            topic_reg_titles.append(stitle)
                 qids = topic.get("questionIds")
                 if not isinstance(qids, list):
                     errors.append(f"主题 {tid} 的 questionIds 必须为数组")
@@ -143,8 +159,42 @@ def validate_scope_lock(scope_lock_path: Path, *, require_frozen: bool = False) 
                         errors.append(f"主题 {tid} 的 questionIds 存在重复或空字符串")
                     else:
                         global_qids.extend(qids)
+                topic_titles_by_id.append((tid, topic_reg_titles))
             if frozen and len(global_qids) == 48 and len(set(global_qids)) != 48:
                 errors.append("l2EvaluationPlan 全局 48 题 questionIds 跨主题存在重复")
+
+    inventory = data.get("corpusInventory")
+    if not isinstance(inventory, dict):
+        errors.append("缺少 corpusInventory 全手册规章清点对象")
+    else:
+        inc = inventory.get("includedRegulations")
+        exc = inventory.get("excludedRegulations")
+        unnamed = inventory.get("unnamedPrefixSections")
+        if not isinstance(inc, list) or not isinstance(exc, list) or not isinstance(unnamed, list):
+            errors.append("corpusInventory 缺少 includedRegulations / excludedRegulations / unnamedPrefixSections 数组")
+        else:
+            inc_titles = [r.get("title") for r in inc if isinstance(r, dict) and isinstance(r.get("title"), str)]
+            exc_titles = [r.get("title") for r in exc if isinstance(r, dict) and isinstance(r.get("title"), str)]
+            if len(inc_titles) != len(set(inc_titles)) or len(exc_titles) != len(set(exc_titles)):
+                errors.append("corpusInventory 规章清单内部存在重复标题")
+            overlap_titles = set(inc_titles) & set(exc_titles)
+            if overlap_titles:
+                errors.append(f"corpusInventory 纳入与排除规章存在交叉: {sorted(overlap_titles)}")
+            total_named = len(inc_titles) + len(exc_titles)
+            if inventory.get("namedRegulationCount") != total_named or total_named != 49:
+                errors.append(f"corpusInventory 命名规章总数须为 49，当前={total_named} (declared={inventory.get('namedRegulationCount')})")
+            sum_inc = sum(r.get("chunkCount", 0) for r in inc if isinstance(r, dict))
+            sum_exc = sum(r.get("chunkCount", 0) for r in exc if isinstance(r, dict))
+            sum_unnamed = sum(r.get("chunkCount", 0) for r in unnamed if isinstance(r, dict))
+            total_chunks = sum_inc + sum_exc + sum_unnamed
+            if total_chunks != inventory.get("totalChunks") or total_chunks != 1281:
+                errors.append(f"corpusInventory 切片总数须精确等于 1281，当前实算={total_chunks}")
+            inc_set = set(inc_titles)
+            if isinstance(plan, dict) and isinstance(plan.get("topics"), list) and len(plan["topics"]) == 3:
+                for tid, titles in topic_titles_by_id:
+                    for title in titles:
+                        if title not in inc_set:
+                            errors.append(f"主题 {tid} 引用了未登记在 corpusInventory.includedRegulations 的规章: {title}")
 
     return errors
 

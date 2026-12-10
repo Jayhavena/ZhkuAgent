@@ -60,7 +60,19 @@ class P0GatesAndFingerprintTest(unittest.TestCase):
             lock_path.write_text(json.dumps(bad_denom, ensure_ascii=False), encoding="utf-8")
             self.assertFalse(validate_p0_gates.validate_all(p0_dir=temp_p0)["passed"])
 
-            # 5. 填满 3x16=48 唯一题号后，frozen=true 与 --require-frozen 通过。
+            # 5. 残留 TBD_FROM_CORPUS 占位符必须被拦下。
+            bad_tbd = json.loads(json.dumps(base))
+            bad_tbd["l2EvaluationPlan"]["topics"][0]["supplementaryRegulations"].append("TBD_FROM_CORPUS")
+            lock_path.write_text(json.dumps(bad_tbd, ensure_ascii=False), encoding="utf-8")
+            self.assertFalse(validate_p0_gates.validate_all(p0_dir=temp_p0)["passed"])
+
+            # 6. corpusInventory 切片总和偏离 1,281 时必须报错。
+            bad_inv = json.loads(json.dumps(base))
+            bad_inv["corpusInventory"]["excludedRegulations"][0]["chunkCount"] += 1
+            lock_path.write_text(json.dumps(bad_inv, ensure_ascii=False), encoding="utf-8")
+            self.assertFalse(validate_p0_gates.validate_all(p0_dir=temp_p0)["passed"])
+
+            # 7. 填满 3x16=48 唯一题号后，frozen=true 与 --require-frozen 通过。
             valid_frozen = json.loads(json.dumps(base))
             valid_frozen["frozen"] = True
             valid_frozen["questionListStatus"] = "FROZEN"
