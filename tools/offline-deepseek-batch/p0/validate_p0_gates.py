@@ -52,7 +52,37 @@ REQUIRED_ENV_FINGERPRINT_FIELDS = (
 )
 
 
-def validate_scope_lock(scope_lock_path: Path, *, require_frozen: bool = False) -> list[str]:
+FROZEN_REVIEW_STATUS = "SELF_REVIEWED_SINGLE_REVIEWER"
+FROZEN_WAREHOUSE = "R2_FROZEN_REPORT"
+FROZEN_R2_FILENAME = "p0_6_r2_report_set_frozen.jsonl"
+P0_ASSET_PREFIX = ("tools", "offline-deepseek-batch", "p0")
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(65536):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def resolve_p0_asset_path(p0_dir: Path, rel_path: str, repo_root: Path = REPO_ROOT_DEFAULT) -> Path:
+    # 归属 p0 目录的资产按当前传入的 p0_dir 解析，避免 TemporaryDirectory 副本单测在删改文件时
+    # 回退命中仓库真实文件而制造假绿。
+    p = Path(rel_path)
+    if p.is_absolute():
+        return p
+    if p.parts[:3] == P0_ASSET_PREFIX and len(p.parts) == 4:
+        return p0_dir / p.parts[3]
+    return repo_root / p
+
+
+def validate_scope_lock(
+    scope_lock_path: Path,
+    *,
+    require_frozen: bool = False,
+    repo_root: Path = REPO_ROOT_DEFAULT,
+) -> list[str]:
     errors: list[str] = []
     if not scope_lock_path.is_file():
         return [f"缺少 scope-lock.json: {scope_lock_path}"]
@@ -124,6 +154,55 @@ def validate_scope_lock(scope_lock_path: Path, *, require_frozen: bool = False) 
             errors.append("frozen=false 时 questionListStatus 不能标记为 FROZEN")
         if frozen and q_status != "FROZEN":
             errors.append("frozen=true 时 questionListStatus 必须为 FROZEN")
+        if frozen:
+            frozen_at = data.get("frozenAtUtc")
+            if not isinstance(frozen_at, str) or not (frozen_at.endswith("Z") or frozen_at.endswith("+00:00")):
+                errors.append(f"frozen=true 时必须记录 UTC 冻结时间戳 frozenAtUtc，当前={frozen_at!r}")
+            if data.get("frozenBy") != data.get("owner"):
+                errors.append(f"frozen=true 时 frozenBy 必须与 owner 一致，当前={data.get('frozenBy')!r}")
+            r2_meta = data.get("r2ReportSet")
+            if not isinstance(r2_meta, dict):
+                errors.append("frozen=true 时必须包含 r2ReportSet 冻结清单元数据对象")
+            else:
+                r2_rel_path = r2_meta.get("path")
+                r2_sha = r2_meta.get("sha256")
+                if not isinstance(r2_rel_path, str) or not r2_rel_path.strip():
+                    errors.append("r2ReportSet.path 不能为空")
+                if not isinstance(r2_sha, str) or len(r2_sha) != 64:
+                    errors.append(f"r2ReportSet.sha256 必须为 64 位 SHA-256 十六进制摘要，当前={r2_sha!r}")
+                if r2_meta.get("questionCount") != 48:
+                    errors.append(f"r2ReportSet.questionCount 必须为 48，当前={r2_meta.get('questionCount')!r}")
+                if r2_meta.get("warehouse") != FROZEN_WAREHOUSE:
+                    errors.append(f"r2ReportSet.warehouse 必须为 {FROZEN_WAREHOUSE}，当前={r2_meta.get('warehouse')!r}")
+                if r2_meta.get("reviewStatus") != data.get("reviewerMode"):
+                    errors.append(f"r2ReportSet.reviewStatus 必须与 reviewerMode 一致，当前={r2_meta.get('reviewStatus')!r}")
+                if r2_meta.get("reviewer") != data.get("owner"):
+                    errors.append(f"r2ReportSet.reviewer 必须与 owner 一致，当前={r2_meta.get('reviewer')!r}")
+                if r2_meta.get("frozenAtUtc") != frozen_at:
+                    errors.append("r2ReportSet.frozenAtUtc 必须与顶层 frozenAtUtc 一致")
+                blind_note = r2_meta.get("futureRealStudentBlindSetNote")
+                if not isinstance(blind_note, str) or not blind_note.strip():
+                    errors.append("r2ReportSet 缺少 futureRealStudentBlindSetNote 边界声明")
+                if isinstance(r2_rel_path, str) and r2_rel_path.strip():
+                    resolved_r2 = resolve_p0_asset_path(scope_lock_path.parent, r2_rel_path, repo_root=repo_root)
+                    if not resolved_r2.is_file():
+                        errors.append(f"r2ReportSet.path 指向的冻结文件不存在: {r2_rel_path}")
+                    elif isinstance(r2_sha, str) and len(r2_sha) == 64:
+                        actual_r2_sha = sha256_file(resolved_r2)
+                        if actual_r2_sha != r2_sha:
+                            errors.append(
+                                f"r2ReportSet.sha256 与冻结文件实际摘要不一致: {r2_sha} != {actual_r2_sha}"
+                            )
+                sup_path = r2_meta.get("supersedes")
+                sup_sha = r2_meta.get("supersedesSha256")
+                if isinstance(sup_path, str) and sup_path.strip() and isinstance(sup_sha, str) and len(sup_sha) == 64:
+                    resolved_sup = resolve_p0_asset_path(scope_lock_path.parent, sup_path, repo_root=repo_root)
+                    if resolved_sup.is_file():
+                        actual_sup_sha = sha256_file(resolved_sup)
+                        if actual_sup_sha != sup_sha:
+                            errors.append(
+                                f"r2ReportSet.supersedesSha256 与原草案摘要不一致: {sup_sha} != {actual_sup_sha}"
+                            )
 
     plan = data.get("l2EvaluationPlan")
     if not isinstance(plan, dict):
@@ -172,6 +251,8 @@ def validate_scope_lock(scope_lock_path: Path, *, require_frozen: bool = False) 
                 if not isinstance(qids, list):
                     errors.append(f"主题 {tid} 的 questionIds 必须为数组")
                 elif frozen:
+                    if topic.get("questionListStatus") != "FROZEN":
+                        errors.append(f"主题 {tid} 在 frozen=true 时 questionListStatus 必须为 FROZEN")
                     if len(qids) != 16:
                         errors.append(f"主题 {tid} 在 frozen=true 时必须包含 16 个 questionIds，实际={len(qids)}")
                     elif len(set(qids)) != 16 or any(not isinstance(q, str) or not q.strip() for q in qids):
@@ -361,26 +442,35 @@ def load_historical_tuning_questions(repo_root: Path = REPO_ROOT_DEFAULT) -> lis
     return collected
 
 
-def validate_r2_candidates_draft(
-    draft_path: Path,
+def validate_r2_question_set(
+    dataset_path: Path,
     scope_lock_path: Path,
     *,
     repo_root: Path = REPO_ROOT_DEFAULT,
     chunks_path: Path | None = None,
     max_overlap: float = post_filter.MAX_LEXICAL_OVERLAP,
+    expected_review_status: str = post_filter.REVIEW_STATUS,
+    expected_warehouse: str | None = None,
+    expected_reviewer: str | None = None,
+    require_scope_question_ids_match: bool = False,
 ) -> list[str]:
-    """校验 48 道 R2 候选草案结构、主题覆盖、与旧调优题零重复及可选真切片锚点/Jaccard 校验。"""
+    """校验 48 道 R2 题集（草案或正式冻结集）结构、主题覆盖、与旧调优题零重复及可选真切片校验。"""
     errors: list[str] = []
-    if not draft_path.is_file():
-        return [f"缺少 P0-6 R2 候选草案文件: {draft_path}"]
+    if not dataset_path.is_file():
+        return [f"缺少 P0-6 R2 题集文件: {dataset_path}"]
 
-    raw_lines = [ln for ln in draft_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    dataset_name = dataset_path.name
+    raw_lines = [ln for ln in dataset_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     if len(raw_lines) != 48:
-        errors.append(f"p0_6_r2_candidates_draft.jsonl 必须恰有 48 条，当前={len(raw_lines)}")
+        errors.append(f"{dataset_name} 必须恰有 48 条，当前={len(raw_lines)}")
 
     topic_regs: dict[str, set[str]] = {}
+    scope_topic_qids: dict[str, list[str]] = {}
     if scope_lock_path.is_file():
-        scope = json.loads(scope_lock_path.read_text(encoding="utf-8"))
+        try:
+            scope = json.loads(scope_lock_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            scope = {}
         for topic in (scope.get("l2EvaluationPlan") or {}).get("topics") or []:
             tid = topic.get("topicId")
             allowed: set[str] = set()
@@ -391,6 +481,8 @@ def validate_r2_candidates_draft(
                         allowed.add(title)
             if tid:
                 topic_regs[tid] = allowed
+                if isinstance(topic.get("questionIds"), list):
+                    scope_topic_qids[tid] = list(topic["questionIds"])
 
     historical = load_historical_tuning_questions(repo_root)
     validator = None
@@ -416,20 +508,20 @@ def validate_r2_candidates_draft(
         try:
             row = json.loads(line)
         except json.JSONDecodeError as exc:
-            errors.append(f"R2 草案第 {idx} 行 JSON 解析失败: {exc}")
+            errors.append(f"{dataset_name} 第 {idx} 行 JSON 解析失败: {exc}")
             continue
         if not isinstance(row, dict):
-            errors.append(f"R2 草案第 {idx} 行必须是 JSON 对象")
+            errors.append(f"{dataset_name} 第 {idx} 行必须是 JSON 对象")
             continue
         parsed_rows.append(row)
 
         cid = row.get("caseId")
         tid = row.get("topicId")
         if not isinstance(cid, str) or not cid.strip():
-            errors.append(f"R2 草案第 {idx} 行缺少 caseId")
+            errors.append(f"{dataset_name} 第 {idx} 行缺少 caseId")
             continue
         if cid in seen_ids:
-            errors.append(f"R2 草案存在重复 caseId: {cid}")
+            errors.append(f"{dataset_name} 存在重复 caseId: {cid}")
         seen_ids.add(cid)
 
         if tid not in EXPECTED_R2_TOPIC_PREFIXES:
@@ -440,8 +532,16 @@ def validate_r2_candidates_draft(
                 errors.append(f"{cid} 与 topicId={tid} 的题号前缀 {prefix} 不一致")
             per_topic_ids[tid].append(cid)
 
-        if row.get("review_status") != post_filter.REVIEW_STATUS:
-            errors.append(f"{cid} review_status 必须为 {post_filter.REVIEW_STATUS}，当前={row.get('review_status')!r}")
+        if row.get("review_status") != expected_review_status:
+            errors.append(f"{cid} review_status 必须为 {expected_review_status}，当前={row.get('review_status')!r}")
+        if expected_warehouse is not None and row.get("warehouse") != expected_warehouse:
+            errors.append(f"{cid} warehouse 必须为 {expected_warehouse}，当前={row.get('warehouse')!r}")
+        if expected_reviewer is not None:
+            if row.get("reviewer") != expected_reviewer:
+                errors.append(f"{cid} reviewer 必须为 {expected_reviewer}，当前={row.get('reviewer')!r}")
+            reviewed_at = row.get("reviewedAtUtc")
+            if not isinstance(reviewed_at, str) or not reviewed_at.strip():
+                errors.append(f"{cid} 缺少 reviewedAtUtc 复核时间戳")
         if row.get("isolationFlag") != "ISOLATION_CLEAR":
             errors.append(f"{cid} isolationFlag 必须为 ISOLATION_CLEAR，当前={row.get('isolationFlag')!r}")
 
@@ -587,13 +687,15 @@ def validate_r2_candidates_draft(
         expected_ids = [f"{prefix}{i:02d}" for i in range(1, 17)]
         if per_topic_ids[tid] != expected_ids:
             errors.append(f"主题 {tid} 题号清单必须为 {expected_ids[0]}..{expected_ids[-1]}，实际数量={len(per_topic_ids[tid])}")
+        if require_scope_question_ids_match and scope_topic_qids.get(tid) != per_topic_ids[tid]:
+            errors.append(f"主题 {tid} 在 scope-lock.json 中的 questionIds 与 {dataset_name} 实际有序题号不一致")
         if seen_outcomes_by_topic[tid] != set(review_cases.OUTCOMES):
             missing_out = sorted(set(review_cases.OUTCOMES) - seen_outcomes_by_topic[tid])
             errors.append(f"主题 {tid} 未覆盖全部 5 种 ADR-030 终态，缺少: {missing_out}")
 
     if seen_risk_tags != set(review_cases.TAGS.keys()):
         missing_tags = sorted(set(review_cases.TAGS.keys()) - seen_risk_tags)
-        errors.append(f"48 道 R2 草案未覆盖全部 8 类 ADR-030 风险标签，缺少: {missing_tags}")
+        errors.append(f"48 道 R2 题集未覆盖全部 8 类 ADR-030 风险标签，缺少: {missing_tags}")
 
     for i in range(len(parsed_rows)):
         for j in range(i + 1, len(parsed_rows)):
@@ -602,7 +704,7 @@ def validate_r2_candidates_draft(
             sim = post_filter.jaccard(qi, qj)
             if sim > max_overlap:
                 errors.append(
-                    f"R2 草案内部近重复: {parsed_rows[i].get('caseId')} vs {parsed_rows[j].get('caseId')} Jaccard={sim:.4f}"
+                    f"{dataset_name} 内部近重复: {parsed_rows[i].get('caseId')} vs {parsed_rows[j].get('caseId')} Jaccard={sim:.4f}"
                 )
 
     if validator is not None and post_filter_2a_rows:
@@ -615,7 +717,7 @@ def validate_r2_candidates_draft(
                 f"dropped={stats['dropped_invalid']} high_overlap={stats['high_overlap']} reasons={stats['drop_reasons'][:5]}"
             )
         if stats["blocked"] != 0:
-            errors.append(f"post_filter.py 报告集隔离拦截 {stats['blocked']} 条 R2 候选")
+            errors.append(f"post_filter.py 报告集隔离拦截 {stats['blocked']} 条 R2 题集条目")
         # 核对记录值与实算值一致。
         overlap_by_id = {r["sourceTaskId"]: r["lexicalOverlap"] for r in passed_rows}
         for row in parsed_rows:
@@ -624,6 +726,48 @@ def validate_r2_candidates_draft(
                 errors.append(f"{cid} 记录 lexicalOverlap={row.get('lexicalOverlap')} 与实算 {overlap_by_id[cid]} 不一致")
 
     return errors
+
+
+def validate_r2_candidates_draft(
+    draft_path: Path,
+    scope_lock_path: Path,
+    *,
+    repo_root: Path = REPO_ROOT_DEFAULT,
+    chunks_path: Path | None = None,
+    max_overlap: float = post_filter.MAX_LEXICAL_OVERLAP,
+) -> list[str]:
+    """校验未冻结阶段的 48 道 R2 AI 候选草案（保持向后兼容调用签名）。"""
+    return validate_r2_question_set(
+        draft_path,
+        scope_lock_path,
+        repo_root=repo_root,
+        chunks_path=chunks_path,
+        max_overlap=max_overlap,
+        expected_review_status=post_filter.REVIEW_STATUS,
+    )
+
+
+def validate_r2_report_set(
+    report_path: Path,
+    scope_lock_path: Path,
+    *,
+    repo_root: Path = REPO_ROOT_DEFAULT,
+    chunks_path: Path | None = None,
+    max_overlap: float = post_filter.MAX_LEXICAL_OVERLAP,
+    expected_reviewer: str = "Jayhavena",
+) -> list[str]:
+    """校验正式冻结后的 48 道 R2 报告集（要求所有者复核状态、冻结仓标记及与 scope-lock 题号一致）。"""
+    return validate_r2_question_set(
+        report_path,
+        scope_lock_path,
+        repo_root=repo_root,
+        chunks_path=chunks_path,
+        max_overlap=max_overlap,
+        expected_review_status=FROZEN_REVIEW_STATUS,
+        expected_warehouse=FROZEN_WAREHOUSE,
+        expected_reviewer=expected_reviewer,
+        require_scope_question_ids_match=True,
+    )
 
 
 def validate_all(
@@ -642,9 +786,45 @@ def validate_all(
     negatives_path = p0_dir / "p0_5_synthetic_negatives.jsonl"
     r2_draft_path = p0_dir / "p0_6_r2_candidates_draft.jsonl"
 
-    errors.extend(validate_scope_lock(scope_lock_path, require_frozen=require_frozen))
+    errors.extend(validate_scope_lock(scope_lock_path, require_frozen=require_frozen, repo_root=repo_root))
     errors.extend(validate_p0_5_assets(rubric_path, negatives_path))
-    if r2_draft_path.is_file():
+
+    scope_data: dict[str, Any] = {}
+    if scope_lock_path.is_file():
+        try:
+            parsed_scope = json.loads(scope_lock_path.read_text(encoding="utf-8"))
+            if isinstance(parsed_scope, dict):
+                scope_data = parsed_scope
+        except json.JSONDecodeError:
+            scope_data = {}
+
+    if scope_data.get("frozen") is True:
+        r2_meta = scope_data.get("r2ReportSet") if isinstance(scope_data.get("r2ReportSet"), dict) else {}
+        r2_rel = r2_meta.get("path") if isinstance(r2_meta.get("path"), str) and r2_meta.get("path").strip() else None
+        frozen_r2_path = (
+            resolve_p0_asset_path(p0_dir, r2_rel, repo_root=repo_root)
+            if r2_rel is not None
+            else (p0_dir / FROZEN_R2_FILENAME)
+        )
+        errors.extend(
+            validate_r2_report_set(
+                frozen_r2_path,
+                scope_lock_path,
+                repo_root=repo_root,
+                chunks_path=chunks_path,
+                expected_reviewer=str(scope_data.get("owner") or "Jayhavena"),
+            )
+        )
+        # 若保留历史 AI 草案用于审计链，核验其未被原地改写为已审状态。
+        if r2_draft_path.is_file():
+            errors.extend(
+                validate_r2_candidates_draft(
+                    r2_draft_path,
+                    scope_lock_path,
+                    repo_root=repo_root,
+                )
+            )
+    elif r2_draft_path.is_file():
         errors.extend(
             validate_r2_candidates_draft(
                 r2_draft_path,
@@ -658,13 +838,16 @@ def validate_all(
     elif manifest_path is not None:
         errors.append("指定 --manifest 时必须同时通过 --env-fingerprint 指定指纹文件")
 
-    scope_data = json.loads(scope_lock_path.read_text(encoding="utf-8")) if scope_lock_path.is_file() else {}
     return {
         "passed": len(errors) == 0,
         "errorCount": len(errors),
         "errors": errors,
         "frozen": scope_data.get("frozen"),
         "questionListStatus": scope_data.get("questionListStatus"),
+        "frozenAtUtc": scope_data.get("frozenAtUtc"),
+        "r2ReportSetSha256": (scope_data.get("r2ReportSet") or {}).get("sha256")
+        if isinstance(scope_data.get("r2ReportSet"), dict)
+        else None,
         "rubricVersion": scope_data.get("rubricVersion"),
         "labelSchemaVersion": scope_data.get("labelSchemaVersion"),
         "reviewerMode": scope_data.get("reviewerMode"),
@@ -676,7 +859,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--p0-dir", type=Path, default=P0_DIR_DEFAULT)
     parser.add_argument("--env-fingerprint", type=Path, default=None)
     parser.add_argument("--manifest", type=Path, default=None)
-    parser.add_argument("--chunks", type=Path, default=None, help="可选：本地 2025 真切片 JSONL，用于 R2 草案锚点与 Jaccard 实测复验")
+    parser.add_argument("--chunks", type=Path, default=None, help="可选：本地 2025 真切片 JSONL，用于 R2 题集锚点与 Jaccard 实测复验")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--require-frozen", action="store_true")
     parser.add_argument("--summary", type=Path, default=None, help="可选：写入 JSON 校验摘要")

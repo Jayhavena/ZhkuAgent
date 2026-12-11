@@ -196,9 +196,18 @@ def collect_chunks_fingerprint(repo_root: Path, chunks_path: Path | None) -> dic
     }
 
 
+# 纳入 S02 环境指纹与 manifest 输入摘要的 P0 冻结资产，确保 R2 报告集任何变动都会改变指纹。
+TRACKED_P0_FILES = (
+    "scope-lock.json",
+    "p0_5_rubric_v1.md",
+    "p0_5_synthetic_negatives.jsonl",
+    "p0_6_r2_report_set_frozen.jsonl",
+)
+
+
 def collect_prompt_and_rubric_hashes(repo_root: Path, p0_dir: Path, batch_dir: Path) -> dict[str, Any]:
     tracked: list[Path] = []
-    for name in ("scope-lock.json", "p0_5_rubric_v1.md", "p0_5_synthetic_negatives.jsonl"):
+    for name in TRACKED_P0_FILES:
         p = p0_dir / name
         if p.is_file():
             tracked.append(p)
@@ -337,7 +346,7 @@ def build_env_and_manifest(
     fp_sha256 = atomic_write_json(fp_path, fingerprint)
 
     inputs_hashes: dict[str, str | None] = {}
-    for input_name in ("scope-lock.json", "p0_5_rubric_v1.md", "p0_5_synthetic_negatives.jsonl"):
+    for input_name in TRACKED_P0_FILES:
         p = p0_dir / input_name
         if p.is_file():
             inputs_hashes[f"p0/{input_name}"] = sha256_file(p)
