@@ -26,7 +26,18 @@ public class RuleCheckPreviewSecurityConfiguration {
         if (profiles.length!=1 || !"zhku-rule-check-preview".equals(profiles[0])
                 || !"true".equals(environment.getProperty("zhku.rule-check-preview.enabled")))
             throw new IllegalArgumentException("查证身份要求独立profile与显式开关");
-        new com.zhku.knowledge.web.LocalPreviewBindingGuard(environment.getProperty("server.address"));
+        String containerDeployment = environment.getProperty("zhku.rule-check-preview.container-deployment", "false");
+        if (!"true".equals(containerDeployment) && !"false".equals(containerDeployment))
+            throw new IllegalArgumentException("容器部署开关必须为true或false");
+        boolean containerMode = "true".equals(containerDeployment);
+        if (containerMode && !"PRELOADED_FULL_HANDBOOK".equals(environment.getProperty("zhku.rule-check-preview.catalogue-mode")))
+            throw new IllegalArgumentException("容器部署模式仅允许与PRELOADED_FULL_HANDBOOK全量预入库模式配合");
+        String address = environment.getProperty("server.address");
+        if (containerMode && ("0.0.0.0".equals(address) || "::".equals(address))) {
+            // 显式容器部署模式仅在隔离 Docker 内网暴露给 Nginx 反代，故放行全网卡监听；旧本机入口仍强制回环。
+        } else {
+            new com.zhku.knowledge.web.LocalPreviewBindingGuard(address);
+        }
         // 必须检查实际配置；默认值只在守卫中存在并不会替应用创建正确cookie。
         String[][] required={{"server.servlet.context-path","/api"},
                 {"server.servlet.session.persistent","false"},{"server.servlet.session.tracking-modes","cookie"},
@@ -59,7 +70,8 @@ public class RuleCheckPreviewSecurityConfiguration {
     }
     @Bean SecurityFilterChain ruleCheckSecurityFilterChain(HttpSecurity http,AuthenticationProvider ruleCheckAuthenticationProvider,
             PreviewIdentityRepository repository,ObjectMapper mapper,Environment environment) throws Exception {
-        var persistent=new PersistentPreviewLogin(repository,Boolean.parseBoolean(environment.getProperty("server.servlet.session.cookie.secure")));
-        return PreviewSecurityConfiguration.buildChain(http,ruleCheckAuthenticationProvider,repository,mapper,PREFIX,COOKIE_NAME,false,true,persistent);
+        boolean cookieSecure=Boolean.parseBoolean(environment.getProperty("server.servlet.session.cookie.secure"));
+        var persistent=new PersistentPreviewLogin(repository,cookieSecure);
+        return PreviewSecurityConfiguration.buildChain(http,ruleCheckAuthenticationProvider,repository,mapper,PREFIX,COOKIE_NAME,false,true,persistent,cookieSecure);
     }
 }
