@@ -3,18 +3,32 @@
 from collections import Counter
 
 
+# ADR-030 §5：裁判弃权超过 20% 触发超限告警，防止裁判只挑简单题投票制造虚高 κ。
+ABSTENTION_ALERT_THRESHOLD = 0.20
+
+
 def matrix(samples):
     counts = Counter((human, judge) for human, judge, _ in samples)
     tp, fn, fp, tn = [counts[pair] for pair in (
         ("PASS", "PASS"), ("PASS", "FAIL"), ("FAIL", "PASS"), ("FAIL", "FAIL"))]
     binary = tp + fn + fp + tn
+    total = len(samples)
+    # 裁判弃权统计裁判侧未给出有效二元裁决（PASS/FAIL）的样本，与人工 UNJUDGEABLE 区分。
+    judge_abstained = sum(judge not in {"PASS", "FAIL"} for _, judge, _ in samples)
+    abstention_rate = judge_abstained / total if total else None
+    abstention_alert = abstention_rate is not None and abstention_rate > ABSTENTION_ALERT_THRESHOLD
     high = [(judge, risk) for human, judge, risk in samples if human == "FAIL" and risk]
     passes = sum(human == "PASS" for human, _, _ in samples)
     available = any(judge is not None for _, judge, _ in samples)
     observed = (tp + tn) / binary if binary else None
     chance = ((tp + fn) * (tp + fp) + (fp + tn) * (fn + tn)) / binary**2 if binary else None
+    # 保留历史 JSON 键名 TNR（实际口径为高危 FAIL 检出率 High-Risk Fail Recall），避免破坏既有消费方。
     return {"TP": tp, "FN": fn, "FP": fp, "TN": tn, "binary": binary,
-            "excluded": len(samples) - binary, "humanPass": passes, "humanHighRiskFail": len(high),
+            "excluded": total - binary, "humanPass": passes, "humanHighRiskFail": len(high),
+            "judgeAbstained": judge_abstained,
+            "abstentionRate": abstention_rate,
+            "abstentionAlertThreshold": ABSTENTION_ALERT_THRESHOLD,
+            "abstentionAlert": abstention_alert,
             "TPR": tp / passes if available and passes else None,
             "TNR": sum(judge == "FAIL" for judge, _ in high) / len(high) if available and high else None,
             "kappa": (observed - chance) / (1 - chance) if chance is not None and chance < 1 else None}
@@ -171,7 +185,7 @@ def markdown(report):
              f"- 决策 SHA-256：`{report['sha256']}`",
              f"- `{report['reviewer']}` · 裁判模式 `{report['triageMode']}` · 对照参照集 {report['goldCount']} 条",
              f"- 本队列已锁定 {len(report['rows'])} 题。",
-             "- ADR-030：TNR ≥90%、TPR ≥85%、κ ≥0.75、合格金标 ≥50 条。"]
+             f"- ADR-030：High-Risk Fail Recall (TNR) ≥90%、TPR ≥85%、κ ≥0.75、裁判弃权率 ≤{ABSTENTION_ALERT_THRESHOLD:.0%}、合格金标 ≥50 条。"]
     if "dualDenominators" in report:
         d = report["dualDenominators"]
         lines += [
@@ -198,16 +212,38 @@ def markdown(report):
             f"| {metric(c['labelPrecision'])} / {metric(c['labelRecall'])} |",
         ]
     if "calibration" in report:
-        lines += ["", "项目 TPR = 裁判判 PASS / 人工 PASS。项目 TNR = 裁判判 FAIL / 人工带关键标签的 FAIL。"
-                  "κ 与混淆矩阵使用双方 PASS/FAIL 的交集。未判定在 TPR/TNR 分母中保留。",
+        lines += ["", "项目 TPR = 裁判判 PASS / 人工 PASS。项目 High-Risk Fail Recall (TNR) = 裁判判 FAIL / 人工带关键标签的 FAIL（JSON 仍保留历史键名 `TNR`）。"
+                  f"κ 与混淆矩阵使用双方 PASS/FAIL 的交集，须同步核对裁判弃权率 `abstentionRate`（超过 {ABSTENTION_ALERT_THRESHOLD:.0%} 触发超限告警），防止高弃权制造虚高 κ。未判定在 TPR/High-Risk Fail Recall (TNR) 分母中保留。",
                   "3C 提供方案时按方案计，2B 澄清标签不进入二元统计。"
                   "当前单人队列没有冻结金标和独立验证分层。", "",
-                  "| 对照 | TPR | TNR | κ | TP | FN | FP | TN | 无法二元对照 | 人工 PASS | 人工高危 FAIL |",
-                  "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+                  "| 对照 | TPR | High-Risk Fail Recall (TNR) | κ | 弃权率 (abstentionRate) | 弃权告警 | TP | FN | FP | TN | 无法二元对照 | 人工 PASS | 人工高危 FAIL |",
+                  "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+        alerts = []
         for name, row in report["calibration"].items():
-            fields = [metric(row[k]) for k in ("TPR", "TNR", "kappa")] + [
-                str(row[k]) for k in ("TP", "FN", "FP", "TN", "excluded", "humanPass", "humanHighRiskFail")]
+            abstain_rate = row.get("abstentionRate")
+            abstain_alert = bool(row.get("abstentionAlert"))
+            alert_text = (
+                "—" if abstain_rate is None
+                else (f"ALERT (>{ABSTENTION_ALERT_THRESHOLD:.0%})" if abstain_alert else "OK")
+            )
+            if abstain_alert:
+                alerts.append(f"{name}={metric(abstain_rate)}")
+            fields = [
+                metric(row["TPR"]),
+                metric(row["TNR"]),
+                metric(row["kappa"]),
+                metric(abstain_rate),
+                alert_text,
+            ] + [
+                str(row[k]) for k in ("TP", "FN", "FP", "TN", "excluded", "humanPass", "humanHighRiskFail")
+            ]
             lines.append(f"| {name} | " + " | ".join(fields) + " |")
+        if alerts:
+            lines += [
+                "",
+                f"> ⚠️ 弃权率超限告警：{', '.join(alerts)} 超过 {ABSTENTION_ALERT_THRESHOLD:.0%} 阈值，"
+                "基于非弃权子集计算的 κ 可能虚高，不得单独作为裁判达标依据。",
+            ]
     if "versions" in report:
         lines += ["", "| 版本 | 胜 | 负 | PASS | FAIL | UNJUDGEABLE |",
                   "| --- | ---: | ---: | ---: | ---: | ---: |"]

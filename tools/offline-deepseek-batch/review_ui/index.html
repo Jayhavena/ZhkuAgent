@@ -335,7 +335,7 @@ function resultPanel() {
     node("p", report.genericCalibration
       ? (report.reviewer || "SELF_REVIEWED_SINGLE_REVIEWER") + " · 参照校准集 " + report.goldCount + " 条（非独立双人金标）"
       : (report.reviewer || "SINGLE_REVIEWER") + " · 独立金标 " + report.goldCount + " 条", "metadata"),
-    node("p", "ADR-030 要求 TNR ≥90%、TPR ≥85%、κ ≥0.75、合格金标 ≥50 条。", "muted"));
+    node("p", "ADR-030 要求 High-Risk Fail Recall (TNR) ≥90%、TPR ≥85%、κ ≥0.75、裁判弃权率 ≤20%、合格金标 ≥50 条。", "muted"));
   const number = n => n == null ? "—" : n.toFixed(3);
   if (report.dualDenominators) {
     const d = report.dualDenominators;
@@ -361,11 +361,13 @@ function resultPanel() {
     ));
   }
   if (report.calibration) panel.append(table(
-    ["对照", "TPR", "TNR", "κ", "TP", "FN", "FP", "TN", "无二元对照"],
+    ["对照", "TPR", "High-Risk Fail Recall (TNR)", "κ", "弃权率", "TP", "FN", "FP", "TN", "无二元对照"],
     Object.entries(report.calibration).map(([name, r]) => [
-      name, number(r.TPR), number(r.TNR), number(r.kappa), r.TP, r.FN, r.FP, r.TN, r.excluded
+      name, number(r.TPR), number(r.TNR), number(r.kappa),
+      number(r.abstentionRate) + (r.abstentionAlert ? " [超限告警]" : ""),
+      r.TP, r.FN, r.FP, r.TN, r.excluded
     ])
-  ), node("p", "项目 TPR 按人工 PASS 计；TNR 按人工标记的高危 FAIL 计；κ 按双方可二元对照的评分计。", "muted"));
+  ), node("p", "项目 TPR 按人工 PASS 计；High-Risk Fail Recall (TNR) 按人工标记的高危 FAIL 计；κ 按双方可二元对照评分计，须结合裁判弃权率（>20% 触发超限告警）判读。", "muted"));
   if (report.versions) panel.append(table(
     ["版本", "胜", "负", "PASS", "FAIL", "UNJUDGEABLE"],
     Object.entries(report.versions).map(([name, r]) => [name, r.wins, r.losses, r.PASS, r.FAIL, r.UNJUDGEABLE])

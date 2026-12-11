@@ -20,6 +20,30 @@
   - `python3 -B -m unittest discover -s knowledge/scripts/tests -v`：**224/224**（`149.183s`，全部通过）；
   - 诚实边界：其余 10 个既有 `@Tag("tempdb")` 失败（4 个 A 类 `/rule-check*` `denyAll()` 403 与 6 个 B 类空容器公共选修测试夹具）按范围故意未改；公网 DashScope 模型真实评测保持 `PENDING_ONLINE_EVAL`。
 
+## 2026-12-10 Pilot-S2c 2025 真切片导出、48 题 R2 草案与评测代码最终封口（`feat/pilot-s2c-corpus-r2-draft-and-ci-closure`）
+
+- **0 基线确认与边界守卫**：基于最新 `origin/main`（PR #20 合入提交 `fc60610`）新建独立分支 `feat/pilot-s2c-corpus-r2-draft-and-ci-closure`；严禁修改或推送 `main`，严禁提交 PDF 或 `artifacts/`，仅修改 `tools/offline-deepseek-batch/`、`.github/workflows/agent-eval-chain.yml` 与根目录 `STATUS.md`，`knowledge/src/main/` 与 `agent/frontend/` 零改动，`scope-lock.json` 保持 `frozen: false` / `questionListStatus: "PENDING_P0_6_FREEZE"`。
+- **1 元评测 2 处统计/命名收口与 CI 补齐（`a394a2a`、`5ead1bf`）**：
+  - [results.py](tools/offline-deepseek-batch/review_ui/results.py) 与 [index.html](tools/offline-deepseek-batch/review_ui/index.html) 在 `matrix()` 计算 `kappa` 时同步输出 `judgeAbstained`、`abstentionRate`、`abstentionAlertThreshold`（`0.20`，对齐 ADR-030 §5）与 `abstentionAlert`（`>20%` 触发超限告警并在 Markdown 报告输出告警横幅），同时在展示层将 `TNR` 明确标注为 `High-Risk Fail Recall (TNR)`，保留历史 JSON 键名 `TNR` 不破坏既有消费方；
+  - [run_jury_triage.py](tools/offline-deepseek-batch/jury/run_jury_triage.py) 将第 137 行残留的 `FAKE_ENTAILMENT` / `MISSING_PROVISO` 对齐为 ADR-030 规范标签 `CITATION_MISMATCH` / `MISSING_EXCEPTION`（`SANITY_NEGATIVE_LABELS`），并在 [review_cases.py](tools/offline-deepseek-batch/jury/review_cases.py) 入口通过 `normalize_probe_label()` 兼容历史阶段 2C 子类型别名；新增单测 [test_meta_eval_closure.py](tools/offline-deepseek-batch/tests/test_meta_eval_closure.py)（`3/3`）；
+  - [.github/workflows/agent-eval-chain.yml](.github/workflows/agent-eval-chain.yml) 的 `trial-contracts` 接入纯标准库步骤：运行 `tools/offline-deepseek-batch/tests`、`audit_fixes/test_e4_validation.py`、`review_ui/smoke_review.py --mode generic` 与 `p0/validate_p0_gates.py --summary target/p0-gates-summary.json`。
+- **2 本地 1,281 条真切片导出与 P0-2 `--strict` 打通（纯本地不入库，`2026-12-10`）**：
+  - 本地已就位原件 `knowledge/data/raw/2025版学生手册2025.9.2.pdf`（`5,526,012` 字节，SHA-256 `dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653`，被 `.gitignore` 忽略）；
+  - 构建 `knowledge/target/knowledge-0.1.0-rc.1-persistent.jar`（SHA-256 `eb1cb4eef054aee1262e9a5f5e499cd8c0bee2293eb785b1524b26fb11df0fe4`），运行 `RuleHandbookChunkerCli` 与 `export_chunks_2025.py --source handbook-json` 在 `artifacts/deepseek-batch-20261211/inputs/chunks_2025.jsonl` 产出精确 **1,281** 条切片（`PARENT=1,141`、`CHILD=140`、空正文 `0`，`2,110,689` 字节，SHA-256 `e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c`）；
+  - 在 `artifacts/deepseek-batch-20261211/s02` 跑通 `collect_env_fingerprint.py --strict`（`strictReady=true`、`isDirty=false`、`dirtyDiffHash=CLEAN`、`dbSchemaVersion=V34`）与 `validate_p0_gates.py --strict --chunks ...`，退出码均为 `0`。
+- **3 `scope-lock.json` 全手册 49 规章 + 章程清点补齐（`65b46fe`、`1a4f681`）**：
+  - 从 1,281 条真切片逐条清点全部 **49** 部具名 `partTitle` 规章（`1,175` 切片）与无 `partTitle` 前置《仲恺农业工程学院章程》8 章（`106` 切片，`1,175 + 106 = 1,281`），替换 [scope-lock.json](tools/offline-deepseek-batch/p0/scope-lock.json) 三主题全部 `TBD_FROM_CORPUS`（纳入试点 **16** 部规章 / `503` 切片，明确排除 **33** 部具名规章 / `672` 切片 + 章程 8 章 / `106` 切片），保持 `frozen: false`、`questionListStatus: "PENDING_P0_6_FREEZE"`、`questionIds: []`；在 [validate_p0_gates.py](tools/offline-deepseek-batch/p0/validate_p0_gates.py) 与 [test_p0_gates_and_fingerprint.py](tools/offline-deepseek-batch/tests/test_p0_gates_and_fingerprint.py) 增补零占位符与 `corpusInventory` 1,281 切片守恒校验。
+- **4 48 道无污染 R2 候选草案与校验闭环（`1a4f681`）**：
+  - 基于 1,281 条真切片为三主题各起草 16 题（`R2-EL-01..16`、`R2-AS-01..16`、`R2-AC-01..16`），写入 [p0_6_r2_candidates_draft.jsonl](tools/offline-deepseek-batch/p0/p0_6_r2_candidates_draft.jsonl)，全量标 `review_status: "AI_DRAFT_PENDING_HUMAN_REVIEW"`、`samplingStatus: "EXPLORATORY"`、`isolationFlag: "ISOLATION_CLEAR"`；每主题均覆盖全部 5 种 ADR-030 终态（`4 COMPLETE / 4 QUALIFIED / 3 PARTIAL / 2 CLARIFICATION / 3 SAFE_REFUSE_OR_CONFLICT`，含 2 道真实库内跨规章冲突题 `R2-AS-14` 与 `R2-AC-14`），全批覆盖全部 8 类零容忍风险标签；
+  - 全部 44 道库内题（及 4 道库外拒答题）锚定真实 `chunkId`/`clauseId`/`sentenceIndices`，在真实 1,281 切片上经 `post_filter.py` 实测 `44/44` 全通过（`dropped_invalid=0`、`high_overlap=0`、`blocked=0`，最大中文 2-gram Jaccard `0.1397 <= 0.35`），与仓内 117 道历史调优/评测/压测/合成题零重复（最大两两 Jaccard `0.1452`）；新增单测 [test_p0_6_r2_candidates.py](tools/offline-deepseek-batch/tests/test_p0_6_r2_candidates.py)（`3/3`）。
+- **5 离线全套验收与诚实边界（`2026-12-10`）**：
+  - `python3 -B -m unittest discover -s tools/offline-deepseek-batch/tests -p "test_*.py" -v`：**21/21** 通过；
+  - `python3 -B -m unittest discover -s tools/offline-deepseek-batch/audit_fixes -p "test_e4_validation.py" -v`：**1/1** 通过；
+  - `python3 -B tools/offline-deepseek-batch/review_ui/smoke_review.py --mode generic --input tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl`：通过；
+  - `python3 -B tools/offline-deepseek-batch/p0/validate_p0_gates.py --env-fingerprint artifacts/deepseek-batch-20261211/s02/env-fingerprint.json --manifest artifacts/deepseek-batch-20261211/s02/manifest.json --chunks artifacts/deepseek-batch-20261211/inputs/chunks_2025.jsonl --strict`：`P0_GATES_PASSED`（退出码 `0`）；
+  - `python3 -B -m unittest discover -s knowledge/scripts/tests -v`：**224/224** 通过（`150.562s`）；
+  - 诚实边界：48 道 R2 候选仍为 `AI_DRAFT_PENDING_HUMAN_REVIEW`，`scope-lock.json` 保持 `frozen: false`，须由人工逐题复核后再正式冻结；本次纯本地离线导出切片、未写入 PG16 数据库、未调用任何公网模型 API（`PENDING_ONLINE_EVAL`），之后冻结评测基建代码不再扩写。
+
 ## 2026-12-10 Pilot-S3a 受控试点启动契约修复、PG16 备份恢复演练与实库扫雷（`feat/pilot-s3a-tempdb-backup-and-ops`）
 
 - **0 基线确认与独立开发分支**：基于最新 `origin/main`（PR #19 合入提交 `383f290fd1601853639e2ead8a041a058a0de14a`）新建 `feat/pilot-s3a-tempdb-backup-and-ops`，全程严禁修改或推送 `main`，保持 [JdbcStructuredRuleIngestor](knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/JdbcStructuredRuleIngestor.java) 入库与索引同事务逻辑不拆分，严禁修改 `agent/frontend/`、`tools/offline-deepseek-batch/` 与 [PreviewSecurityConfiguration](knowledge/src/main/java/com/zhku/knowledge/security/PreviewSecurityConfiguration.java) 的 `/rule-check*` `denyAll()` 封锁。
