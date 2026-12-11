@@ -1,5 +1,32 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-11 Deploy-S1 全量 2025 手册入库 CLI、容器全量服务端模式与 2C2G Docker Compose 三件套（`feat/deploy-s1-full-handbook-docker`）
+
+- **0 基线与边界声明**：基于最新 `origin/main`（PR #23 合入提交 `0cee684c22530467de4674c8a4f5b7feb993a7f7`）新建独立分支 `feat/deploy-s1-full-handbook-docker`，严禁修改或推送 `main`。仅改动 `knowledge/`、`agent/frontend/nginx.conf`、`agent/frontend/Dockerfile`、`knowledge/Dockerfile`、`deploy/` 及根目录 `STATUS.md`；零触碰注册/密码业务规则、零新增 V35 迁移、零改动 `tools/offline-deepseek-batch/`、保持 `/rule-check*` 与 `/tasks/runtime` 的 `denyAll()` 封锁，工作区零 PDF、零 `.env`、零 `artifacts/`、零残留容器。
+- **1 生产可用全量手册入库 CLI 与磁盘向量缓存（`efe2d79`）**：
+  - 新增 [DiskEmbeddingCacheClient](knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/DiskEmbeddingCacheClient.java)（基于 `sha256(text.strip())` 落盘 JSONL 缓存，每 20 批原子刷盘，损坏缓存 fail-fast）；
+  - 新增 [StructuredHandbookIngestCli](knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/StructuredHandbookIngestCli.java) 与离线单测 [StructuredHandbookIngestCliTest](knowledge/src/test/java/com/zhku/knowledge/retrieval/structured/StructuredHandbookIngestCliTest.java)（`5/5`）：支持读取外部 PDF 原件或 `StructuredRuleDocument` JSON、校验 `--expected-sha256`、自动执行 Flyway `V1–V34`、经 [JdbcStructuredRuleIngestor](knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/JdbcStructuredRuleIngestor.java) 幂等写入指定 PG16 与 `profile-id`（默认 `zhku-handbook-2025-1024`），同 `(doc_family, doc_version, source_sha256)` 已有完整向量时自动幂等跳过（输出 `INGEST_SKIPPED`），显式 `--force` 先在库事务外预计算向量再安全替换；禁用命令行密码参数、URL 嵌入凭据及回环 `54329` 端口，零硬编码库名/演示账号/测试补丁文档。
+- **2 容器全量服务端模式 `PRELOADED_FULL_HANDBOOK` 与原文定位暗坑修复（`e77ec83`）**：
+  - 修改 [RuleCheckPreviewConfiguration](knowledge/src/main/java/com/zhku/knowledge/rulecheck/web/RuleCheckPreviewConfiguration.java)、[RuleCheckPreviewSecurityConfiguration](knowledge/src/main/java/com/zhku/knowledge/security/RuleCheckPreviewSecurityConfiguration.java)、[PreviewSecurityConfiguration](knowledge/src/main/java/com/zhku/knowledge/security/PreviewSecurityConfiguration.java)、[PersistentStudentTaskConfiguration](knowledge/src/main/java/com/zhku/knowledge/controlled/PersistentStudentTaskConfiguration.java) 与 [RuleAgentOnlineHttpConfiguration](knowledge/src/main/java/com/zhku/knowledge/ruleagent/web/RuleAgentOnlineHttpConfiguration.java)：
+    - 新增显式 `PRELOADED_FULL_HANDBOOK` 模式（强约束 `ONLINE` + `hybrid` + `reviewed-tools-enabled=false` + 独立非 `controlled-2025-local` 的 `profile-id`），跳过 10 条公选课入库与 `knowledge/src` 源码目录依赖，启动时通过 `preloadedHandbookProfileGuard` 校验目标 `profile-id` 处于 `ACTIVE` 且有效 1024 维向量数达标；
+    - 通过 `NotOnlineHybridCondition` 阻止旧单范围 `ruleCheckOriginalEvidenceService` 在 `ONLINE` + `hybrid` 下抢占 `ruleAgentHybridOriginalLocator`，根治全量手册父子回溯条款访问 `/tasks/{taskId}/originals/{token}` 报 `EXPIRED` 的冲突；
+    - 打通 `PersistentStudentTaskConfiguration` 的 `HybridOnlinePipelineConfig` 环境变量覆盖；
+    - 仅在显式 `zhku.rule-check-preview.container-deployment=true` + `PRELOADED_FULL_HANDBOOK` 下放行 Docker 服务名 JDBC、单 PG16 同端口双 database（强制库名不同）、`0.0.0.0`/`::` 监听与可配置 `cookie-secure`（同步透传至登出 `clearCookie`），既有本机回环宿主（`127.0.0.1` / 10 条公选课）守卫零破坏；
+  - 新增容器入口 [ControlledPilotDockerServer](knowledge/src/main/java/com/zhku/knowledge/controlled/ControlledPilotDockerServer.java)（非阻塞无 stdin 依赖，关闭 Spring 默认钩子并注册确定性 JVM `SIGTERM` 排空钩子）与离线单测 [ControlledPilotDockerServerTest](knowledge/src/test/java/com/zhku/knowledge/controlled/ControlledPilotDockerServerTest.java)（`6/6`）。
+- **3 2C2G Docker Compose 三件套与 Nginx 上游主机参数化（`1e3bb98`）**：
+  - 新增后端多阶段 [knowledge/Dockerfile](knowledge/Dockerfile)（构建 `persistent.jar` 并经 `jarmode=tools` 解包，入口脚本支持默认 `exec` 启动 `ControlledPilotDockerServer` 作为 PID 1 与 `--ingest` 切换 `StructuredHandbookIngestCli`）；
+  - 更新 [agent/frontend/nginx.conf](agent/frontend/nginx.conf) 与 [agent/frontend/Dockerfile](agent/frontend/Dockerfile) 支持 `${ZHKU_CONTROLLED_BACKEND_HOST}`（默认 `host.docker.internal` 兼容旧预览，扩展 `NGINX_ENVSUBST_FILTER` 同时匹配 `HOST|PORT`）；
+  - 新增 [deploy/docker-compose.yml](deploy/docker-compose.yml)（硬限 PG `384m` / Java `960m` / Nginx `96m`，`zhku_data` `internal: true` 彻底隔离数据库，仅 Nginx 暴露宿主机端口）、[deploy/postgres-init/01-init-databases.sql](deploy/postgres-init/01-init-databases.sql)（实测临时 PG16 容器创建 `zhkuagent_rulecheck_identity` 与 `vector`/`pg_trgm` 扩展通过）、[deploy/.env.example](deploy/.env.example)、[deploy/.gitignore](deploy/.gitignore) 与 [deploy/README.md](deploy/README.md)（含 2G Swap、首次入库与日常启停/备份命令）。
+- **4 真实 PG16 实库验收、全量离线门禁与诚实边界（`43244d5`，`2026-12-11`）**：
+  - 新增实库端到端验收 [ControlledPilotDockerServerTempDbTest](knowledge/src/test/java/com/zhku/knowledge/controlled/ControlledPilotDockerServerTempDbTest.java) 并同步更新 [test_run_tempdb_suite.py](knowledge/scripts/tests/test_run_tempdb_suite.py) 发现数量断言（`80 -> 81`）；
+  - 真实临时 PG16（`pgvector/pgvector:0.8.6-pg16-bookworm`）`run_tempdb_suite.py --classes com.zhku.knowledge.controlled.ControlledPilotDockerServerTempDbTest`：**3/3 通过**（`cleanupConfirmed=true`，验证 Flyway `V1–V34` → 入库 CLI 幂等与 100% 磁盘缓存复用 → `PRELOADED_FULL_HANDBOOK` + `PgHybridRuleRetriever` 父子回溯 `/originals/{token}` 命中 `ruleAgentHybridOriginalLocator` 返回 `200` → 子 JVM 单 PG16 同端口双库 + `0.0.0.0` + `cookieSecure=true` + `/dev/null` 无 stdin + `SIGTERM` 输出 `CONTROLLED_PILOT_SERVER_STOPPED` 优雅退出）；
+  - `mvn -B -pl knowledge -am clean test`：`agent-runtime` **42/42**（5 suites）+ `knowledge` **1,944/1,944**（244 suites）= **1,986/1,986**（0 失败/错误/跳过，既有回环守卫测试零破坏）；
+  - `verify_offline_gate.py`：**1,986/1,986**（`passed=true`）；`verify_core_regression.py`：**350/350**（21 项标准，`passed=true`）；
+  - `python3 -B -m unittest discover -s knowledge/scripts/tests -v`：**224/224** 通过；
+  - `python3 -B -m unittest discover -s tools/offline-deepseek-batch/tests -p "test_*.py" -v`：**21/21** 通过；
+  - `docker compose -f deploy/docker-compose.yml config --quiet` 与 `--env-file deploy/.env.example config` 均通过，`docker ps -a` 零容器残留，`persistent.jar` `jarmode=tools` 解包与 `--help` 实测通过；
+  - 诚实边界：本次未调用公网 DashScope 在线 Embedding/Rerank/Chat API（标 `PENDING_ONLINE_EVAL`），未在目标 2C2G 云主机上执行全套 Docker 镜像构建与 1,281 切片真实 PDF 首次在线入库；既有 Windows 本地 `agent/frontend/compose.preview.yaml` 按范围未改，若直接复用该旧文件挂载 `nginx.conf` 需补配 `ZHKU_CONTROLLED_BACKEND_HOST` 与 `NGINX_ENVSUBST_FILTER`。
+
 ## 2026-12-11 Pilot-P0-6 对齐 3 道 R2 题终态并正式冻结 48 题报告集（`feat/pilot-p0-6-freeze-r2-report-set`）
 
 - **0 基线与边界声明**：基于最新 `origin/main`（PR #21 合入提交 `5baa0204e9f0750b78b0a73667eb3a9de7feaf25`）新建独立分支 `feat/pilot-p0-6-freeze-r2-report-set`，严禁修改或推送 `main`。仅改动 `tools/offline-deepseek-batch/p0/`、`tools/offline-deepseek-batch/tests/` 与根目录 `STATUS.md`；零 PDF、零 `artifacts/`、零生产代码（`knowledge/src/main/`、`agent/frontend/`）改动，零触碰 `review_ui/` 与 `jury/`，不新增评测脚本。
