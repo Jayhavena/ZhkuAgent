@@ -1,5 +1,24 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-11 Pilot-P0-6 对齐 3 道 R2 题终态并正式冻结 48 题报告集（`feat/pilot-p0-6-freeze-r2-report-set`）
+
+- **0 基线与边界声明**：基于最新 `origin/main`（PR #21 合入提交 `5baa0204e9f0750b78b0a73667eb3a9de7feaf25`）新建独立分支 `feat/pilot-p0-6-freeze-r2-report-set`，严禁修改或推送 `main`。仅改动 `tools/offline-deepseek-batch/p0/`、`tools/offline-deepseek-batch/tests/` 与根目录 `STATUS.md`；零 PDF、零 `artifacts/`、零生产代码（`knowledge/src/main/`、`agent/frontend/`）改动，零触碰 `review_ui/` 与 `jury/`，不新增评测脚本。
+- **1 落盘所有者确认的 48 题正式冻结 R2 报告集（`c348f11`）**：
+  - 按 ADR-030 不可变审计链约定保留历史 AI 草案 [p0_6_r2_candidates_draft.jsonl](tools/offline-deepseek-batch/p0/p0_6_r2_candidates_draft.jsonl)（SHA-256 `7d9c4808fc8391f2c40de4223fcb063dc32565f5aabd0ae532df135fb2dfaf0e`）原样不动，新增正式冻结报告集 [p0_6_r2_report_set_frozen.jsonl](tools/offline-deepseek-batch/p0/p0_6_r2_report_set_frozen.jsonl)（48 题、`105,358` 字节、SHA-256 `e26467050cde02b6257820d969252b9f75ab647176795734e026c42e02e2ffaf`）；
+  - 对齐 Pilot-S1 后端锁定的 4 个反问槽位（`courseType` / `assessmentStatus` / `educationLevel` / `cohort`），将 `R2-EL-12`、`R2-AS-13`、`R2-AC-12` 主终态 `expectedOutcome` 由 `ASK_CLARIFICATION` 调整为 `QUALIFIED_ANSWER`（`allowedOutcomes` 调整为 `["QUALIFIED_ANSWER", "ASK_CLARIFICATION"]`），并同步更新 `requiredPoints` 为“分情形并列说明条件与后果，不把单一情形当唯一结论”；保留 `R2-EL-13`、`R2-AS-12`、`R2-AC-13` 为 `ASK_CLARIFICATION`（三主题每主题终态分布均为 `4 COMPLETE / 5 QUALIFIED / 3 PARTIAL / 1 CLARIFICATION / 3 SAFE_REFUSE_OR_CONFLICT`）；
+  - 全部 48 题更新为所有者人工确认：`review_status="SELF_REVIEWED_SINGLE_REVIEWER"`、`reviewer="Jayhavena"`、`warehouse="R2_FROZEN_REPORT"`、`reviewedAtUtc="2026-12-11T03:58:47Z"`，保持 `samplingStatus="EXPLORATORY"` 与 `isolationFlag="ISOLATION_CLEAR"`。
+- **2 正式冻结 `scope-lock.json` 并加固 P0 门禁与 S02 指纹（`54d3b2c`）**：
+  - [scope-lock.json](tools/offline-deepseek-batch/p0/scope-lock.json) 锁定 `frozen: true`、`questionListStatus: "FROZEN"`、`frozenAtUtc: "2026-12-11T03:58:47Z"`、`frozenBy: "Jayhavena"`，三主题填入全部 48 个有序唯一 `questionIds`（`R2-EL-01..16`、`R2-AS-01..16`、`R2-AC-01..16`，各主题 `questionListStatus="FROZEN"`），记录 `r2ReportSet` 路径、SHA-256、`supersedes` 审计链及边界声明“后续真实学生口语题将另建独立盲测集，不改动本冻结集”；
+  - [validate_p0_gates.py](tools/offline-deepseek-batch/p0/validate_p0_gates.py) 新增冻结态元数据、SHA-256 / `supersedesSha256` 防篡改、主题有序 `questionIds` 一致性与 `validate_r2_report_set()` 校验（同时保留对历史草案的防原地改写核验）；[collect_env_fingerprint.py](tools/offline-deepseek-batch/p0/collect_env_fingerprint.py) 通过 `TRACKED_P0_FILES` 将 `p0_6_r2_report_set_frozen.jsonl` 纳入 S02 `promptAndRubricHashes`（`fileCount=25`）与 `manifest.inputs`；
+  - 同步更新 [test_p0_gates_and_fingerprint.py](tools/offline-deepseek-batch/tests/test_p0_gates_and_fingerprint.py) 与 [test_p0_6_r2_candidates.py](tools/offline-deepseek-batch/tests/test_p0_6_r2_candidates.py)，验证 `frozen=True`/`FROZEN`、3 题终态微调与 3 题反问保留、防字节篡改与题号错序拦截，以及本地 1,281 条真切片 `post_filter.py` 复验。
+- **3 ADR-030 P0 全门禁通关验收与诚实边界（`2026-12-11`）**：
+  - `python3 -B -m unittest discover -s tools/offline-deepseek-batch/tests -p "test_*.py" -v`：**21/21** 通过；
+  - `python3 -B -m unittest discover -s tools/offline-deepseek-batch/audit_fixes -p "test_e4_validation.py" -v`：**1/1** 通过；
+  - `python3 -B tools/offline-deepseek-batch/review_ui/smoke_review.py --mode generic --input tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl`：通过；
+  - 基于最新 `5baa0204` 本地构建 `knowledge/target/knowledge-0.1.0-rc.1-persistent.jar`（SHA-256 `803e7adfe79ff249e435e94166f7c6fd07f351e2e6b632b7c8d01b82c5110ca8`，不入库）与已就位 `artifacts/deepseek-batch-20261211/inputs/chunks_2025.jsonl`（`1,281` 行，SHA-256 `e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c`），实跑 `collect_env_fingerprint.py --strict`（`strictReady=true`、`isDirty=false`、`dirtyDiffHash=CLEAN`、`dbSchemaVersion=V34`）与 `validate_p0_gates.py --strict --require-frozen --chunks ...`：`P0_GATES_PASSED`（`frozen=True`、`questionListStatus=FROZEN`，退出码 `0`）；
+  - `python3 -B -m unittest discover -s knowledge/scripts/tests -v`：**224/224** 通过（`151.078s`）；
+  - 诚实边界：ADR-030 P0 阶段（P0-1 至 P0-6）现已全部离线过关；本冻结集为单人自核（`SELF_REVIEWED_SINGLE_REVIEWER`，非独立双人金标），采样性质为 `EXPLORATORY`，后续真实学生口语题将另建独立盲测集、不改动本冻结集；公网模型在线跑批与 L2/L3 评测仍标 `PENDING_ONLINE_EVAL`。
+
 ## 2026-12-10 Pilot-S3b 持久登录/会话并发 503 修复与 11 类 TempDB 遗留失败治理（`fix/pilot-s3b-concurrency-503-and-tempdb-fixes`）
 
 - **0 基线与边界声明**：基于最新 `origin/main`（PR #20 合入提交 `fc60610de183e597ffcb0a0a5aed3005a71d40af`）新建独立分支 `fix/pilot-s3b-concurrency-503-and-tempdb-fixes`，严禁修改或推送 `main`。保持 `PgHybridRuleRetriever`、`RuleVersionConflictDetector`、`PreviewSecurityConfiguration`（`/rule-check*` 与 `/tasks/runtime` 封锁）、`agent/frontend/`、`tools/offline-deepseek-batch/` 及 `docs/engineering-ledger/` 零改动。
