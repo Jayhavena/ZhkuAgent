@@ -161,6 +161,71 @@ class OwnedConversationStoreFailureTest {
         }
     }
 
+    @Test void twoConcurrentCallersSurviveBackToBackSynchronousQueueHandoffWithoutSpuriousUnavailable() throws Exception {
+        var physical = new AtomicInteger();
+        var maxPhysical = new AtomicInteger();
+        var fastSource = (DataSource) java.lang.reflect.Proxy.newProxyInstance(
+                DataSource.class.getClassLoader(),
+                new Class<?>[] { DataSource.class },
+                (dsProxy, dsMethod, dsArgs) -> {
+                    if ("getConnection".equals(dsMethod.getName())) {
+                        maxPhysical.accumulateAndGet(physical.incrementAndGet(), Math::max);
+                        return java.lang.reflect.Proxy.newProxyInstance(
+                                Connection.class.getClassLoader(),
+                                new Class<?>[] { Connection.class },
+                                (cProxy, cMethod, cArgs) -> switch (cMethod.getName()) {
+                                    case "close" -> { physical.decrementAndGet(); yield null; }
+                                    case "isClosed", "isWrapperFor" -> false;
+                                    case "equals" -> cProxy == cArgs[0];
+                                    case "hashCode" -> System.identityHashCode(cProxy);
+                                    case "toString" -> "StubConversationConnection";
+                                    default -> null;
+                                });
+                    }
+                    return switch (dsMethod.getName()) {
+                        case "equals" -> dsProxy == dsArgs[0];
+                        case "hashCode" -> System.identityHashCode(dsProxy);
+                        case "toString" -> "StubConversationDataSource";
+                        case "isWrapperFor" -> false;
+                        default -> null;
+                    };
+                });
+        var callers = Executors.newFixedThreadPool(2);
+        try (var access = new ConversationJdbcAccess(fastSource)) {
+            var ready = new CountDownLatch(2);
+            var start = new CountDownLatch(1);
+            var results = new java.util.ArrayList<Future<Integer>>(2);
+            for (int t = 0; t < 2; t++) {
+                results.add(callers.submit(() -> {
+                    ready.countDown();
+                    assertThat(start.await(2, TimeUnit.SECONDS)).isTrue();
+                    int ok = 0;
+                    for (int i = 0; i < 250; i++) {
+                        String reply = access.execute(new ConversationOperationBudget(),
+                                ConversationJdbcAccess.WriteKind.NONE, tx -> "ok");
+                        assertThat(reply).isEqualTo("ok");
+                        ok++;
+                    }
+                    return ok;
+                }));
+            }
+            assertThat(ready.await(2, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (var result : results) {
+                assertThat(result.get(10, TimeUnit.SECONDS)).isEqualTo(250);
+            }
+            assertThat(maxPhysical.get()).isLessThanOrEqualTo(2);
+            assertThat(access.status().inFlight()).isZero();
+            assertThat(access.status().resourceFailure()).isFalse();
+            access.close(Duration.ofSeconds(2));
+            assertThat(access.status().liveThreads()).isZero();
+            assertThat(physical).hasValue(0);
+        } finally {
+            callers.shutdownNow();
+            assertThat(callers.awaitTermination(2, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
     private static ConversationStoreFailure.Code unavailable(ConversationJdbcAccess access) {
         try {
             access.execute(new ConversationOperationBudget(), ConversationJdbcAccess.WriteKind.NONE, transaction -> null);

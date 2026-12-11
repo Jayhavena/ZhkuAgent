@@ -108,6 +108,134 @@ class PreviewIdentityCurrentConcurrencyTest {
         closeWithBlockedIo(true);
     }
 
+    @Test void nonWaitingPersistentOperationsSurviveConcurrentSynchronousQueueHandoff() throws Exception {
+        var physical = new AtomicInteger();
+        var maxPhysical = new AtomicInteger();
+        var blockOnConnect = new AtomicBoolean();
+        var entered = new CountDownLatch(2);
+        var release = new CountDownLatch(1);
+        DataSource fastSource = handoffStubDataSource(physical, maxPhysical, blockOnConnect, entered, release);
+        var callers = Executors.newFixedThreadPool(2);
+        var repository = new PreviewIdentityRepository(fastSource);
+        try {
+            String digest = "a".repeat(64);
+            var ready = new CountDownLatch(2);
+            var start = new CountDownLatch(1);
+            List<Future<Integer>> runs = new ArrayList<>(2);
+            for (int t = 0; t < 2; t++) {
+                runs.add(callers.submit(() -> {
+                    ready.countDown();
+                    assertThat(start.await(2, TimeUnit.SECONDS)).isTrue();
+                    int ok = 0;
+                    for (int i = 0; i < 300; i++) {
+                        switch (i % 3) {
+                            case 0 -> assertThat(repository.renewPersistent(digest)).isPresent();
+                            case 1 -> repository.requirePersistent(digest, A);
+                            default -> assertThat(repository.slidePersistent(digest, A)).isTrue();
+                        }
+                        ok++;
+                    }
+                    return ok;
+                }));
+            }
+            assertThat(ready.await(2, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (var run : runs) {
+                assertThat(run.get(10, TimeUnit.SECONDS)).isEqualTo(300);
+            }
+            assertThat(maxPhysical.get()).isLessThanOrEqualTo(2);
+            assertThat(repository.status().inFlight()).isZero();
+
+            // 确认真实满槽时 allowWait=false 仍保持快速失败，不被交接重试变成排队等待。
+            blockOnConnect.set(true);
+            var hold1 = callers.submit(() -> repository.renewPersistent(digest));
+            var hold2 = callers.submit(() -> { repository.requirePersistent(digest, A); return null; });
+            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+            long began = System.nanoTime();
+            assertThatThrownBy(() -> repository.renewPersistent(digest))
+                    .isInstanceOf(PreviewIdentityRepository.Failure.class)
+                    .extracting(e -> ((PreviewIdentityRepository.Failure) e).code())
+                    .isEqualTo(PreviewIdentityRepository.Code.IDENTITY_UNAVAILABLE);
+            assertThat(Duration.ofNanos(System.nanoTime() - began)).isLessThan(Duration.ofMillis(425));
+            release.countDown();
+            assertThat(hold1.get(2250, TimeUnit.MILLISECONDS)).isPresent();
+            assertThat(hold2.get(2250, TimeUnit.MILLISECONDS)).isNull();
+        } finally {
+            release.countDown();
+            repository.close(Duration.ofSeconds(2));
+            callers.shutdownNow();
+            assertThat(callers.awaitTermination(2, TimeUnit.SECONDS)).isTrue();
+        }
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (repository.status().liveThreads() != 0 && System.nanoTime() < until) Thread.sleep(1);
+        assertThat(repository.status().liveThreads()).isZero();
+        assertThat(repository.status().inFlight()).isZero();
+        assertThat(physical).hasValue(0);
+    }
+
+    private static DataSource handoffStubDataSource(
+            AtomicInteger physical,
+            AtomicInteger maxPhysical,
+            AtomicBoolean blockOnConnect,
+            CountDownLatch entered,
+            CountDownLatch release) {
+        return (DataSource) java.lang.reflect.Proxy.newProxyInstance(
+                DataSource.class.getClassLoader(),
+                new Class<?>[] { DataSource.class },
+                (dsProxy, dsMethod, dsArgs) -> {
+                    if ("getConnection".equals(dsMethod.getName())) {
+                        maxPhysical.accumulateAndGet(physical.incrementAndGet(), Math::max);
+                        if (blockOnConnect.get()) {
+                            entered.countDown();
+                            while (release.getCount() != 0) {
+                                try { release.await(); } catch (InterruptedException ignored) { }
+                            }
+                        }
+                        return java.lang.reflect.Proxy.newProxyInstance(
+                                Connection.class.getClassLoader(),
+                                new Class<?>[] { Connection.class },
+                                (cProxy, cMethod, cArgs) -> switch (cMethod.getName()) {
+                                    case "prepareStatement" -> java.lang.reflect.Proxy.newProxyInstance(
+                                            PreparedStatement.class.getClassLoader(),
+                                            new Class<?>[] { PreparedStatement.class },
+                                            (pProxy, pMethod, pArgs) -> switch (pMethod.getName()) {
+                                                case "executeQuery" -> java.lang.reflect.Proxy.newProxyInstance(
+                                                        ResultSet.class.getClassLoader(),
+                                                        new Class<?>[] { ResultSet.class },
+                                                        (rProxy, rMethod, rArgs) -> switch (rMethod.getName()) {
+                                                            case "next" -> true;
+                                                            case "getObject" -> A.userId();
+                                                            case "getLong" -> A.authRevision();
+                                                            case "equals" -> rProxy == rArgs[0];
+                                                            case "hashCode" -> System.identityHashCode(rProxy);
+                                                            case "toString" -> "StubResultSet";
+                                                            default -> null;
+                                                        });
+                                                case "executeUpdate" -> 1;
+                                                case "equals" -> pProxy == pArgs[0];
+                                                case "hashCode" -> System.identityHashCode(pProxy);
+                                                case "toString" -> "StubPreparedStatement";
+                                                default -> null;
+                                            });
+                                    case "close" -> { physical.decrementAndGet(); yield null; }
+                                    case "getAutoCommit" -> true;
+                                    case "isClosed", "isWrapperFor" -> false;
+                                    case "equals" -> cProxy == cArgs[0];
+                                    case "hashCode" -> System.identityHashCode(cProxy);
+                                    case "toString" -> "StubConnection";
+                                    default -> null;
+                                });
+                    }
+                    return switch (dsMethod.getName()) {
+                        case "equals" -> dsProxy == dsArgs[0];
+                        case "hashCode" -> System.identityHashCode(dsProxy);
+                        case "toString" -> "StubDataSource";
+                        case "isWrapperFor" -> false;
+                        default -> null;
+                    };
+                });
+    }
+
     private void closeWithBlockedIo(boolean blockClose) throws Exception {
         try(var f=new Fixture(blockClose)) {
             var first=f.call(A);var second=f.call(A);f.entered();var waiting=f.call(B);

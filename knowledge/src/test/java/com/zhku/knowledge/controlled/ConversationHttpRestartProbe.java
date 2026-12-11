@@ -24,7 +24,7 @@ public final class ConversationHttpRestartProbe {
                 "--zhku.controlled-preview.enabled=true","--zhku.controlled-preview.conversations.enabled=true",
                 "--zhku.campus-agent.enabled=true","--zhku.campus-agent.archive.enabled=true",
                 "--zhku.db.url="+source.getUrl(),"--zhku.db.username="+source.getUsername());
-        var running=new Running(new ControlledCampusTestFixtures.Running(context));
+        var running=new Running(new ControlledCampusTestFixtures.Running(context,data.source()));
         if(System.nanoTime()-began>Duration.ofSeconds(20).toNanos()) { running.close(); throw new AssertionError("启动20秒预算耗尽"); }
         return running;
     }

@@ -44,11 +44,37 @@ public final class ConversationJdbcAccess implements AutoCloseable {
         synchronized (admission) {
             if (closed.get() || resourceFailure.get() || !slots.tryAcquire()) throw unavailable();
             active.add(work);
-            try { workers.execute(() -> run(work, job)); }
-            catch (RejectedExecutionException rejected) {
+        }
+        boolean delivered = false;
+        try {
+            Runnable task = () -> run(work, job);
+            int handoffAttempts = 0;
+            while (!delivered) {
+                work.check();
+                if (closed.get() || resourceFailure.get() || workers.isShutdown()) throw unavailable();
+                try {
+                    workers.execute(task);
+                    delivered = true;
+                } catch (RejectedExecutionException rejected) {
+                    if (closed.get() || resourceFailure.get() || workers.isShutdown()) throw unavailable();
+                    // SynchronousQueue交接窗口：已拿到名额但前一个worker可能尚未回到take；
+                    // 在admission锁外按原操作预算有界重交，避免持锁休眠阻塞并发准入或close。
+                    long remainingNanos = work.operation.remainingNanos();
+                    if (remainingNanos <= 0) throw unavailable();
+                    if (++handoffAttempts <= 4) {
+                        Thread.yield();
+                    } else {
+                        TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(1), remainingNanos));
+                    }
+                }
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
+        } finally {
+            if (!delivered) {
                 active.remove(work);
                 slots.release();
-                throw unavailable();
             }
         }
         try {
