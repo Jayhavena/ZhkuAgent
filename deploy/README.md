@@ -14,7 +14,7 @@
 
 ## 1. 服务器前置准备（2G Swap）
 
-2C2G 机器在首次 `docker compose build`（Maven + Vite 编译）时强烈建议先启用 2G Swap，避免编译期触发内核 OOM：
+使用 GHCR 预构建镜像（推荐）可免去云服务器现场编译 Maven + Vite 的高内存峰值；但仍建议为 2C2G 机器开启 2G Swap 作为运行期安全缓冲（若改用本地 `docker compose build` 兜底编译则**强烈建议**先配置）：
 
 ```bash
 sudo fallocate -l 2G /swapfile
@@ -41,6 +41,7 @@ chmod 600 deploy/.env
 
 - `ZHKU_DB_PASSWORD`：强口令（同时供规章库与身份库使用）；
 - `DASHSCOPE_API_KEY`：阿里云百炼国内站 API Key；
+- `ZHKU_IMAGE_TAG`（可选，默认 `latest`）：GHCR 预构建镜像标签，如需回滚可改为具体 `sha-<short>`；
 - `ZHKU_REGISTER_INVITE_CODE`（可选）：公网小范围试用防刷邀请码；留空表示开放自助注册，配置后仅通过内部渠道发放，**严禁写入 Git 或日志**；
 - `ZHKU_MIN_PASSWORD_LENGTH`（可选，范围 `8..64`）：不配置时后端默认 `16` 兼容既有核心安全契约，校园试用推荐在 `deploy/.env` 设为 `8`；
 - 如前方接入域名与 HTTPS（如 Caddy / 宿主机 Nginx TLS 终结），务必将 `ZHKU_COOKIE_SECURE=true`；纯 HTTP IP 试跑保持 `false`。
@@ -49,7 +50,18 @@ chmod 600 deploy/.env
 
 ---
 
-## 3. 构建镜像并启动数据库
+## 3. 拉取镜像并启动数据库
+
+### 推荐方式：直接拉取 GHCR 预构建镜像（免编译）
+
+> **首次使用一步确认**：CI 合入 `main` 并首次推送镜像到 GHCR 后，默认可见性可能跟随仓库设置为私有或受限。请在 GitHub Packages 将 `zhkuagent-backend` 与 `zhkuagent-frontend` 两个包设为 **Public**（无需服务器登录即可直接拉取）；若保持私有包，请先在服务器使用具备 `read:packages` 权限的 PAT 执行 `echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-username> --password-stdin`。
+
+```bash
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d postgres
+```
+
+### 备选兜底：本机源码编译构建（需先按第 1 节配好 2G Swap）
 
 ```bash
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env build
@@ -102,7 +114,8 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env run --rm \
 完成入库后启动后端与前端：
 
 ```bash
-# 启动 / 更新
+# 启动 / 更新（拉取最新预构建镜像后重启变更容器）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 
 # 查看状态与健康检查

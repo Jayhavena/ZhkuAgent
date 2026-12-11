@@ -1,5 +1,23 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-11 Deploy-S3 Docker 镜像实测、.dockerignore 防泄漏与 GHCR 自动构建（`feat/deploy-s3-docker-ghcr-ci`）
+
+- **0 基线与 PR #25 合入记录**：PR #25（Deploy-S2）已转正并确认 CI（`trial-contracts` / `replay`）全绿，已通过 merge commit 合入 `main` 并清理分支，最新 `origin/main` SHA 为 `ccb3c6ea5f54d74417da082e6e57f8c1c730c5a4`。本任务基于 `ccb3c6ea` 新建独立分支 `feat/deploy-s3-docker-ghcr-ci`，严禁修改或推送 `main`；零改动 Java 业务/测试代码、前端页面/测试/`nginx.conf`、现有 `agent-eval-chain.yml`、`tools/offline-deepseek-batch/` 与 `docs/engineering-ledger/`；两个既有 `Dockerfile`（[knowledge/Dockerfile](knowledge/Dockerfile) 与 [agent/frontend/Dockerfile](agent/frontend/Dockerfile)）实测一次构建通过，未发现缺陷、保持零改动。
+- **1 加固 `.dockerignore` 与沙箱双镜像实测构建/冒烟/防泄漏扫描（`13a40e6`）**：
+  - 加固根目录 [.dockerignore](.dockerignore) 与前端 [agent/frontend/.dockerignore](agent/frontend/.dockerignore)，严格排除 `.git`、`.github`、`.idea`/`.vscode`/`.workbuddy`、`**/target`、`**/node_modules`、`**/dist`、`**/build`、`**/__pycache__`、`data/raw`、`data/local-admin`、`knowledge/data/raw`、`knowledge/data/local-admin`、`artifacts`、`deploy/.env`、`deploy/data`、`deploy/backups`、`docs/evidence`、`**/application-local.yml`、`**/.env*`、`*.pdf`/`**/*.pdf`、`**/chunks_2025.jsonl` 及前端 `tests`；
+  - 沙箱实跑后端 `docker build -f knowledge/Dockerfile -t zhkuagent-backend:s3-test .`（退出码 `0`，镜像 `494MB`）与前端 `docker build -f agent/frontend/Dockerfile -t zhkuagent-frontend:s3-test agent/frontend`（退出码 `0`，镜像 `103MB`）；
+  - 双镜像容器冒烟实测通过：后端 `--ingest --help` 正常输出 `StructuredHandbookIngestCli` 帮助并退出 `0`（运行身份 `uid=999(zhku)`）；前端注入 `ZHKU_CONTROLLED_BACKEND_HOST=127.0.0.1` 与 `ZHKU_CONTROLLED_BACKEND_PORT=8080` 后执行 `nginx -t` 输出 `syntax is ok` / `test is successful`，`nginx -T` 确认 `proxy_pass http://127.0.0.1:8080;` 与 `try_files $uri $uri/ /index.html;` 渲染完整且 `/usr/share/nginx/html/index.html` 非空；
+  - 双镜像全盘防泄漏扫描（`find /` 排查 `*.pdf`、`chunks_2025.jsonl`、`.env`、`.env.*`）均输出 `SCAN_CLEAN`，随后清理全部临时测试镜像与容器（`docker ps -a` / `docker images` 零残留）。
+- **2 新增 GHCR 自动构建与推送工作流（`2afdf37`）**：
+  - 新增 [.github/workflows/docker-images.yml](.github/workflows/docker-images.yml)：覆盖 `pom.xml`、`agent/pom.xml`、`agent-runtime/**`、`knowledge/**`、`agent/frontend/**`、`deploy/**`、`.dockerignore` 与工作流自身的 `pull_request`（仅构建+冒烟+扫描，`push: false`）、`push` 至 `main` 及 `workflow_dispatch`；
+  - `permissions` 仅启用 `contents: read` 与 `packages: write`（直接使用内置 `GITHUB_TOKEN`），并行构建 `linux/amd64` 镜像并启用 `type=gha` 缓存，推送前先 `load: true` 跑通同款容器冒烟与全盘防泄漏扫描，合入 `main` 后推送小写 `ghcr.io/jayhavena/zhkuagent-backend` 与 `ghcr.io/jayhavena/zhkuagent-frontend`（标签含 `sha-<short>` 及 `main` 分支 `latest`）。
+- **3 更新 `deploy/` 编排与 2C2G 免编译拉取上线指引（`8d3afee`）**：
+  - 更新 [deploy/docker-compose.yml](deploy/docker-compose.yml)，为 `backend` 与 `frontend` 补齐 `image: ghcr.io/jayhavena/zhkuagent-{backend,frontend}:${ZHKU_IMAGE_TAG:-latest}` 并保留原有 `build:` 配置作为本地源码编译兜底；
+  - 更新 [deploy/.env.example](deploy/.env.example)（新增可选 `ZHKU_IMAGE_TAG=latest`）与 [deploy/README.md](deploy/README.md)（将 `docker compose ... pull` 设为 2C2G 首选免编译路径，注明首次推送 GHCR 后需在 GitHub Packages 设为 Public 或在服务器执行 `docker login ghcr.io`，并保留本机 `build` 兜底与 2G Swap 说明）。
+- **4 校验收口与诚实边界（`2026-12-11`）**：
+  - `docker compose -f deploy/docker-compose.yml config --quiet` 与 `--env-file deploy/.env.example config --quiet` 均通过，`config --images` 输出 `ghcr.io/jayhavena/zhkuagent-backend:latest`、`ghcr.io/jayhavena/zhkuagent-frontend:latest` 与 `pgvector/pgvector:0.8.6-pg16-bookworm`；
+  - 诚实边界：GHCR `push: true` 仅在合入 `main`（或手动 `workflow_dispatch`）时触发，PR 阶段仅验证 `linux/amd64` 构建、容器冒烟与防泄漏扫描（`push: false`）；首次推送至 GHCR 后需由仓库所有者在 GitHub Packages 将两包设为 Public（或以具备 `read:packages` 权限的 Token 登录 GHCR）方可在云服务器直接拉取。
+
 ## 2026-12-11 Deploy-S2 可选注册邀请码、前端注册提示与点踩错题联表导出（`feat/deploy-s2-invite-code-and-badcase-join`）
 
 - **0 基线与 PR #24 合入记录**：PR #24（Deploy-S1）CI 全绿（`replay` / `trial-contracts` 均 `pass`），已通过 merge commit 合入 `main` 并清理远端/本地旧分支，最新 `origin/main` SHA 为 `0f06a453d04f56c59f961625021eb09c414c1233`。本任务基于 `0f06a453` 新建独立分支 `feat/deploy-s2-invite-code-and-badcase-join`，严禁修改或推送 `main`；零新增 V35 迁移或自由文本备注列、零改动 `tools/offline-deepseek-batch/`、保持 `/rule-check*` 与 `/tasks/runtime` 的 `denyAll()` 封锁、保持默认无邀请码与 16 位密码最短长度兼容。

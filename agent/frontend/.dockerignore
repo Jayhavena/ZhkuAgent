@@ -37,4 +37,13 @@ Thumbs.db
 
 # 日志
 logs
-*.log 
+*.log
+
+# 版本控制、敏感资料、PDF 原件、切片产物与测试脚本
+.git
+**/.env
+**/.env.*
+*.pdf
+**/*.pdf
+**/chunks_2025.jsonl
+tests
