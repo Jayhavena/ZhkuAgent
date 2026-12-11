@@ -52,6 +52,12 @@ public class PreviewSecurityConfiguration {
     static SecurityFilterChain buildChain(HttpSecurity http,AuthenticationProvider provider,
             PreviewIdentityRepository repository,ObjectMapper mapper,String prefix,String cookieName,
             boolean conversations,boolean ruleCheck,PersistentPreviewLogin persistent) throws Exception {
+        return buildChain(http,provider,repository,mapper,prefix,cookieName,conversations,ruleCheck,persistent,false);
+    }
+
+    static SecurityFilterChain buildChain(HttpSecurity http,AuthenticationProvider provider,
+            PreviewIdentityRepository repository,ObjectMapper mapper,String prefix,String cookieName,
+            boolean conversations,boolean ruleCheck,PersistentPreviewLogin persistent,boolean cookieSecure) throws Exception {
         String cookiePath="/api"+prefix;
         // 显式无parent，避免同一Provider在本地和父Manager各执行一次、提前耗尽登录预算。
         http.authenticationManager(new ProviderManager(List.of(provider)))
@@ -84,7 +90,7 @@ public class PreviewSecurityConfiguration {
                             && authentication.getPrincipal() instanceof PreviewPrincipal;
                 }).addLogoutHandler((request, response, authentication) -> {
                     if (persistent!=null) persistent.logout(request,response);
-                    clearCookie(response,cookieName,cookiePath);
+                    clearCookie(response,cookieName,cookiePath,cookieSecure);
                 })
                         .logoutSuccessHandler((request, response, authentication) -> response.setStatus(204)))
                 .sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
@@ -246,11 +252,14 @@ public class PreviewSecurityConfiguration {
     }
 
     static void clearCookie(HttpServletResponse response) {
-        clearCookie(response,"ZHKU_CONTROLLED_SESSION",COOKIE_PATH);
+        clearCookie(response,"ZHKU_CONTROLLED_SESSION",COOKIE_PATH,false);
     }
     private static void clearCookie(HttpServletResponse response,String cookieName,String cookiePath) {
+        clearCookie(response,cookieName,cookiePath,false);
+    }
+    private static void clearCookie(HttpServletResponse response,String cookieName,String cookiePath,boolean secure) {
         response.addHeader("Set-Cookie", ResponseCookie.from(cookieName, "").path(cookiePath)
-                .httpOnly(true).sameSite("Strict").secure(false).maxAge(0).build().toString());
+                .httpOnly(true).sameSite("Strict").secure(secure).maxAge(0).build().toString());
     }
     private static void json(ObjectMapper mapper, HttpServletResponse response, int status, Object payload) throws IOException {
         response.setStatus(status); response.setContentType("application/json"); response.setCharacterEncoding("UTF-8");

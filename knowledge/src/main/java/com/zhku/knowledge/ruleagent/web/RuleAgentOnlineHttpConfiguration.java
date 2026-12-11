@@ -42,6 +42,10 @@ public class RuleAgentOnlineHttpConfiguration {
     public static final String MODE_HYBRID = "hybrid";
     public static final String MODE_LEGACY = "legacy";
 
+    public static HybridOnlinePipelineConfig resolvePipelineConfig(Environment env) {
+        return Hybrid.resolvePipelineConfig(env);
+    }
+
     public record Options(RuleAgentProvider.Settings settings, Supplier<String> key, Consumer<RuleAgentProvider.Trace> audit, int allowance) {
         public Options {
             Objects.requireNonNull(settings);
@@ -309,7 +313,7 @@ public class RuleAgentOnlineHttpConfiguration {
             return new RuleCheckOriginalEvidenceService(pgReader, defaultRevision, Set.of());
         }
 
-        private static HybridOnlinePipelineConfig resolvePipelineConfig(Environment env) {
+        public static HybridOnlinePipelineConfig resolvePipelineConfig(Environment env) {
             double abstainThreshold = env.getProperty(
                     HybridOnlinePipelineConfig.ABSTAIN_THRESHOLD_PROPERTY,
                     Double.class,

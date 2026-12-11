@@ -3,12 +3,17 @@ package com.zhku.knowledge.rulecheck.web;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zhku.knowledge.controlled.ControlledPreviewConfiguration;
 import com.zhku.knowledge.ruleagent.BoundedVirtualTaskExecutor;
+import com.zhku.knowledge.ruleagent.web.RuleAgentOnlineHttpConfiguration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
@@ -21,6 +26,11 @@ import com.zhku.knowledge.retrieval.Reviewed2025ReportCatalogue;
 import org.springframework.beans.factory.ObjectProvider;
 import com.zhku.knowledge.retrieval.EmbeddingClient;
 import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
+import java.net.URI;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
@@ -28,22 +38,53 @@ import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 
-/** 默认关闭；已审核2025单主题只由专用回环临时库的显式受控入口装配。 */
+/** 默认关闭；已审核2025单主题只由专用回环临时库的显式受控入口装配；全量预入库模式仅允许在显式 ONLINE+hybrid 下启用。 */
 @Configuration(proxyBeanMethods=false)
 public class RuleCheckPreviewConfiguration {
     private static final String PREFIX="zhku.rule-check-preview.";
     private static final String IDENTITY_PREFIX=PREFIX+"persistent-identity.";
+    public static final String CATALOGUE_MODE_PRELOADED_FULL_HANDBOOK="PRELOADED_FULL_HANDBOOK";
+    public static final String CONTAINER_DEPLOYMENT_PROPERTY=PREFIX+"container-deployment";
+    public static final String MIN_INDEXED_VECTORS_PROPERTY="zhku.rule-agent.online.min-indexed-vectors";
     private static final Pattern TARGET=Pattern.compile("^jdbc:postgresql://127\\.0\\.0\\.1:([0-9]{4,5})/zhkuagent_rulecheck_e2e$");
+    private static final Pattern CONTAINER_HOST=Pattern.compile("[A-Za-z0-9][A-Za-z0-9.-]{0,252}");
+    private static final Pattern CONTAINER_DB_NAME=Pattern.compile("[a-z][a-z0-9_]{0,62}");
+    private static final Pattern PROFILE_ID_PATTERN=Pattern.compile("[A-Za-z0-9._-]{1,128}");
+
+    private record JdbcTarget(String host, int port, String database) { }
+
+    public record PreloadedHandbookProfileStatus(String profileId, int dimensions, long activeIndexedVectors) { }
+
+    /** 在线混合管线由 RuleAgentOnlineHttpConfiguration.Hybrid 提供全量/父子兼容的原文定位器，避免被旧单范围定位器抢占。 */
+    static final class NotOnlineHybridCondition implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return !isOnlineHybrid(context.getEnvironment());
+        }
+    }
+
     @Bean static BeanFactoryPostProcessor ruleCheckEarlyGuard(Environment environment) {
         validateEnvironment(environment);return factory->{};
     }
     public static void validateEnvironment(Environment environment) {
+        validateEnvironment(environment, System::getenv);
+    }
+
+    public static void validateEnvironment(Environment environment, java.util.function.Function<String, String> processEnv) {
         RuleCheckPreviewSecurityConfiguration.validateEnvironment(environment);
-        var match=TARGET.matcher(environment.getProperty("zhku.db.url",""));
-        // 暂只允许验收库；取得密码或打开initialize也不授权迁移原演示库。
-        if(!match.matches())throw new IllegalArgumentException("查证启动仅允许显式专用回环临时数据库");
-        int port=Integer.parseInt(match.group(1));
-        if(port<1024||port>65535||port==54329)throw new IllegalArgumentException("查证数据库端口非法或指向原库");
+        boolean containerMode = containerDeployment(environment);
+        String dbUrl = environment.getProperty("zhku.db.url", "");
+        JdbcTarget ruleTarget;
+        if (containerMode) {
+            ruleTarget = parseContainerJdbcUrl(dbUrl, "容器规章库地址非法或包含凭据/查询参数");
+        } else {
+            var match=TARGET.matcher(dbUrl);
+            // 暂只允许验收库；取得密码或打开initialize也不授权迁移原演示库。
+            if(!match.matches())throw new IllegalArgumentException("查证启动仅允许显式专用回环临时数据库");
+            int port=Integer.parseInt(match.group(1));
+            if(port<1024||port>65535||port==54329)throw new IllegalArgumentException("查证数据库端口非法或指向原库");
+            ruleTarget = new JdbcTarget("127.0.0.1", port, "zhkuagent_rulecheck_e2e");
+        }
         String username=environment.getProperty("zhku.db.username");
         if(username==null||!username.matches("[A-Za-z_][A-Za-z0-9_]{0,62}")
                 ||!username.equals(environment.getProperty("zhku.db.user",username)))
@@ -62,10 +103,30 @@ public class RuleCheckPreviewConfiguration {
                 ||!"false".equals(environment.getProperty("spring.flyway.enabled"))
                 ||!"false".equals(environment.getProperty("spring.flyway.out-of-order")))
             throw new IllegalArgumentException("查证迁移要求显式同意且禁止自动与乱序迁移");
-        if(!"CLOSED".equals(environment.getProperty(PREFIX+"catalogue-mode"))&&!controlled(environment))
+        if(!"CLOSED".equals(environment.getProperty(PREFIX+"catalogue-mode"))
+                && !controlled(environment)
+                && !preloadedFullHandbook(environment))
             throw new IllegalArgumentException("真实资料未通过时查证目录必须关闭");
-        validatePersistentIdentity(environment,port);
+        validatePersistentIdentity(environment, ruleTarget, containerMode, processEnv);
         runtimeSettings(environment);
+        if (preloadedFullHandbook(environment)) {
+            if (!"true".equals(environment.getProperty("zhku.rule-agent-http.enabled"))
+                    || !"true".equals(environment.getProperty("zhku.rule-agent-http.online-enabled"))
+                    || !"ONLINE".equals(environment.getProperty("zhku.rule-agent-launch.executor"))
+                    || RuleAgentOnlineHttpConfiguration.MODE_LEGACY.equals(
+                            environment.getProperty(RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY,
+                                    RuleAgentOnlineHttpConfiguration.MODE_HYBRID))) {
+                throw new IllegalArgumentException("全量预入库模式必须配合 ONLINE + hybrid 管线");
+            }
+            if ("true".equalsIgnoreCase(environment.getProperty("zhku.rule-agent-http.reviewed-tools-enabled", "false"))) {
+                throw new IllegalArgumentException("全量预入库模式禁止启用 10 条公选课 reviewed-tools");
+            }
+            String onlineProfile = resolveOnlineProfileId(environment);
+            if (!PROFILE_ID_PATTERN.matcher(onlineProfile).matches() || "controlled-2025-local".equals(onlineProfile)) {
+                throw new IllegalArgumentException("全量预入库模式必须指定独立的非受控回放 profile-id");
+            }
+            resolveMinIndexedVectors(environment);
+        }
         if(controlled(environment)) {
             if(!java.util.Set.of("SEALED_REPLAY","TASK_PLAN_REPLAY").contains(environment.getProperty(PREFIX+"selector-mode",""))
                     ||!"controlled-2025-local".equals(environment.getProperty(PREFIX+"profile-id"))
@@ -88,24 +149,86 @@ public class RuleCheckPreviewConfiguration {
             }catch(Exception invalid){throw new IllegalArgumentException("受控资料、回放或根目录不合格");}
         }
     }
-    private static void validatePersistentIdentity(Environment environment,int rulePort) {
+    private static void validatePersistentIdentity(
+            Environment environment, JdbcTarget ruleTarget, boolean containerMode,
+            java.util.function.Function<String, String> processEnv) {
         String enabled=environment.getProperty(PREFIX+"persistent-identity.enabled","false");
         if(!"true".equals(enabled)&&!"false".equals(enabled))
             throw new IllegalArgumentException("持久身份开关必须为true或false");
         if(!"true".equals(enabled))return;
-        // 限定唯一库名、回环地址与独立端口；禁止URL参数、别名和指向演示实例。
-        var target=Pattern.compile("^jdbc:postgresql://127\\.0\\.0\\.1:([0-9]{4,5})/zhkuagent_rulecheck_identity$")
-                .matcher(environment.getProperty(PREFIX+"persistent-identity.url",""));
-        if(!target.matches())throw new IllegalArgumentException("持久身份库必须是明确命名的专用回环数据库");
-        int port=Integer.parseInt(target.group(1));
-        if(port<1024||port>65535||port==54329||port==rulePort)
-            throw new IllegalArgumentException("持久身份库必须使用独立且非演示库端口");
-        String username=System.getenv("ZHKU_RULECHECK_IDENTITY_DB_USER");
-        String password=System.getenv("ZHKU_RULECHECK_IDENTITY_DB_PASSWORD");
+        String identityUrl = environment.getProperty(PREFIX+"persistent-identity.url","");
+        if (containerMode) {
+            // 容器部署允许单 PG16 容器同端口建双 database 以节省 2C2G 内存，但两库名称必须隔离，绝不混用同一数据库。
+            JdbcTarget identityTarget = parseContainerJdbcUrl(identityUrl, "容器持久身份库地址非法或包含凭据/查询参数");
+            if (identityTarget.host().equalsIgnoreCase(ruleTarget.host())
+                    && identityTarget.port() == ruleTarget.port()
+                    && identityTarget.database().equals(ruleTarget.database())) {
+                throw new IllegalArgumentException("容器持久身份库与规章库必须使用不同的 database 名称");
+            }
+        } else {
+            // 限定唯一库名、回环地址与独立端口；禁止URL参数、别名和指向演示实例。
+            var target=Pattern.compile("^jdbc:postgresql://127\\.0\\.0\\.1:([0-9]{4,5})/zhkuagent_rulecheck_identity$")
+                    .matcher(identityUrl);
+            if(!target.matches())throw new IllegalArgumentException("持久身份库必须是明确命名的专用回环数据库");
+            int port=Integer.parseInt(target.group(1));
+            if(port<1024||port>65535||port==54329||port==ruleTarget.port())
+                throw new IllegalArgumentException("持久身份库必须使用独立且非演示库端口");
+        }
+        String username=processEnv.apply("ZHKU_RULECHECK_IDENTITY_DB_USER");
+        String password=processEnv.apply("ZHKU_RULECHECK_IDENTITY_DB_PASSWORD");
         if(username==null||!username.matches("[A-Za-z_][A-Za-z0-9_]{0,62}")||password==null||password.isBlank())
             throw new IllegalArgumentException("持久身份库要求显式进程环境凭据");
     }
+    private static JdbcTarget parseContainerJdbcUrl(String rawUrl, String errorMessage) {
+        if (rawUrl == null || !rawUrl.startsWith("jdbc:postgresql://")) {
+            throw new IllegalArgumentException(errorMessage);
+        }
+        try {
+            URI uri = URI.create(rawUrl.substring("jdbc:".length()));
+            String host = uri.getHost();
+            int port = uri.getPort();
+            String path = uri.getPath();
+            if (host == null || !CONTAINER_HOST.matcher(host).matches()
+                    || port < 1024 || port > 65535 || port == 54329
+                    || path == null || !path.startsWith("/") || !CONTAINER_DB_NAME.matcher(path.substring(1)).matches()
+                    || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+                throw new IllegalArgumentException(errorMessage);
+            }
+            return new JdbcTarget(host, port, path.substring(1));
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException(errorMessage);
+        }
+    }
     static boolean controlled(Environment e){return "REVIEWED_2025_CONTROLLED".equals(e.getProperty(PREFIX+"catalogue-mode"));}
+    static boolean preloadedFullHandbook(Environment e){return CATALOGUE_MODE_PRELOADED_FULL_HANDBOOK.equals(e.getProperty(PREFIX+"catalogue-mode"));}
+    static boolean containerDeployment(Environment e){return "true".equals(e.getProperty(CONTAINER_DEPLOYMENT_PROPERTY,"false"));}
+    static boolean isOnlineHybrid(Environment e){
+        return "true".equalsIgnoreCase(e.getProperty("zhku.rule-agent-http.enabled"))
+                && "true".equalsIgnoreCase(e.getProperty("zhku.rule-agent-http.online-enabled"))
+                && !RuleAgentOnlineHttpConfiguration.MODE_LEGACY.equalsIgnoreCase(
+                        e.getProperty(RuleAgentOnlineHttpConfiguration.PIPELINE_MODE_PROPERTY,
+                                RuleAgentOnlineHttpConfiguration.MODE_HYBRID));
+    }
+    static String resolveOnlineProfileId(Environment environment) {
+        return environment.getProperty(
+                "zhku.rule-agent.online.profile-id",
+                environment.getProperty(PREFIX + "profile-id", "zhku-handbook-2025-1024"));
+    }
+    static long resolveMinIndexedVectors(Environment environment) {
+        String raw = environment.getProperty(MIN_INDEXED_VECTORS_PROPERTY);
+        if (raw == null || raw.isBlank()) {
+            return 1L;
+        }
+        try {
+            long value = Long.parseLong(raw.strip());
+            if (value < 1L) {
+                throw new IllegalArgumentException("最小预入库向量数必须大于0");
+            }
+            return value;
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("最小预入库向量数必须为正整数");
+        }
+    }
     static boolean taskReplay(Environment e){return controlled(e)&&"TASK_PLAN_REPLAY".equals(e.getProperty(PREFIX+"selector-mode"));}
     static RuleCheckRuntimeSettings runtimeSettings(Environment environment) {
         try {
@@ -138,6 +261,65 @@ public class RuleCheckPreviewConfiguration {
     @Bean(initMethod="migrate") public Flyway ruleCheckMigration(DataSource ruleCheckDataSource) {
         return Flyway.configure().dataSource(ruleCheckDataSource).locations("classpath:db/migration").outOfOrder(false).load();
     }
+    @Bean
+    @ConditionalOnProperty(name=PREFIX+"catalogue-mode", havingValue=CATALOGUE_MODE_PRELOADED_FULL_HANDBOOK)
+    public PreloadedHandbookProfileStatus preloadedHandbookProfileGuard(
+            DataSource ruleCheckDataSource, Flyway ruleCheckMigration, Environment environment) {
+        return verifyPreloadedHandbookProfile(ruleCheckDataSource, environment);
+    }
+    public static PreloadedHandbookProfileStatus verifyPreloadedHandbookProfile(DataSource dataSource, Environment environment) {
+        String profileId = resolveOnlineProfileId(environment);
+        long minVectors = resolveMinIndexedVectors(environment);
+        try (Connection connection = dataSource.getConnection()) {
+            int dimensions;
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT status, dimensions FROM embedding_profile WHERE profile_id = ?")) {
+                ps.setString(1, profileId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new IllegalStateException("全量预入库模式启动失败：目标 profile 未在册（" + profileId + "），请先执行 StructuredHandbookIngestCli 入库");
+                    }
+                    String status = rs.getString("status");
+                    dimensions = rs.getInt("dimensions");
+                    if (!"ACTIVE".equals(status) || dimensions != 1024) {
+                        throw new IllegalStateException("全量预入库模式启动失败：目标 profile 状态或维度不合格（profile="
+                                + profileId + ", status=" + status + ", dimensions=" + dimensions + "）");
+                    }
+                }
+            }
+            long activeVectors;
+            try (PreparedStatement ps = connection.prepareStatement("""
+                    SELECT count(*)
+                    FROM retrieval_index_entry e
+                    JOIN retrieval_index_run r ON r.id = e.run_id
+                    JOIN knowledge_chunk c ON c.id = e.chunk_id
+                    JOIN knowledge_source s ON s.id = c.source_id
+                    WHERE e.profile_id = ?
+                      AND r.status = 'COMPLETED'
+                      AND r.profile_id = e.profile_id
+                      AND e.effective_status = 'ACTIVE'
+                      AND c.effective_status = 'ACTIVE'
+                      AND s.effective_status = 'ACTIVE'
+                      AND s.publication_status = 'PUBLISHED'
+                      AND s.visibility_scope = 'STUDENT_VISIBLE'
+                      AND s.sharing_rights_confirmed = TRUE
+                      AND e.embedding_1024 IS NOT NULL
+                    """)) {
+                ps.setString(1, profileId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    activeVectors = rs.getLong(1);
+                }
+            }
+            if (activeVectors < minVectors) {
+                throw new IllegalStateException("全量预入库模式启动失败：目标 profile 有效 1024 维向量不足（profile="
+                        + profileId + ", actual=" + activeVectors + ", required>=" + minVectors + "）");
+            }
+            return new PreloadedHandbookProfileStatus(profileId, dimensions, activeVectors);
+        } catch (SQLException failure) {
+            throw new IllegalStateException("全量预入库模式校验向量索引失败", failure);
+        }
+    }
     private static boolean persistentIdentity(Environment environment) {
         return "true".equals(environment.getProperty(IDENTITY_PREFIX+"enabled","false"));
     }
@@ -169,7 +351,9 @@ public class RuleCheckPreviewConfiguration {
     @Bean public Clock ruleCheckClock() {return Clock.systemUTC();}
     @Bean public RuleCheckClarificationStore ruleCheckClarificationStore(Clock ruleCheckClock) {return new RuleCheckClarificationStore(ruleCheckClock);}
     @Bean public RuleCheckCitationStore ruleCheckCitationStore(Clock ruleCheckClock) {return new RuleCheckCitationStore(ruleCheckClock);}
-    @Bean public RuleCheckOriginalEvidenceService ruleCheckOriginalEvidenceService(DataSource ruleCheckDataSource,
+    @Bean
+    @Conditional(NotOnlineHybridCondition.class)
+    public RuleCheckOriginalEvidenceService ruleCheckOriginalEvidenceService(DataSource ruleCheckDataSource,
             Flyway ruleCheckMigration,RuleCheckRuntimeSettings settings) {
         var reader=new JdbcRuleCheckEvidenceReader(ruleCheckDataSource,settings.profileId(),settings.chunkingVersion(),settings.requiredScope());
         // 未审核官网host前只提供库内定位，不把资料字段自动升级为安全原件链接。
@@ -206,7 +390,7 @@ public class RuleCheckPreviewConfiguration {
             },taskReplay.getObject(),()->java.util.UUID.randomUUID().toString(),ruleCheckClock);
             return RuleCheckRuntimeFactory.createControlled2025(ruleCheckDataSource,settings,()->entries,replay.getObject(),()->java.util.UUID.randomUUID().toString(),ruleCheckClock);
         }
-        // 关闭目录在选择/检索之前返回缺证；不能用合成模板或一般RAG偷接真实学生入口。
+        // 关闭目录或全量预入库模式下旧同步 /rule-check 路由均已 denyAll，禁止旧同步入口偷接真实学生请求。
         return RuleCheckRuntimeFactory.create(ruleCheckDataSource,settings,List::of,
             (question,options)->{throw new IllegalStateException("规则选择尚未启用");},
             new EmbeddingClient() {

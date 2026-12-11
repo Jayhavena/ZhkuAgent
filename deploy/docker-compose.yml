@@ -1,0 +1,139 @@
+# 单机 2C2G Linux 云服务器受控试点编排（全量 2025 手册混合检索 + 前端 Nginx 反代 + 单 PG16 双库）。
+# 内存预算硬上限：PG 384m + Java 960m + Nginx 96m = 1,440m（为宿主机内核与 Docker 留出余量，另建议配 2G Swap）。
+# 网络隔离：PG 与后端仅通过内网互联、不映射宿主机端口；仅 Nginx 对外暴露网页端口。
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.6-pg16-bookworm
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 1.0
+    # 面向 384m 内存上限调优，避免默认配置在大批量入库或 HNSW 构建时触发 OOM。
+    command:
+      - postgres
+      - -c
+      - shared_buffers=96MB
+      - -c
+      - effective_cache_size=192MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+      - -c
+      - wal_buffers=4MB
+    environment:
+      POSTGRES_DB: zhkuagent_rulecheck_e2e
+      POSTGRES_USER: ${ZHKU_DB_USER:-zhkuagent}
+      # 留空默认以便无 .env 时 docker compose config 校验通过；实际启动为空时 PostgreSQL 会立即拒启。
+      POSTGRES_PASSWORD: ${ZHKU_DB_PASSWORD:-}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "pg_isready -U $${POSTGRES_USER} -d zhkuagent_rulecheck_e2e && psql -U $${POSTGRES_USER} -d zhkuagent_rulecheck_identity -c 'SELECT 1' >/dev/null"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - zhku_data
+
+  backend:
+    build:
+      context: ..
+      dockerfile: knowledge/Dockerfile
+      args:
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
+    restart: unless-stopped
+    stop_grace_period: 35s
+    mem_limit: 960m
+    cpus: 1.5
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      ZHKU_SERVER_ADDRESS: "0.0.0.0"
+      ZHKU_RULECHECK_PORT: ${ZHKU_RULECHECK_PORT:-8124}
+      ZHKU_COOKIE_SECURE: ${ZHKU_COOKIE_SECURE:-false}
+      ZHKU_DB_URL: jdbc:postgresql://postgres:5432/zhkuagent_rulecheck_e2e
+      ZHKU_DB_USERNAME: ${ZHKU_DB_USER:-zhkuagent}
+      ZHKU_DB_USER: ${ZHKU_DB_USER:-zhkuagent}
+      ZHKU_DB_PASSWORD: ${ZHKU_DB_PASSWORD:-}
+      ZHKU_RULECHECK_IDENTITY_DB_ENABLED: "true"
+      ZHKU_RULECHECK_IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/zhkuagent_rulecheck_identity
+      ZHKU_RULECHECK_IDENTITY_DB_USER: ${ZHKU_DB_USER:-zhkuagent}
+      ZHKU_RULECHECK_IDENTITY_DB_PASSWORD: ${ZHKU_DB_PASSWORD:-}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      ZHKU_RULE_AGENT_ONLINE_PROFILE_ID: ${ZHKU_RULE_AGENT_ONLINE_PROFILE_ID:-zhku-handbook-2025-1024}
+      ZHKU_RULE_AGENT_MIN_INDEXED_VECTORS: ${ZHKU_RULE_AGENT_MIN_INDEXED_VECTORS:-1000}
+      ZHKU_RULE_AGENT_CALL_ALLOWANCE: ${ZHKU_RULE_AGENT_CALL_ALLOWANCE:-2000}
+      ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS: ${ZHKU_RULE_AGENT_ACTOR_DAILY_TASKS:-30}
+      ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS: ${ZHKU_RULE_AGENT_ACTOR_WINDOW_TASKS:-6}
+      ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS: ${ZHKU_RULE_AGENT_ACTOR_WINDOW_SECONDS:-60}
+      ZHKU_RULE_AGENT_HTTP_MAX_CONCURRENT: ${ZHKU_RULE_AGENT_HTTP_MAX_CONCURRENT:-4}
+      ZHKU_RULE_AGENT_HTTP_MAX_QUEUED: ${ZHKU_RULE_AGENT_HTTP_MAX_QUEUED:-16}
+      # 以下可选模型与管线参数留空时保持后端默认配置。
+      ZHKU_RULE_AGENT_ONLINE_EMBEDDING_MODEL: ${ZHKU_RULE_AGENT_ONLINE_EMBEDDING_MODEL:-}
+      ZHKU_RULE_AGENT_ONLINE_RERANK_MODEL: ${ZHKU_RULE_AGENT_ONLINE_RERANK_MODEL:-}
+      ZHKU_RULE_AGENT_ONLINE_RERANK_FALLBACK_MODEL: ${ZHKU_RULE_AGENT_ONLINE_RERANK_FALLBACK_MODEL:-}
+      ZHKU_RULE_AGENT_ONLINE_RERANK_ENABLED: ${ZHKU_RULE_AGENT_ONLINE_RERANK_ENABLED:-}
+      ZHKU_RULE_AGENT_ONLINE_CHAT_MODEL: ${ZHKU_RULE_AGENT_ONLINE_CHAT_MODEL:-}
+      ZHKU_RULE_AGENT_ONLINE_CANDIDATE_LIMIT: ${ZHKU_RULE_AGENT_ONLINE_CANDIDATE_LIMIT:-}
+      ZHKU_RULE_AGENT_ONLINE_TOP_K: ${ZHKU_RULE_AGENT_ONLINE_TOP_K:-}
+      ZHKU_RULE_AGENT_ONLINE_ABSTAIN_THRESHOLD: ${ZHKU_RULE_AGENT_ONLINE_ABSTAIN_THRESHOLD:-}
+      ZHKU_RULE_AGENT_ONLINE_MIN_PASSAGE_SCORE: ${ZHKU_RULE_AGENT_ONLINE_MIN_PASSAGE_SCORE:-}
+    volumes:
+      - vector_cache:/var/zhku/vector-cache
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "curl -fsS http://127.0.0.1:$${ZHKU_RULECHECK_PORT:-8124}/api/zhku/controlled-preview/v2/auth/csrf >/dev/null"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 35s
+    networks:
+      - zhku_data
+      - zhku_edge
+
+  frontend:
+    build:
+      context: ../agent/frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 96m
+    cpus: 0.5
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      ZHKU_CONTROLLED_BACKEND_HOST: backend
+      ZHKU_CONTROLLED_BACKEND_PORT: ${ZHKU_RULECHECK_PORT:-8124}
+    ports:
+      - "${ZHKU_WEB_BIND_IP:-0.0.0.0}:${ZHKU_WEB_PORT:-80}:80"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget -q -O /dev/null http://127.0.0.1:80/ || exit 1"
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - zhku_edge
+
+networks:
+  # internal: true 彻底阻断数据库出网与前端直连，仅 backend 与 postgres 可见。
+  zhku_data:
+    internal: true
+  # frontend 与 backend 经此网桥互通，同时保留 backend 访问公网 DashScope API 的出网通道。
+  zhku_edge:
+
+volumes:
+  pgdata:
+  vector_cache:

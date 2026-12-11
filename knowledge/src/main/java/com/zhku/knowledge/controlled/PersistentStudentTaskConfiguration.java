@@ -17,7 +17,9 @@ import org.springframework.core.env.Environment;
 @Import({PersistentStudentRuntimeController.class,RuleAgentControlledLaunchConfiguration.class,PersistentStudentTaskConfiguration.Simulated.class,
         PersistentStudentTaskConfiguration.Online.class})
 public class PersistentStudentTaskConfiguration {
-    @Bean RuleAgentReviewedToolsConfiguration.Assets persistentStudentAssets(Environment env) {
+    @Bean
+    @ConditionalOnProperty(name="zhku.rule-agent-http.reviewed-tools-enabled",havingValue="true")
+    RuleAgentReviewedToolsConfiguration.Assets persistentStudentAssets(Environment env) {
         return new RuleAgentReviewedToolsConfiguration.Assets(Path.of(env.getRequiredProperty("zhku.rule-check-preview.repository-root")));
     }
     @Configuration(proxyBeanMethods=false)
@@ -44,8 +46,9 @@ public class PersistentStudentTaskConfiguration {
         static class Hybrid {
             @Bean
             @ConditionalOnMissingBean(HybridOnlinePipelineConfig.class)
-            HybridOnlinePipelineConfig persistentStudentHybridPipelineConfig() {
-                return HybridOnlinePipelineConfig.defaults();
+            HybridOnlinePipelineConfig persistentStudentHybridPipelineConfig(Environment environment) {
+                // 透传 Environment，避免默认 Bean 吞掉 zhku.rule-agent.online.* 检索/重排/预算覆盖项。
+                return RuleAgentOnlineHttpConfiguration.resolvePipelineConfig(environment);
             }
         }
 

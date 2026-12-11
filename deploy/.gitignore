@@ -1,0 +1,6 @@
+# 严禁将生产凭据、原始手册 PDF 或数据库备份提交到仓库。
+.env
+*.env
+!.env.example
+data/
+backups/
