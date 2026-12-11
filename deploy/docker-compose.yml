@@ -43,6 +43,7 @@ services:
       - zhku_data
 
   backend:
+    image: ghcr.io/jayhavena/zhkuagent-backend:${ZHKU_IMAGE_TAG:-latest}
     build:
       context: ..
       dockerfile: knowledge/Dockerfile
@@ -104,6 +105,7 @@ services:
       - zhku_edge
 
   frontend:
+    image: ghcr.io/jayhavena/zhkuagent-frontend:${ZHKU_IMAGE_TAG:-latest}
     build:
       context: ../agent/frontend
       dockerfile: Dockerfile
