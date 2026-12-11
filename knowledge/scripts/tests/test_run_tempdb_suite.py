@@ -356,10 +356,11 @@ class DiscoveryTests(unittest.TestCase):
     def test_real_repository_discovery_matches_tempdb_profile(self):
         discovered = runner.discover_tempdb_classes(
             REPO_ROOT / "knowledge/src/test/java")
-        # Step 1–5 已增加四个实库测试类；Step 6 增加回答反馈实库测试；Pilot-S1 增加 V34 配额实库测试。
+        # Step 1–5 已增加四个实库测试类；Step 6 增加回答反馈实库测试；Pilot-S1 增加 V34 配额实库测试；Deploy-S1 增加容器全量服务端实库测试。
         # 保留总量和类名断言以防发现器静默漏跑。
-        self.assertEqual(len(discovered), 80)
+        self.assertEqual(len(discovered), 81)
         for suffix in (
+                "com.zhku.knowledge.controlled.ControlledPilotDockerServerTempDbTest",
                 "com.zhku.knowledge.ruleagent.RuleAgentQuotaTempDbTest",
                 "com.zhku.knowledge.feedback.AnswerFeedbackTempDbTest",
                 "com.zhku.knowledge.retrieval.JdbcAtomicPublishAndIndexingTempDbTest",

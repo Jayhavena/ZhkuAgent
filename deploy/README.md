@@ -91,7 +91,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env run --rm \
 
 说明：
 - `/var/zhku/vector-cache` 挂载在命名卷 `vector_cache`，重跑或换库重建时可复用已计算的 1024 维向量，避免重复调用 DashScope 计费；
-- 同一 `(doc_family, doc_version, source_sha256)` 已有完整有效索引时会自动幂等跳过（输出 `INGEST_SKIPPED_ALREADY_CURRENT`）；仅在确认需要覆盖同版本内容时才追加 `--force`。
+- 同一 `(doc_family, doc_version, source_sha256)` 已有完整有效索引时会自动幂等跳过（输出 `INGEST_SKIPPED`）；仅在确认需要覆盖同版本内容时才追加 `--force`。
 
 ---
 
