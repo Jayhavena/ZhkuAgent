@@ -70,12 +70,15 @@ jobs:
           name: offline-gate-summary
           path: target/offline-gate-summary.json
           if-no-files-found: error
+      - name: 仓库级与工程账本护栏门禁
+        run: python3 knowledge/scripts/verify_repo_guardrails.py --repo-root . --summary target/repo-guardrails-summary.json
       - name: 证据绑定与门禁负例（纯标准库）
         run: |
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_bind_m2_suite.py" -v
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_core_regression.py" -v
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_offline_gate.py" -v
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_replay_css.py" -v
+          python3 -m unittest discover -s knowledge/scripts/tests -p "test_verify_repo_guardrails.py" -v
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_run_tempdb_suite.py" -v
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_extract_regulation_tables.py" -v
           python3 -m unittest discover -s knowledge/scripts/tests -p "test_validate_cases.py" -v

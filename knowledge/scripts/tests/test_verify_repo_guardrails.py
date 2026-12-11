@@ -1,0 +1,154 @@
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import verify_repo_guardrails as gate
+
+
+VALID_ADR = """# ADR-001: Demo Decision
+
+## 1. Context & Constraints
+Single-host constraint.
+
+## 2. Options Considered
+| Option | Cost |
+| --- | --- |
+| Option A | Low |
+| Option B | High |
+
+## 3. Decision
+Choose Option A.
+
+## 4. Rejected Rationale
+Option B costs too much.
+
+## 5. Revisit Trigger
+Revisit when traffic grows 10x.
+
+## 6. Evidence Links
+See `docs/engineering-ledger/evidence/demo/report.md`.
+"""
+
+
+def _build_valid_repo(root: Path):
+    (root / "docs" / "engineering-ledger" / "adr").mkdir(parents=True, exist_ok=True)
+    ev = root / "docs" / "engineering-ledger" / "evidence" / "demo"
+    ev.mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "engineering-ledger" / "adr" / "ADR-001-demo.md").write_text(VALID_ADR, encoding="utf-8")
+    (ev / "metrics.json").write_text(
+        json.dumps(
+            {
+                "verification_level": "MOCK_OR_H2 + PENDING_ONLINE_EVAL",
+                "sample_size": 10,
+                "baseline": {"pass": 0.5},
+                "candidates": {"a": {"pass": 1.0}},
+                "onlineApiCalls": 0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (ev / "cases.json").write_text(json.dumps([{"id": "C1"}]), encoding="utf-8")
+    (ev / "report.md").write_text("# Demo Report\n", encoding="utf-8")
+    (root / "docs" / "engineering-ledger" / "INDEX.md").write_text(
+        "| [ADR-001](adr/ADR-001-demo.md) | [demo](evidence/demo/report.md) |\n",
+        encoding="utf-8",
+    )
+
+
+class VerifyRepoGuardrailsTest(unittest.TestCase):
+    def test_valid_repo_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_valid_repo(root)
+            result = gate.verify_repo(root)
+            self.assertTrue(result["passed"], result)
+
+    def test_rejects_bad_adr_filename_missing_section_and_missing_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_valid_repo(root)
+            bad = root / "docs" / "engineering-ledger" / "adr" / "bad_adr.md"
+            bad.write_text("# Broken\n\n## Context & Constraints\nOnly one section.\n", encoding="utf-8")
+            result = gate.verify_repo(root)
+            codes = {item["code"] for item in result["violations"]}
+            self.assertFalse(result["passed"])
+            self.assertIn("ADR_FILENAME_INVALID", codes)
+            self.assertIn("ADR_MISSING_FROM_INDEX", codes)
+            self.assertIn("ADR_SECTION_MISSING", codes)
+
+    def test_rejects_incomplete_evidence_and_zero_call_online_claim(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_valid_repo(root)
+            ev = root / "docs" / "engineering-ledger" / "evidence" / "demo"
+            (ev / "cases.json").unlink()
+            (ev / "metrics.json").write_text(
+                json.dumps(
+                    {
+                        "verification_level": "REAL_ONLINE_API",
+                        "onlineApiCalls": 0,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            result = gate.verify_repo(root)
+            codes = {item["code"] for item in result["violations"]}
+            self.assertFalse(result["passed"])
+            self.assertIn("EVIDENCE_FILE_MISSING", codes)
+            self.assertIn("METRICS_SAMPLE_SIZE_MISSING", codes)
+            self.assertIn("METRICS_BASELINE_OR_CANDIDATES_MISSING", codes)
+            self.assertIn("METRICS_ONLINE_CLAIM_WITH_ZERO_CALLS", codes)
+
+    def test_rejects_legacy_domain_files_and_duplicate_adr_dirs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_valid_repo(root)
+            (root / "CONTEXT.md").write_text("legacy", encoding="utf-8")
+            (root / "docs" / "adr").mkdir(parents=True)
+            result = gate.verify_repo(root)
+            codes = {item["code"] for item in result["violations"]}
+            self.assertFalse(result["passed"])
+            self.assertIn("FORBIDDEN_DOMAIN_FILENAME", codes)
+            self.assertIn("FORBIDDEN_LEGACY_ADR_DIR", codes)
+
+    def test_rejects_forbidden_artifacts_and_hardcoded_secrets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_valid_repo(root)
+            (root / "handbook.pdf").write_bytes(b"%PDF-1.4")
+            (root / "knowledge" / "infra").mkdir(parents=True)
+            (root / "knowledge" / "infra" / ".env").write_text("ZHKU_DB_PASSWORD=real\n", encoding="utf-8")
+            # 拼接构造模拟前缀，确保测试能拦截但不把连续模式字面量写入正常源码。
+            leaked = "s" + "k-" + "A1b2C3d4E5f6G7h8I9j0K1l2"
+            (root / "leak.md").write_text(f"token = {leaked}\n", encoding="utf-8")
+            result = gate.verify_repo(root)
+            codes = {item["code"] for item in result["violations"]}
+            self.assertFalse(result["passed"])
+            self.assertIn("FORBIDDEN_ARTIFACT_TRACKED", codes)
+            self.assertIn("FORBIDDEN_ENV_FILE_TRACKED", codes)
+            self.assertIn("POTENTIAL_SECRET_DASHSCOPE_OR_OPENAI_KEY", codes)
+            # 确认摘要输出绝不回显命中的密钥原文。
+            self.assertNotIn(leaked, json.dumps(result))
+
+    def test_rejects_user_script_rg_or_dotenv_dashscope_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_valid_repo(root)
+            scripts_dir = root / "knowledge" / "scripts"
+            scripts_dir.mkdir(parents=True)
+            (scripts_dir / "start-bad-demo.ps1").write_text(
+                "rg --files .\n$k = Select-String 'DASHSCOPE_API_KEY' infra/.env\n",
+                encoding="utf-8",
+            )
+            result = gate.verify_repo(root)
+            codes = {item["code"] for item in result["violations"]}
+            self.assertFalse(result["passed"])
+            self.assertIn("USER_SCRIPT_USES_RG", codes)
+            self.assertIn("DASHSCOPE_KEY_READ_FROM_DOTENV", codes)
+
+
+if __name__ == "__main__":
+    unittest.main()
