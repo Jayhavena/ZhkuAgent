@@ -30,8 +30,13 @@ public final class PreviewIdentityRepository implements AutoCloseable {
     }
     public record Status(boolean closed, int inFlight, int liveThreads) { }
 
+    public static final int DEFAULT_MIN_PASSWORD_LENGTH = 16;
+    public static final int MIN_ALLOWED_PASSWORD_LENGTH = 8;
+    public static final int MAX_PASSWORD_LENGTH = 64;
+
     private static final long OPERATION_NANOS = TimeUnit.SECONDS.toNanos(2);
     private final DataSource source;
+    private final int minPasswordLength;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final String dummyHash;
     private final Semaphore slots = new Semaphore(2);
@@ -43,7 +48,16 @@ public final class PreviewIdentityRepository implements AutoCloseable {
     private final ThreadPoolExecutor workers;
 
     public PreviewIdentityRepository(DataSource source) {
+        this(source, DEFAULT_MIN_PASSWORD_LENGTH);
+    }
+
+    public PreviewIdentityRepository(DataSource source, int minPasswordLength) {
+        if (minPasswordLength < MIN_ALLOWED_PASSWORD_LENGTH || minPasswordLength > MAX_PASSWORD_LENGTH) {
+            throw new IllegalArgumentException(
+                    "密码最小长度必须位于 " + MIN_ALLOWED_PASSWORD_LENGTH + ".." + MAX_PASSWORD_LENGTH);
+        }
         this.source = bounded(Objects.requireNonNull(source));
+        this.minPasswordLength = minPasswordLength;
         char[] dummy = UUID.randomUUID().toString().replace("-", "").toCharArray();
         try { dummyHash = encoder.encode(CharBuffer.wrap(dummy)); }
         finally { Arrays.fill(dummy, '\0'); }
@@ -54,6 +68,10 @@ public final class PreviewIdentityRepository implements AutoCloseable {
             live.add(thread);
             return thread;
         }, new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    public int minPasswordLength() {
+        return minPasswordLength;
     }
 
     public Optional<PreviewPrincipal> authenticate(String loginName, char[] password) {
@@ -333,8 +351,8 @@ public final class PreviewIdentityRepository implements AutoCloseable {
         }
     }
 
-    private static boolean validPassword(char[] password) {
-        if (password == null || password.length < 16 || password.length > 64) return false;
+    private boolean validPassword(char[] password) {
+        if (password == null || password.length < minPasswordLength || password.length > MAX_PASSWORD_LENGTH) return false;
         for (char value : password) if (value < 32 || value > 126) return false;
         return true;
     }

@@ -342,11 +342,12 @@ public class RuleCheckPreviewConfiguration {
     @Bean(destroyMethod="close") public PreviewIdentityRepository ruleCheckIdentityRepository(
             DataSource ruleCheckDataSource, Flyway ruleCheckMigration, Environment environment,
             Optional<PersistentIdentityPool> persistentPool) {
-        if (!persistentIdentity(environment)) return new PreviewIdentityRepository(ruleCheckDataSource);
+        int minPasswordLength = RuleCheckPreviewSecurityConfiguration.resolveMinPasswordLength(environment);
+        if (!persistentIdentity(environment)) return new PreviewIdentityRepository(ruleCheckDataSource, minPasswordLength);
         var identity = persistentPool.orElseThrow(() -> new IllegalStateException("持久身份池未装配"));
         // 明确依赖让身份工作线程先关闭。独立迁移位置只包含身份约束与登录表。
         Flyway.configure().dataSource(identity.source()).locations("classpath:db/rulecheck-identity-migration").outOfOrder(false).load().migrate();
-        return new PreviewIdentityRepository(identity.source());
+        return new PreviewIdentityRepository(identity.source(), minPasswordLength);
     }
     @Bean public Clock ruleCheckClock() {return Clock.systemUTC();}
     @Bean public RuleCheckClarificationStore ruleCheckClarificationStore(Clock ruleCheckClock) {return new RuleCheckClarificationStore(ruleCheckClock);}

@@ -71,8 +71,11 @@ class ControlledPilotDockerServerTest {
         env.put("ZHKU_COOKIE_SECURE", "true");
         env.put("ZHKU_RULE_AGENT_MIN_INDEXED_VECTORS", "1200");
         env.put("ZHKU_RULE_AGENT_ONLINE_CANDIDATE_LIMIT", "40");
+        env.put("ZHKU_MIN_PASSWORD_LENGTH", "8");
+        env.put("ZHKU_REGISTER_INVITE_CODE", "synthetic-pilot-invite");
 
         List<String> opts = List.of(ControlledPilotDockerServer.options(new String[0], env::get));
+        Map<String, Object> defaults = ControlledPilotDockerServer.defaultProperties(env::get);
         assertThat(opts).contains(
                 "--server.address=0.0.0.0",
                 "--server.port=8124",
@@ -80,6 +83,7 @@ class ControlledPilotDockerServerTest {
                 "--server.servlet.session.cookie.secure=true",
                 "--zhku.rule-check-preview.container-deployment=true",
                 "--zhku.rule-check-preview.catalogue-mode=PRELOADED_FULL_HANDBOOK",
+                "--zhku.rule-check-preview.min-password-length=8",
                 "--zhku.rule-agent-http.online-enabled=true",
                 "--zhku.rule-agent-http.reviewed-tools-enabled=false",
                 "--zhku.rule-agent-launch.executor=ONLINE",
@@ -90,7 +94,16 @@ class ControlledPilotDockerServerTest {
                 "--zhku.rule-agent.quota.daily-provider-calls=500");
         assertThat(opts).noneMatch(s -> s.contains("synthetic-rule-pass")
                 || s.contains("synthetic-id-pass")
-                || s.contains("synthetic-dashscope-key"));
+                || s.contains("synthetic-dashscope-key")
+                || s.contains("synthetic-pilot-invite"));
+        assertThat(defaults).containsEntry(
+                RuleCheckPreviewSecurityConfiguration.REGISTER_INVITE_CODE_PROPERTY,
+                "synthetic-pilot-invite");
+
+        env.put("ZHKU_MIN_PASSWORD_LENGTH", "7");
+        assertThatThrownBy(() -> ControlledPilotDockerServer.options(new String[0], env::get))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("ZHKU_MIN_PASSWORD_LENGTH");
     }
 
     @Test

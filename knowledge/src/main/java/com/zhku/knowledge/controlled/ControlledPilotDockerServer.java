@@ -5,8 +5,12 @@ import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
 import com.zhku.knowledge.ruleagent.web.RuleAgentOnlineHttpConfiguration;
 import com.zhku.knowledge.rulecheck.web.RuleCheckPreviewApplication;
 import com.zhku.knowledge.rulecheck.web.RuleCheckPreviewConfiguration;
+import com.zhku.knowledge.security.PreviewIdentityRepository;
+import com.zhku.knowledge.security.RuleCheckPreviewSecurityConfiguration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -39,7 +43,11 @@ public final class ControlledPilotDockerServer {
 
     public static void main(String[] args) {
         String[] options = options(args, System::getenv);
+        Map<String, Object> defaults = defaultProperties(System::getenv);
         SpringApplication app = RuleCheckPreviewApplication.application();
+        if (!defaults.isEmpty()) {
+            app.setDefaultProperties(defaults);
+        }
         // 关闭 Spring 默认钩子，统一由本入口控制“先停新任务 -> 等工作线程退出 -> 关上下文与连接池”的排空顺序。
         app.setRegisterShutdownHook(false);
         ConfigurableApplicationContext context = app.run(options);
@@ -51,9 +59,11 @@ public final class ControlledPilotDockerServer {
         var status = context.getBean(RuleCheckPreviewConfiguration.PreloadedHandbookProfileStatus.class);
         String address = context.getEnvironment().getProperty("server.address", "0.0.0.0");
         String port = context.getEnvironment().getProperty("server.port", "8124");
+        boolean inviteRequired = RuleCheckPreviewSecurityConfiguration.resolveRegisterInviteCode(context.getEnvironment()) != null;
+        int minPasswordLength = RuleCheckPreviewSecurityConfiguration.resolveMinPasswordLength(context.getEnvironment());
         System.out.printf(
-                "CONTROLLED_PILOT_SERVER_READY mode=PRELOADED_FULL_HANDBOOK profile=%s vectors=%d address=%s port=%s%n",
-                status.profileId(), status.activeIndexedVectors(), address, port);
+                "CONTROLLED_PILOT_SERVER_READY mode=PRELOADED_FULL_HANDBOOK profile=%s vectors=%d address=%s port=%s inviteCodeRequired=%s minPasswordLength=%d%n",
+                status.profileId(), status.activeIndexedVectors(), address, port, inviteRequired, minPasswordLength);
         System.out.flush();
     }
 
@@ -90,6 +100,16 @@ public final class ControlledPilotDockerServer {
         }
     }
 
+    /** 敏感可选配置（如注册邀请码）走内存默认属性注入，不进入 Spring 命令行参数数组或日志。 */
+    static Map<String, Object> defaultProperties(Function<String, String> environment) {
+        Map<String, Object> props = new LinkedHashMap<>();
+        String inviteCode = validateOptionalInviteCode(environment.apply("ZHKU_REGISTER_INVITE_CODE"));
+        if (inviteCode != null) {
+            props.put(RuleCheckPreviewSecurityConfiguration.REGISTER_INVITE_CODE_PROPERTY, inviteCode);
+        }
+        return props;
+    }
+
     public static String[] options(String[] args, Function<String, String> environment) {
         if (args != null && args.length != 0) {
             throw new IllegalArgumentException("容器服务端参数仅由进程环境变量提供，禁止通过命令行传入");
@@ -106,6 +126,9 @@ public final class ControlledPilotDockerServer {
         if (!Set.of("true", "false").contains(cookieSecure)) {
             throw new IllegalArgumentException("ZHKU_COOKIE_SECURE 必须为 true 或 false");
         }
+        // 启动阶段先做格式校验；明文邀请码走 defaultProperties/进程环境注入，绝不落入命令行参数数组。
+        validateOptionalInviteCode(environment.apply("ZHKU_REGISTER_INVITE_CODE"));
+        int minPasswordLength = parseMinPasswordLength(environment.apply("ZHKU_MIN_PASSWORD_LENGTH"));
 
         // 密码与供应商密钥只校验存在性，绝不拼入 Spring 命令行参数数组。
         String dbUrl = required(environment, "ZHKU_DB_URL");
@@ -164,6 +187,7 @@ public final class ControlledPilotDockerServer {
                 "--zhku.rule-check-preview.initialize=true",
                 "--zhku.rule-check-preview.container-deployment=true",
                 "--zhku.rule-check-preview.catalogue-mode=" + RuleCheckPreviewConfiguration.CATALOGUE_MODE_PRELOADED_FULL_HANDBOOK,
+                "--" + RuleCheckPreviewSecurityConfiguration.MIN_PASSWORD_LENGTH_PROPERTY + "=" + minPasswordLength,
                 "--zhku.rule-check-preview.persistent-identity.enabled=" + identityEnabled,
                 "--zhku.rule-check-preview.profile-id=" + profileId,
                 "--zhku.rule-check-preview.chunking-version=structured-parent-child-v1",
@@ -206,6 +230,39 @@ public final class ControlledPilotDockerServer {
         appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_MIN_PASSAGE_SCORE", "zhku.rule-agent.online.min-passage-rerank-score");
 
         return options.toArray(String[]::new);
+    }
+
+    private static int parseMinPasswordLength(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return PreviewIdentityRepository.DEFAULT_MIN_PASSWORD_LENGTH;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.strip());
+            if (parsed < PreviewIdentityRepository.MIN_ALLOWED_PASSWORD_LENGTH
+                    || parsed > PreviewIdentityRepository.MAX_PASSWORD_LENGTH) {
+                throw new IllegalArgumentException();
+            }
+            return parsed;
+        } catch (RuntimeException invalid) {
+            throw new IllegalArgumentException("ZHKU_MIN_PASSWORD_LENGTH 必须为 8 至 64 的整数");
+        }
+    }
+
+    private static String validateOptionalInviteCode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.strip();
+        if (trimmed.length() > 128) {
+            throw new IllegalArgumentException("ZHKU_REGISTER_INVITE_CODE 长度不得超过 128 个字符");
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char ch = trimmed.charAt(i);
+            if (ch < 32 || ch == 127) {
+                throw new IllegalArgumentException("ZHKU_REGISTER_INVITE_CODE 不得包含控制字符");
+            }
+        }
+        return trimmed;
     }
 
     private static void appendOptional(List<String> options, Function<String, String> env, String envKey, String propKey) {

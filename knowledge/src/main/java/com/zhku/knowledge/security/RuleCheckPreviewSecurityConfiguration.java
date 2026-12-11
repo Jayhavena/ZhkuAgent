@@ -18,6 +18,9 @@ public class RuleCheckPreviewSecurityConfiguration {
     public static final String PREFIX="/zhku/controlled-preview/v2";
     public static final String COOKIE_NAME="ZHKU_RULE_CHECK_SESSION";
     public static final String COOKIE_PATH="/api"+PREFIX;
+    public static final String REGISTER_INVITE_CODE_PROPERTY="zhku.rule-check-preview.register-invite-code";
+    public static final String MIN_PASSWORD_LENGTH_PROPERTY="zhku.rule-check-preview.min-password-length";
+    private static final int MAX_INVITE_CODE_LENGTH=128;
     @Bean static BeanFactoryPostProcessor ruleCheckSecurityGuard(Environment environment) {
         validateEnvironment(environment); return factory->{};
     }
@@ -64,6 +67,46 @@ public class RuleCheckPreviewSecurityConfiguration {
                 "zhku.campus-agent.enabled","zhku.campus-agent.archive.enabled"})
             if(!"false".equals(environment.getProperty(forbidden,"false")))
                 throw new IllegalArgumentException("查证身份禁止其他预览或任务入口混用");
+        resolveMinPasswordLength(environment);
+        resolveRegisterInviteCode(environment);
+    }
+    /** 解析并校验密码最小长度（默认 16 保持既有安全契约，显式放宽仅允许 8..64）。 */
+    public static int resolveMinPasswordLength(Environment environment) {
+        String raw = environment.getProperty(MIN_PASSWORD_LENGTH_PROPERTY);
+        if (raw == null || raw.isBlank()) {
+            return PreviewIdentityRepository.DEFAULT_MIN_PASSWORD_LENGTH;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.strip());
+            if (parsed < PreviewIdentityRepository.MIN_ALLOWED_PASSWORD_LENGTH
+                    || parsed > PreviewIdentityRepository.MAX_PASSWORD_LENGTH) {
+                throw new IllegalArgumentException();
+            }
+            return parsed;
+        } catch (RuntimeException invalid) {
+            throw new IllegalArgumentException("查证密码最小长度必须为 8 至 64 的整数");
+        }
+    }
+    /** 解析可选注册邀请码；留空表示关闭邀请码限制，非空时仅校验格式且绝不在报错中回显明文。 */
+    public static String resolveRegisterInviteCode(Environment environment) {
+        String raw = environment.getProperty(REGISTER_INVITE_CODE_PROPERTY);
+        if (raw == null || raw.isBlank()) {
+            raw = environment.getProperty("ZHKU_REGISTER_INVITE_CODE");
+        }
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.strip();
+        if (trimmed.length() > MAX_INVITE_CODE_LENGTH) {
+            throw new IllegalArgumentException("查证注册邀请码长度不得超过 128 个字符");
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char ch = trimmed.charAt(i);
+            if (ch < 32 || ch == 127) {
+                throw new IllegalArgumentException("查证注册邀请码不得包含控制字符");
+            }
+        }
+        return trimmed;
     }
     @Bean AuthenticationProvider ruleCheckAuthenticationProvider(PreviewIdentityRepository repository,Clock clock) {
         return new PreviewSecurityConfiguration.Provider(repository,clock);
