@@ -1,5 +1,36 @@
+# 版本控制与协作/编辑器元文件
 .git
+.gitignore
+.github
+.idea
+.vscode
+.workbuddy
+*.iml
+.DS_Store
+Thumbs.db
+
+# 构建产物与依赖缓存
 **/target
 **/node_modules
+**/dist
+**/build
+**/__pycache__
+**/*.pyc
+tmp
+
+# 本地敏感资料、PDF 原件、切片产物、密钥与运维备份（严禁进入公开镜像）
+data/raw
+data/local-admin
+knowledge/data/raw
+knowledge/data/local-admin
+artifacts
+deploy/.env
+deploy/data
+deploy/backups
+docs/evidence
 **/application-local.yml
 **/.env
+**/.env.*
+*.pdf
+**/*.pdf
+**/chunks_2025.jsonl
