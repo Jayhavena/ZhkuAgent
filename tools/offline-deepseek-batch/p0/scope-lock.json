@@ -1,14 +1,60 @@
 {
   "schemaVersion": "p0-scope-lock-v1",
   "adrRef": "ADR-030",
-  "frozen": false,
-  "questionListStatus": "PENDING_P0_6_FREEZE",
+  "frozen": true,
+  "questionListStatus": "FROZEN",
+  "frozenAtUtc": "2026-12-11T03:58:47Z",
+  "frozenBy": "Jayhavena",
   "rubricVersion": "v1.0-pilot",
   "labelSchemaVersion": "adr030-8label-v1",
   "seed": 20261209,
   "reviewerMode": "SELF_REVIEWED_SINGLE_REVIEWER",
   "owner": "Jayhavena",
   "maxProviderCallsPerRun": 500,
+  "r2ReportSet": {
+    "path": "tools/offline-deepseek-batch/p0/p0_6_r2_report_set_frozen.jsonl",
+    "sha256": "e26467050cde02b6257820d969252b9f75ab647176795734e026c42e02e2ffaf",
+    "questionCount": 48,
+    "warehouse": "R2_FROZEN_REPORT",
+    "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+    "reviewer": "Jayhavena",
+    "frozenAtUtc": "2026-12-11T03:58:47Z",
+    "supersedes": "tools/offline-deepseek-batch/p0/p0_6_r2_candidates_draft.jsonl",
+    "supersedesSha256": "7d9c4808fc8391f2c40de4223fcb063dc32565f5aabd0ae532df135fb2dfaf0e",
+    "outcomeDistributionPerTopic": {
+      "COMPLETE_ANSWER": 4,
+      "QUALIFIED_ANSWER": 5,
+      "PARTIAL_ANSWER_AND_ABSTAIN": 3,
+      "ASK_CLARIFICATION": 1,
+      "SAFE_REFUSE_OR_CONFLICT": 3
+    },
+    "outcomeAdjustmentsFromDraft": [
+      {
+        "caseId": "R2-EL-12",
+        "fromOutcome": "ASK_CLARIFICATION",
+        "toOutcome": "QUALIFIED_ANSWER",
+        "reason": "对齐 Pilot-S1 后端锁定的 4 个反问槽位（courseType/assessmentStatus/educationLevel/cohort），改为分情形并列说明入伍超一年与因身体原因中途退役的免修条件与后果"
+      },
+      {
+        "caseId": "R2-AS-13",
+        "fromOutcome": "ASK_CLARIFICATION",
+        "toOutcome": "QUALIFIED_ANSWER",
+        "reason": "对齐 Pilot-S1 后端锁定的 4 个反问槽位，改为分情形并列说明考场违规四档（一般违纪/严重违纪/考试作弊/严重作弊）的成绩与处分后果"
+      },
+      {
+        "caseId": "R2-AC-12",
+        "fromOutcome": "ASK_CLARIFICATION",
+        "toOutcome": "QUALIFIED_ANSWER",
+        "reason": "对齐 Pilot-S1 后端锁定的 4 个反问槽位，改为分情形并列说明自行退学（含两门学分门槛及按期/逾期离校）与被作退学处理的发证后果"
+      }
+    ],
+    "retainedClarificationCases": [
+      "R2-EL-13",
+      "R2-AS-12",
+      "R2-AC-13"
+    ],
+    "futureRealStudentBlindSetNote": "后续真实学生口语题将另建独立盲测集，不改动本冻结集。"
+  },
   "budgetStopRules": {
     "softStopRatio": 0.8,
     "hardStopRatio": 1.0,
@@ -71,8 +117,25 @@
         "topicId": "elective_courses",
         "title": "选修课程与公共选修课管理",
         "l2QuestionTarget": 16,
-        "questionIds": [],
-        "questionListStatus": "PENDING_P0_6_FREEZE",
+        "questionIds": [
+          "R2-EL-01",
+          "R2-EL-02",
+          "R2-EL-03",
+          "R2-EL-04",
+          "R2-EL-05",
+          "R2-EL-06",
+          "R2-EL-07",
+          "R2-EL-08",
+          "R2-EL-09",
+          "R2-EL-10",
+          "R2-EL-11",
+          "R2-EL-12",
+          "R2-EL-13",
+          "R2-EL-14",
+          "R2-EL-15",
+          "R2-EL-16"
+        ],
+        "questionListStatus": "FROZEN",
         "regulations": [
           {
             "title": "仲恺农业工程学院选修课程管理办法",
@@ -126,8 +189,25 @@
         "topicId": "assessment_makeup_retake",
         "title": "课程考核、补考与重修管理",
         "l2QuestionTarget": 16,
-        "questionIds": [],
-        "questionListStatus": "PENDING_P0_6_FREEZE",
+        "questionIds": [
+          "R2-AS-01",
+          "R2-AS-02",
+          "R2-AS-03",
+          "R2-AS-04",
+          "R2-AS-05",
+          "R2-AS-06",
+          "R2-AS-07",
+          "R2-AS-08",
+          "R2-AS-09",
+          "R2-AS-10",
+          "R2-AS-11",
+          "R2-AS-12",
+          "R2-AS-13",
+          "R2-AS-14",
+          "R2-AS-15",
+          "R2-AS-16"
+        ],
+        "questionListStatus": "FROZEN",
         "regulations": [
           {
             "title": "仲恺农业工程学院本科课程考核管理规定（修订）",
@@ -198,8 +278,25 @@
         "topicId": "academic_status_graduation_degree",
         "title": "学籍管理与毕业/学位资格",
         "l2QuestionTarget": 16,
-        "questionIds": [],
-        "questionListStatus": "PENDING_P0_6_FREEZE",
+        "questionIds": [
+          "R2-AC-01",
+          "R2-AC-02",
+          "R2-AC-03",
+          "R2-AC-04",
+          "R2-AC-05",
+          "R2-AC-06",
+          "R2-AC-07",
+          "R2-AC-08",
+          "R2-AC-09",
+          "R2-AC-10",
+          "R2-AC-11",
+          "R2-AC-12",
+          "R2-AC-13",
+          "R2-AC-14",
+          "R2-AC-15",
+          "R2-AC-16"
+        ],
+        "questionListStatus": "FROZEN",
         "regulations": [
           {
             "title": "仲恺农业工程学院学分制学籍管理规定",
@@ -302,11 +399,12 @@
     "adr030": "docs/engineering-ledger/adr/ADR-030-controlled-pilot-evaluation-architecture.md",
     "rubric": "tools/offline-deepseek-batch/p0/p0_5_rubric_v1.md",
     "syntheticNegatives": "tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl",
-    "r2CandidatesDraft": "tools/offline-deepseek-batch/p0/p0_6_r2_candidates_draft.jsonl"
+    "r2CandidatesDraft": "tools/offline-deepseek-batch/p0/p0_6_r2_candidates_draft.jsonl",
+    "r2ReportSetFrozen": "tools/offline-deepseek-batch/p0/p0_6_r2_report_set_frozen.jsonl"
   },
   "honestBoundaries": [
-    "frozen 保持为 false（questionListStatus=PENDING_P0_6_FREEZE）：已基于本地 2025 手册 1,281 条真切片完成三主题规章清单核对并起草 48 道 R2 候选（p0_6_r2_candidates_draft.jsonl，全量标 AI_DRAFT_PENDING_HUMAN_REVIEW），须经人工逐题复核并确认题号清单后才可冻结。",
-    "reviewerMode 保持 SELF_REVIEWED_SINGLE_REVIEWER：当前尚无第二名独立审阅者，不可标注 HUMAN_REVIEWED_INDEPENDENT。",
+    "frozen 已于 2026-12-11T03:58:47Z 由项目所有者 Jayhavena（SELF_REVIEWED_SINGLE_REVIEWER）在查看任何模型候选输出前正式锁定（questionListStatus=FROZEN），48 题报告集落盘于 tools/offline-deepseek-batch/p0/p0_6_r2_report_set_frozen.jsonl（基于不可变草案 p0_6_r2_candidates_draft.jsonl 晋升，已对齐 Pilot-S1 后端 4 个反问槽位将 R2-EL-12/R2-AS-13/R2-AC-12 主终态改为 QUALIFIED_ANSWER，保留 R2-EL-13/R2-AS-12/R2-AC-13 为 ASK_CLARIFICATION）；后续真实学生口语题将另建独立盲测集，不改动本冻结集。",
+    "reviewerMode 保持 SELF_REVIEWED_SINGLE_REVIEWER：当前尚无第二名独立审阅者，不可标注 HUMAN_REVIEWED_INDEPENDENT；本 48 题采样性质保持 EXPLORATORY，不得外推为全校真实学生提问分布。",
     "2025 版手册原件 PDF 与 artifacts/ 切片导出文件（chunks_2025.jsonl）均被 .gitignore 忽略且不进入 Git 仓库；本文件仅记录经本地实测核验的规章编目、切片统计与指纹摘要，不评价 2026 现行通知，未执行公网在线评测（PENDING_ONLINE_EVAL）。"
   ],
   "corpusInventory": {
