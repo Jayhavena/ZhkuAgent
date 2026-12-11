@@ -1,5 +1,28 @@
 # ZhkuAgent 开发交接
 
+## 2026-12-11 Deploy-S2 可选注册邀请码、前端注册提示与点踩错题联表导出（`feat/deploy-s2-invite-code-and-badcase-join`）
+
+- **0 基线与 PR #24 合入记录**：PR #24（Deploy-S1）CI 全绿（`replay` / `trial-contracts` 均 `pass`），已通过 merge commit 合入 `main` 并清理远端/本地旧分支，最新 `origin/main` SHA 为 `0f06a453d04f56c59f961625021eb09c414c1233`。本任务基于 `0f06a453` 新建独立分支 `feat/deploy-s2-invite-code-and-badcase-join`，严禁修改或推送 `main`；零新增 V35 迁移或自由文本备注列、零改动 `tools/offline-deepseek-batch/`、保持 `/rule-check*` 与 `/tasks/runtime` 的 `denyAll()` 封锁、保持默认无邀请码与 16 位密码最短长度兼容。
+- **1 后端可选注册邀请码、可配置密码下限与注册策略接口（`81ac295`）**：
+  - [PreviewIdentityRepository](knowledge/src/main/java/com/zhku/knowledge/security/PreviewIdentityRepository.java) 新增带 `minPasswordLength` 的构造重载（默认 `16`，合法范围 `8..64`，保留原单参构造不破坏既有调用方），`register` / `authenticate` / `changePassword` 统一按实例长度下限与可打印 ASCII 校验；
+  - [RuleCheckPreviewSecurityConfiguration](knowledge/src/main/java/com/zhku/knowledge/security/RuleCheckPreviewSecurityConfiguration.java) 与 [RuleCheckPreviewConfiguration](knowledge/src/main/java/com/zhku/knowledge/rulecheck/web/RuleCheckPreviewConfiguration.java) 解析并启动期 Fail-Fast 校验 `zhku.rule-check-preview.min-password-length`（`8..64`）与 `zhku.rule-check-preview.register-invite-code`（留空关闭、非空限 128 字符无控制字符且不回显明文）；
+  - [RuleCheckAuthController](knowledge/src/main/java/com/zhku/knowledge/rulecheck/web/RuleCheckAuthController.java) 支持可选 `inviteCode`（启用时以 `MessageDigest.isEqual` 常量时间比对，缺/错返回 HTTP `403` `INVALID_INVITE_CODE` 与 `Cache-Control: no-store`），并新增只读 `GET /api/zhku/controlled-preview/v2/auth/register-policy` 返回 `{inviteCodeRequired, minPasswordLength}`（由 [PreviewSecurityConfiguration](knowledge/src/main/java/com/zhku/knowledge/security/PreviewSecurityConfiguration.java) 放行 `permitAll()` 且跳过失效会话拦截，绝不回传邀请码明文）；
+  - [ControlledPilotDockerServer](knowledge/src/main/java/com/zhku/knowledge/controlled/ControlledPilotDockerServer.java) 校验并透传 `ZHKU_MIN_PASSWORD_LENGTH` 与 `ZHKU_REGISTER_INVITE_CODE`（邀请码经 `defaultProperties` 内存注入、绝不拼入命令行参数数组或启动日志），并在 [deploy/docker-compose.yml](deploy/docker-compose.yml) 与 [deploy/.env.example](deploy/.env.example) 完成接线（示例 `ZHKU_REGISTER_INVITE_CODE=change-me-pilot-invite`、`ZHKU_MIN_PASSWORD_LENGTH=8`）；新增单测 [RuleCheckRegisterPolicyAndInviteCodeTest](knowledge/src/test/java/com/zhku/knowledge/rulecheck/web/RuleCheckRegisterPolicyAndInviteCodeTest.java)（`4/4`）并扩展 [ControlledPilotDockerServerTest](knowledge/src/test/java/com/zhku/knowledge/controlled/ControlledPilotDockerServerTest.java)（`6/6`）。
+- **2 前端注册页适配邀请码与清晰账号/密码规则提示（`e121f88`）**：
+  - [rule-check.js](agent/frontend/src/api/rule-check.js) 新增 `fetchRegisterPolicy()` 请求 `GET /api/zhku/controlled-preview/v2/auth/register-policy`（校验布尔与 `8..64` 整数契约），更新 `register()` 仅在填写非空 `inviteCode` 时附带该字段；
+  - [RuleAccount.vue](agent/frontend/src/views/RuleAccount.vue) 与 [rule-check.css](agent/frontend/src/styles/rule-check.css) 进入注册/账号视图时拉取策略（异常平滑回退默认 16 位无邀请码），按 `inviteCodeRequired` 动态展示必填邀请码输入框与 `INVALID_INVITE_CODE` 中文提示，明确标注账号（小写字母开头 3–32 位）与密码（`{minPasswordLength}`–64 位英文/数字/符号）规则及前置校验；补充 [rule-account.test.mjs](agent/frontend/tests/rule-account.test.mjs) 契约测试（前端全量 **245/245** 通过，学生/回放双入口构建及 `verify_replay_css.py` `6,685` 字节零漂移通过）。
+- **3 点踩错题联表可读导出与部署文档（`b4bbfa6`）**：
+  - 扩展 [export_weekly_bad_cases.py](knowledge/scripts/export_weekly_bad_cases.py)（默认参数与原有 7 字段 JSONL 100% 不变）：新增 `--include-details`（`LEFT JOIN rule_agent_task` + `LEFT JOIN LATERAL task_audit_events`，仅选非 PII 列提取 `question`、`finalCoverage`、`failureCode`、`answerSummary`、`citations`、`topKCandidates`、`latencyMs`，严格剥离 `actor_hash`/`owner_actor_id`）、`--markdown-out <path>`（生成结构化错题复盘单）及 `--print-sql` / `--input-json -`（支持无暴露端口的 Docker PG16 容器一行命令导出）；
+  - 扩展 [test_export_weekly_bad_cases.py](knowledge/scripts/tests/test_export_weekly_bad_cases.py)（`9/9`），并在真实临时 PG16（`pgvector/pgvector:0.8.6-pg16-bookworm` + 真实 V24/V26/V31/V33 迁移表）实跑验证联表 SQL 语法、字段提取、零 PII 与 Markdown 渲染通过（零容器残留）；更新 [deploy/README.md](deploy/README.md) 补全邀请码/密码长度配置说明与一行 `docker compose exec` 导出错题命令。
+- **4 全量验收与诚实边界（`2026-12-11`）**：
+  - `mvn -B -pl knowledge -am clean test`：`agent-runtime` **42/42**（5 suites）+ `knowledge` **1,948/1,948**（245 suites）= **1,990/1,990**（0 失败/错误/跳过）；
+  - `verify_offline_gate.py`：**1,990/1,990**（`passed=true`）；`verify_core_regression.py`：**350/350**（21 项标准，`passed=true`）；
+  - `python3 -B -m unittest discover -s knowledge/scripts/tests -v`：**226/226** 通过；
+  - `python3 -B -m unittest discover -s tools/offline-deepseek-batch/tests -p "test_*.py" -v`：**21/21** 通过；
+  - `agent/frontend`：`node --test tests/*.test.mjs` **245/245** 通过，学生/回放 `npm run build` 与 `verify_replay_css.py` 均通过；
+  - `docker compose -f deploy/docker-compose.yml config --quiet` 与 `--env-file deploy/.env.example config --quiet` 均通过，`docker ps -a` 零容器残留；
+  - 诚实边界：本次未调用公网 DashScope 在线 API（`PENDING_ONLINE_EVAL`），未在目标云主机上跑真实端到端注册与浏览器点击回流；真实 PG16 联表错题导出在临时容器上基于 V24–V33 真实表结构与合成测试行验证通过。
+
 ## 2026-12-11 Deploy-S1 全量 2025 手册入库 CLI、容器全量服务端模式与 2C2G Docker Compose 三件套（`feat/deploy-s1-full-handbook-docker`）
 
 - **0 基线与边界声明**：基于最新 `origin/main`（PR #23 合入提交 `0cee684c22530467de4674c8a4f5b7feb993a7f7`）新建独立分支 `feat/deploy-s1-full-handbook-docker`，严禁修改或推送 `main`。仅改动 `knowledge/`、`agent/frontend/nginx.conf`、`agent/frontend/Dockerfile`、`knowledge/Dockerfile`、`deploy/` 及根目录 `STATUS.md`；零触碰注册/密码业务规则、零新增 V35 迁移、零改动 `tools/offline-deepseek-batch/`、保持 `/rule-check*` 与 `/tasks/runtime` 的 `denyAll()` 封锁，工作区零 PDF、零 `.env`、零 `artifacts/`、零残留容器。
