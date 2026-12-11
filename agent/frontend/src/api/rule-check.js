@@ -162,13 +162,24 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
       if (!located(value)) throw new RuleCheckError("BAD_RESPONSE")
       return value
     },
-    async register(username, password, confirmPassword) {
+    async fetchRegisterPolicy() {
+      const value = await request('GET', '/auth/register-policy')
+      if (typeof value?.inviteCodeRequired !== 'boolean'
+        || !Number.isSafeInteger(value.minPasswordLength)
+        || value.minPasswordLength < 8 || value.minPasswordLength > 64) {
+        throw new RuleCheckError('BAD_RESPONSE')
+      }
+      return { inviteCodeRequired: value.inviteCodeRequired, minPasswordLength: value.minPasswordLength }
+    },
+    async register(username, password, confirmPassword, inviteCode) {
       if (session.state.identityBusy) throw new RuleCheckError('AUTH_TRANSITION')
       session.state.identityBusy = true
       try {
         const epoch = session.state.epoch, token = session.csrf || await csrf()
         current(epoch)
-        return await request('POST', '/auth/register', { username, password, confirmPassword }, { token })
+        const trimmedInvite = typeof inviteCode === 'string' ? inviteCode.trim() : ''
+        const payload = { username, password, confirmPassword, ...(trimmedInvite ? { inviteCode: trimmedInvite } : {}) }
+        return await request('POST', '/auth/register', payload, { token })
       } finally { session.state.identityBusy = false }
     },
     async changePassword(currentPassword, newPassword, confirmPassword) {
@@ -231,6 +242,7 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
   }
 }
 export const ruleCheckClient = createRuleCheckClient()
+export const fetchRegisterPolicy = () => ruleCheckClient.fetchRegisterPolicy()
 export function ruleCheckErrorMessage(error) {
   if (error.code === 'NETWORK_UNAVAILABLE' || error.code === 'BAD_RESPONSE') return '本次查证结果未确认，请主动重新查证。'
   if (error.code === 'AUTH_TRANSITION') return '正在切换登录状态，请稍后操作。'

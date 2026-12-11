@@ -213,6 +213,145 @@ class WeeklyBadCaseExportTest(unittest.TestCase):
             self.assertNotIn(PII, stdout)
             self.assertFalse(output.exists())
 
+    def test_db_mode_include_details_joins_task_and_audit_and_renders_markdown_without_pii(self):
+        output = self.root / "bad-cases.jsonl"
+        md_out = self.root / "bad-cases.md"
+        secret = "db-secret-sentinel"
+        chunk_id = "33333333-3333-4333-8333-333333333301"
+        source_id = "44444444-4444-4444-8444-444444444401"
+        snapshot = {
+            "schemaVersion": 3,
+            "result": {
+                "coverage": "PARTIAL",
+                "items": [{
+                    "id": "q1",
+                    "coverage": "PARTIAL",
+                    "claims": [{"id": "c1", "text": "本科生平均学分绩点达到 2.0 及以上方可授予学士学位。"}],
+                    "issues": [{
+                        "id": "i1",
+                        "kind": "DATA_GAP",
+                        "reasonCode": "DETAIL_NOT_IN_REVIEWED_TEXT",
+                        "message": "未找到补考替代绩点的例外规定。",
+                        "nextStep": "请以教务处最新通知为准。",
+                    }],
+                    "clarification": [],
+                }],
+                "evidence": [{
+                    "id": "ev-1",
+                    "sourceId": source_id,
+                    "chunkId": chunk_id,
+                    "revision": "2025.9.2",
+                    "quote": "平均学分绩点达到 2.0 及以上者授予学士学位。",
+                    "startInclusive": 12,
+                    "endExclusive": 34,
+                    "originalToken": "55555555-5555-4555-8555-555555555501",
+                }],
+            },
+        }
+        audit_detail = {
+            "top_k_candidates": [{
+                "chunkId": chunk_id,
+                "sourceId": source_id,
+                "docFamilyId": "zhku_student_handbook_2025",
+                "docVersion": "2025.9.2",
+                "clauseNo": "第二十一条",
+                "hierarchyPath": "学籍管理规定 > 第五章 > 第二十一条",
+                "vectorRank": 1,
+                "lexicalRank": 2,
+                "cosineDistance": 0.1423,
+                "lexicalScore": 0.6125,
+                "rrfScore": 0.0325,
+                "rerankScore": 0.9182,
+                "adopted": True,
+                "actorHash": PII,
+            }],
+        }
+        db_rows = [{
+            "traceId": "trace-detail-01",
+            "taskId": TASK_ID,
+            "runId": RUN_ID,
+            "rating": "INACCURATE",
+            "reason": "MISSING_CLAUSE",
+            "createdAt": "2026-10-05T09:30:00.000Z",
+            "actor_hash": PII,
+            "ownerActorId": PII,
+            "question": "绩点不到 2.0 可以拿学位证吗？",
+            "finalCoverage": "PARTIAL",
+            "failureCode": None,
+            "snapshotJson": json.dumps(snapshot, ensure_ascii=False),
+            "auditDetailJson": json.dumps(audit_detail, ensure_ascii=False),
+            "latencyMs": 1420,
+        }]
+        completed = mock.Mock(returncode=0, stdout=json.dumps(db_rows, ensure_ascii=False), stderr="")
+        with mock.patch.dict(os.environ, {
+                "ZHKU_DB_URL": "jdbc:postgresql://postgres:5432/zhkuagent_rulecheck_e2e",
+                "ZHKU_DB_USER": "zhkuagent",
+                "ZHKU_DB_PASSWORD": secret}):
+            with mock.patch.object(exporter.subprocess, "run", return_value=completed) as run_mock:
+                code, stdout = _run([
+                    "--db-mode", "--include-details",
+                    "--out", str(output),
+                    "--markdown-out", str(md_out),
+                    "--since", SINCE, "--until", UNTIL])
+
+        self.assertEqual(code, 0)
+        summary = json.loads(stdout)
+        self.assertEqual(summary["exported"], 1)
+        sql = run_mock.call_args.args[0][-1]
+        self.assertIn("LEFT JOIN rule_agent_task", sql)
+        self.assertIn("task_audit_events", sql)
+        self.assertNotIn("actor_hash", sql)
+        self.assertNotIn("owner_actor_id", sql)
+
+        raw_jsonl = output.read_text(encoding="utf-8")
+        raw_md = md_out.read_text(encoding="utf-8")
+        self.assertNotIn(PII, raw_jsonl)
+        self.assertNotIn(PII, raw_md)
+        self.assertNotIn(secret, raw_jsonl)
+        self.assertNotIn(secret, raw_md)
+
+        row = json.loads(raw_jsonl.splitlines()[0])
+        self.assertEqual(row["question"], "绩点不到 2.0 可以拿学位证吗？")
+        self.assertEqual(row["finalCoverage"], "PARTIAL")
+        self.assertIsNone(row["failureCode"])
+        self.assertEqual(row["latencyMs"], 1420)
+        self.assertEqual(row["answerSummary"]["claims"], ["本科生平均学分绩点达到 2.0 及以上方可授予学士学位。"])
+        self.assertEqual(len(row["answerSummary"]["issues"]), 1)
+        self.assertEqual(len(row["citations"]), 1)
+        self.assertEqual(row["citations"][0]["clauseNo"], "第二十一条")
+        self.assertNotIn("originalToken", row["citations"][0])
+        self.assertEqual(len(row["topKCandidates"]), 1)
+        self.assertTrue(row["topKCandidates"][0]["adopted"])
+        self.assertNotIn("actorHash", row["topKCandidates"][0])
+
+        self.assertIn("# 每周点踩错题复盘单", raw_md)
+        self.assertIn("遗漏关键条款", raw_md)
+        self.assertIn("绩点不到 2.0 可以拿学位证吗？", raw_md)
+        self.assertIn("第二十一条", raw_md)
+        self.assertIn("0.9182", raw_md)
+
+    def test_print_sql_and_stdin_pipe_export_markdown(self):
+        code_sql, sql_out = _run([
+            "--print-sql", "--include-details",
+            "--since", SINCE, "--until", UNTIL])
+        self.assertEqual(code_sql, 0)
+        self.assertIn("LEFT JOIN rule_agent_task", sql_out)
+        self.assertNotIn("actor_hash", sql_out)
+
+        output = self.root / "stdin.jsonl"
+        md_out = self.root / "stdin.md"
+        events = [_event("trace-stdin-01", "INACCURATE", "2026-10-03T12:00:00Z",
+                         question="公选课一学期最多选几门？", actorHash=PII)]
+        with mock.patch.object(exporter.sys, "stdin", io.StringIO(json.dumps(events, ensure_ascii=False))):
+            code, stdout = _run([
+                "--input-json", "-", "--include-details",
+                "--out", str(output), "--markdown-out", str(md_out),
+                "--since", SINCE, "--until", UNTIL])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout)["exported"], 1)
+        self.assertIn("公选课一学期最多选几门？", md_out.read_text(encoding="utf-8"))
+        self.assertNotIn(PII, md_out.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

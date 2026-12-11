@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
 import subprocess
+import sys
 from urllib.parse import parse_qsl, urlsplit
 
 
@@ -27,7 +28,29 @@ VALID_REASONS = frozenset({
     "TABLE_NUMBER_ERROR",
     "OTHER",
 })
+REASON_LABELS = {
+    "WRONG_CONCLUSION": "结论错误",
+    "MISSING_CLAUSE": "遗漏关键条款",
+    "CITATION_MISMATCH": "引用与原文不符",
+    "OUTDATED_RULE": "规则已过期",
+    "TABLE_NUMBER_ERROR": "表格数值错误",
+    "OTHER": "其他问题",
+}
 VALID_SSLMODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
+TOP_K_CANDIDATE_KEYS = (
+    "chunkId",
+    "docFamilyId",
+    "docVersion",
+    "clauseNo",
+    "hierarchyPath",
+    "vectorRank",
+    "lexicalRank",
+    "cosineDistance",
+    "lexicalScore",
+    "rrfScore",
+    "rerankScore",
+    "adopted",
+)
 
 
 class ExportError(ValueError):
@@ -57,7 +80,8 @@ def iso_text(value):
 
 def read_events(path):
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        raw_text = sys.stdin.read() if str(path) == "-" else path.read_text(encoding="utf-8")
+        doc = json.loads(raw_text or "[]")
     except (OSError, ValueError, RecursionError):
         raise ExportError("INVALID_INPUT") from None
     events = doc if isinstance(doc, list) else doc.get("events") if isinstance(doc, dict) else None
@@ -102,27 +126,67 @@ def parse_db_url(raw_url):
     return hostname, port, dbname, sslmode
 
 
-def load_db_events(since, until):
+def build_db_sql(since, until, include_details=False):
+    since_iso = iso_text(since)
+    until_iso = iso_text(until)
+    if not include_details:
+        return (
+            "SELECT COALESCE(json_agg(json_build_object("
+            "'traceId', trace_id, "
+            "'taskId', task_id::text, "
+            "'runId', run_id::text, "
+            "'rating', rating, "
+            "'reason', reason_code, "
+            "'createdAt', to_char(created_at AT TIME ZONE 'UTC', "
+            "'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')) ORDER BY created_at, id), '[]'::json)::text "
+            "FROM answer_feedback_events "
+            "WHERE rating = 'INACCURATE' "
+            f"AND created_at >= '{since_iso}'::timestamptz "
+            f"AND created_at < '{until_iso}'::timestamptz"
+        )
+    # 联表仅选择问答复盘所需的非身份列，绝不查询 actor_hash、owner_actor_id 或 owner_session_nonce。
+    return (
+        "SELECT COALESCE(json_agg(json_build_object("
+        "'traceId', f.trace_id, "
+        "'taskId', f.task_id::text, "
+        "'runId', f.run_id::text, "
+        "'rating', f.rating, "
+        "'reason', f.reason_code, "
+        "'createdAt', to_char(f.created_at AT TIME ZONE 'UTC', "
+        "'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), "
+        "'question', t.question, "
+        "'finalCoverage', t.final_coverage, "
+        "'failureCode', t.failure_code, "
+        "'snapshotJson', t.snapshot_json, "
+        "'auditDetailJson', a.detail_json, "
+        "'latencyMs', a.latency_ms"
+        ") ORDER BY f.created_at, f.id), '[]'::json)::text "
+        "FROM answer_feedback_events f "
+        "LEFT JOIN rule_agent_task t ON t.task_id = f.task_id "
+        "LEFT JOIN LATERAL ("
+        "SELECT e.detail_json, e.latency_ms "
+        "FROM task_audit_events e "
+        "WHERE e.task_id = f.task_id AND (e.run_id = f.run_id OR e.run_id IS NULL) "
+        "ORDER BY "
+        "(CASE WHEN e.run_id = f.run_id THEN 0 ELSE 1 END), "
+        "(CASE WHEN e.detail_json LIKE '%\"top_k_candidates\"%' THEN 0 ELSE 1 END), "
+        "e.created_at DESC, e.seq DESC "
+        "LIMIT 1"
+        ") a ON TRUE "
+        "WHERE f.rating = 'INACCURATE' "
+        f"AND f.created_at >= '{since_iso}'::timestamptz "
+        f"AND f.created_at < '{until_iso}'::timestamptz"
+    )
+
+
+def load_db_events(since, until, include_details=False):
     url = os.environ.get("ZHKU_DB_URL", "").strip()
-    user = os.environ.get("ZHKU_DB_USER", "").strip()
+    user = os.environ.get("ZHKU_DB_USER", "").strip() or os.environ.get("ZHKU_DB_USERNAME", "").strip()
     password = os.environ.get("ZHKU_DB_PASSWORD", "")
     if not url or not user or not password:
         raise ExportError("MISSING_DB_ENV")
     host, port, dbname, sslmode = parse_db_url(url)
-    sql = (
-        "SELECT COALESCE(json_agg(json_build_object("
-        "'traceId', trace_id, "
-        "'taskId', task_id::text, "
-        "'runId', run_id::text, "
-        "'rating', rating, "
-        "'reason', reason_code, "
-        "'createdAt', to_char(created_at AT TIME ZONE 'UTC', "
-        "'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')) ORDER BY created_at, id), '[]'::json)::text "
-        "FROM answer_feedback_events "
-        "WHERE rating = 'INACCURATE' "
-        f"AND created_at >= '{iso_text(since)}'::timestamptz "
-        f"AND created_at < '{iso_text(until)}'::timestamptz"
-    )
+    sql = build_db_sql(since, until, include_details=include_details)
     # 连接与凭证全部通过子进程环境变量传入，避免连接串或口令出现在进程 argv 中。
     environment = {**os.environ, "PGHOST": host, "PGDATABASE": dbname, "PGUSER": user, "PGPASSWORD": password}
     if port is not None:
@@ -150,7 +214,132 @@ def load_db_events(since, until):
     return events
 
 
-def normalize(event):
+def _safe_json_obj(raw):
+    if isinstance(raw, dict):
+        return raw
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _extract_top_k_candidates(raw_event):
+    detail = _safe_json_obj(raw_event.get("auditDetailJson", raw_event.get("detail_json")))
+    raw_candidates = None
+    if detail is not None:
+        raw_candidates = detail.get("top_k_candidates")
+    if raw_candidates is None:
+        raw_candidates = raw_event.get("topKCandidates", raw_event.get("top_k_candidates"))
+    if not isinstance(raw_candidates, list):
+        return []
+    sanitized = []
+    for item in raw_candidates:
+        if not isinstance(item, dict):
+            continue
+        row = {}
+        for key in TOP_K_CANDIDATE_KEYS:
+            if key in item:
+                row[key] = item[key]
+        if row:
+            sanitized.append(row)
+    return sanitized
+
+
+def _extract_answer_and_citations(raw_event, top_k_candidates):
+    snapshot = _safe_json_obj(raw_event.get("snapshotJson", raw_event.get("snapshot_json")))
+    result = snapshot.get("result") if isinstance(snapshot, dict) else None
+    result = result if isinstance(result, dict) else {}
+
+    claims = []
+    issues = []
+    clarifications = []
+    for item in result.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        for claim in item.get("claims") or []:
+            if isinstance(claim, dict) and isinstance(claim.get("text"), str) and claim["text"].strip():
+                claims.append(claim["text"].strip())
+        for issue in item.get("issues") or []:
+            if isinstance(issue, dict):
+                issues.append({
+                    "kind": issue.get("kind"),
+                    "reasonCode": issue.get("reasonCode"),
+                    "message": issue.get("message"),
+                    "nextStep": issue.get("nextStep"),
+                })
+        for clar in item.get("clarification") or []:
+            if isinstance(clar, dict):
+                clarifications.append({
+                    "conditionId": clar.get("conditionId"),
+                    "question": clar.get("question"),
+                    "allowedValues": clar.get("allowedValues") if isinstance(clar.get("allowedValues"), list) else [],
+                })
+
+    chunk_meta = {}
+    for cand in top_k_candidates:
+        cid = cand.get("chunkId")
+        if isinstance(cid, str) and cid:
+            chunk_meta[cid] = {
+                "clauseNo": cand.get("clauseNo"),
+                "hierarchyPath": cand.get("hierarchyPath"),
+            }
+
+    citations = []
+    for ev in result.get("evidence") or []:
+        if not isinstance(ev, dict):
+            continue
+        chunk_id = ev.get("chunkId")
+        meta = chunk_meta.get(chunk_id, {}) if isinstance(chunk_id, str) else {}
+        citations.append({
+            "id": ev.get("id"),
+            "sourceId": ev.get("sourceId"),
+            "chunkId": chunk_id,
+            "revision": ev.get("revision"),
+            "clauseNo": meta.get("clauseNo"),
+            "hierarchyPath": meta.get("hierarchyPath"),
+            "quote": ev.get("quote"),
+            "startInclusive": ev.get("startInclusive"),
+            "endExclusive": ev.get("endExclusive"),
+        })
+
+    snapshot_coverage = result.get("coverage") if isinstance(result.get("coverage"), str) else None
+    return {
+        "claims": claims,
+        "issues": issues,
+        "clarifications": clarifications,
+    }, citations, snapshot_coverage
+
+
+def _extract_details(raw_event):
+    question = raw_event.get("question")
+    question_clean = question.strip() if isinstance(question, str) and question.strip() else None
+    final_coverage = raw_event.get("finalCoverage", raw_event.get("final_coverage"))
+    final_coverage_clean = final_coverage.strip() if isinstance(final_coverage, str) and final_coverage.strip() else None
+    failure_code = raw_event.get("failureCode", raw_event.get("failure_code"))
+    failure_code_clean = failure_code.strip() if isinstance(failure_code, str) and failure_code.strip() else None
+    raw_latency = raw_event.get("latencyMs", raw_event.get("latency_ms"))
+    latency_ms = raw_latency if isinstance(raw_latency, int) and not isinstance(raw_latency, bool) and raw_latency >= 0 else None
+
+    top_k = _extract_top_k_candidates(raw_event)
+    answer_summary, citations, snapshot_coverage = _extract_answer_and_citations(raw_event, top_k)
+    if final_coverage_clean is None:
+        final_coverage_clean = snapshot_coverage
+
+    return {
+        "question": question_clean,
+        "finalCoverage": final_coverage_clean,
+        "failureCode": failure_code_clean,
+        "answerSummary": answer_summary,
+        "citations": citations,
+        "topKCandidates": top_k,
+        "latencyMs": latency_ms,
+    }
+
+
+def normalize(event, include_details=False):
     if not isinstance(event, dict):
         raise ExportError("INVALID_EVENT")
     trace = event.get("traceId")
@@ -182,7 +371,7 @@ def normalize(event):
     else:
         if not isinstance(reason, str) or reason not in VALID_REASONS:
             raise ExportError("INVALID_EVENT")
-    return {
+    normalized = {
         # 只读取并严格校验受限枚举与标识符，主体哈希或对象类自由内容在导出前拦截。
         "traceId": trace_clean,
         "taskId": task_id,
@@ -191,12 +380,15 @@ def normalize(event):
         "createdAt": created_at,
         "rating": rating,
     }
+    if include_details:
+        normalized["details"] = _extract_details(event)
+    return normalized
 
 
-def export(events, since, until):
+def export(events, since, until, include_details=False):
     filtered = []
     for index, raw in enumerate(events):
-        event = normalize(raw)
+        event = normalize(raw, include_details=include_details)
         if event["rating"] != "INACCURATE":
             continue
         if event["createdAt"] < since or event["createdAt"] >= until:
@@ -213,7 +405,7 @@ def export(events, since, until):
             continue
         seen.add(answer)
         iso = created_at.isocalendar()
-        records.append({
+        record = {
             "traceId": event["traceId"],
             "taskId": event["taskId"],
             "runId": event["runId"],
@@ -221,8 +413,133 @@ def export(events, since, until):
             "reportedAt": iso_text(created_at),
             "weekBucket": f"{iso.year}-W{iso.week:02d}",
             "reviewStatus": "PENDING_TRIAGE",
-        })
+        }
+        if include_details:
+            record.update(event["details"])
+        records.append(record)
     return records, len(filtered) - len(records)
+
+
+def _md_cell(value):
+    if value is None:
+        return "-"
+    return str(value).replace("|", "\\|").replace("\r\n", " ").replace("\n", " ").strip() or "-"
+
+
+def _fmt_score(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{value:.4f}"
+    return "-"
+
+
+def render_markdown(records, since, until, deduplicated):
+    lines = [
+        "# 每周点踩错题复盘单",
+        "",
+        f"- **统计窗口（UTC）**：`{iso_text(since)}` 至 `{iso_text(until)}`（左闭右开）",
+        f"- **导出错题数（去重后）**：{len(records)}（去重跳过 {deduplicated} 条）",
+        "",
+    ]
+    if not records:
+        lines.append("_本窗口内暂无 `INACCURATE` 点踩记录。_")
+        lines.append("")
+        return "\n".join(lines)
+
+    for idx, rec in enumerate(records, start=1):
+        reason = rec.get("reason") or "OTHER"
+        reason_label = REASON_LABELS.get(reason, reason)
+        lines.append(f"## {idx}. [{reason_label} / `{reason}`] `{rec['traceId']}`")
+        lines.append("")
+        meta = [
+            f"上报时间：`{rec['reportedAt']}`",
+            f"周桶：`{rec['weekBucket']}`",
+            f"任务：`{rec['taskId']}`",
+            f"运行：`{rec['runId']}`",
+        ]
+        if rec.get("finalCoverage"):
+            meta.append(f"覆盖度：`{rec['finalCoverage']}`")
+        if rec.get("failureCode"):
+            meta.append(f"失败码：`{rec['failureCode']}`")
+        if rec.get("latencyMs") is not None:
+            meta.append(f"耗时：`{rec['latencyMs']} ms`")
+        lines.append("- " + " ｜ ".join(meta))
+        lines.append("")
+
+        question = rec.get("question")
+        lines.append("### 用户原话")
+        if question:
+            for qline in question.splitlines():
+                lines.append(f"> {qline}")
+        else:
+            lines.append("（未联表或原任务快照已过期）")
+        lines.append("")
+
+        summary = rec.get("answerSummary")
+        if isinstance(summary, dict):
+            lines.append("### AI 回答摘要")
+            claims = summary.get("claims") or []
+            issues = summary.get("issues") or []
+            clarifications = summary.get("clarifications") or []
+            if claims:
+                lines.append("**结论与主张：**")
+                for claim in claims:
+                    lines.append(f"- {claim}")
+            if issues:
+                lines.append("**资料缺口 / 异常说明：**")
+                for issue in issues:
+                    kind = issue.get("kind") or "ISSUE"
+                    code = issue.get("reasonCode") or ""
+                    msg = issue.get("message") or ""
+                    nxt = issue.get("nextStep") or ""
+                    suffix = f"（下一步：{nxt}）" if nxt else ""
+                    lines.append(f"- `[{kind}/{code}]` {msg}{suffix}")
+            if clarifications:
+                lines.append("**反问澄清：**")
+                for clar in clarifications:
+                    opts = " / ".join(str(v) for v in (clar.get("allowedValues") or []))
+                    lines.append(f"- `{clar.get('conditionId') or ''}`：{clar.get('question') or ''}" + (f"（选项：{opts}）" if opts else ""))
+            if not claims and not issues and not clarifications:
+                lines.append("（无已发布结论文本）")
+            lines.append("")
+
+        citations = rec.get("citations")
+        if isinstance(citations, list):
+            lines.append("### 核验引用条款")
+            if not citations:
+                lines.append("（无核验引用）")
+            else:
+                for c_idx, cit in enumerate(citations, start=1):
+                    loc = " · ".join(p for p in [cit.get("clauseNo"), cit.get("hierarchyPath")] if p) or cit.get("chunkId") or "-"
+                    rev = cit.get("revision") or "-"
+                    lines.append(f"{c_idx}. `{cit.get('id') or '-'}` {loc}（版本 `{rev}`）")
+                    if cit.get("quote"):
+                        for ql in str(cit["quote"]).splitlines():
+                            lines.append(f"   > {ql}")
+            lines.append("")
+
+        candidates = rec.get("topKCandidates")
+        if isinstance(candidates, list):
+            lines.append("### 检索 Top-K 候选条款")
+            if not candidates:
+                lines.append("（无 Top-K 候选审计记录）")
+            else:
+                lines.append("| # | 采纳 | 条款号 | 章节路径 | 向量/词法排名 | RRF | Rerank |")
+                lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+                for k_idx, cand in enumerate(candidates, start=1):
+                    adopted = "是" if cand.get("adopted") else "否"
+                    vr = cand.get("vectorRank")
+                    lr = cand.get("lexicalRank")
+                    rank_text = f"V:{vr if vr is not None else '-'} / L:{lr if lr is not None else '-'}"
+                    lines.append(
+                        f"| {k_idx} | {adopted} | {_md_cell(cand.get('clauseNo'))} | "
+                        f"{_md_cell(cand.get('hierarchyPath'))} | {rank_text} | "
+                        f"{_fmt_score(cand.get('rrfScore'))} | {_fmt_score(cand.get('rerankScore'))} |"
+                    )
+            lines.append("")
+
+        lines.append("---")
+        lines.append("")
+    return "\n".join(lines)
 
 
 def run(args):
@@ -231,14 +548,29 @@ def run(args):
     if args.days < 1 or since >= until:
         raise ExportError("INVALID_WINDOW")
 
-    events = read_events(args.input_json) if args.input_json else load_db_events(since, until)
-    records, deduplicated = export(events, since, until)
+    if args.print_sql:
+        print(build_db_sql(since, until, include_details=args.include_details))
+        return 0
+    if args.out is None:
+        raise ExportError("INVALID_ARGUMENTS")
+
+    events = (
+        read_events(args.input_json)
+        if args.input_json is not None
+        else load_db_events(since, until, include_details=args.include_details)
+    )
+    records, deduplicated = export(events, since, until, include_details=args.include_details)
     try:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(
             "".join(json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n"
                     for record in records),
             encoding="utf-8")
+        if args.markdown_out is not None:
+            args.markdown_out.parent.mkdir(parents=True, exist_ok=True)
+            args.markdown_out.write_text(
+                render_markdown(records, since, until, deduplicated),
+                encoding="utf-8")
     except OSError:
         raise ExportError("OUTPUT_WRITE_FAILED") from None
     summary = {
@@ -256,10 +588,13 @@ def main(argv=None):
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--input-json", type=Path)
     group.add_argument("--db-mode", action="store_true")
-    parser.add_argument("--out", type=Path, required=True)
+    group.add_argument("--print-sql", action="store_true")
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--since")
     parser.add_argument("--until")
     parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--include-details", action="store_true")
+    parser.add_argument("--markdown-out", type=Path)
     try:
         args = parser.parse_args(argv)
         return run(args)

@@ -54,3 +54,62 @@ test('guard restores cookie identity and retains rule location; rejects unsafe r
   assert.deepEqual(await fail(to),{path:'/login',query:{return:'/rules?q=1#answer'}})
   for(const value of ['//evil.test','/rules.evil','/rules\\evil','https://evil.test']) assert.equal(safeRuleReturn(value),'/rules')
 })
+
+test('fetchRegisterPolicy validates contract and register forwards optional inviteCode & surfaces INVALID_INVITE_CODE', async () => {
+  const calls = [], session = createControlledSession()
+  const client = createRuleCheckClient({
+    session,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options })
+      if (url.endsWith('/register-policy')) return json({ inviteCodeRequired: true, minPasswordLength: 8 })
+      if (url.endsWith('/csrf')) return json({ headerName: 'X-CSRF-TOKEN', token: 'csrf' })
+      if (url.endsWith('/register')) {
+        const body = JSON.parse(options.body)
+        if (body.inviteCode !== 'zhku-2026') {
+          return new Response(JSON.stringify({ code: 'INVALID_INVITE_CODE' }), { status: 403 })
+        }
+        return new Response(JSON.stringify({ userId: actor.userId, username: body.username }), { status: 201 })
+      }
+      return new Response(null, { status: 404 })
+    }
+  })
+
+  const policy = await client.fetchRegisterPolicy()
+  assert.deepEqual(policy, { inviteCodeRequired: true, minPasswordLength: 8 })
+  assert.equal(calls[0].url, PREFIX + '/auth/register-policy')
+
+  await assert.rejects(
+    client.register('student-a', 'pass1234', 'pass1234', 'wrong-code'),
+    { code: 'INVALID_INVITE_CODE', status: 403 }
+  )
+
+  const ok = await client.register('student-a', 'pass1234', 'pass1234', ' zhku-2026 ')
+  assert.equal(ok.username, 'student-a')
+  const okReq = calls.filter(c => c.url.endsWith('/register')).at(-1)
+  assert.deepEqual(JSON.parse(okReq.options.body), {
+    username: 'student-a',
+    password: 'pass1234',
+    confirmPassword: 'pass1234',
+    inviteCode: 'zhku-2026'
+  })
+
+  // 非法策略载荷必须被前端契约拦截。
+  const badClient = createRuleCheckClient({
+    session: createControlledSession(),
+    fetchImpl: async () => json({ inviteCodeRequired: true, minPasswordLength: 7 })
+  })
+  await assert.rejects(badClient.fetchRegisterPolicy(), { code: 'BAD_RESPONSE' })
+})
+
+test('RuleAccount.vue exposes policy hints, conditional invite input, and INVALID_INVITE_CODE translation', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../src/views/RuleAccount.vue', import.meta.url), 'utf8')
+  assert.match(source, /fetchRegisterPolicy/)
+  assert.match(source, /id="register-invite-code"/)
+  assert.match(source, /registerPolicy\.inviteCodeRequired/)
+  assert.match(source, /registerPolicy\.minPasswordLength/)
+  assert.match(source, /INVALID_INVITE_CODE/)
+  assert.match(source, /账号须以小写字母开头/)
+  assert.match(source, /–64 位英文、数字或常见符号/)
+})
+

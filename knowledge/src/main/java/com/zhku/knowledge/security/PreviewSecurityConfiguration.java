@@ -112,7 +112,8 @@ public class PreviewSecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, prefix + "/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, prefix + "/auth/logout").authenticated();
                     if (ruleCheck) {
-                        access.requestMatchers(HttpMethod.POST,prefix+"/auth/register").permitAll()
+                        access.requestMatchers(HttpMethod.GET,prefix+"/auth/register-policy").permitAll()
+                            .requestMatchers(HttpMethod.POST,prefix+"/auth/register").permitAll()
                             .requestMatchers(HttpMethod.GET,prefix+"/auth/account").hasRole("USER")
                             .requestMatchers(HttpMethod.PUT,prefix+"/auth/password").hasRole("USER");
                         // 受控试点 v2 收口：封锁旧同步查证与运行态调试路由（保留 Controller 源码不删），仅开放异步任务契约。
@@ -201,10 +202,10 @@ public class PreviewSecurityConfiguration {
         @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
             String path=request.getRequestURI().substring(request.getContextPath().length());
-            // 旧许可失效仍须允许CSRF已核对后的重新认证/退出；新登录由Provider核验新主体。
+            // 旧许可失效仍须允许CSRF已核对后的重新认证/退出；注册策略为只读公开元数据，同样不阻断。
             boolean identityAction="POST".equals(request.getMethod()) && (path.equals(prefix+"/auth/login") || path.equals(prefix+"/auth/logout"));
-            boolean csrfRead="GET".equals(request.getMethod()) && path.equals(prefix+"/auth/csrf");
-            if (ruleCheck && (identityAction || csrfRead)) {
+            boolean publicAuthRead="GET".equals(request.getMethod()) && (path.equals(prefix+"/auth/csrf") || path.equals(prefix+"/auth/register-policy"));
+            if (ruleCheck && (identityAction || publicAuthRead)) {
                 chain.doFilter(request,response);return;
             }
             var authentication = SecurityContextHolder.getContext().getAuthentication();

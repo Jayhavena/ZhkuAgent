@@ -14,9 +14,13 @@ import '../styles/rule-check.css'
 
 const route = useRoute(), router = useRouter()
 const mode = computed(() => route.meta.accountMode)
-const username = ref(''), password = ref(''), confirmPassword = ref(''), currentPassword = ref('')
+const username = ref(''), password = ref(''), confirmPassword = ref(''), currentPassword = ref(''), inviteCode = ref('')
 const remember = ref(true), busy = ref(false), message = ref(''), loginUnconfirmed = ref(false)
 const account = ref(null)
+const DEFAULT_REGISTER_POLICY = { inviteCodeRequired: false, minPasswordLength: 16 }
+const registerPolicy = ref({ ...DEFAULT_REGISTER_POLICY })
+const ACCOUNT_USERNAME_RE = /^[a-z][a-z0-9-]{2,31}$/
+const PRINTABLE_ASCII_RE = /^[\x20-\x7e]+$/
 let alive = true
 const copyStatus = ref(null)
 async function copyUserId() {
@@ -33,35 +37,67 @@ async function copyUserId() {
   // 复制反馈属于发起操作的身份，避免跨账号显示旧操作结果。
   if (alive && session.state.epoch === epoch && mode.value === 'account') copyStatus.value = copied
 }
-function clearSecrets() { password.value = ''; confirmPassword.value = ''; currentPassword.value = '' }
+function clearSecrets(clearInvite = false) {
+  password.value = ''; confirmPassword.value = ''; currentPassword.value = ''
+  if (clearInvite) inviteCode.value = ''
+}
+async function loadRegisterPolicy() {
+  if (mode.value !== 'register' && mode.value !== 'account') return
+  try {
+    const policy = await api.fetchRegisterPolicy()
+    if (alive) registerPolicy.value = policy
+  } catch {
+    // 策略接口异常时平滑回退默认提示，不阻断页面打开。
+    if (alive) registerPolicy.value = { ...DEFAULT_REGISTER_POLICY }
+  }
+}
 async function loadAccount() {
   account.value = null
   if (mode.value !== 'account' || !session.state.actor) return
   try { const value = await api.account(); if (alive && mode.value === 'account') account.value = value }
   catch (error) { if (alive && error.code !== 'STALE_RESPONSE') message.value = '无法读取账号信息，请稍后重试。' }
 }
-watch(mode, () => { clearSecrets(); message.value = ''; copyStatus.value = null; loadAccount() })
+watch(mode, () => { clearSecrets(true); message.value = ''; copyStatus.value = null; loadAccount(); loadRegisterPolicy() })
 // 跨窗口身份换代后立即移除账号详情；不能等到用户下次导航才清理。
-watch(() => session.state.epoch, () => { account.value = null; copyStatus.value = null; clearSecrets() }, { flush: 'sync' })
+watch(() => session.state.epoch, () => { account.value = null; copyStatus.value = null; clearSecrets(true) }, { flush: 'sync' })
 watch(() => [session.state.actor, session.state.identityBusy], ([actor, transitioning]) => {
   if (alive && mode.value === 'account' && !actor && !transitioning && !busy.value) router.replace('/login')
   // 守卫恢复身份与组件挂载存在竞态：挂载时 actor 可能尚未就绪，loadAccount 会提前返回。
   // 身份后到时必须补拉一次，否则页面会一直显示“未提供”，让用户误以为账号信息丢失。
   else if (alive && mode.value === 'account' && actor && !account.value && !busy.value) loadAccount()
 })
-onMounted(loadAccount)
-onUnmounted(() => { alive = false; clearSecrets(); account.value = null })
+onMounted(() => { loadAccount(); loadRegisterPolicy() })
+onUnmounted(() => { alive = false; clearSecrets(true); account.value = null })
 async function submit() {
   if (busy.value || session.state.identityBusy || mode.value === 'login' && loginUnconfirmed.value) return
-  if (mode.value !== 'login' && password.value !== confirmPassword.value) { message.value = '两次输入的密码不一致。'; return }
+  const minLen = registerPolicy.value.minPasswordLength
+  if (mode.value === 'register') {
+    const trimmedUsername = username.value.trim()
+    if (!ACCOUNT_USERNAME_RE.test(trimmedUsername)) {
+      message.value = '账号须以小写字母开头，3–32 位，仅支持小写字母、数字和短横线（-）。'; return
+    }
+    if (password.value.length < minLen || password.value.length > 64 || !PRINTABLE_ASCII_RE.test(password.value)) {
+      message.value = `密码须为 ${minLen}–64 位英文、数字或常见符号。`; return
+    }
+    if (password.value !== confirmPassword.value) { message.value = '两次输入的密码不一致。'; return }
+    if (registerPolicy.value.inviteCodeRequired && !inviteCode.value.trim()) {
+      message.value = '请填写邀请码，可联系维护同学获取。'; return
+    }
+  } else if (mode.value === 'account') {
+    if (password.value.length < minLen || password.value.length > 64 || !PRINTABLE_ASCII_RE.test(password.value)) {
+      message.value = `新密码须为 ${minLen}–64 位英文、数字或常见符号。`; return
+    }
+    if (password.value !== confirmPassword.value) { message.value = '两次输入的密码不一致。'; return }
+  }
   busy.value = true; message.value = ''
   try {
     if (mode.value === 'login') {
       await api.login(username.value.trim(), password.value, remember.value)
       if (alive) await router.replace(safeRuleReturn(route.query.return))
     } else if (mode.value === 'register') {
-      await api.register(username.value.trim(), password.value, confirmPassword.value)
-      if (alive) { clearSecrets(); await router.push({ path: '/login', query: { return: safeRuleReturn(route.query.return), registered: '1' } }) }
+      await api.register(username.value.trim(), password.value, confirmPassword.value,
+        registerPolicy.value.inviteCodeRequired ? inviteCode.value.trim() : undefined)
+      if (alive) { clearSecrets(true); await router.push({ path: '/login', query: { return: safeRuleReturn(route.query.return), registered: '1' } }) }
     } else {
       await api.changePassword(currentPassword.value, password.value, confirmPassword.value)
       if (alive) await router.replace({ path: '/login', query: { return: '/rules', changed: '1' } })
@@ -73,7 +109,12 @@ async function submit() {
       if (mode.value === 'login' && (error.code === 'NETWORK_UNAVAILABLE' || error.code === 'BAD_RESPONSE')) loginUnconfirmed.value = true
       message.value = error.code === 'NETWORK_UNAVAILABLE' || error.code === 'BAD_RESPONSE'
         ? '操作结果尚未确认，请先核对账号状态，勿重复提交。'
-        : error.status === 401 ? '账号或密码不正确，或登录已失效。' : error.status === 409 ? '账号已存在或当前状态冲突。' : '操作未成功，请检查输入或稍后重试。'
+        : error.code === 'INVALID_INVITE_CODE' ? '邀请码无效，请联系维护同学获取。'
+          : error.status === 429 || error.code === 'RATE_LIMIT' ? '操作过于频繁，请稍后再试。'
+            : error.status === 401 ? '账号或密码不正确，或登录已失效。'
+              : error.status === 409 ? '账号已存在或当前状态冲突。'
+                : error.code === 'INVALID_INPUT' ? '账号或密码格式不符合要求，请按提示核对后重试。'
+                  : '操作未成功，请检查输入或稍后重试。'
     }
   } finally { clearSecrets(); if (alive) busy.value = false }
 }
@@ -126,11 +167,21 @@ async function logout() {
         <h2>修改密码</h2>
       </template>
       <form @submit.prevent="submit">
-        <template v-if="mode !== 'account'"><label for="account-username">账号</label><UiInput id="account-username" v-model="username" autocomplete="username" required maxlength="100" placeholder="输入账号" :disabled="busy" /></template>
+        <template v-if="mode !== 'account'">
+          <label for="account-username">账号</label>
+          <UiInput id="account-username" v-model="username" autocomplete="username" required :maxlength="mode === 'register' ? 32 : 100" :placeholder="mode === 'register' ? '例如：zhangsan-2025' : '输入账号'" :disabled="busy" />
+          <p v-if="mode === 'register'" class="field-hint">账号须以小写字母开头、3–32 位（仅小写字母、数字和短横线 -）。</p>
+        </template>
         <template v-if="mode === 'account'"><label for="current-password">当前密码</label><UiInput id="current-password" placeholder="输入当前密码" v-model="currentPassword" type="password" autocomplete="current-password" required :disabled="busy" /></template>
         <label for="account-password">{{ mode === 'login' ? '密码' : '新密码' }}</label>
-        <UiInput id="account-password" :placeholder="mode === 'login' ? '输入密码' : '输入新密码'" v-model="password" type="password" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" required :disabled="busy" />
+        <UiInput id="account-password" :placeholder="mode === 'login' ? '输入密码' : `输入 ${registerPolicy.minPasswordLength}–64 位新密码`" v-model="password" type="password" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" required :disabled="busy" />
+        <p v-if="mode === 'register' || mode === 'account'" class="field-hint">密码须为 {{ registerPolicy.minPasswordLength }}–64 位英文、数字或常见符号。</p>
         <template v-if="mode !== 'login'"><label for="confirm-password">确认密码</label><UiInput id="confirm-password" placeholder="再次输入新密码" v-model="confirmPassword" type="password" autocomplete="new-password" required :disabled="busy" /></template>
+        <template v-if="mode === 'register' && registerPolicy.inviteCodeRequired">
+          <label for="register-invite-code">邀请码</label>
+          <UiInput id="register-invite-code" v-model="inviteCode" autocomplete="off" required maxlength="128" placeholder="输入试点邀请码" :disabled="busy" />
+          <p class="field-hint">试跑期间注册需填写邀请码，请联系维护同学获取。</p>
+        </template>
         <label v-if="mode === 'login'" class="remember"><input v-model="remember" type="checkbox" :disabled="busy" /> 保持登录</label>
         <UiNotice v-show="message" as="p" class="feedback" variant="warn" role="status" aria-live="polite">{{ message }}</UiNotice>
         <UiButton type="submit" :disabled="busy || session.state.identityBusy || (mode === 'login' && loginUnconfirmed)">

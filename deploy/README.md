@@ -41,9 +41,11 @@ chmod 600 deploy/.env
 
 - `ZHKU_DB_PASSWORD`：强口令（同时供规章库与身份库使用）；
 - `DASHSCOPE_API_KEY`：阿里云百炼国内站 API Key；
+- `ZHKU_REGISTER_INVITE_CODE`（可选）：公网小范围试用防刷邀请码；留空表示开放自助注册，配置后仅通过内部渠道发放，**严禁写入 Git 或日志**；
+- `ZHKU_MIN_PASSWORD_LENGTH`（可选，范围 `8..64`）：不配置时后端默认 `16` 兼容既有核心安全契约，校园试用推荐在 `deploy/.env` 设为 `8`；
 - 如前方接入域名与 HTTPS（如 Caddy / 宿主机 Nginx TLS 终结），务必将 `ZHKU_COOKIE_SECURE=true`；纯 HTTP IP 试跑保持 `false`。
 
-> **安全提醒**：`deploy/.env` 已被 `deploy/.gitignore` 忽略，严禁提交到 Git 或在日志中打印密钥。
+> **安全提醒**：`deploy/.env` 已被 `deploy/.gitignore` 忽略，严禁提交到 Git 或在日志中打印密钥或邀请码。
 
 ---
 
@@ -114,6 +116,14 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env stop
 
 # 停止并移除容器（保留 pgdata 与 vector_cache 命名卷）
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env down
+```
+
+### 导出一周点踩错题复盘单（JSONL + Markdown，零 PII）
+
+PG16 仅在 `zhku_data` 内网运行且不暴露宿主机端口；可直接在宿主机执行以下一行命令，从运行中的 PG16 容器联表导出最近 7 天点踩错题（含用户原话、AI 回答、核验引用与检索 Top-K 条款，自动剥离 `actor_hash` 等身份字段）：
+
+```bash
+mkdir -p deploy/backups && docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T postgres psql -U "${ZHKU_DB_USER:-zhkuagent}" -d zhkuagent_rulecheck_e2e --no-psqlrc -tA -c "$(python3 -B knowledge/scripts/export_weekly_bad_cases.py --print-sql --include-details --days 7)" | python3 -B knowledge/scripts/export_weekly_bad_cases.py --input-json - --include-details --days 7 --out "deploy/backups/bad-cases-$(date +%Y%m%d).jsonl" --markdown-out "deploy/backups/bad-cases-$(date +%Y%m%d).md"
 ```
 
 ### 数据备份（规章/任务/反馈库 + 持久身份库）
