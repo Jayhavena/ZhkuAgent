@@ -17,7 +17,7 @@
 
 - 不推断个人选课资格，不访问真实教务系统，不代办校园事务。
 - 不保证模型端到端自主完成；结论以资料原文为准，模型只做组织与引用。
-- 定位是本机 / 单机部署的演示与教学项目，不是生产级多租户服务。
+- 定位是本机 / 单机受控部署的演示与教学项目，不是面向全校公网的多租户服务。
 
 ## 架构
 
@@ -34,23 +34,29 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `agent-runtime/` | 运行生命周期、快照、工具调用协议、事件与统一错误类型。公共库，无独立入口。 |
-| `agent/` | 通用 Agent：主循环、内置工具（文件/终端/搜索/抓取/下载/PDF）、会话记忆、RAG 顾问链、前端。 |
-| `knowledge/` | 校园业务：资料治理与审核、向量检索、规则查证 Agent、学分核算与人工转接。 |
+| [`agent-runtime/`](agent-runtime/) | 运行生命周期、快照、工具调用协议、事件与统一错误类型。公共库，无独立入口。 |
+| [`agent/`](agent/README.md) | 通用 Agent（主循环、内置工具、RAG 顾问链）与规则查证前端（[`agent/frontend/`](agent/frontend/README.md)）。 |
+| [`knowledge/`](knowledge/README.md) | 校园业务：全量手册入库、资料治理与审核、混合检索与重排、规则查证 Agent 与受控服务入口。 |
 
 两个应用都依赖 `agent-runtime`，彼此不依赖；校园规则只存在于 `knowledge`，共享层不含业务。
 
 ## 技术栈
 
-Java 21 · Spring Boot 3.4 · Spring AI / Spring AI Alibaba（DashScope）· PostgreSQL + pgvector · Flyway · Maven Wrapper · Vite（前端）· Docker Compose（本地数据库）
+Java 21 · Spring Boot 3.4 · Spring AI / Spring AI Alibaba（DashScope）· PostgreSQL 16 + pgvector · Flyway（`V1`–`V34`）· Maven Wrapper · Vue 3 + Vite 4 + Tailwind CSS v3（前端）· Docker Compose
 
 ## 快速开始
 
-前置：JDK 21、PowerShell、Docker Desktop（起 PostgreSQL + pgvector）、DashScope API Key。
+### 方式一：单机 2C2G Docker Compose 一键部署（推荐）
+
+支持直接拉取 GHCR 预构建镜像（免编译）或本机源码构建，完成全量手册入库并一键启动前后端与 PG16：详见 **[`deploy/README.md`](deploy/README.md)**。
+
+### 方式二：本机开发与构建
+
+前置：JDK 21、PowerShell / Bash、Docker Desktop（起 PostgreSQL + pgvector）、DashScope API Key。
 
 ```powershell
-# 1. 起数据库
-docker compose -f knowledge/infra/docker-compose.yml up -d
+# 1. 启动本机数据库（已授权按需自动恢复容器）
+.\knowledge\scripts\ensure-zhku-postgres.cmd
 
 # 2. 配置凭证（只放环境变量，不写进仓库）
 $env:ZHKU_DB_PASSWORD = "<本机数据库口令>"
@@ -59,40 +65,34 @@ $env:DASHSCOPE_API_KEY = "<你的 DashScope Key>"
 # 3. 构建（-am 会一并构建 agent-runtime）
 .\mvnw.cmd -pl knowledge -am -DskipTests package
 
-# 4. 启动知识库服务
-java -jar knowledge/target/knowledge-0.1.0-rc.1.jar
+# 4. 运行默认离线测试门禁（不依赖数据库或模型 Key）
+.\mvnw.cmd -B -pl knowledge -am test
 ```
 
-默认端口：知识库服务 `8123`（HTTP 接口前缀 `/api`），管理入口 `8124`；通用 Agent 示例用 `18123`，避免冲突。详细启动脚本与演示流程见 [knowledge/README.md](knowledge/README.md) 与 [本机演示手册](docs/manual/)。
-
-> 打包成功只代表编译通过，不代表模型、数据库和网络可用；模型实际调用需要有效 Key 与网络。
+> 打包成功只代表编译通过，不代表模型、数据库和网络可用；模型实际调用需要有效 Key 与网络。本机服务默认端口、模块入口与脚本说明见 [`knowledge/README.md`](knowledge/README.md)。
 
 ## 目录
 
 ```
 agent-runtime/   共享运行时
-agent/           通用 Agent（含前端、内置工具）
-knowledge/       校园查证与知识库
-docs/            设计、决策、验收与教程（先看 docs/README.md）
-tools/           独立小工程与验收脚本（image-search-mcp、t08-acceptance…）
-scripts/         本机构建、启动、凭证脚本
+agent/           通用 Agent 与前端（agent/frontend/）
+knowledge/       校园查证、知识库与验证脚本
+deploy/          单机 2C2G Docker Compose 编排与部署指南
+docs/            设计、决策、学习指南与历史归档（先看 docs/README.md）
+tools/           独立工具与离线评测集（image-search-mcp、offline-deepseek-batch…）
+scripts/         本机启动、凭证与 Docker 辅助脚本
 ```
-
-## 开发约定
-
-- 提交遵循 [docs/git-commit-workflow.md](docs/git-commit-workflow.md)：明确结果 → 验收通过 → 核对暂存差异 → 提交。
-- 关键边界与易误用处写中文注释，说明取舍与风险，不逐行复述代码。
-- 凭证只从环境变量读取，不入库、不入日志、不写进命令。AI 协作约定见 [AGENTS.md](AGENTS.md)。
 
 ## 文档
 
 | 入口 | 内容 |
 | --- | --- |
-| [docs/README.md](docs/README.md) | 文档索引，说明各目录哪些是当前有效、哪些是历史归档 |
-| [docs/design/](docs/design/) | 架构与契约设计 |
-| [docs/decisions/](docs/decisions/) | 关键决策记录 |
-| [docs/manual/](docs/manual/) | 本机启动与演示手册 |
-| [docs/zhkuagent/](docs/zhkuagent/) | 项目状态、范围与产品交付说明 |
+| [`STATUS.md`](STATUS.md) | 项目当前做到哪、未完成边界与历史流水账入口 |
+| [`deploy/README.md`](deploy/README.md) | 单机 2C2G Linux Docker 部署、手册入库、错题导出与备份指南 |
+| [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md) | 现行 30 篇架构决策（ADR-001–030）与实证指标总账 |
+| [`docs/learning-guide/00-README.md`](docs/learning-guide/00-README.md) | 零基础/面试向系统源码导读与设计取舍解析 |
+| [`docs/README.md`](docs/README.md) | `docs/` 全目录索引（区分当前有效文档与历史归档） |
+| [`AGENTS.md`](AGENTS.md) / [`DESIGN.md`](DESIGN.md) | AI 协作开发约定与学生端前端设计护栏 |
 
 ## 来源与许可
 
