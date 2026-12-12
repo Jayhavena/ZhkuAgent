@@ -1,5 +1,6 @@
 package com.zhku.knowledge.observability;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -23,6 +24,9 @@ class TelemetryFailureLogPrivacyTest {
         var broken = facade(fields -> { count.incrementAndGet(); throw new IllegalStateException(RAW, new RuntimeException(RAW)); });
         var plain = facade(null);
         var logger = (Logger) LoggerFactory.getLogger(LocalPreviewConversationFacade.class);
+        // 共享 JVM 中前置 Spring Boot 测试可能将 ROOT 置为 ERROR，需局部锁定 INFO 并在 finally 恢复。
+        Level previousLevel = logger.getLevel();
+        logger.setLevel(Level.INFO);
         var capture = new ListAppender<ILoggingEvent>(); capture.start(); logger.addAppender(capture);
         try {
             var session = broken.createConversation().sessionId();
@@ -35,7 +39,11 @@ class TelemetryFailureLogPrivacyTest {
             assertThat(capture.list).extracting(ILoggingEvent::getFormattedMessage).containsExactly("TELEMETRY_WRITE_FAILED");
             assertThat(capture.list.getFirst().getThrowableProxy()).isNull();
             assertThat(capture.list.getFirst().getArgumentArray()).isNullOrEmpty();
-        } finally { logger.detachAppender(capture); capture.stop(); }
+        } finally {
+            logger.detachAppender(capture);
+            capture.stop();
+            logger.setLevel(previousLevel);
+        }
     }
 
     LocalPreviewConversationFacade facade(TelemetryRecorder recorder) {

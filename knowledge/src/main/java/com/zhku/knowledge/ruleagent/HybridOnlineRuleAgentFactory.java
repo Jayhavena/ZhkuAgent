@@ -17,6 +17,7 @@ public final class HybridOnlineRuleAgentFactory implements RuleAgentTaskStore.Fa
     private final HybridOnlineRuleAgentPipeline pipeline;
     private final Predicate<Evidence> evidenceRevalidator;
     private final RuleAgentProviderCallBudget callBudget;
+    private final RuleAgentTokenBudget tokenBudget;
 
     public HybridOnlineRuleAgentFactory(
             RuleRetrievalPort retriever,
@@ -49,14 +50,35 @@ public final class HybridOnlineRuleAgentFactory implements RuleAgentTaskStore.Fa
             Predicate<Evidence> evidenceRevalidator,
             RuleAgentProviderCallBudget callBudget
     ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName, evidenceRevalidator,
+                callBudget,
+                chatClient instanceof DashScopeHttpRuleChatClient dash
+                        ? dash.tokenBudget() : RuleAgentTokenBudget.unlimited());
+    }
+
+    public HybridOnlineRuleAgentFactory(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            Predicate<Evidence> evidenceRevalidator,
+            RuleAgentProviderCallBudget callBudget,
+            RuleAgentTokenBudget tokenBudget
+    ) {
         this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
+        this.tokenBudget = Objects.requireNonNull(tokenBudget, "tokenBudget 不能为空");
         this.pipeline = new HybridOnlineRuleAgentPipeline(
-                retriever, chatClient, config, embeddingModelName, rerankModelName, callBudget);
+                retriever, chatClient, config, embeddingModelName, rerankModelName, callBudget, tokenBudget);
         this.evidenceRevalidator = Objects.requireNonNull(evidenceRevalidator, "evidenceRevalidator 不能为空");
     }
 
     public RuleAgentProviderCallBudget callBudget() {
         return callBudget;
+    }
+
+    public RuleAgentTokenBudget tokenBudget() {
+        return tokenBudget;
     }
 
     @Override

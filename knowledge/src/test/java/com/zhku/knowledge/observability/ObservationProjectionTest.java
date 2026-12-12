@@ -3,6 +3,7 @@ package com.zhku.knowledge.observability;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.*;
 import com.zhku.agent.agent.runtime.contract.*;
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -71,13 +72,20 @@ class ObservationProjectionTest {
         var names = new HashSet<String>(); tree.fieldNames().forEachRemaining(names::add);
         assertThat(names).containsExactlyInAnyOrder("schemaVersion", "kind", "outcome", "toolClass", "failureClass", "inputTokens", "outputTokens", "elapsedMillis", "estimatedCostMicros");
         var logger = (Logger) LoggerFactory.getLogger("synthetic-projection");
+        // 共享 JVM 中前置 Spring Boot 测试可能将 ROOT 置为 ERROR，需局部锁定 INFO 并在 finally 恢复。
+        Level previousLevel = logger.getLevel();
+        logger.setLevel(Level.INFO);
         var capture = new ListAppender<ILoggingEvent>(); capture.start(); logger.addAppender(capture);
         try {
             logger.info("{}", projected);
             assertThat(json.writeValueAsString(projected) + capture.list.getFirst().getFormattedMessage())
                     .doesNotContain(RAW, RUN.toString(), "1970-01-01", "arguments", "payload", "sequence");
             assertThat(capture.list.getFirst().getThrowableProxy()).isNull();
-        } finally { logger.detachAppender(capture); capture.stop(); }
+        } finally {
+            logger.detachAppender(capture);
+            capture.stop();
+            logger.setLevel(previousLevel);
+        }
         var diagnostic = ObservationProjector.diagnostic(source(type));
         assertThat(diagnostic.runId()).isEqualTo(RUN); assertThat(diagnostic.sequence()).isEqualTo(1);
         assertThat(diagnostic.terminated()).isEqualTo(type == AgentRunEvent.Type.RUN_TERMINATED);

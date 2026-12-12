@@ -172,6 +172,7 @@ public final class HybridOnlineRuleAgentPipeline {
     private final String embeddingModelName;
     private final String rerankModelName;
     private final RuleAgentProviderCallBudget callBudget;
+    private final RuleAgentTokenBudget tokenBudget;
 
     public HybridOnlineRuleAgentPipeline(
             RuleRetrievalPort retriever,
@@ -192,7 +193,22 @@ public final class HybridOnlineRuleAgentPipeline {
             String rerankModelName,
             RuleAgentProviderCallBudget callBudget
     ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName, callBudget,
+                chatClient instanceof DashScopeHttpRuleChatClient dash
+                        ? dash.tokenBudget() : RuleAgentTokenBudget.unlimited());
+    }
+
+    public HybridOnlineRuleAgentPipeline(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            RuleAgentProviderCallBudget callBudget,
+            RuleAgentTokenBudget tokenBudget
+    ) {
         this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
+        this.tokenBudget = Objects.requireNonNull(tokenBudget, "tokenBudget 不能为空");
         this.retriever = Objects.requireNonNull(retriever, "retriever 不能为空");
         this.chatClient = Objects.requireNonNull(chatClient, "chatClient 不能为空");
         this.config = Objects.requireNonNull(config, "config 不能为空");
@@ -1913,6 +1929,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 "verify", turn.verifyMs));
         // 总额度是应用级快照。轮次拒绝只从本轮响应判断，避免并发请求串记。
         detail.put("call_budget", callBudget.toAuditMap());
+        detail.put("token_budget", tokenBudget.toAuditMap());
         detail.put("budget_rejected", turn.budgetRejected || "CHAT_BUDGET_EXHAUSTED".equals(failSafeCode));
         detail.put("timeout_rejected", turn.timeoutRejected || "CHAT_TIMEOUT".equals(failSafeCode));
         String degradationReason = failSafeCode == null ? turn.degradationReason : failSafeCode;
@@ -2014,6 +2031,7 @@ public final class HybridOnlineRuleAgentPipeline {
             map.put("prompt_tokens", attemptUsage.promptTokens());
             map.put("completion_tokens", attemptUsage.completionTokens());
             map.put("total_tokens", attemptUsage.totalTokens());
+            map.put("cached_prompt_tokens", attemptUsage.cachedPromptTokens());
             map.put("latency_ms", Math.max(0L, latencyMs));
             return JSON.writeValueAsString(map);
         } catch (Exception ex) {
@@ -2023,13 +2041,14 @@ public final class HybridOnlineRuleAgentPipeline {
 
     /**
      * 轮次终态/等待事件汇总账本（scope=turn_summary）：保留既有 prompt_tokens/completion_tokens/total_tokens
-     * 兼容字段的同时，补全三模型分项统计、grand_total_tokens 与按顺序排列的 calls[] 明细。
+     * 兼容字段的同时，补全三模型分项统计、grand_total_tokens、前缀缓存命中与按顺序排列的 calls[] 明细。
      */
     private static String buildTurnSummaryTokenUsageJson(TurnTelemetry turn) {
         try {
             int chatPrompt = turn.totalChatUsage.promptTokens();
             int chatCompletion = turn.totalChatUsage.completionTokens();
             int chatTotal = turn.totalChatUsage.totalTokens();
+            int chatCachedPrompt = turn.totalChatUsage.cachedPromptTokens();
             int embeddingTokens = turn.retrievalTelemetry.embeddingTotalTokens();
             int rerankTokens = turn.retrievalTelemetry.rerankTotalTokens();
             int grandTotal = chatTotal + embeddingTokens + rerankTokens;
@@ -2039,9 +2058,11 @@ public final class HybridOnlineRuleAgentPipeline {
             map.put("prompt_tokens", chatPrompt);
             map.put("completion_tokens", chatCompletion);
             map.put("total_tokens", chatTotal);
+            map.put("cached_prompt_tokens", chatCachedPrompt);
             map.put("chat_prompt_tokens", chatPrompt);
             map.put("chat_completion_tokens", chatCompletion);
             map.put("chat_total_tokens", chatTotal);
+            map.put("chat_cached_prompt_tokens", chatCachedPrompt);
             map.put("embedding_tokens", embeddingTokens);
             map.put("rerank_tokens", rerankTokens);
             map.put("grand_total_tokens", grandTotal);
@@ -2236,6 +2257,7 @@ public final class HybridOnlineRuleAgentPipeline {
                     usage.promptTokens(),
                     usage.completionTokens(),
                     usage.totalTokens(),
+                    usage.cachedPromptTokens(),
                     latencyMs);
         }
 
@@ -2247,12 +2269,25 @@ public final class HybridOnlineRuleAgentPipeline {
                 int totalTokens,
                 long latencyMs
         ) {
+            appendCall(stage, model, promptTokens, completionTokens, totalTokens, 0, latencyMs);
+        }
+
+        private void appendCall(
+                String stage,
+                String model,
+                int promptTokens,
+                int completionTokens,
+                int totalTokens,
+                int cachedPromptTokens,
+                long latencyMs
+        ) {
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("stage", stage);
             entry.put("model", model);
             entry.put("prompt_tokens", Math.max(0, promptTokens));
             entry.put("completion_tokens", Math.max(0, completionTokens));
             entry.put("total_tokens", Math.max(0, totalTokens));
+            entry.put("cached_prompt_tokens", Math.max(0, cachedPromptTokens));
             entry.put("latency_ms", Math.max(0L, latencyMs));
             calls.add(entry);
         }
@@ -2309,7 +2344,7 @@ public final class HybridOnlineRuleAgentPipeline {
         return switch (kind) {
             case BUDGET_EXHAUSTED -> ReasonCode.BUDGET_EXCEEDED;
             case TIMEOUT -> ReasonCode.MODEL_TIMEOUT;
-            case RATE_LIMITED -> ReasonCode.MODEL_RATE_LIMIT;
+            case QUOTA_COOLDOWN, RATE_LIMITED -> ReasonCode.MODEL_RATE_LIMIT;
             case MISSING_API_KEY, AUTH_FAILURE -> ReasonCode.MODEL_AUTH_FAILURE;
             case CONNECTION_FAILURE -> ReasonCode.MODEL_CONNECTION_FAILURE;
             case UPSTREAM_ERROR -> ReasonCode.MODEL_UNAVAILABLE;
