@@ -1,5 +1,6 @@
 package com.zhku.knowledge.governance.web;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -104,6 +105,9 @@ class FeedbackAdminControllerTest {
             throws Exception {
         when(aggregateQueryService.listAggregates()).thenReturn(List.of());
         Logger logger = (Logger) LoggerFactory.getLogger(FeedbackAdminController.class);
+        // 共享 JVM 中前置 Spring Boot 测试可能将 ROOT 置为 ERROR，需局部锁定 INFO 并在 finally 恢复。
+        Level previousLevel = logger.getLevel();
+        logger.setLevel(Level.INFO);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);
@@ -125,6 +129,7 @@ class FeedbackAdminControllerTest {
         } finally {
             logger.detachAppender(appender);
             appender.stop();
+            logger.setLevel(previousLevel);
         }
     }
 

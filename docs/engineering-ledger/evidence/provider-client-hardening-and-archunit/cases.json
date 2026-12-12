@@ -1,0 +1,82 @@
+[
+  {
+    "case_id": "adr031-quota-cooldown-ablation",
+    "test": "quotaCooldownAblationZeroVsFiveMinutesAndTransientRateLimitIsolation",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentClientHardeningAndTokenBudgetTest.java",
+    "verification_level": "LOOPBACK_CONTRACT",
+    "baseline": "quotaCooldown=Duration.ZERO：连续 5 次遇到 HTTP 402 均外发至回环服务端（5 次 HTTP 请求），无本地拦截。",
+    "candidate": "quotaCooldown=Duration.ofMinutes(5)：首次 HTTP 402/403 Arrearage/429 insufficient_quota 立即熔断（不重试，1 次 HTTP）并将后续 4 次在 5m 窗口内本地截断为 ErrorKind.QUOTA_COOLDOWN；拨快伪时钟超过 5m 后自动恢复并正常放行 200；瞬时 429 rate limit（Retry-After: 0）仍正常退避重试 3 次，不误伤配额冷却，且 Retry-After 钳位于 [0, 60] 秒。",
+    "boundary": "仅验证 127.0.0.1 回环服务端模拟账单/限流响应，未调用真实公网百炼 API。",
+    "tags": ["QUOTA_COOLDOWN", "TRANSIENT_429_ISOLATION", "RETRY_AFTER_CLAMP", "MEASURED_SAME_HARNESS_ABLATION", "LOOPBACK_CONTRACT"]
+  },
+  {
+    "case_id": "adr031-token-budget-ablation",
+    "test": "tokenBudgetAblationPreReserveSettleMissingRetentionTimeoutAndPreDispatchRefund",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentClientHardeningAndTokenBudgetTest.java",
+    "verification_level": "LOOPBACK_CONTRACT",
+    "baseline": "RuleAgentTokenBudget.unlimited()：5 次 150-token 对话请求全部外发（consumed=750，rejected=0）。",
+    "candidate": "bounded(400)：前 2 次预扣后按实退差累计 consumed=300、inflightReserved=0、remaining=100；第 3..5 次因 remaining < 预扣估算在发送前抛出 BUDGET_EXHAUSTED（仅 2 次 HTTP、rejected=3）。此外验证：200 缺失 usage 或超时失败均保守保留全额预扣；callBudget=bounded(0) 在 sendAsync 前拒绝时全额退还 token 预扣（consumed=0）。",
+    "boundary": "进程内内存账本与回环服务端，不代表多实例共享配额。",
+    "tags": ["TOKEN_BUDGET", "PRE_RESERVE_SETTLE", "CONSERVATIVE_RETENTION", "PRE_DISPATCH_REFUND", "MEASURED_SAME_HARNESS_ABLATION"]
+  },
+  {
+    "case_id": "adr031-redirect-never-three-clients",
+    "test": "allThreeDashScopeClientsBlockHttpRedirects",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentClientHardeningAndTokenBudgetTest.java",
+    "verification_level": "LOOPBACK_CONTRACT",
+    "baseline": "未固定 Redirect.NEVER 前依赖 HttpClient 默认重定向行为可能跟随跨源跳转并外泄 Authorization 头。",
+    "candidate": "Chat、Embedding、Rerank 三客户端在 127.0.0.1 返回 302 + Location=/redirected 时均拒绝跟随跳转（redirectedHits=0），分别抛出 UPSTREAM_ERROR(302)、RetrieverUnavailableException(status=302) 或降级为 HTTP_302。",
+    "boundary": "本地回环 HTTP 302 模拟，不涉及 DNS/HTTPS 证书链。",
+    "tags": ["REDIRECT_NEVER", "SSRF_DEFENSE", "AUTH_HEADER_PROTECTION", "LOOPBACK_CONTRACT"]
+  },
+  {
+    "case_id": "adr031-bounded-response-subscriber",
+    "test": "boundedResponseSubscriberDefendsAgainstOversizedContentLengthAndChunkedStreams",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentClientHardeningAndTokenBudgetTest.java",
+    "verification_level": "LOOPBACK_CONTRACT",
+    "baseline": "BodyHandlers.ofString(UTF_8) 会将超限响应体完整读入堆内存后再解码。",
+    "candidate": "BoundedUtf8BodySubscriber 在 onSubscribe 拦截超出 Content-Length（>4 MiB）并在 onNext 拦截分块流式超限（Chat/Rerank >512 KiB、自定义上限 1024 B 拦截 2048 B）：拷贝前取消订阅并抛出 ResponseTooLargeException，三客户端均不重试、不切备用模型（各自 hits=1）。",
+    "boundary": "本地回环分块流与头声明模拟，不代表公网慢速攻击压测。",
+    "tags": ["BOUNDED_RESPONSE_BODY", "CHUNKED_STREAM_CANCEL", "NO_RETRY_ON_OVERSIZED", "LOOPBACK_CONTRACT"]
+  },
+  {
+    "case_id": "adr031-strict-json-duplicate-trailing",
+    "test": "strictJsonParsingRejectsDuplicateKeysAndTrailingTokensInVerifierAndChatClient",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentClientHardeningAndTokenBudgetTest.java",
+    "verification_level": "MOCK_OR_H2+LOOPBACK_CONTRACT",
+    "baseline": "默认 Jackson ObjectMapper 后值覆盖重复键且对 readTree 后多余 token 可能放行。",
+    "candidate": "DeterministicCitationVerifier 与 DashScopeHttpRuleChatClient 均启用 STRICT_DUPLICATE_DETECTION 与 FAIL_ON_TRAILING_TOKENS，重复键与尾部拼装 JSON 均分别拦截为 INVALID_JSON 与 INVALID_RESPONSE。",
+    "boundary": "Jackson 树解析层防御。",
+    "tags": ["STRICT_JSON", "STRICT_DUPLICATE_DETECTION", "FAIL_ON_TRAILING_TOKENS"]
+  },
+  {
+    "case_id": "adr031-prefix-cache-telemetry-and-env-compat",
+    "test": "prefixCacheTelemetryFlowsIntoPipelineAuditDetailAndEnvironmentConfigIsBackwardCompatible",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ruleagent/RuleAgentClientHardeningAndTokenBudgetTest.java",
+    "verification_level": "MOCK_OR_H2+LOOPBACK_CONTRACT",
+    "baseline": "未配置 zhku.rule-agent.online.token-allowance 时保持 unlimited() 向后兼容；此前 tokenUsageJson 未区分前缀缓存命中。",
+    "candidate": "RuleAgentTokenBudget.fromEnvironment 未配置返回 unlimited()、环境变量返回 5000、显式属性覆盖为 3000、负数抛出 IllegalArgumentException；OpenAI cached_tokens(80) 与 DashScope prompt_cache_hit_tokens(64) 准确解析并端到端落盘 pipeline outcome 的 cached_prompt_tokens/chat_cached_prompt_tokens/calls[].cached_prompt_tokens 及 detail.token_budget；QUOTA_COOLDOWN 准确映射 ReasonCode.MODEL_RATE_LIMIT 与 CHAT_QUOTA_COOLDOWN。",
+    "boundary": "回环管线直调，不代替 PG16 与公网模型延迟测量。",
+    "tags": ["PREFIX_CACHE_TELEMETRY", "TOKEN_BUDGET_AUDIT", "BACKWARD_COMPATIBLE_ENV", "MOCK_OR_H2", "LOOPBACK_CONTRACT"]
+  },
+  {
+    "case_id": "adr031-archunit-boundary-guardrails",
+    "test": "ArchitectureBoundaryTest (7 rules)",
+    "test_file": "knowledge/src/test/java/com/zhku/knowledge/ArchitectureBoundaryTest.java",
+    "verification_level": "OFFLINE_CONTRACT_CHECK",
+    "baseline": "此前模块边界仅靠代码约定与人工审查。",
+    "candidate": "7 条 ArchUnit 规则在 test 作用域全部通过（7/7）：验证 agent-runtime 纯净性（不依赖 web/boot/jdbc/servlet/jackson/knowledge）、契约与引用核验器脱离 web/jdbc/http、ruleagent 核心不耦合 web/controlled、线上编排不直连 JDBC 仓储与 web、检索层隔离 web 与对话管线、三百炼 HTTP 客户端统一路由 DashScopeHttpTransport、发布门与提示词工具独立于 HTTP/JDBC。",
+    "boundary": "test 作用域静态字节码依赖校验。",
+    "tags": ["ARCHUNIT", "DEPENDENCY_BOUNDARY", "ZERO_PROD_FOOTPRINT"]
+  },
+  {
+    "case_id": "adr031-full-offline-ci-gate",
+    "test": "mvn -B -pl knowledge -am -Dzhku.eval.sliceReportOut=$PWD/target/slice-eval-report.json -Dzhku.eval.enforceThresholds=false clean test + 3 Python gates",
+    "test_file": "knowledge/scripts/verify_offline_gate.py",
+    "verification_level": "MOCK_OR_H2+LOOPBACK_CONTRACT",
+    "baseline": "clean 全量离线运行中暴露既有 3 个 ListAppender 单测对前置 Spring Boot 测试将 Logback ROOT 改为 ERROR 的顺序敏感缺陷。",
+    "candidate": "为 ObservationProjectionTest、TelemetryFailureLogPrivacyTest、FeedbackAdminControllerTest 补齐局部 Level.INFO 与 finally 恢复后，clean 全量离线门禁通过：agent-runtime 5 suites / 42 tests + knowledge 247 suites / 1,961 tests = 2,003 tests（0 失败/错误/跳过）；核心回归 350/21 通过；8 个离线评测切片全部通过。",
+    "boundary": "默认离线层，不含 tempdb/online 测试。",
+    "tags": ["ADR_017_DEFAULT_OFFLINE_GATE", "CORE_REGRESSION", "SLICE_EVAL_GATE", "LOGBACK_TEST_ISOLATION"]
+  }
+]

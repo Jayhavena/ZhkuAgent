@@ -76,9 +76,7 @@ public final class DashScopeHttpEmbeddingClient implements EmbeddingClient {
         this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.config = Objects.requireNonNull(config, "config 不能为空");
         this.envReader = Objects.requireNonNull(envReader, "envReader 不能为空");
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(config.connectTimeout())
-                .build();
+        this.httpClient = DashScopeHttpTransport.newHardenedHttpClient(config.connectTimeout());
     }
 
     @Override
@@ -202,6 +200,8 @@ public final class DashScopeHttpEmbeddingClient implements EmbeddingClient {
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw new RetrieverUnavailableException("百炼向量请求被中断", interrupted);
+            } catch (DashScopeHttpTransport.ResponseTooLargeException oversized) {
+                throw new RetrieverUnavailableException("百炼向量响应体超出安全上限: " + oversized.getMessage(), oversized);
             } catch (IOException ex) {
                 if (attempt < maxAttempts) {
                     sleepBackoff(attempt);

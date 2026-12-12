@@ -84,9 +84,7 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
         this.config = Objects.requireNonNull(config, "config 不能为空");
         this.envReader = Objects.requireNonNull(envReader, "envReader 不能为空");
         this.clock = Objects.requireNonNull(clock, "clock 不能为空");
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(config.connectTimeout())
-                .build();
+        this.httpClient = DashScopeHttpTransport.newHardenedHttpClient(config.connectTimeout());
     }
 
     public record RerankUsage(int promptTokens, int completionTokens, int totalTokens) {
@@ -220,7 +218,7 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8));
 
             HttpResponse<String> response = DashScopeHttpTransport.send(
-                    httpClient, request, config.readTimeout(), callBudget, "rerank:" + targetModel);
+                    httpClient, request, config.readTimeout(), callBudget, "rerank:" + targetModel, 512 * 1024);
             if (response.statusCode() != 200) {
                 LOG.warn("百炼重排请求非 200 状态已触发降级逻辑: trace_id={}, status={}, model={}",
                         resolvedTrace, response.statusCode(), targetModel);
@@ -249,6 +247,10 @@ public final class DashScopeHttpRulePassageReranker implements RulePassageRerank
             throw cancelled;
         } catch (CancellationException cancelled) {
             throw cancelled;
+        } catch (DashScopeHttpTransport.ResponseTooLargeException oversized) {
+            LOG.warn("百炼重排响应体超出安全上限已降级: trace_id={}, model={}, detail={}",
+                    resolvedTrace, targetModel, oversized.getMessage());
+            return ModelCallResult.failed(-1, "RESPONSE_TOO_LARGE");
         } catch (IOException | RuntimeException ex) {
             LOG.warn("百炼重排请求异常: trace_id={}, error={}, model={}",
                     resolvedTrace, ex.getClass().getSimpleName(), targetModel);

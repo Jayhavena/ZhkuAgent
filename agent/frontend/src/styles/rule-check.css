@@ -322,7 +322,7 @@
   min-width: 0;
 }
 
-/* 加载 / 轮询 / 停止中：克制单行呼吸点，严禁进度条或百分比。 */
+/* 加载 / 轮询 / 停止中：呼吸点配合本地计时，严禁进度条或百分比。 */
 @keyframes za-breath {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: .35; transform: scale(.82); }
@@ -346,6 +346,14 @@
   font-size: 13.5px;
   font-weight: 500;
 }
+.rule-app .progress-elapsed,
+.rule-app .progress-hint {
+  color: var(--za-ink-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.rule-app .progress-elapsed { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rule-app .progress-hint { flex-basis: 100%; line-height: 1.5; }
 .rule-app .breath-dot {
   width: 8px;
   height: 8px;
@@ -1020,7 +1028,7 @@
   .rule-app .composer { padding: 14px; }
   .rule-app .assistant-turn { gap: 24px; }
   .rule-app .answer-title { font-size: 19px; }
-  .rule-app .original-panel { padding: 0 16px 20px; }
+  .rule-app .original-panel { padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
   /* 窄屏消息区更矮：压缩澄清面板纵向留白，让问题、选项和“确认并继续”尽量同屏。 */
   .rule-app .clarification-form { padding: 14px; gap: 10px; }
   .rule-app .clarification-form h3 { font-size: 15.5px; }
@@ -1110,4 +1118,25 @@ body.rule-check-page .rule-app.rule-app--conversation .app-footer {
   .za-shell .login-form input:not([type=checkbox]) { font-size: 16px; }
   :is(.za-shell, .za-account-shell) .header-actions { gap: 4px; }
   :is(.za-shell, .za-account-shell) .header-button { padding-inline: 5px; }
+
+  .rule-app .app-header { gap: 4px; flex-wrap: wrap; height: auto; flex-basis: auto; min-height: 60px; padding-block: 6px; }
+  .rule-app .brand { gap: 4px; flex-shrink: 0; }
+  .rule-app .brand-copy small { display: none; }
+  .rule-app .header-button { gap: 3px; min-height: 40px; white-space: nowrap; }
+  /* 与等待时的纯文字按钮等宽，避免查证结束时加号把顶栏挤成两行。 */
+  .rule-app .new-question-button svg { display: none; }
+  .rule-app .progress-bar { gap: 8px; }
+  .rule-app .progress-message { flex-wrap: wrap; gap: 4px 8px; }
+  .rule-app .progress-bar button,
+  .rule-app .feedback-actions button,
+  .rule-app .evidence-locate,
+  .rule-app .original-close { min-height: 40px; }
+  .rule-app .feedback-actions { gap: 8px; }
+  .rule-app .feedback-reason { min-height: 38px; padding: 6px 12px; }
+  .rule-app .feedback-submit { width: 100%; margin-left: 0; min-height: 40px; }
+  .rule-app .inline-ref { padding: 5px 8px; }
+  .rule-app .composer--bottom .send-button { width: 40px; height: 40px; }
+  body.rule-check-page .rule-app.rule-app--conversation {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
 }
