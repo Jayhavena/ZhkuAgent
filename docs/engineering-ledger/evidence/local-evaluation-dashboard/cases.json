@@ -1,0 +1,37 @@
+[
+  {
+    "case": "EvalCorpusTest",
+    "checked": "只读约束、手册摘要、句子映射与 UTF-16 引用区间",
+    "result": "PASS"
+  },
+  {
+    "case": "EvalBatchRunTest",
+    "checked": "引用错误不停批、连续异常、五题错误率和 Token 预扣拒绝",
+    "result": "PASS"
+  },
+  {
+    "case": "test_eval_metrics.py",
+    "checked": "双分母覆盖待评、异常和无法判定，明确硬错误优先",
+    "result": "PASS"
+  },
+  {
+    "case": "test_eval_dashboard.py",
+    "checked": "线上反馈去身份、CLI 重评与盲评、续跑调整和累计用量",
+    "result": "PASS"
+  },
+  {
+    "case": "smoke_dashboard.py",
+    "checked": "桌面与窄屏、合成双侧评分、刷新恢复、锁定、回放和报告下载",
+    "result": "PASS"
+  },
+  {
+    "case": "eval_pg16_smoke.py --dev-only",
+    "checked": "PG16 V34 开发集 20 题预检、3 题回环与缓存、续跑、点踩回归",
+    "result": "PASS"
+  },
+  {
+    "case": "eval_pg16_smoke.py",
+    "checked": "真 PG16 写入 1,281 条切片，冻结集 48 题、68 个锚点全绑定，3 题跨主题回环覆盖错引重写、向量缓存、续跑、点踩回归与清理",
+    "result": "PASS"
+  }
+]

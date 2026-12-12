@@ -510,7 +510,11 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                     || !Objects.equals(row.continuationToken(), continuationToken)
                     || row.snapshot() == null
                     || row.snapshot().result() == null) {
-                throw new Failure(Code.CONFLICT);
+                // READ COMMITTED 下，首次查键与读取任务之间同一请求可能已提交。
+                // 只复用同一所有者、动作、幂等键和请求摘要的结果，其他过期提交仍冲突。
+                return findIdempotency(owner, RequestAction.MESSAGE, idempotencyKey, requestSha256, now)
+                        .map(accepted -> new ClarificationPreparation(accepted, null, null, null))
+                        .orElseThrow(() -> new Failure(Code.CONFLICT));
             }
             if (row.waitingExpiresAt() == null || !now.isBefore(row.waitingExpiresAt())) {
                 throw new Failure(Code.EXPIRED);
