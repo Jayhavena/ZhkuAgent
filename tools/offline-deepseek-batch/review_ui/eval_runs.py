@@ -106,7 +106,8 @@ class Runs:
                 raise ValueError("只能续跑已停止的在线评测")
             carry = {r["caseId"]: r for r in self._raw(previous) if r["status"] == "DONE"}
         try:
-            cases, pending, fp, ready = worker.check(key, data["mode"], topic, self._regression(), carry)
+            options = {"case_ids": data["caseIds"]} if data.get("caseIds") is not None else {}
+            cases, pending, fp, ready = worker.check(key, data["mode"], topic, self._regression(), carry, **options)
         except subprocess.SubprocessError:
             return dict(ready=False, errors=["环境预检超时或无法读取 Git 信息"])
         except ValueError as exc:
@@ -115,7 +116,7 @@ class Runs:
             raise ValueError("构建、配置或题集已变更，请新建评测")
         ticket = secrets.token_hex(24)
         self.tickets = {ticket: dict(dataset=key, name=name.strip(), mode=data["mode"], maxCalls=calls,
-                                     maxTokens=tokens, vectorCacheDir=cache,
+                                     maxTokens=tokens, vectorCacheDir=cache, caseIds=data.get("caseIds"),
                                      seconds=seconds, topic=topic, fp=fp, cases=cases, pending=pending,
                                      ready=ready, carry=list(carry.values()), expires=time.monotonic()+300,
                                      parent=previous["id"] if previous else None)}
@@ -124,6 +125,8 @@ class Runs:
 
     def _create(self, plan):
         job = {k: plan[k] for k in ("dataset", "mode", "name", "topic", "maxCalls", "seconds", "fp", "parent")}
+        if plan.get("caseIds"):
+            job["caseIds"] = plan["caseIds"]
         if plan.get("vectorCacheDir"):
             job["vectorCacheDir"] = plan["vectorCacheDir"]
         job.update(maxTokens=plan.get("maxTokens"), cacheEnabled=bool(plan.get("vectorCacheDir")))

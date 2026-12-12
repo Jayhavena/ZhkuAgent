@@ -128,7 +128,16 @@ public final class RuleAgentEvalBatchCli {
                 var chat = new DashScopeHttpRuleChatClient(settings.chat(), budget, tokens);
                 var evaluator = new EvalBatchCase(settings, corpus, retriever::retrieveWithTelemetry, chat,
                         RuleAgentOnlineSupport.jdbcEvidenceRevalidator(source), budget, tokens);
-                return EvalBatchRun.run(options, cases, budget, cache, evaluator::evaluate);
+                return EvalBatchRun.run(options, cases, budget, cache, (item, context) -> {
+                    int before = embedding.cumulativeTotalTokens();
+                    var row = evaluator.evaluate(item, context);
+                    // 缓存包装器走通用向量接口，检索遥测无法感知未命中时的实际消耗。
+                    if (cache != null && embedding.cumulativeTotalTokens() > before) {
+                        var metrics = row.withObject("/metrics");
+                        metrics.put("tokens", metrics.path("tokens").asLong() + embedding.cumulativeTotalTokens() - before);
+                    }
+                    return row;
+                });
             }
         } catch (IOException | SQLException | RuntimeException failure) {
             // JDBC、HTTP 与 JSON 异常可能带参数、凭证或原始报文，只允许固定错误码离开进程。
@@ -169,7 +178,8 @@ public final class RuleAgentEvalBatchCli {
         String e = env.getProperty(ONLINE + "embedding-endpoint", embedding.endpoint());
         String r = env.getProperty(ONLINE + "rerank-endpoint", rerank.endpoint());
         String c = env.getProperty(ONLINE + "chat-endpoint", chat.endpoint());
-        if (!e.equals(embedding.endpoint()) || !r.equals(rerank.endpoint()) || !c.equals(chat.endpoint())) {
+        if (Boolean.parseBoolean(env.getProperty("ZHKU_EVAL_LOOPBACK_ONLY", "false"))
+                || !e.equals(embedding.endpoint()) || !r.equals(rerank.endpoint()) || !c.equals(chat.endpoint())) {
             for (String endpoint : List.of(e, r, c)) {
                 URI uri = URI.create(endpoint);
                 if (!"http".equals(uri.getScheme()) || !"127.0.0.1".equals(uri.getHost())

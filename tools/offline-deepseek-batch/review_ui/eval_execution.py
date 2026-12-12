@@ -63,7 +63,7 @@ def _probe(jar, cases):
         return report
 
 
-def check(dataset, mode, topic, regression, carry):
+def check(dataset, mode, topic, regression, carry, case_ids=None):
     jar = _jar() if mode != "demo" and dataset != "safety" else None
     chunks = Path(os.environ.get("ZHKU_EVAL_CHUNKS", str(CHUNKS)))
     if dataset == "frozen" and not chunks.is_file():
@@ -75,6 +75,14 @@ def check(dataset, mode, topic, regression, carry):
     else:
         cases = load_cases(dataset, chunks if dataset == "frozen" else None)
     cases = [c for c in cases if not topic or c["topic"] == topic]
+    if case_ids is not None:
+        if dataset not in ("dev", "frozen") or not isinstance(case_ids, list) or not all(
+                isinstance(k, str) for k in case_ids):
+            raise ValueError("仅可选择开发集或冻结集中的题号")
+        selected = set(case_ids)
+        cases = [c for c in cases if c["caseId"] in selected]
+        if len(cases) != len(case_ids):
+            raise ValueError("题号不存在或重复")
     if not cases:
         raise ValueError("当前题集没有匹配的题目")
     pending = [c for c in cases if c["caseId"] not in carry]
