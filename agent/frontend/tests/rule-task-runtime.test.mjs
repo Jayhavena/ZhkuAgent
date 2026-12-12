@@ -1,6 +1,6 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { createSSRApp, createRenderer, reactive, ssrContextKey } from 'vue'
+import { createSSRApp, createRenderer, h, nextTick, reactive, ssrContextKey } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { createServer } from 'vite'
@@ -22,6 +22,10 @@ const { createControlledSession } = await server.ssrLoadModule('/src/state/contr
 const { createRuleTaskWorkflow } = await server.ssrLoadModule('/src/state/rule-task-workflow.js')
 
 function mountRuleCheckView(runtime = null) {
+  return mountSetup(Page, {}, runtime)
+}
+
+function mountSetup(component, props, runtime = null) {
   const host = createRenderer({
     createElement: () => ({}),
     createText: () => ({}),
@@ -34,11 +38,12 @@ function mountRuleCheckView(runtime = null) {
     parentNode: () => null,
     nextSibling: () => null
   })
-  const app = host.createApp({ ...Page, render: () => null })
+  const child = { ...component, render: () => null }
+  const app = host.createApp({ render: () => h(child, { ...props }) })
   app.provide(ssrContextKey, { modules: new Set() })
   if (runtime) app.provide('rule-task-runtime', runtime)
   app.mount({})
-  return { app, setup: app._instance.setupState }
+  return { app, setup: app._instance.subTree.component.setupState }
 }
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -141,8 +146,54 @@ test('login and checkLogin skip /tasks/runtime and render sample questions witho
   })
   const html = await renderToString(ssrApp)
   assert.match(html, /公共选修课有什么学分要求？/)
-  assert.match(html, /课程没通过后怎么办？/)
+  assert.match(html, /期末生病来不及考，缓考怎么申请？/)
+  assert.match(html, /缺课超过三分之一会被取消考试资格吗？/)
+  assert.match(html, /挂科重修或受过处分，会影响拿学位证吗？/)
+  assert.equal(html.match(/example-prompt-chip/g)?.length, 4)
+  assert.doesNotMatch(html, /我这门选修课没过，能不能重修？/)
   assert.doesNotMatch(html, /暂时无法确认当前服务的执行模式/)
   workflow.dispose()
 })
 
+
+test('elapsed wait survives handoff to polling and resets on cancel, completion and unmount', async t => {
+  const { default: Answer } = await server.ssrLoadModule('/src/components/rule-check/RuleAnswer.vue')
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'] })
+  const state = reactive({ busy: true, cancelRequested: false })
+  const props = reactive({ state, active: false })
+  const { app, setup } = mountSetup(Answer, props)
+  const clock = t.mock.timers
+  assert.equal(setup.elapsedSeconds, 0)
+  clock.tick(999)
+  assert.equal(setup.elapsedSeconds, 0)
+  clock.tick(1)
+  assert.equal(setup.elapsedSeconds, 1)
+  state.busy = false
+  props.active = true
+  await nextTick()
+  clock.tick(3000)
+  assert.equal(setup.elapsedSeconds, 4)
+
+  state.cancelRequested = true
+  await nextTick()
+  clock.tick(2000)
+  assert.equal(setup.elapsedSeconds, 0)
+  props.active = false
+  state.cancelRequested = false
+  await nextTick()
+  state.busy = true
+  await nextTick()
+  clock.tick(1000)
+  assert.equal(setup.elapsedSeconds, 1)
+  state.busy = false
+  await nextTick()
+  clock.tick(2000)
+  assert.equal(setup.elapsedSeconds, 0)
+  state.busy = true
+  await nextTick()
+  clock.tick(1000)
+  assert.equal(setup.elapsedSeconds, 1)
+  app.unmount()
+  clock.tick(2000)
+  assert.equal(setup.elapsedSeconds, 0)
+})

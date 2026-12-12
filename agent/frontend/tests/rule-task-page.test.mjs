@@ -21,6 +21,10 @@ test('fixed simulation scope is visible before login and does not claim general 
   const html=await render(null,null,{},{},true)
   assert.match(html,/工程模拟：仅支持下方固定问题，不调用在线模型/)
   assert.match(html,/我这门选修课没过，能不能重修？/)
+  const welcome = await render(null, { role: 'USER' }, { question: '' }, {}, true)
+  assert.equal(welcome.match(/example-prompt-chip/g)?.length, 1)
+  assert.match(welcome, /example-prompt-chip[^>]*>[^<]*我这门选修课没过，能不能重修？/)
+  assert.doesNotMatch(welcome, /公共选修课有什么学分要求？/)
   assert.doesNotMatch(await render(null,null),/工程模拟：仅支持下方固定问题/)
 })
 test('HTTP fixture is disclosed before login and never represented as live model success',async()=>{
@@ -399,7 +403,11 @@ test('active task shows honest waiting and stop action without fake progress or 
   const html = await render(active, { role: 'USER' }, { cancelRequested: false })
   assert.match(html, /正在查证相关规则…/)
   assert.match(html, /停止本次查证/)
-  assert.doesNotMatch(html, /<progress|置信度|\d+%/)
+  assert.match(html, /data-testid="cancel-task"/)
+  assert.doesNotMatch(html, /<progress|置信度|\d+%|已等待|通常需几秒/)
+  const stopping = await render(active, { role: 'USER' }, { cancelRequested: true })
+  assert.match(stopping, /已收到停止请求，正在确认本轮状态…/)
+  assert.doesNotMatch(stopping, /已等待|通常需几秒/)
 })
 
 test('recent tasks render a collapsed counted header trigger only when records exist', async () => {
