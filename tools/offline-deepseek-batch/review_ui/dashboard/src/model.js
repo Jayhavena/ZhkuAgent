@@ -1,5 +1,5 @@
 export const prefix = '/api/eval'
-export const modes = { offline: '离线', online: '在线', demo: '模拟示例' }
+export const modes = { imported_cli:'CLI 导入', imported_feedback:'点踩导入', offline: '离线', online: '在线', demo: '模拟示例' }
 export const statuses = {
   RUNNING: '运行中', STOPPED: '已停止', HALTED: '已熔断', FAILED: '运行失败', COMPLETE: '已完成', REVIEWING: '待评审',
   PASS: '通过', FAIL: '失败', ERROR: '执行错误', UNJUDGEABLE: '无法判断', NOT_EVALUABLE: '不可评测', PENDING: '待判定',
@@ -26,11 +26,11 @@ export function tone(value) {
   if (['FAIL','FAILED','ERROR','HALTED','REGRESSED','BOTH_FAIL'].includes(value)) return 'bad'
   return 'warn'
 }
-export const comparable = r => r.status === 'COMPLETE' && !['safety','replay'].includes(r.dataset)
+export const comparable = r => r.status === 'COMPLETE' && (r.mode==='imported_cli' || !['safety','replay','online_feedback'].includes(r.dataset))
 export function initialPair(runs, baseline, candidate) {
   const available = runs.filter(comparable)
   const after = available.find(r => r.id === candidate) ?? available.find(r => r.id !== baseline)
-  const valid = available.filter(r => r.dataset === after?.dataset && r.id !== after.id)
+  const valid = available.filter(r => r.dataset === after?.dataset && r.mode === after.mode && r.id !== after.id)
   return { before: (valid.find(r => r.id === baseline) ?? valid[0])?.id || '', after: after?.id || '' }
 }
 export function filterRows(rows, query, verdict, topic) {

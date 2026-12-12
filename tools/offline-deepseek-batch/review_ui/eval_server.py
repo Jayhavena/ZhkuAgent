@@ -49,6 +49,8 @@ def route(runs, path, query, data):
         if path == "/failures":
             return {"items": runs.failures()}
     else:
+        if path in ("/imports/bad-cases", "/imports/cli-run"):
+            return runs.import_run(data, feedback=path.endswith("/bad-cases"))
         if path == "/runs/preflight":
             return runs.preflight(data)
         if path == "/runs":
@@ -113,9 +115,16 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get("Origin") != f"http://{host}":
                     raise PermissionError("仅允许本机同源操作")
                 size = int(self.headers.get("Content-Length", 0))
-                if self.headers.get_content_type() != "application/json" or not 0 < size <= 32768:
-                    raise ValueError("请求必须为小于 32 KiB 的 JSON")
-                data = json.loads(self.rfile.read(size))
+                limit = 16 * 1024**2 if path.startswith("/api/eval/imports/") else 32768
+                if not 0 < size <= limit:
+                    raise ValueError("请求体为空或超出大小限制")
+                if path == "/api/eval/imports/bad-cases" and self.headers.get_content_type() in (
+                        "application/x-ndjson", "application/jsonl", "text/plain"):
+                    data = dict(jsonl=self.rfile.read(size).decode("utf-8"))
+                elif self.headers.get_content_type() != "application/json":
+                    raise ValueError("请求必须为 JSON")
+                else:
+                    data = json.loads(self.rfile.read(size))
                 if not isinstance(data, dict):
                     raise ValueError("请求格式错误")
             elif path == "/" or re.fullmatch(r"/assets/[a-zA-Z0-9_-]+\.(js|css)", path):

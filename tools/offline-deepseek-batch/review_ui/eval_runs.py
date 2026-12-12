@@ -9,6 +9,7 @@ import time
 
 import eval_execution as worker
 from eval_datasets import load_cases, offline_results
+from eval_imports import parse_import
 from eval_metrics import compare, grade, summarize
 from eval_reviews import Reviews
 from eval_storage import checked, checksum, digest, now, read, write
@@ -149,6 +150,21 @@ class Runs:
         threading.Thread(target=self._work, args=(job, plan), name="evaluation").start()
         return self.describe(job)
 
+    def import_run(self, data, feedback):
+        self.idle()
+        try:
+            plan, rows, summary = parse_import(data, feedback)
+        except (TypeError, AttributeError, KeyError, RecursionError, OverflowError, UnicodeError):
+            raise ValueError("导入数据结构无效") from None
+        job = self._create(plan)
+        folder = self.root / job["id"]
+        write(folder / "results.jsonl", rows, lines=True)
+        if summary:
+            write(folder / "summary.json", summary)
+            job["execution"] = summary
+        self._finish(job, "COMPLETE", "")
+        return self.describe(job)
+
     def demo(self):
         self.idle()
         cases, _, fp, _ = worker.check("demo", "demo", "", [], {})
@@ -251,7 +267,11 @@ class Runs:
         for case in self.cases(job):
             key = case["caseId"]
             result = results.get(key, dict(caseId=key, status="PENDING"))
-            row = grade(case, result, decisions.get(key, result.get("decision")))
+            if job["mode"] == "imported_feedback":
+                row = dict(**result, verdict="PENDING", reasons=[result["feedback"]["reason"]],
+                           cause="线上点踩待核查", tags=[], diagnostics={})
+            else:
+                row = grade(case, result, decisions.get(key, result.get("decision")))
             rows.append({**{k:v for k,v in case.items() if k != "anchors"}, **row})
         return rows
 
@@ -265,8 +285,12 @@ class Runs:
         return dict(**public, summary=summary, calls=calls, completed=sum(r["status"] != "PENDING" for r in rows),
                     **({"rows": rows} if details else {}))
 
+    @staticmethod
+    def _quality(job):
+        return job["mode"] == "imported_cli" or job["dataset"] not in ("safety", "replay", "online_feedback")
+
     def set_baseline(self, job):
-        if job["status"] != "COMPLETE" or job["dataset"] in ("safety", "replay"):
+        if job["status"] != "COMPLETE" or not self._quality(job):
             raise ValueError("请选择完整的开发、回归、冻结或演示运行")
         self.baseline = job["id"]
         write(self.root / "baseline.json", self.baseline)
@@ -274,7 +298,7 @@ class Runs:
 
     def pair(self, before, after, review=False, case_id=None):
         a, b = self.jobs[before], self.jobs[after]
-        if (a == b or a["dataset"] in ("replay", "safety")
+        if (a == b or not self._quality(a) or not self._quality(b)
                 or any(j["status"] != "COMPLETE" for j in (a,b))):
             raise ValueError("请选择两次不同且完整的质量评测")
         for field in ("dataset", "mode", "cases", "corpus", "rubric", "grader"):
@@ -299,12 +323,12 @@ class Runs:
     def failures(self):
         items = []
         for job in self.jobs.values():
-            if job["dataset"] in ("replay","safety"):
+            if job["mode"] != "imported_feedback" and not self._quality(job):
                 continue
             for row in self.rows(job):
                 key = (job["id"], row["caseId"])
                 note = self.notes.get("/".join(key), {})
-                if row["verdict"] not in ("FAIL", "UNJUDGEABLE", "ERROR") and not note:
+                if job["mode"] != "imported_feedback" and row["verdict"] not in ("FAIL", "UNJUDGEABLE", "ERROR") and not note:
                     continue
                 items.append(dict(**row, runId=key[0], runName=job["name"], state=note.get("state","OPEN"),
                                   enrolled=note.get("enrolled",False), rootCause=note.get("rootCause",""),
@@ -321,9 +345,9 @@ class Runs:
             if not isinstance(data.get(field), str) or len(data[field]) > 500:
                 raise ValueError("根因与修复说明分别限 500 字")
         enrolled = row["enrolled"] or data.get("enrolled") is True
-        if enrolled and not row["enrolled"] and (job["dataset"] != "dev" or row["verdict"] != "FAIL"
-                                                  or not data["rootCause"].strip()):
-            raise ValueError("只有确认根因的开发集失败题能加入回归")
+        eligible = job["mode"] == "imported_feedback" or (job["dataset"] == "dev" and row["verdict"] == "FAIL")
+        if enrolled and (not eligible or not data["rootCause"].strip()):
+            raise ValueError("加入回归需确认开发集失败或线上反馈的根因")
         case = next(c for c in self.cases(job) if c["caseId"] == data["caseId"])
         self.notes[key] = dict(caseId=case["caseId"], case=case, rootCause=data["rootCause"], fix=data["fix"],
                                state=data["state"], enrolled=enrolled, updatedAt=now())

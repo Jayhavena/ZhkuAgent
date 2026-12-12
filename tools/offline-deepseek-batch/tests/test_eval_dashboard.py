@@ -171,3 +171,47 @@ class Dashboard(unittest.TestCase):
                          rootCause="未引用",fix="",state="OPEN",enrolled=True))
             self.assertEqual(self.request("/datasets")["datasets"][-1]["count"],1)
             self.assertEqual(read(self.root / first["id"] / "manifest.json")["status"],"HALTED")
+
+    def test_feedback_import_redacts_identity_before_writing_and_enrolls(self):
+        entry = dict(traceId="trace-1", taskId="t", runId="r", reason="BAD_ANSWER",
+                     question="缓考如何申请？", actor_hash="secret-a",
+                     reportedAt="2026-12-12T01:00:00Z", weekBucket="2026-W50", finalCoverage="COMPLETE",
+                     failureCode=None, latencyMs=90, answerSummary=dict(claims=["请提前申请"], owner_actor_id="secret-b"),
+                     citations=[dict(id="e1", chunkId="c1", quote="缓考", owner_session_nonce="secret-c")],
+                     topKCandidates=[dict(chunkId="c1", hierarchyPath="学籍", actorHash="secret-d")])
+        url = "/imports/bad-cases"
+        self.request(url, dict(jsonl=json.dumps(dict(entry,question="owner_actor_id=secret-x"))), 400)
+        self.assertFalse(self.server.runs.jobs)
+        job = self.request(url, dict(jsonl=json.dumps(entry),label="本周反馈"))
+        self.assertEqual((job["dataset"],job["mode"]), ("online_feedback","imported_feedback"))
+        row = self.request("/runs/"+job["id"])["rows"][0]
+        self.assertEqual(row["answer"], "请提前申请")
+        self.assertEqual(row["topKCandidates"][0]["hierarchyPath"], "学籍")
+        self.assertEqual(row["citations"][0]["quote"],"缓考")
+        self.assertEqual(row["verdict"],"PENDING")
+        body = dict(runId=job["id"],caseId=row["caseId"],state="OPEN",fix="",enrolled=True,rootCause="")
+        self.request("/failures",body,400)
+        self.request("/failures",dict(body,rootCause="缺少材料说明"))
+        self.assertEqual(self.request("/datasets")["datasets"][-1]["count"],1)
+        for path in self.root.rglob("*.json*"):
+            self.assertNotRegex(path.read_text(),r"secret-|actor_hash|owner_actor_id|owner_session_nonce|actorHash")
+
+    def test_cli_import_validates_regrades_pairs_and_allows_blind_review(self):
+        url = "/imports/cli-run"
+        key = load_cases("dev")[0]["caseId"]
+        row = dict(caseId=key,status="DONE",answer="未附依据",outcome="ANSWER",claims=[],citations=[],
+                   metrics=dict(calls=2,tokens=45),verdict="PASS",decision=dict(rating="PASS"))
+        raw = json.dumps(row)
+        for body in (dict(jsonl=raw,dataset="frozen"),dict(jsonl=raw+"\n"+raw,dataset="dev"),
+                     dict(jsonl=raw,dataset="dev",summary={"completed":2}),
+                     dict(jsonl="{}",dataset="dev"),dict(jsonl=raw,dataset="unknown")):
+            self.request(url,body,400)
+        self.assertFalse(self.server.runs.jobs)
+        a,b=[self.request(url,dict(dataset="dev",jsonl=raw,label=label,summary={"completed":1,"calls":2}))
+             for label in ("上次","本次")]
+        self.assertEqual(a["mode"],"imported_cli")
+        self.assertEqual(a["summary"]["fail"],1)
+        self.assertEqual(a["cumulativeTokens"],45)
+        self.assertEqual(self.request("/comparisons?before="+a["id"]+"&after="+b["id"])["bothFail"],1)
+        self.request("/reviews/start",dict(before=a["id"],after=b["id"]))
+        self.assertEqual(len(self.request("/reviews")["items"]),1)

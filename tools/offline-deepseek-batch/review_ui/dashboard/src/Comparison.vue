@@ -60,6 +60,7 @@ async function detail(pair){
       <p class="small muted" v-for="(s,i) in [report.summaryBefore,report.summaryAfter]" :key="i">
         {{i?'候选':'基线'}} · 全题通过率 {{percent(s.passRateAll)}}（{{rateCounts(s)[0]}}） · 已评通过率 {{percent(s.passRateJudged)}}（{{rateCounts(s)[1]}}）
       </p>
+      <p v-if="available.find(r=>r.id===before)?.mode==='imported_cli'" class="warn small">仅比较导入的同题样本，无法验证两次 CLI 使用了相同语料。</p>
       <div class="counts">
         <button v-for="(key,code) in categories" :key="key" :aria-pressed="filter===code" @click="filter=filter===code?'':code;open=null">
           {{statuses[code]}}<strong :class="tone(code)">{{report[key]}}</strong>

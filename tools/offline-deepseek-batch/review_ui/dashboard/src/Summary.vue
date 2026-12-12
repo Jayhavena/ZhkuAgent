@@ -52,12 +52,14 @@ const risks = computed(() => Object.entries(summary.value.risks || {}).filter(([
     <p class="small muted">回放只验证历史轨迹的判定是否符合预期。不可评测的案例仍单独计数。</p>
   </section>
   <template v-else-if="summary">
-    <div v-if="run.mode==='demo' || run.dataset==='safety'" class="small muted">
+    <div v-if="run.mode==='demo' || run.mode==='offline' && run.dataset==='safety'" class="small muted">
       {{run.mode==='demo'?'以下为模拟数据，仅用于体验评测流程。':'八道合成负例使用已有参考判定，不计为实际回答质量。'}}
     </div>
     <p class="small muted" v-if="run.mode==='online'">{{run.dataset==='frozen'?'冻结集 · 单人自核 · 仅供探索性比较':'开发或回归样本 · 仅供错误分析'}}。整题语义需人工盲评，实际账单未核验。</p>
     <p v-if="run.mode==='online'" class="small muted">含续跑累计 {{run.cumulativeCalls}} 次调用 · {{run.cumulativeTokens}} Tokens（含保守预扣）</p>
-    <section class="statistics">
+    <p v-if="run.mode==='imported_cli'" class="small muted">仅统计导入题目。引用有效性沿用 CLI 记录，语料与构建未独立核验。</p>
+    <p v-if="run.mode==='imported_feedback'" class="small muted">点踩为待复核样本，不代表回答错误。可在错题与回归中填写根因。</p>
+    <section v-if="run.mode!=='imported_feedback'" class="statistics">
       <article class="panel stat" v-for="[label,value,note,icon] in stats" :key="label">
         <div class="toolbar muted">{{label}}<component :is="icon"/></div>
         <strong>{{value}}</strong>

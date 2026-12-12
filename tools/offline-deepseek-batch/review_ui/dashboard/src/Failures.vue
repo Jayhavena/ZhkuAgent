@@ -31,7 +31,7 @@ async function save(row) {
         <a class="btn" href="#launch/regression">运行回归集</a>
       </div>
     </div>
-    <p class="muted">仅已确认根因的开发集失败题可加入回归。修复后，新回归任务通过双侧盲评时自动标记为回归通过。</p>
+    <p class="muted">已确认根因的开发集失败题和线上点踩可加入回归。修复后，新回归任务通过双侧盲评时自动标记为回归通过。</p>
     <p v-if="message" class="good" role="status">{{message}}</p><p v-if="error" class="alert problem" role="alert">{{error}}</p>
   </section>
   <div v-if="!visible.length" class="empty">当前没有符合条件的错题</div>
@@ -44,7 +44,7 @@ async function save(row) {
       <div class="split"><label>确认根因<textarea :disabled="row.state==='VERIFIED'" maxlength="500" v-model="row.rootCause"/></label><label>修复说明<textarea :disabled="row.state==='VERIFIED'" maxlength="500" v-model="row.fix"/></label></div>
       <div class="row" v-if="row.state!=='VERIFIED'">
         <select v-model="row.state" aria-label="处理状态"><option value="OPEN">待修复</option><option value="FIXED">已修复</option></select>
-        <label v-if="runs.find(r=>r.id===row.runId)?.dataset==='dev' && row.verdict==='FAIL'"><input type="checkbox" :disabled="row.alreadyEnrolled" v-model="row.enrolled"/>永久加入回归集</label>
+        <label v-if="runs.some(r=>r.id===row.runId && (r.mode==='imported_feedback'||(r.dataset==='dev' && row.verdict==='FAIL')))"><input type="checkbox" :disabled="row.alreadyEnrolled" v-model="row.enrolled"/>永久加入回归集</label>
         <button class="btn primary" @click="save(row)">保存记录</button>
       </div>
     </div>

@@ -6,6 +6,7 @@ defineProps({row:Object})
   <div class="stack answer">
     <div class="row"><span :class="['badge',tone(row.verdict)]">{{statuses[row.verdict]}}</span>
       <b>{{outcomes[row.decision?.outcome||row.outcome]||row.outcome}}</b>
+      <small v-if="row.feedback">点踩反馈 · {{row.feedback.reason}}</small>
       <small class="muted">{{ms(row.metrics?.latencyMs)}} · {{count(row.metrics?.tokens)}} Tokens</small>
     </div>
     <div v-if="row.reasons?.length || row.cause" class="alert">
@@ -17,7 +18,7 @@ defineProps({row:Object})
     <section v-if="row.citations?.length">
       <h3>引用原文</h3>
       <details v-for="c in row.citations" :key="c.id" open>
-        <summary :class="c.valid?'good':'bad'">{{c.id}} · {{c.locator || c.key}} · {{c.valid?'已核验':'核验失败'}}</summary>
+        <summary :class="row.feedback?'muted':c.valid?'good':'bad'">{{c.id}} · {{c.locator || c.key}} · {{row.feedback?'导入待核':c.valid?'已核验':'核验失败'}}</summary>
         <blockquote>{{c.quote}}</blockquote>
       </details>
     </section>

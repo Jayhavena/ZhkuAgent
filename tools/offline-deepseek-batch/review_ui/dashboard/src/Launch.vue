@@ -32,6 +32,24 @@ async function submit() {
   } catch(e){ error.value=e.message; check.value=null;confirm.value=false }
   finally {busy.value=false}
 }
+const kind=ref('bad-cases'), externalSet=ref('dev'), label=ref(''), files=ref([]), importError=ref('')
+async function importRun(){
+  busy.value=true
+  importError.value=''
+  try {
+    const list=Array.from(files.value)
+    const file=list.find(f=>f.name.endsWith('.jsonl'))
+    const summary=list.find(f=>f.name==='summary.json')
+    if(!file || list.filter(f=>f.name.endsWith('.jsonl')).length!==1) throw Error('请选择一份 JSONL 文件')
+    const data={jsonl:await file.text(),label:label.value}
+    if(kind.value==='cli-run'){
+      data.dataset=externalSet.value
+      if(summary) data.summary=await summary.text()
+    }
+    const job=await api(prefix+'/imports/'+kind.value,data)
+    emit('launched',job.id)
+  } catch(e){importError.value=e.message} finally{busy.value=false}
+}
 </script>
 <template>
   <form class="panel stack" @submit.prevent="submit">
@@ -59,6 +77,18 @@ async function submit() {
     <p v-if="error" class="alert problem" role="alert">{{error}}</p>
     <div class="row"><button class="btn primary" :disabled="!dataset?.count||busy||(check?.ready&&online&&!confirm)">{{busy?'处理中…':check?.ready?'启动评测':'环境预检'}}</button><a href="#home" class="btn">取消</a></div>
   </form>
+  <details v-if="!resume" class="panel">
+    <summary>导入外部结果</summary>
+    <form class="stack" @submit.prevent="importRun">
+      <label>来源<select v-model="kind"><option value="bad-cases">线上点踩（含详情）</option><option value="cli-run">独立 CLI</option></select></label>
+      <label v-if="kind==='cli-run'">对应题集<select v-model="externalSet"><option value="dev">开发集</option><option value="frozen">冻结集</option><option value="safety">安全负例</option></select></label>
+      <label>名称（可选）<input v-model.trim="label" maxlength="80"/></label>
+      <label>{{kind==='cli-run'?'results.jsonl，可同时选择 summary.json':'已脱敏的点踩 JSONL'}}<input type="file" required multiple accept=".jsonl,.json" @change="files=$event.target.files"/></label>
+      <small>请先检查提问、回答和引用中的个人信息。导入数据仅存本机。</small>
+      <p class="alert problem" role="alert" v-if="importError">{{importError}}</p>
+      <button class="btn" :disabled="busy">导入</button>
+    </form>
+  </details>
 </template>
 <style scoped>
 form{max-width:740px}fieldset{border:0;padding:0;margin:0;min-width:0}label:not(.row){display:grid;gap:7px;font-weight:550}input,select{font-weight:400}
