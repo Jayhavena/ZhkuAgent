@@ -603,3 +603,37 @@ test('HTTP 429 quota and rate limit messages render cleanly without misleading r
   }
 })
 
+
+test('520px rules protect header, touch targets and both bottom safe areas', async () => {
+  const { parse } = await import('postcss')
+  const css = parse(await readFile(new URL('../src/styles/rule-check.css', import.meta.url), 'utf8'))
+  const mobile = new Map()
+  css.walkAtRules('media', media => {
+    if (media.params !== '(max-width: 520px)') return
+    media.walkRules(rule => {
+      for (const selector of rule.selectors) {
+        const declarations = mobile.get(selector) || {}
+        rule.walkDecls(({ prop, value }) => { declarations[prop] = value })
+        mobile.set(selector, declarations)
+      }
+    })
+  })
+  const style = selector => mobile.get('.rule-app ' + selector)
+  assert.equal(style('.brand-copy small').display, 'none')
+  assert.equal(style('.header-button')['white-space'], 'nowrap')
+  assert.equal(style('.new-question-button svg').display, 'none')
+  for (const selector of ['.header-button', '.progress-bar button', '.feedback-actions button',
+    '.feedback-submit', '.evidence-locate', '.original-close']) {
+    assert.equal(style(selector)['min-height'], '40px', selector)
+  }
+  assert.equal(style('.feedback-actions').gap, '8px')
+  assert.equal(style('.feedback-reason')['min-height'], '38px')
+  assert.equal(style('.feedback-reason').padding, '6px 12px')
+  assert.equal(style('.feedback-submit').width, '100%')
+  assert.equal(style('.feedback-submit')['margin-left'], '0')
+  const send = style('.composer--bottom .send-button')
+  assert.deepEqual([send.width, send.height], ['40px', '40px'])
+  const safeArea = /calc\(\d+px \+ env\(safe-area-inset-bottom, 0px\)\)/
+  assert.match(style('.original-panel').padding, safeArea)
+  assert.match(mobile.get('body.rule-check-page .rule-app.rule-app--conversation')['padding-bottom'], safeArea)
+})
