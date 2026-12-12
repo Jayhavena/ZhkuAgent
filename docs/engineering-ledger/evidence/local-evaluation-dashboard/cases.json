@@ -31,7 +31,7 @@
   },
   {
     "case": "eval_pg16_smoke.py",
-    "checked": "完整手册冻结集缺少绑定切片，未开展数据库验收",
-    "result": "BLOCKED_MISSING_ASSET"
+    "checked": "真 PG16 写入 1,281 条切片，冻结集 48 题、68 个锚点全绑定，3 题跨主题回环覆盖错引重写、向量缓存、续跑、点踩回归与清理",
+    "result": "PASS"
   }
 ]

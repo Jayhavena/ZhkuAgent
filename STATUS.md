@@ -10,7 +10,7 @@
 | **受控试点与 Docker 部署** | 已完成编排与镜像自动构建 | 提供 2C2G Docker Compose 三件套（[`deploy/README.md`](deploy/README.md)）、`ControlledPilotDockerServer`（`PRELOADED_FULL_HANDBOOK`）、可选注册邀请码与密码下限策略、点踩错题零 PII 联表导出，以及 GHCR 自动镜像构建（[`.github/workflows/docker-images.yml`](.github/workflows/docker-images.yml)） |
 | **学生端前端** | 已完成原语迁移与双入口隔离 | 提供 `/rules`、`/login`、`/register`、`/account`（Tailwind v3 + Radix Vue），与离线 `replay` 入口 CSS 严格隔离（规范见 [`DESIGN.md`](DESIGN.md)） |
 | **评测集与 CI 门禁** | P0 离线冻结 + 双层 CI 门禁 | ADR-030 48 题 R2 报告集已离线冻结（单人自核 `SELF_REVIEWED_SINGLE_REVIEWER`）；GitHub Actions 常驻跑通 Java/Python/前端测试、回放 CSS 一致性与仓库护栏 [`verify_repo_guardrails.py`](knowledge/scripts/verify_repo_guardrails.py) |
-| **本机评测工作台** | Eval-S1 开发集回环通过，冻结集真库待验 | [启动与导入](tools/offline-deepseek-batch/review_ui/README.md) · [ADR-032 实证](docs/engineering-ledger/evidence/local-evaluation-dashboard/report.md)。临时 PG16 上用 B03 的 10 条原文预检 20 题，3 题验证重写、缓存与续跑。缺少 1,281 切片原件，48 题的 68 个锚点未做全量真库绑定。公网模型调用为零。 |
+| **本机评测工作台** | Eval-S1 全手册真库预检与跨主题回环通过 | [启动与导入](tools/offline-deepseek-batch/review_ui/README.md) · [ADR-032 实证](docs/engineering-ledger/evidence/local-evaluation-dashboard/report.md)。PG16 写入 1,281 条切片，冻结集 48/48 题预检通过，68/68 锚点绑定。3 题跨主题回环验证错引重写、缓存与续跑。`TEMP_PG16_FULL_1281 + LOOPBACK_MOCK + PENDING_ONLINE_EVAL`，`online_api_calls = 0`。 |
 
 ## 当前诚实边界（尚未完成）
 
