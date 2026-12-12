@@ -445,12 +445,25 @@ def make_server(port, directory=OUTPUT / "human_review", *, mode="legacy", input
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("legacy", "generic"), default="legacy")
+    parser.add_argument("--mode", choices=("legacy", "generic", "eval"), default="legacy")
     parser.add_argument("--input", type=Path, default=None, help="generic 模式待审 JSONL 文件路径")
     parser.add_argument("--output-dir", type=Path, default=OUTPUT / "human_review")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
+    if args.mode == "eval":
+        from eval_server import DIST, make_eval_server
+        if args.host != "127.0.0.1" or args.input:
+            parser.error("评测模式仅允许本机访问，无需指定输入")
+        if not (DIST / "index.html").is_file():
+            parser.error("请先在 dashboard 目录运行 npm ci 和 npm run build")
+        with make_eval_server(args.port) as server:
+            print(f"ZhkuAgent 评测工作台 http://127.0.0.1:{server.server_port}", flush=True)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+        return
     with make_server(args.port, args.output_dir, mode=args.mode, input_path=args.input, host=args.host) as server:
         print(f"审阅台 ({args.mode}) http://{args.host}:{server.server_port}", flush=True)
         try:

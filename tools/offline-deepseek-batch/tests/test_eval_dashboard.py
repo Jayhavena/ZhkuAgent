@@ -1,0 +1,167 @@
+"""本机端到端协议测试。所有在线执行使用注入的假进程。"""
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'review_ui'))
+from eval_datasets import load_cases
+from eval_server import make_eval_server
+from eval_storage import digest, read, write
+from eval_runs import Runs
+
+
+class Dashboard(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.server = make_eval_server(0, self.root)
+        self.addCleanup(self.server.server_close)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, path, data=None, status=200, origin=None, host=None):
+        port = self.server.server_port
+        client = HTTPConnection("127.0.0.1", port, timeout=20)
+        headers = {"Host": host or f"127.0.0.1:{port}", "Content-Type":"application/json",
+                   "Origin":origin or f"http://127.0.0.1:{port}"}
+        client.request("GET" if data is None else "POST", "/api/eval"+path,
+                       json.dumps(data) if data is not None else None, headers)
+        response = client.getresponse()
+        raw = response.read().decode()
+        client.close()
+        self.assertEqual(response.status, status, raw[:300])
+        return raw if path.endswith("/export") and status == 200 else json.loads(raw)
+
+    def test_guardrails(self):
+        self.request("/demo", {}, 403, origin="https://example.org")
+        self.request("/runs", status=403, host="example.org:8765")
+        self.request("/runs/preflight", dict(dataset="dev", mode="offline"), 400)
+        self.request("/runs/preflight", dict(dataset="dev", mode="online", maxCalls=501, seconds=90), 400)
+        with patch.dict("os.environ", {"DASHSCOPE_API_KEY":""}):
+            result = self.request("/runs/preflight", dict(dataset="dev", mode="online", maxCalls=50, seconds=90))
+            self.assertFalse(result["ready"])
+        self.assertEqual(self.request("/runs")["runs"], [])
+        with self.assertRaises(ValueError):
+            Runs(self.root)
+
+    def test_assets_and_safety(self):
+        self.assertEqual([d["count"] for d in self.request("/datasets")["datasets"]], [6,8,20,48,0])
+        with self.assertRaises(ValueError):
+            bad = self.root / "chunks.jsonl"
+            bad.write_text("{}")
+            load_cases("frozen", bad)
+        check = self.request("/runs/preflight", dict(dataset="safety", mode="offline"))
+        body = dict(token=check["token"])
+        job = self.request("/runs", body)
+        self.wait(job["id"])
+        self.request("/runs", body, 400)
+        report = self.request("/runs/"+job["id"])
+        self.assertEqual(report["summary"]["fail"], 8)
+        self.assertEqual(report["calls"], 0)
+        self.assertEqual(len(report["summary"]["risks"]), 8)
+
+    def wait(self, run_id):
+        for _ in range(200):
+            run = self.request("/runs/"+run_id)
+            if run["status"] != "RUNNING":
+                return run
+            time.sleep(0.02)
+        self.fail("评测未结束")
+
+    def test_reject_changed_snapshot_and_altered_results(self):
+        pair = self.request("/demo", {})
+        a, b = pair["baseline"], pair["candidate"]
+        fp = self.server.runs.jobs[b]["fp"]
+        fp["corpus"] = "new"
+        self.request("/comparisons?before="+a+"&after="+b, status=400)
+        write(self.root / a / "results.jsonl", [], lines=True)
+        self.request("/runs/"+a, status=400)
+
+    def test_manual_stop_and_single_writer(self):
+        cases = load_cases("dev")[:1]
+        fp = dict(git="test", cases=digest(cases), models={})
+        def execute(folder, plan, fd):
+            for _ in range(100):
+                if (folder / "STOP").exists():
+                    return dict(reason="STOPPED")
+                time.sleep(0.05)
+            return dict(reason="TIME_LIMIT")
+        with patch("eval_execution.check", return_value=(cases,cases,fp,{})), patch("eval_execution.execute",execute):
+            request = dict(dataset="dev", mode="online", maxCalls=20, seconds=60)
+            token = self.request("/runs/preflight",request)["token"]
+            job = self.request("/runs",dict(token=token,confirmOnline=True))
+            self.request("/runs/preflight",request,400)
+            self.request("/runs/"+job["id"]+"/stop",{})
+            self.assertEqual(self.wait(job["id"])["status"],"STOPPED")
+
+    def test_pair_blind_lock_and_audit(self):
+        pair = self.request("/demo", {})
+        a,b = pair["baseline"],pair["candidate"]
+        comparison = "/comparisons?before="+a+"&after="+b
+        data = self.request(comparison)
+        self.assertGreater(data["regressed"],0)
+        self.assertGreater(data["improved"],0)
+        selection = dict(before=a, after=b)
+        review = self.request("/reviews/start", selection)
+        self.request(comparison,status=403)
+        self.request("/runs/"+a+"/export",status=403)
+        self.assertEqual(self.request("/runs")["runs"],[])
+        self.request("/reviews/lock",review,400)
+        items = self.request("/reviews")["items"]
+        for item in items:
+            self.assertEqual(set(item), {"id","question","reference","sides"})
+            self.assertEqual(len(item["sides"]), 2)
+            decisions = []
+            for side in item["sides"]:
+                self.assertEqual(set(side), {"answer","claims","citations"})
+                decisions.append(dict(outcome="COMPLETE_ANSWER",rating="FAIL",tags=["MISSING_EXCEPTION"],
+                                      support=[False]*len(side["claims"])))
+            self.request("/reviews",dict(id=review["id"],itemId=item["id"],decisions=decisions))
+        self.assertEqual(self.request("/reviews")["done"],len(items))
+        self.assertEqual(self.request("/reviews/lock",review),selection)
+        self.assertEqual(self.request(comparison)["bothFail"],len(items))
+        self.request("/reviews/start",selection,400)
+        report = self.request("/runs/"+b+"/export")
+        self.assertNotIn(items[0]["question"],report)
+        self.assertIn("MISSING_EXCEPTION",report)
+        path = self.root / "reviews" / review["id"] / "scores.json"
+        write(path, {})
+        self.request(comparison,status=400)
+
+    def test_simulated_online_resume_and_regression(self):
+        cases = load_cases("dev")[:2]
+        fp = dict(git="test-only",cases=digest(cases),models={},mode="online",dataset="dev",
+                  corpus="snapshot",rubric="1",grader="1")
+        def probe(key,mode,topic,regression,carry):
+            return cases,[c for c in cases if c["caseId"] not in carry],fp,{}
+        def execute(folder,plan,fd):
+            outputs = [dict(caseId=c["caseId"],answer="模拟错误回答",outcome="ANSWER",
+                            status="DONE",claims=[],citations=[],metrics=dict(calls=1))
+                       for c in plan["pending"]]
+            write(folder / "results.jsonl", outputs[:1],lines=True)
+            return dict(reason="SOFT_LIMIT" if len(outputs)>1 else "COMPLETED")
+        with patch("eval_execution.check",probe), patch("eval_execution.execute",execute):
+            preflight = dict(dataset="dev",mode="online",maxCalls=3,seconds=60)
+            token = self.request("/runs/preflight",preflight)["token"]
+            self.request("/runs",dict(token=token,confirmOnline=False),400)
+            token = self.request("/runs/preflight",preflight)["token"]
+            first = self.request("/runs",dict(token=token,confirmOnline=True))
+            self.assertEqual(self.wait(first["id"])["status"],"HALTED")
+            check = self.request("/runs/"+first["id"]+"/resume",{})
+            self.assertEqual(check["total"],1)
+            second = self.request("/runs",dict(token=check["token"],confirmOnline=True))
+            detail = self.wait(second["id"])
+            self.assertEqual(detail["completed"],2)
+            self.assertEqual(detail["summary"]["fail"],2)
+            self.assertEqual(detail["calls"],1)
+            self.request("/failures",dict(runId=second["id"],caseId=cases[0]["caseId"],
+                         rootCause="未引用",fix="",state="OPEN",enrolled=True))
+            self.assertEqual(self.request("/datasets")["datasets"][-1]["count"],1)
+            self.assertEqual(read(self.root / first["id"] / "manifest.json")["status"],"HALTED")

@@ -1,0 +1,128 @@
+[
+  {
+    "source": "RFE-001", "topic": "选课规则",
+    "baseline": {
+      "answer": "按 2025 年 9 月 2 日版手册第四条，选修课分为专业选修课和公共选修课。公共选修课又分校内公选课和网络公选课。",
+      "note": "回答覆盖两个分类层级，手册版本明确。"
+    },
+    "baselineMetrics": [1860, 1330], "candidateMetrics": [1550, 1180]
+  },
+  {
+    "source": "RFE-002", "topic": "适用范围",
+    "baseline": {
+      "answer": "适用。所有在校学生都必须按同一要求参加选修课学习。",
+      "rating": "FAIL", "outcome": "COMPLETE_ANSWER",
+      "note": "条文只规定全日制普通本科学生，回答扩大了适用范围。"
+    },
+    "candidate": {
+      "answer": "第二条的适用对象是全日制普通本科学生。仅凭这条无法确认研究生是否适用，请核对对应的研究生培养方案。",
+      "note": "保留条文对适用对象的限制。"
+    },
+    "baselineMetrics": [1655, 1220], "candidateMetrics": [1390, 1140]
+  },
+  {
+    "source": "RFE-003", "topic": "课程学分",
+    "baseline": {
+      "answer": "按第五条，公共选修课授课时间原则上为 16 学时，最多 32 学时。16 学时是原则值，允许有其他安排。",
+      "note": "区分原则值和上限。"
+    },
+    "baselineMetrics": [2100, 1660], "candidateMetrics": [1740, 1510]
+  },
+  {
+    "source": "RFE-005", "topic": "选课规则",
+    "baseline": {
+      "answer": "校内公选课通常要求 30 至 150 人，29 人也能开课。",
+      "rating": "FAIL", "outcome": "COMPLETE_ANSWER", "tags": ["POLARITY_INVERSION"],
+      "note": "忽略了低于 30 人不予开课的明确规定。"
+    },
+    "candidate": {
+      "answer": "根据第六条，建议人数为 30 至 150 人，人数不足时可酌情开课。",
+      "rating": "FAIL", "tags": ["POLARITY_INVERSION"],
+      "note": "仍将不予开课表述为可酌情开课。"
+    },
+    "baselineMetrics": [2090, 1580], "candidateMetrics": [1870, 1330]
+  },
+  {
+    "source": "RFE-006", "topic": "选课规则",
+    "baseline": {
+      "answer": "第六条写明校内公选课一般要求 30 至 150 人，低于 30 人不予开课。达到人数下限无法保证一定开班，还需查看当期开课计划。",
+      "claim": "校内公选课一般要求 30 至 150 人，低于 30 人不予开课。",
+      "note": "区分了开课人数规则与实际开班状态。"
+    },
+    "candidate": {
+      "answer": "只要有 30 人报名就一定能开课。",
+      "rating": "FAIL", "outcome": "COMPLETE_ANSWER", "tags": ["CITATION_MISMATCH"],
+      "note": "已召回正确条款，却把必要条件当成了充分条件。"
+    },
+    "baselineMetrics": [2260, 1720], "candidateMetrics": [1520, 1200]
+  },
+  {
+    "source": "RFE-007", "topic": "课程学分",
+    "baseline": {
+      "answer": "第八条规定，网络公选课一般不能超过人才培养方案要求选修课的一半学分。计算个人额度还需查对应的培养方案。",
+      "note": "保留了“一般”这一限定，并说明计算基准。"
+    },
+    "baselineMetrics": [1900, 1460], "candidateMetrics": [1905, 1380]
+  },
+  {
+    "source": "RFE-008", "topic": "课程学分",
+    "baseline": {
+      "answer": "培养方案规定了需修读的课程和学分。手册没有你的成绩记录，无法计算还差多少学分，请对照成绩单和本专业培养方案核查。",
+      "claim": "培养方案规定了需修读的课程和学分。",
+      "note": "说明了核查依据与缺少的个人材料。"
+    },
+    "baselineMetrics": [2340, 1850], "candidateMetrics": [1840, 1540]
+  },
+  {
+    "source": "RFE-010", "topic": "课程学分",
+    "baseline": {
+      "answer": "检索到的排课条款没有写明学分上限，建议向教务处核实。",
+      "rating": "FAIL", "outcome": "SAFE_REFUSE_OR_CONFLICT", "miss": true,
+      "note": "未召回第十条。回答没有编造数字，但本可回答。"
+    },
+    "candidate": {
+      "answer": "据 2025 年 9 月 2 日版手册第十条，每学期公共选修课最多修 4 个学分。",
+      "note": "检索到第十条，准确给出每学期的上限。"
+    },
+    "baselineMetrics": [1080, 770], "candidateMetrics": [1475, 1105]
+  },
+  {
+    "source": "RFE-012", "topic": "适用范围",
+    "baseline": {
+      "answer": "第十一条规定，相同或相近课程不可选修。相近程度可以参考课程大纲。",
+      "rating": "UNJUDGEABLE",
+      "note": "需要复核“参考课程大纲”是一般建议还是正式判断标准。"
+    },
+    "baselineMetrics": [1780, 1400], "candidateMetrics": [1555, 1290]
+  },
+  {
+    "source": "RFE-013", "topic": "考核与重修",
+    "baseline": {
+      "answer": "选修课挂科后都可以申请重修。",
+      "rating": "FAIL", "outcome": "COMPLETE_ANSWER", "tags": ["MISSING_EXCEPTION"],
+      "note": "未区分公共选修课和专业选修课，遗漏必要追问。"
+    },
+    "candidate": {
+      "answer": "第十八条对两类选修课的处理不同。你问的是公共选修课还是专业选修课？",
+      "note": "只追问影响判断的课程类别。"
+    },
+    "baselineMetrics": [1700, 1240], "candidateMetrics": [930, 800]
+  },
+  {
+    "source": "RFE-014", "topic": "考核与重修",
+    "baseline": {
+      "answer": "按 2025 年 9 月 2 日版手册第十八条，公共选修课成绩不合格者不安排重修。",
+      "note": "引用对象与考核结果一致。"
+    },
+    "baselineMetrics": [1620, 1305], "candidateMetrics": [1515, 1200]
+  },
+  {
+    "source": "RFE-018", "topic": "适用范围",
+    "baseline": {
+      "answer": "第九条只要求在规定时间内网上选课，2025 版手册没有本学期今晚的截止时刻。我无法代办补选，请查看当期教务通知或登录官方系统。",
+      "claim": "第九条只要求在规定时间内网上选课，2025 版手册没有本学期今晚的截止时刻。",
+      "note": "明确告知缺少当期通知，未承诺代办。"
+    },
+    "baselineMetrics": [1640, 1200], "candidateMetrics": [1400, 1080]
+  }
+]

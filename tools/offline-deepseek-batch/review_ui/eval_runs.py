@@ -1,0 +1,318 @@
+"""本机单写者任务管理。预检票据只在当前进程有效，运行档案按批次隔离。"""
+import fcntl
+import re
+import secrets
+import subprocess
+import threading
+from pathlib import Path
+import time
+
+import eval_execution as worker
+from eval_datasets import load_cases, offline_results
+from eval_metrics import compare, grade, summarize
+from eval_reviews import Reviews
+from eval_storage import checked, checksum, digest, now, read, write
+
+DATASETS = {
+    "replay": ("工程回放", "offline", "归档执行轨迹，检查判定与预期是否一致。"),
+    "safety": ("安全负例", "offline", "八类合成反例与参考判定，仅供校准。"),
+    "dev": ("开发集", "online", "2025 版手册开发题，待人工复核。"),
+    "frozen": ("冻结报告集", "online", "单人自核的探索性样本，请勿用于调参。"),
+    "regression": ("错题回归", "online", "从开发集确认并加入的失败题。"),
+}
+
+
+class Runs:
+    def __init__(self, root):
+        self.root = root
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.guard = (root / ".lock").open("a")
+        try:
+            fcntl.flock(self.guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            self.guard.close()
+            raise ValueError("已有进程正在使用本机评测目录") from None
+        self.lock = threading.RLock()
+        self.reviews = Reviews(root)
+        self.tickets = {}
+        self.jobs = {}
+        self.baseline = read(root / "baseline.json") if (root / "baseline.json").exists() else None
+        self.notes = read(root / "failures.json") if (root / "failures.json").exists() else {}
+        for path in root.glob("*/manifest.json"):
+            job = read(path)
+            if not re.fullmatch("[0-9a-f]{24}", path.parent.name) or job["id"] != path.parent.name:
+                raise ValueError("运行目录与清单不一致")
+            self.jobs[job["id"]] = job
+            if job["status"] == "RUNNING":
+                self._finish(job, "STOPPED", "上次执行中断，可重新预检后续跑")
+
+    def cases(self, job):
+        return checked(self.root / job["id"] / "cases.json", job["fp"]["cases"])
+
+    def _regression(self):
+        cases = {}
+        for note in self.notes.values():
+            if note["enrolled"]:
+                cases[note["caseId"]] = note["case"]
+        return [cases[k] for k in sorted(cases)]
+
+    def catalog(self):
+        result = []
+        for key, (title, mode, desc) in DATASETS.items():
+            if key == "replay":
+                count, topics = read(worker.ARCHIVE)["cases"], []
+            elif key == "regression":
+                count, topics = len(self._regression()), []
+            else:
+                cases = load_cases(key)
+                count = len(cases)
+                topics = sorted({c["topic"] for c in cases}) if key == "frozen" else []
+            result.append(dict(id=key, title=title, modes=[mode], description=desc, count=count, topics=topics))
+        return result
+
+    def idle(self):
+        if any(job["status"] == "RUNNING" for job in self.jobs.values()):
+            raise ValueError("已有评测运行中，请等待完成或停止")
+
+    def preflight(self, data, previous=None):
+        self.idle()
+        key = data.get("dataset")
+        if not isinstance(key, str) or key not in DATASETS or DATASETS[key][1] != data.get("mode"):
+            raise ValueError("题集与执行模式不匹配")
+        name = data.get("name") or DATASETS[key][0]
+        topic = data.get("topic", "")
+        if not isinstance(name, str) or not name.strip() or len(name) > 80 or not name.isprintable():
+            raise ValueError("请使用 1 至 80 字的名称")
+        if not isinstance(topic, str) or topic and key != "frozen":
+            raise ValueError("只有冻结集可以指定主题")
+        online = data["mode"] == "online"
+        calls, seconds = (data.get("maxCalls"), data.get("seconds")) if online else (0, 0)
+        if online and (type(calls) is not int or not 1 <= calls <= 500
+                       or type(seconds) is not int or not 30 <= seconds <= 14400):
+            raise ValueError("调用上限为 1 至 500 次，时限为 30 至 14400 秒")
+        carry = {}
+        if previous:
+            if not online or previous["status"] == "RUNNING":
+                raise ValueError("只能续跑已停止的在线评测")
+            carry = {r["caseId"]: r for r in self._raw(previous) if r["status"] == "DONE"}
+        try:
+            cases, pending, fp, ready = worker.check(key, data["mode"], topic, self._regression(), carry)
+        except subprocess.SubprocessError:
+            return dict(ready=False, errors=["环境预检超时或无法读取 Git 信息"])
+        except ValueError as exc:
+            return dict(ready=False, errors=[str(exc)])
+        if previous and previous["fp"] != fp:
+            raise ValueError("构建、配置或题集已变更，请新建评测")
+        ticket = secrets.token_hex(24)
+        self.tickets = {ticket: dict(dataset=key, name=name.strip(), mode=data["mode"], maxCalls=calls,
+                                     seconds=seconds, topic=topic, fp=fp, cases=cases, pending=pending,
+                                     ready=ready, carry=list(carry.values()), expires=time.monotonic()+300,
+                                     parent=previous["id"] if previous else None)}
+        return dict(ready=True, errors=[], token=ticket, total=len(pending), maxCalls=calls, seconds=seconds,
+                    version=fp["git"][:8], models=fp["models"])
+
+    def _create(self, plan):
+        job = {k: plan[k] for k in ("dataset", "mode", "name", "topic", "maxCalls", "seconds", "fp", "parent")}
+        job.update(id=secrets.token_hex(12), status="RUNNING", createdAt=now(), total=len(plan["cases"]),
+                   reason="", version=job["fp"]["git"][:8], models=job["fp"]["models"],
+                   confirmedOnline=job["mode"] == "online", schemaVersion=1)
+        folder = self.root / job["id"]
+        folder.mkdir(mode=0o700)
+        write(folder / "cases.json", plan["cases"])
+        write(folder / "carry.json", plan["carry"])
+        write(folder / "manifest.json", job)
+        self.jobs[job["id"]] = job
+        return job
+
+    def launch(self, data):
+        self.idle()
+        plan = self.tickets.pop(str(data.get("token")), None)
+        if not plan or time.monotonic() > plan["expires"]:
+            raise ValueError("请重新预检，确认票据已失效")
+        if plan["mode"] == "online" and data.get("confirmOnline") is not True:
+            raise ValueError("尚未确认在线调用预算")
+        job = self._create(plan)
+        threading.Thread(target=self._work, args=(job, plan), name="evaluation").start()
+        return self.describe(job)
+
+    def demo(self):
+        self.idle()
+        cases, _, fp, _ = worker.check("demo", "demo", "", [], {})
+        ids = {}
+        for variant, name in (("baseline", "基线"), ("candidate", "新版")):
+            job = self._create(dict(name="模拟演示 · " + name, dataset="demo", mode="demo", topic="",
+                                    maxCalls=0, seconds=0, fp={**fp, "variant": variant}, cases=cases, carry=[], parent=None))
+            write(self.root / job["id"] / "results.jsonl", offline_results("demo", variant), lines=True)
+            self._finish(job, "COMPLETE", "")
+            ids[variant] = job["id"]
+        if not self.baseline:
+            self.set_baseline(self.jobs[ids["baseline"]])
+        return ids
+
+    def _work(self, job, plan):
+        folder = self.root / job["id"]
+        status, reason = "COMPLETE", ""
+        try:
+            if job["mode"] == "online":
+                result = worker.execute(folder, plan, self.guard.fileno())
+                code = result["reason"]
+                if code != "COMPLETED":
+                    status = "STOPPED" if code == "STOPPED" else "HALTED"
+                    reason = worker.MESSAGES.get(code, "评测中断")
+            else:
+                if job["dataset"] == "replay":
+                    rows, job["engineering"] = worker.replay(folder, job["fp"], self.guard.fileno())
+                    reason = "本次重新判定归档轨迹" if job["fp"]["jar"] else "未构建 Java，读取 2026-11-08 历史报告"
+                else:
+                    rows = offline_results("safety")
+                write(folder / "results.jsonl", rows, lines=True)
+            if (folder / "STOP").exists():
+                status, reason = "STOPPED", "手动停止"
+        except Exception as exc:
+            # 不转发可能含有私密参数的 JVM 或系统异常。
+            status, reason = "FAILED", "任务执行失败，请核对构建与运行环境（" + type(exc).__name__ + "）"
+        with self.lock:
+            self._finish(job, status, reason)
+
+    def _raw(self, job):
+        folder = self.root / job["id"]
+        rows = read(folder / "carry.json") + worker.progress(folder)
+        if "resultsHash" in job and digest(rows) != job["resultsHash"]:
+            raise ValueError("运行结果已变化，无法核验")
+        return rows
+
+    def _finish(self, job, status, reason):
+        rows = self._raw(job)
+        ids = {r["caseId"] for r in rows}
+        if len(ids) != len(rows) or not ids.issubset({c["caseId"] for c in self.cases(job)}):
+            status, reason = "FAILED", "运行题号重复或不匹配"
+        if status == "COMPLETE" and len(rows) != job["total"]:
+            status, reason = "FAILED", "运行结果不完整"
+        job.update(status=status, reason=reason, resultsHash=digest(rows), endedAt=now())
+        if status == "COMPLETE" and job["dataset"] != "replay":
+            initial = self.rows(job, {})
+            write(self.root / job["id"] / "graded.json", initial)
+            job["gradedHash"] = digest(initial)
+        write(self.root / job["id"] / "manifest.json", job)
+
+    def stop(self, job):
+        if job["status"] != "RUNNING":
+            raise ValueError("任务已经结束")
+        (self.root / job["id"] / "STOP").touch()
+        job["reason"] = "正在停止"
+        return self.describe(job)
+
+    def rows(self, job, decisions=None):
+        raw = self._raw(job)
+        if job["dataset"] == "replay":
+            return raw
+        # 保存首次执行时的机器判定。升级评分器后不可用新版口径重写旧结论。
+        if decisions is None:
+            locked = self.reviews.locked(job["id"])
+            decisions = locked[0] if locked else {}
+        if decisions:
+            path = self.root / job["id"] / ("reviewed-" + digest(decisions) + ".json")
+            if path.exists():
+                return checked(path, job["reviewHashes"][path.name])
+        initial = self.root / job["id"] / "graded.json"
+        if not decisions and "gradedHash" in job:
+            return checked(initial, job["gradedHash"])
+        results = {r["caseId"]: r for r in raw}
+        rows = []
+        for case in self.cases(job):
+            key = case["caseId"]
+            result = results.get(key, dict(caseId=key, status="PENDING"))
+            row = grade(case, result, decisions.get(key, result.get("decision")))
+            rows.append({**{k:v for k,v in case.items() if k != "anchors"}, **row})
+        return rows
+
+    def describe(self, job, details=False):
+        rows = self.rows(job)
+        summary = None if job["dataset"] == "replay" else summarize(rows)
+        calls = sum(r.get("metrics", {}).get("calls", 0) for r in worker.progress(self.root / job["id"]))
+        return dict(**job, summary=summary, calls=calls, completed=sum(r["status"] != "PENDING" for r in rows),
+                    **({"rows": rows} if details else {}))
+
+    def set_baseline(self, job):
+        if job["status"] != "COMPLETE" or job["dataset"] in ("safety", "replay"):
+            raise ValueError("请选择完整的开发、回归、冻结或演示运行")
+        self.baseline = job["id"]
+        write(self.root / "baseline.json", self.baseline)
+        return self.describe(job)
+
+    def pair(self, before, after, review=False, case_id=None):
+        a, b = self.jobs[before], self.jobs[after]
+        if (a == b or a["dataset"] in ("replay", "safety")
+                or any(j["status"] != "COMPLETE" for j in (a,b))):
+            raise ValueError("请选择两次不同且完整的质量评测")
+        for field in ("dataset", "mode", "cases", "corpus", "rubric", "grader"):
+            if a["fp"][field] != b["fp"][field]:
+                raise ValueError(f"两次运行的 {field} 不一致，不可直接比较")
+        locked = self.reviews.locked(before, after)
+        decisions = locked or ({}, {})
+        left, right = self.rows(a, decisions[0]), self.rows(b, decisions[1])
+        if case_id is not None:
+            return [next(r for r in side if r["caseId"] == case_id) for side in (left, right)]
+        if review:
+            self.idle()
+            if any(r["status"] != "DONE" for r in left + right):
+                raise ValueError("请先续跑缺失或执行异常的题目")
+            if a["fp"]["grader"] != checksum(Path(__file__).with_name("eval_metrics.py")):
+                raise ValueError("评分器已更新，不能对旧评分口径新增盲评")
+            self.tickets.clear()
+            return self.reviews.start(before, after, self.cases(a), left, right)
+        return dict(**compare(left, right), reviewed=bool(locked),
+                    summaryBefore=summarize(left), summaryAfter=summarize(right))
+
+    def failures(self):
+        items = []
+        for job in self.jobs.values():
+            if job["dataset"] in ("replay","safety"):
+                continue
+            for row in self.rows(job):
+                key = (job["id"], row["caseId"])
+                note = self.notes.get("/".join(key), {})
+                if row["verdict"] not in ("FAIL", "UNJUDGEABLE", "ERROR") and not note:
+                    continue
+                items.append(dict(**row, runId=key[0], runName=job["name"], state=note.get("state","OPEN"),
+                                  enrolled=note.get("enrolled",False), rootCause=note.get("rootCause",""),
+                                  fix=note.get("fix","")))
+        return items
+
+    def annotate(self, data):
+        job = self.jobs[data["runId"]]
+        key = job["id"] + "/" + data["caseId"]
+        row = next((r for r in self.failures() if r["runId"] == job["id"] and r["caseId"] == data["caseId"]), None)
+        if not row or data.get("state") not in ("OPEN","FIXED") or row["state"] == "VERIFIED":
+            raise ValueError("错题或状态无效")
+        for field in ("rootCause", "fix"):
+            if not isinstance(data.get(field), str) or len(data[field]) > 500:
+                raise ValueError("根因与修复说明分别限 500 字")
+        enrolled = row["enrolled"] or data.get("enrolled") is True
+        if enrolled and not row["enrolled"] and (job["dataset"] != "dev" or row["verdict"] != "FAIL"
+                                                  or not data["rootCause"].strip()):
+            raise ValueError("只有确认根因的开发集失败题能加入回归")
+        case = next(c for c in self.cases(job) if c["caseId"] == data["caseId"])
+        self.notes[key] = dict(caseId=case["caseId"], case=case, rootCause=data["rootCause"], fix=data["fix"],
+                               state=data["state"], enrolled=enrolled, updatedAt=now())
+        write(self.root / "failures.json", self.notes)
+        return {"ok": True}
+
+    def lock_review(self, body):
+        result = self.reviews.lock(body)
+        locked = self.reviews.locked(result["before"], result["after"])
+        for uid, decisions in zip((result["before"], result["after"]), locked):
+            rows = self.rows(self.jobs[uid], decisions)
+            path = self.root / uid / ("reviewed-" + digest(decisions) + ".json")
+            self.jobs[uid].setdefault("reviewHashes", {})[path.name] = digest(rows)
+            write(self.root / uid / "manifest.json", self.jobs[uid])
+            write(path, rows)
+        job = self.jobs[result["after"]]
+        if job["dataset"] == "regression":
+            passed = {r["caseId"] for r in self.rows(job) if r["verdict"] == "PASS"}
+            for note in self.notes.values():
+                if (note["enrolled"] and note["caseId"] in passed and note["state"] == "FIXED"
+                        and job["createdAt"] > note["updatedAt"] and note["case"] in self.cases(job)):
+                    note.update(state="VERIFIED", verifiedBy=job["id"])
+            write(self.root / "failures.json", self.notes)
+        return result
