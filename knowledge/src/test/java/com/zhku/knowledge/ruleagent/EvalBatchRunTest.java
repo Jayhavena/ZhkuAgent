@@ -54,7 +54,7 @@ class EvalBatchRunTest {
                     observer.accept(new RecallInspection(List.of(), List.of(), List.of(passage)));
                     return new TimedRetrievalResult(new RuleRetrievalResult(List.of(passage), List.of(),
                             true, true, true, false, null), 1, 1);
-                }, chat, proof -> true, budget);
+                }, chat, proof -> true, budget, RuleAgentTokenBudget.unlimited());
         assertThat(EvalBatchRun.run(new Options(null, folder, false, 10, 60), cases, budget, evaluator::evaluate)).isZero();
         var output = Files.readString(folder.resolve("results.jsonl"));
         assertThat(output).doesNotContain("originalToken", "continuationToken", "sessionNonce");

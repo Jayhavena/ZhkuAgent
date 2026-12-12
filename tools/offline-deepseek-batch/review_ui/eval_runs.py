@@ -26,6 +26,9 @@ class Runs:
     def __init__(self, root):
         self.root = root
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # 本地运行可能含学生原文，连同锁与续跑快照一起排除在 Git 之外。
+        if not (root / ".gitignore").exists():
+            (root / ".gitignore").write_text("*\n")
         self.guard = (root / ".lock").open("a")
         try:
             fcntl.flock(self.guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -90,6 +93,7 @@ class Runs:
         if online and (type(calls) is not int or not 1 <= calls <= 500
                        or type(seconds) is not int or not 30 <= seconds <= 14400):
             raise ValueError("调用上限为 1 至 500 次，时限为 30 至 14400 秒")
+        tokens, cache = worker.budget_options(data) if online else (None, None)
         carry = {}
         if previous:
             if not online or previous["status"] == "RUNNING":
@@ -105,14 +109,16 @@ class Runs:
             raise ValueError("构建、配置或题集已变更，请新建评测")
         ticket = secrets.token_hex(24)
         self.tickets = {ticket: dict(dataset=key, name=name.strip(), mode=data["mode"], maxCalls=calls,
+                                     maxTokens=tokens, vectorCacheDir=cache,
                                      seconds=seconds, topic=topic, fp=fp, cases=cases, pending=pending,
                                      ready=ready, carry=list(carry.values()), expires=time.monotonic()+300,
                                      parent=previous["id"] if previous else None)}
         return dict(ready=True, errors=[], token=ticket, total=len(pending), maxCalls=calls, seconds=seconds,
-                    version=fp["git"][:8], models=fp["models"])
+                    maxTokens=tokens, cacheEnabled=bool(cache), version=fp["git"][:8], models=fp["models"])
 
     def _create(self, plan):
         job = {k: plan[k] for k in ("dataset", "mode", "name", "topic", "maxCalls", "seconds", "fp", "parent")}
+        job.update(maxTokens=plan.get("maxTokens"), cacheEnabled=bool(plan.get("vectorCacheDir")))
         job.update(id=secrets.token_hex(12), status="RUNNING", createdAt=now(), total=len(plan["cases"]),
                    reason="", version=job["fp"]["git"][:8], models=job["fp"]["models"],
                    confirmedOnline=job["mode"] == "online", schemaVersion=1)
@@ -155,6 +161,7 @@ class Runs:
         try:
             if job["mode"] == "online":
                 result = worker.execute(folder, plan, self.guard.fileno())
+                job["execution"] = result
                 code = result["reason"]
                 if code != "COMPLETED":
                     status = "STOPPED" if code == "STOPPED" else "HALTED"

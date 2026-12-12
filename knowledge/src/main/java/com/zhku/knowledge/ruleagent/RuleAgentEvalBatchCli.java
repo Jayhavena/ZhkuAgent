@@ -12,7 +12,8 @@ import com.zhku.knowledge.retrieval.structured.DashScopeHttpRulePassageReranker;
 import com.zhku.knowledge.retrieval.structured.DashScopeRerankConfig;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever;
 import com.zhku.knowledge.ruleagent.RuleAgentTraceInspectCli.Settings;
-import com.zhku.knowledge.ruleagent.web.RuleAgentOnlineHttpConfiguration;
+import com.zhku.knowledge.retrieval.structured.DiskEmbeddingCacheClient;
+import java.net.URI;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -99,6 +100,9 @@ public final class RuleAgentEvalBatchCli {
                     return rejected(file, ready);
                 }
                 ready.put("corpusHash", corpus.corpusHash());
+                Set<String> anchors = new HashSet<>();
+                cases.forEach(c -> c.path("anchors").forEach(a -> anchors.add(a.path("key").asText())));
+                ready.put("caseCount", cases.size()).put("anchorCount", anchors.size());
                 ready.set("unmapped", JSON.valueToTree(corpus.unmapped()));
                 if (!corpus.unmapped().isEmpty()) {
                     ready.withArray("errors").add("ANCHOR_MAPPING_FAILED");
@@ -115,13 +119,16 @@ public final class RuleAgentEvalBatchCli {
                 if (options.preflight()) return 0;
 
                 var budget = RuleAgentProviderCallBudget.bounded(options.maxCalls());
-                var retriever = new PgHybridRuleRetriever(source, settings.profileId(),
-                        new DashScopeHttpEmbeddingClient(settings.embedding(), budget),
+                var tokens = options.tokens();
+                var embedding = new DashScopeHttpEmbeddingClient(settings.embedding(), budget);
+                var cache = options.cacheDir() == null ? null : new DiskEmbeddingCacheClient(
+                        embedding, settings.embedding().model(), options.cacheDir(), settings.embedding().batchSize(), 0);
+                var retriever = new PgHybridRuleRetriever(source, settings.profileId(), cache == null ? embedding : cache,
                         new DashScopeHttpRulePassageReranker(settings.rerank(), budget));
-                var chat = new DashScopeHttpRuleChatClient(settings.chat(), budget);
+                var chat = new DashScopeHttpRuleChatClient(settings.chat(), budget, tokens);
                 var evaluator = new EvalBatchCase(settings, corpus, retriever::retrieveWithTelemetry, chat,
-                        RuleAgentOnlineHttpConfiguration.jdbcEvidenceRevalidator(source), budget);
-                return EvalBatchRun.run(options, cases, budget, evaluator::evaluate);
+                        RuleAgentOnlineSupport.jdbcEvidenceRevalidator(source), budget, tokens);
+                return EvalBatchRun.run(options, cases, budget, cache, evaluator::evaluate);
             }
         } catch (IOException | SQLException | RuntimeException failure) {
             // JDBC、HTTP 与 JSON 异常可能带参数、凭证或原始报文，只允许固定错误码离开进程。
@@ -153,13 +160,29 @@ public final class RuleAgentEvalBatchCli {
                 .withFallbackModel(env.getProperty(ONLINE + "rerank-fallback-model", DashScopeRerankConfig.DEFAULT_FALLBACK_MODEL));
         var chat = DashScopeChatConfig.defaults().withModel(
                 env.getProperty(ONLINE + "chat-model", DashScopeChatConfig.DEFAULT_MODEL));
-        var pipeline = RuleAgentOnlineHttpConfiguration.resolvePipelineConfig(env);
+        var pipeline = RuleAgentOnlineSupport.resolvePipelineConfig(env);
         if (!"hybrid".equals(env.getProperty(ONLINE + "pipeline-mode", "hybrid"))
-                || pipeline.reservedOutputTokens() < chat.maxTokens()
-                || !embedding.endpoint().equals(env.getProperty(ONLINE + "embedding-endpoint", embedding.endpoint()))
-                || !rerank.endpoint().equals(env.getProperty(ONLINE + "rerank-endpoint", rerank.endpoint()))
-                || !chat.endpoint().equals(env.getProperty(ONLINE + "chat-endpoint", chat.endpoint()))) {
+                || pipeline.reservedOutputTokens() < chat.maxTokens()) {
             throw new IllegalArgumentException("MODEL_CONFIG_INVALID");
+        }
+        // 回环验收必须同时指定所有端点，拒绝部分覆盖后静默回落到公网。
+        String e = env.getProperty(ONLINE + "embedding-endpoint", embedding.endpoint());
+        String r = env.getProperty(ONLINE + "rerank-endpoint", rerank.endpoint());
+        String c = env.getProperty(ONLINE + "chat-endpoint", chat.endpoint());
+        if (!e.equals(embedding.endpoint()) || !r.equals(rerank.endpoint()) || !c.equals(chat.endpoint())) {
+            for (String endpoint : List.of(e, r, c)) {
+                URI uri = URI.create(endpoint);
+                if (!"http".equals(uri.getScheme()) || !"127.0.0.1".equals(uri.getHost())
+                        || uri.getPort() < 1 || uri.getPort() > 65535 || uri.getUserInfo() != null
+                        || uri.getQuery() != null || uri.getFragment() != null)
+                    throw new IllegalArgumentException("MODEL_CONFIG_INVALID");
+            }
+            embedding = new DashScopeEmbeddingConfig(e, embedding.model(), embedding.dimensions(), embedding.apiKeyEnvVar(),
+                    embedding.batchSize(), embedding.connectTimeout(), embedding.readTimeout(), embedding.maxRetries());
+            rerank = new DashScopeRerankConfig(rerank.enabled(), r, rerank.model(), rerank.apiKeyEnvVar(), rerank.topN(),
+                    rerank.instruct(), rerank.connectTimeout(), rerank.readTimeout(), rerank.protocol(), rerank.fallbackModel());
+            chat = new DashScopeChatConfig(c, chat.model(), chat.apiKeyEnvVar(), chat.temperature(), chat.maxTokens(),
+                    chat.connectTimeout(), chat.readTimeout(), chat.maxRetries());
         }
         for (String name : List.of(profile, embedding.model(), rerank.model(), chat.model(),
                 rerank.fallbackModel() == null ? "DISABLED" : rerank.fallbackModel())) {
@@ -210,7 +233,12 @@ public final class RuleAgentEvalBatchCli {
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    record Options(Path input, Path out, boolean preflight, int maxCalls, int seconds) {
+    record Options(Path input, Path out, boolean preflight, int maxCalls, int seconds,
+                   RuleAgentTokenBudget tokens, Path cacheDir) {
+        Options(Path input, Path out, boolean preflight, int maxCalls, int seconds) {
+            this(input, out, preflight, maxCalls, seconds, RuleAgentTokenBudget.unlimited(), null);
+        }
+
         static Options parse(String... args) {
             Map<String, String> values = new HashMap<>();
             for (int i = 0; i < args.length; i++) {
@@ -220,12 +248,20 @@ public final class RuleAgentEvalBatchCli {
                     throw new IllegalArgumentException();
             }
             boolean preflight = values.containsKey("--preflight");
+            String allowance = values.remove("--max-tokens");
+            if (allowance == null) allowance = env(RuleAgentTokenBudget.TOKEN_ALLOWANCE_ENV, "");
+            var tokens = allowance.isBlank() ? RuleAgentTokenBudget.unlimited()
+                    : RuleAgentTokenBudget.bounded(Long.parseLong(allowance.strip()));
+            if (tokens.snapshot().limit() == 0) throw new IllegalArgumentException();
+            String dir = values.remove("--vector-cache-dir");
+            if (dir == null) dir = env("ZHKU_VECTOR_CACHE_DIR", "");
             if (!values.keySet().equals(preflight ? Set.of("--preflight", "--input", "--out")
                     : Set.of("--input", "--out", "--max-calls", "--seconds"))) throw new IllegalArgumentException();
             int calls = Integer.parseInt(values.getOrDefault("--max-calls", "0"));
             int seconds = Integer.parseInt(values.getOrDefault("--seconds", "0"));
             if (!preflight && (calls <= 0 || calls > 500 || seconds <= 0)) throw new IllegalArgumentException();
-            return new Options(Path.of(values.get("--input")), Path.of(values.get("--out")), preflight, calls, seconds);
+            return new Options(Path.of(values.get("--input")), Path.of(values.get("--out")), preflight, calls, seconds,
+                    tokens, dir.isBlank() ? null : Path.of(dir));
         }
     }
 }

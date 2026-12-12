@@ -22,6 +22,7 @@ MESSAGES = {
     "MODEL_CONFIG_INVALID": "在线模型或检索配置无效",
     "ANCHOR_MAPPING_FAILED": "题集锚点与数据库原文无法唯一对应",
     "SOFT_LIMIT": "调用预算达到 80%，已暂停派发",
+    "TOKEN_LIMIT": "对话 Token 额度不足，已停止派发",
     "CALL_LIMIT": "调用上限已触发",
     "TIME_LIMIT": "运行时限已触发",
     "STOPPED": "已手动停止",
@@ -109,6 +110,33 @@ def _run(command, seconds, lock_fd, offline=False):
                           pass_fds=(lock_fd,), timeout=seconds + 90).returncode
 
 
+def budget_options(data):
+    tokens = data.get("maxTokens")
+    if tokens is None and os.environ.get("ZHKU_RULE_AGENT_TOKEN_ALLOWANCE"):
+        try:
+            tokens = int(os.environ["ZHKU_RULE_AGENT_TOKEN_ALLOWANCE"])
+        except ValueError:
+            raise ValueError("环境中的 Token 上限无效") from None
+    if tokens is not None and (type(tokens) is not int or not 1 <= tokens <= 2**53 - 1):
+        raise ValueError("Token 上限须为正整数")
+    # 浏览器只能选择预定缓存目录。自定义绝对路径由本机启动环境授权。
+    configured = os.environ.get("ZHKU_VECTOR_CACHE_DIR")
+    default = ROOT / "artifacts/eval-vector-cache"
+    directory = data.get("vectorCacheDir") or configured
+    if directory:
+        if not isinstance(directory, str):
+            raise ValueError("向量缓存目录无效")
+        path = (ROOT / directory).resolve()
+        if path != default and (not configured or path != (ROOT / configured).resolve()):
+            raise ValueError("请通过 ZHKU_VECTOR_CACHE_DIR 指定外部向量缓存目录")
+        if path == default and not default.is_symlink():
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if not (path / ".gitignore").exists():
+                (path / ".gitignore").write_text("*\n")
+        directory = str(path)
+    return tokens, directory
+
+
 def execute(folder, plan, lock_fd):
     jar = _jar()
     if not jar or checksum(jar) != plan["fp"]["jar"]:
@@ -116,6 +144,10 @@ def execute(folder, plan, lock_fd):
     args = _input(folder, plan["pending"])
     write(folder / "ready.json", plan["ready"])
     command = java_command(jar, BATCH, *args, "--max-calls", plan["maxCalls"], "--seconds", plan["seconds"])
+    if plan.get("maxTokens") is not None:
+        command += ["--max-tokens", str(plan["maxTokens"])]
+    if plan.get("vectorCacheDir"):
+        command += ["--vector-cache-dir", plan["vectorCacheDir"]]
     code = _run(command, plan["seconds"], lock_fd)
     if not (folder / "summary.json").exists():
         raise ValueError("执行失败，请检查预检后题集、知识库或模型配置是否发生变化")

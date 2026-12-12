@@ -31,7 +31,8 @@ import java.util.function.Predicate;
 /** 只投影可复核的答案、引文与阶段指标。原始快照含会话和原文访问令牌，禁止整对象序列化。 */
 record EvalBatchCase(Settings settings, EvalCorpus corpus,
                      BiFunction<RuleRetrievalRequest, Consumer<RecallInspection>, TimedRetrievalResult> retriever,
-                     RuleChatClient chat, Predicate<Evidence> revalidate, RuleAgentProviderCallBudget budget) {
+                     RuleChatClient chat, Predicate<Evidence> revalidate, RuleAgentProviderCallBudget budget,
+                     RuleAgentTokenBudget tokens) {
 
     ObjectNode evaluate(JsonNode item, AgentRunContext context) {
         String question = item.get("question").asText();
@@ -42,7 +43,7 @@ record EvalBatchCase(Settings settings, EvalCorpus corpus,
             var response = retriever.apply(request, recall -> retrieved.addAll(recall.fusedParents()));
             reranked.addAll(response.result().passages());
             return response;
-        }, chat, settings.pipeline(), settings.embedding().model(), settings.rerank().model(), budget);
+        }, chat, settings.pipeline(), settings.embedding().model(), settings.rerank().model(), budget, tokens);
         // 金标、预期结论和参考答案都不得传给模型。
         var input = new Input(new Owner(UUID.randomUUID(), UUID.randomUUID()), UUID.randomUUID(), 2, question,
                 List.of(new Question("q1", question)), Map.of());

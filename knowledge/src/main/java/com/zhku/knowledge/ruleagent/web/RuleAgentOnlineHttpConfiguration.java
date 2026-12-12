@@ -43,12 +43,7 @@ public class RuleAgentOnlineHttpConfiguration {
     public static final String MODE_LEGACY = "legacy";
 
     public static HybridOnlinePipelineConfig resolvePipelineConfig(Environment env) {
-        return Hybrid.resolvePipelineConfig(env);
-    }
-
-    /** 离线启动的评测进程也必须按发布时的同一套资格条件复查证据。 */
-    public static Predicate<Evidence> jdbcEvidenceRevalidator(DataSource dataSource) {
-        return Hybrid.buildJdbcEvidenceRevalidator(new JdbcTemplate(dataSource));
+        return RuleAgentOnlineSupport.resolvePipelineConfig(env);
     }
 
     public record Options(RuleAgentProvider.Settings settings, Supplier<String> key, Consumer<RuleAgentProvider.Trace> audit, int allowance) {
@@ -174,7 +169,7 @@ public class RuleAgentOnlineHttpConfiguration {
 
             Predicate<Evidence> revalidator = dataSource == null
                     ? evidence -> true
-                    : buildJdbcEvidenceRevalidator(new JdbcTemplate(dataSource));
+                    : RuleAgentOnlineSupport.jdbcEvidenceRevalidator(dataSource);
             return new HybridOnlineRuleAgentFactory(
                     retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator, callBudget, tokenBudget);
         }
@@ -324,81 +319,6 @@ public class RuleAgentOnlineHttpConfiguration {
                         snapshot, title, null, clauseNo, pageNumber, section));
             };
             return new RuleCheckOriginalEvidenceService(pgReader, defaultRevision, Set.of());
-        }
-
-        public static HybridOnlinePipelineConfig resolvePipelineConfig(Environment env) {
-            double abstainThreshold = env.getProperty(
-                    HybridOnlinePipelineConfig.ABSTAIN_THRESHOLD_PROPERTY,
-                    Double.class,
-                    HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_RERANK_THRESHOLD);
-            double minPassageScore = env.getProperty(
-                    HybridOnlinePipelineConfig.MIN_PASSAGE_SCORE_PROPERTY,
-                    Double.class,
-                    HybridOnlinePipelineConfig.DEFAULT_MIN_PASSAGE_RERANK_SCORE);
-            int candidateLimit = env.getProperty(
-                    "zhku.rule-agent.online.candidate-limit",
-                    Integer.class,
-                    HybridOnlinePipelineConfig.DEFAULT_CANDIDATE_LIMIT);
-            int topK = env.getProperty(
-                    "zhku.rule-agent.online.top-k",
-                    Integer.class,
-                    HybridOnlinePipelineConfig.DEFAULT_TOP_K);
-            int maxRewriteAttempts = env.getProperty(
-                    "zhku.rule-agent.online.max-rewrite-attempts",
-                    Integer.class,
-                    HybridOnlinePipelineConfig.DEFAULT_MAX_REWRITE_ATTEMPTS);
-            String catalogueVersion = env.getProperty(
-                    "zhku.rule-agent.online.catalogue-version",
-                    HybridOnlinePipelineConfig.DEFAULT_CATALOGUE_VERSION);
-            String defaultRevision = env.getProperty(
-                    "zhku.rule-agent.online.default-reference-revision",
-                    HybridOnlinePipelineConfig.DEFAULT_REFERENCE_REVISION);
-            return new HybridOnlinePipelineConfig(
-                    abstainThreshold, minPassageScore, candidateLimit, topK, maxRewriteAttempts,
-                    catalogueVersion, defaultRevision, true,
-                    env.getProperty(HybridOnlinePipelineConfig.SUPPLEMENTARY_RETRIEVAL_ENABLED_PROPERTY,
-                            Boolean.class, HybridOnlinePipelineConfig.DEFAULT_SUPPLEMENTARY_RETRIEVAL_ENABLED),
-                    env.getProperty(HybridOnlinePipelineConfig.MAX_SUPPLEMENTARY_QUERIES_PROPERTY,
-                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_MAX_SUPPLEMENTARY_QUERIES),
-                    env.getProperty(HybridOnlinePipelineConfig.EVIDENCE_PACKING_ENABLED_PROPERTY,
-                            Boolean.class, HybridOnlinePipelineConfig.DEFAULT_EVIDENCE_PACKING_ENABLED),
-                    env.getProperty(HybridOnlinePipelineConfig.MAX_PACKED_EVIDENCE_CHARS_PROPERTY,
-                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_MAX_PACKED_EVIDENCE_CHARS),
-                    env.getProperty(HybridOnlinePipelineConfig.RERANK_RELATIVE_DROP_RATIO_PROPERTY,
-                            Double.class, HybridOnlinePipelineConfig.DEFAULT_RERANK_RELATIVE_DROP_RATIO),
-                    env.getProperty(HybridOnlinePipelineConfig.RRF_FALLBACK_RELATIVE_FLOOR_PROPERTY,
-                            Double.class, HybridOnlinePipelineConfig.DEFAULT_RRF_FALLBACK_RELATIVE_FLOOR),
-                    env.getProperty(HybridOnlinePipelineConfig.RRF_FALLBACK_MAX_PASSAGES_PROPERTY,
-                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_RRF_FALLBACK_MAX_PASSAGES),
-                    env.getProperty(HybridOnlinePipelineConfig.MAX_TOTAL_PROMPT_TOKENS_PROPERTY,
-                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_MAX_TOTAL_PROMPT_TOKENS),
-                    env.getProperty(HybridOnlinePipelineConfig.RESERVED_OUTPUT_TOKENS_PROPERTY,
-                            Integer.class, HybridOnlinePipelineConfig.DEFAULT_RESERVED_OUTPUT_TOKENS));
-        }
-
-        private static Predicate<Evidence> buildJdbcEvidenceRevalidator(JdbcTemplate jdbc) {
-            return evidence -> {
-                if (evidence == null) {
-                    return false;
-                }
-                Integer validCount = jdbc.queryForObject(
-                        """
-                        SELECT count(*)
-                        FROM knowledge_chunk chunk
-                        JOIN knowledge_source source ON source.id = chunk.source_id
-                        WHERE chunk.id = ?
-                          AND chunk.source_id = ?
-                          AND chunk.content_checksum = ?
-                          AND chunk.effective_status = 'ACTIVE'
-                          AND source.effective_status = 'ACTIVE'
-                          AND source.publication_status = 'PUBLISHED'
-                          AND source.visibility_scope = 'STUDENT_VISIBLE'
-                          AND source.sharing_rights_confirmed = TRUE
-                        """,
-                        Integer.class,
-                        evidence.chunkId(), evidence.sourceId(), evidence.checksum());
-                return validCount != null && validCount == 1;
-            };
         }
     }
 

@@ -40,8 +40,7 @@ jobs:
       # 在线/人工租约测试）；本步骤要保留默认排除语义，因此不传 -Dtest，也不要传
       # zhku.rulecheck.evidenceDir。仅透出切片评测报告路径并由后续 Python 门禁负责阈值裁决与脱敏摘要上传。
       - name: ADR-017 默认离线全门禁（无数据库及供应商）
-        # 前置宿主测试可能关闭根日志，显式保留两项日志隐私断言的捕获级别。
-        run: mvn -B -pl knowledge -am -Dlogging.level.synthetic-projection=INFO -Dlogging.level.com.zhku.knowledge.web.LocalPreviewConversationFacade=INFO -Dzhku.eval.sliceReportOut="$PWD/target/slice-eval-report.json" -Dzhku.eval.enforceThresholds=false test
+        run: mvn -B -pl knowledge -am -Dzhku.eval.sliceReportOut="$PWD/target/slice-eval-report.json" -Dzhku.eval.enforceThresholds=false test
       - name: 核对所有核心类和21条固定要求均已执行
         if: always()
         run: python3 knowledge/scripts/verify_core_regression.py --reports knowledge/target/surefire-reports --summary target/core-regression-summary.json
@@ -96,7 +95,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: agent/frontend/package-lock.json
+          cache-dependency-path: |
+            agent/frontend/package-lock.json
+            tools/offline-deepseek-batch/review_ui/dashboard/package-lock.json
       - name: 本机评测工作台测试与独立构建
         working-directory: tools/offline-deepseek-batch/review_ui/dashboard
         run: |
