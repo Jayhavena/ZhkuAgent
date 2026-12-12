@@ -74,6 +74,3 @@ __pycache__/
 *.sqlite
 *.sqlite3
 *.zip
-
-# 本机评测的题面、回答、盲审映射和私有运行记录。
-/artifacts/eval-runs/

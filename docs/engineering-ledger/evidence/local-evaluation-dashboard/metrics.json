@@ -1,0 +1,21 @@
+{
+  "verification_level": "SYNTHETIC_FIXTURE + LOOPBACK_CONTRACT + MOCK_OR_H2 + PENDING_ONLINE_EVAL",
+  "sample_size": {"archiveCases": 6, "demoPairs": 12, "onlineCases": 0},
+  "onlineApiCalls": 0,
+  "baseline": {
+    "commit": "ba545b7d101fa9ef5abe652ff4e8004b330daac4",
+    "archive": "docs/agent/eval/chain/2026-11-08/report.json",
+    "pass": 4, "fail": 0, "notEvaluable": 2
+  },
+  "candidate": {
+    "replayMatchesExpected": 6,
+    "javaOfflineTests": 1998,
+    "coreTests": 350,
+    "coreCriteria": 21,
+    "knowledgePythonTests": 232,
+    "toolsPythonTests": 36,
+    "studentFrontendTests": 250,
+    "dashboardNodeTestFiles": 2,
+    "browserReviewPairsSaved": 12
+  }
+}
