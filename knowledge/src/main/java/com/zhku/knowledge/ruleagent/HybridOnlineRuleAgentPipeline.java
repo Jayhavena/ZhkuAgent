@@ -222,8 +222,8 @@ public final class HybridOnlineRuleAgentPipeline {
             var labeled = labelPassages(trace.effectivePassages(), config.topK());
             var packed = packEvidence(input, trace.conditions(), labeled,
                     SubquestionRetrievalPlanner.decompose(input.question(), input.questions()));
-            var previewPrompt = buildUserPrompt(input.question(), trace.conditions(), labeled, packed.spans(), "");
-            trace.preview(systemPrompt(), previewPrompt.userPrompt(),
+            var previewPrompt = buildUserPrompt(input, trace.conditions(), labeled, packed.spans(), "");
+            trace.preview(previewPrompt.systemPrompt(), previewPrompt.userPrompt(),
                     previewPrompt.ledger().estimatedTokens(), previewPrompt.ledger().overBudgetAfterEviction());
         }
         return Optional.ofNullable(outcome);
@@ -285,7 +285,12 @@ public final class HybridOnlineRuleAgentPipeline {
             slotAnalyzeNs += System.nanoTime() - extractStartNs;
             turn.slotAnalyzeMs = toElapsedMs(slotAnalyzeNs);
 
-            Map<String, String> mergedConditions = new LinkedHashMap<>(extracted.declaredConditions());
+            Map<String, String> mergedConditions = new LinkedHashMap<>(input.options().defaults());
+            mergedConditions.putAll(extracted.declaredConditions());
+            if (!input.options().skill().isEmpty()) {
+                auditDetail.put("skill_id", input.options().skill());
+                auditDetail.put("skill_version", input.options().version());
+            }
             if (input.userConditions() != null) {
                 mergedConditions.putAll(input.userConditions());
             }
@@ -295,7 +300,7 @@ public final class HybridOnlineRuleAgentPipeline {
             }
 
             // 澄清恢复轮强制重写查询语句 + 注入年级硬过滤 + 执行全新检索与重排（绝不复用上轮结果）
-            String effectiveQuery = buildEffectiveQuery(input.question(), mergedConditions, reRetrieved);
+            String effectiveQuery = buildEffectiveQuery(input.question(), mergedConditions, reRetrieved || !input.options().defaults().isEmpty());
             RuleRetrievalRequest retrievalRequest = new RuleRetrievalRequest(
                     effectiveQuery,
                     declaredCohort,
@@ -351,7 +356,9 @@ public final class HybridOnlineRuleAgentPipeline {
                 availability.put("vectorFallbackReason", retrievalResult.vectorFallbackReason());
             }
             auditDetail.put("retrieval_availability", availability);
-            auditDetail.put("declared_conditions", mergedConditions);
+            var auditConditions = new LinkedHashMap<>(mergedConditions);
+            input.options().defaults().keySet().forEach(auditConditions::remove);
+            auditDetail.put("declared_conditions", auditConditions);
 
             List<RulePassage> passages = retrievalResult.passages();
             auditDetail.putAll(new PassageCutoff("NONE", passages.size(), passages, passages).audit());
@@ -362,9 +369,9 @@ public final class HybridOnlineRuleAgentPipeline {
 
             if (reRetrieved) {
                 Map<String, Object> reDetail = new LinkedHashMap<>();
-                reDetail.put("effectiveQuery", effectiveQuery);
-                reDetail.put("cohortFilter", declaredCohort == null ? "" : declaredCohort);
-                reDetail.put("conditions", mergedConditions);
+                reDetail.put("effectiveQuery", buildEffectiveQuery(input.question(), auditConditions, true));
+                reDetail.put("cohortFilter", auditConditions.getOrDefault("cohort", ""));
+                reDetail.put("conditions", auditConditions);
                 reDetail.put("retrievedCount", passages.size());
                 if (!passages.isEmpty()) {
                     reDetail.put("top1Clause", safeString(passages.getFirst().clauseNo()));
@@ -503,12 +510,12 @@ public final class HybridOnlineRuleAgentPipeline {
             Map<String, RulePassage> labeledPassages = labelPassages(passages, config.topK());
             var packed = packEvidence(input, mergedConditions, labeledPassages, subquestions);
             recordPackingAudit(auditDetail, packed);
-            var prompt = buildUserPrompt(input.question(), mergedConditions, labeledPassages, packed.spans(), "");
+            var prompt = buildUserPrompt(input, mergedConditions, labeledPassages, packed.spans(), "");
             List<Map<String, Object>> promptBudgetRounds = new ArrayList<>();
             postAssemblyFailSafePassages = List.copyOf(prompt.labeledPassages().values());
             if (trace != null && trace.retrievalOnly()) {
                 recordPromptRoundAudit(auditDetail, turn, 1, false, prompt, promptBudgetRounds);
-                trace.preview(systemPrompt(), prompt.userPrompt(),
+                trace.preview(prompt.systemPrompt(), prompt.userPrompt(),
                         prompt.ledger().estimatedTokens(), prompt.ledger().overBudgetAfterEviction());
                 finalizeContext(context, AgentRunState.SUCCEEDED);
                 // 只读检查在生成边界结束，没有需要发布的业务结果。
@@ -540,7 +547,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 String attemptStage = round == 1 ? "chat_attempt_1" : "chat_rewrite_" + (round - 1);
                 long chatStartedNs = System.nanoTime();
                 try {
-                    ChatRequest chatRequest = new ChatRequest(systemPrompt(), prompt.userPrompt(), traceId);
+                    ChatRequest chatRequest = new ChatRequest(prompt.systemPrompt(), prompt.userPrompt(), traceId);
                     if (trace != null) {
                         trace.submitted(chatRequest);
                     }
@@ -705,7 +712,7 @@ public final class HybridOnlineRuleAgentPipeline {
                                     attemptStage, round, attemptModel, attemptUsage, chatResponse.latencyMs()),
                             Map.of("attempt", round, "violations", violationCodes)));
                     // 重写反馈也占用预算，核验只接受本次请求实际展示的原句段；审计延迟到下一轮提交判定时记录。
-                    prompt = buildUserPrompt(input.question(), mergedConditions, labeledPassages,
+                    prompt = buildUserPrompt(input, mergedConditions, labeledPassages,
                             packed.spans(), verified.toSpanFeedbackMessage());
                 }
             }
@@ -1779,11 +1786,21 @@ public final class HybridOnlineRuleAgentPipeline {
     }
 
     private EvidencePromptAssembler.AssembledPrompt buildUserPrompt(
-            String question, Map<String, String> conditions, Map<String, RulePassage> labeledPassages,
+            RuleAgentRunner.Input input, Map<String, String> conditions, Map<String, RulePassage> labeledPassages,
             Map<String, PassageSpanIndexer.Span> spans, String retryFeedback) {
-        // 当前任务输入只携带已确认条件，没有独立对话历史。
         var budget = new PromptTokenBudget(config.maxTotalPromptTokens(), config.reservedOutputTokens());
-        return EvidencePromptAssembler.assemble(budget, systemPrompt(), question, conditions, List.of(),
+        String base = systemPrompt();
+        var options = input.options();
+        String guidance = StudentSkills.instructions(options.skill(), options.version());
+        if (!guidance.isEmpty()) {
+            var candidate = EvidencePromptAssembler.assemble(budget, base + guidance, input.question(), conditions,
+                    List.of(), labeledPassages, spans, retryFeedback);
+            // 指引优先级低于任何一段证据。首轮与重写都按实际提交的系统消息计费。
+            if (!candidate.ledger().overBudgetAfterEviction() && candidate.ledger().evictedPassages() == 0) {
+                return candidate;
+            }
+        }
+        return EvidencePromptAssembler.assemble(budget, base, input.question(), conditions, List.of(),
                 labeledPassages, spans, retryFeedback);
     }
 

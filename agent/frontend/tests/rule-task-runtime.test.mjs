@@ -63,6 +63,12 @@ test('student page mount checks /auth/me without requesting /tasks/runtime or se
       if (target.includes('/tasks/runtime')) {
         throw new Error('student page must not request blocked /tasks/runtime')
       }
+      if (target.endsWith('/memory')) {
+        return Response.json({ cohort: '2025', educationLevel: 'UNDERGRADUATE', detail: 'DETAILED' })
+      }
+      if (target.endsWith('/skills')) {
+        return Response.json({ skills: [{ name: 'exam-retake', version: '1.0.0', description: '补考与重修' }] })
+      }
       if (target.endsWith('/auth/me')) {
         return new Response(JSON.stringify({ userId: ID, role: 'USER', authRevision: 0 }), {
           status: 200,
@@ -79,7 +85,13 @@ test('student page mount checks /auth/me without requesting /tasks/runtime or se
     assert.equal(setup.authChecking, false)
     assert.equal('modeError' in setup, false)
     assert.equal('hostInfo' in setup, false)
-    assert.deepEqual(seenUrls, [PREFIX + '/auth/me'])
+    assert.deepEqual(seenUrls, ['/auth/me', '/memory', '/skills'].map(path => PREFIX + path))
+    await tick()
+    assert.equal(setup.memory.cohort, '2025')
+    assert.equal(setup.skills[0].name, 'exam-retake')
+    ruleCheckSession.clear()
+    assert.equal(setup.memory, null)
+    assert.deepEqual(setup.skills, [])
     assert.equal(seenUrls.some(url => url.includes('/tasks/runtime')), false)
     app.unmount()
   } finally {

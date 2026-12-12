@@ -9,7 +9,11 @@ import static com.zhku.knowledge.ruleagent.RuleAgentContract.*;
 /** 领域循环只消费下一动作，运行生命周期仍交给共享runtime。 */
 public final class RuleAgentRunner {
     public record Question(String id,String text){}
-    public record Input(Owner owner,UUID taskId,long version,String question,List<Question> questions,Map<String,String> userConditions){
+    public record Input(Owner owner,UUID taskId,long version,String question,List<Question> questions,Map<String,String> userConditions,
+                        TaskOptions.Frozen options){
+        public Input(Owner owner, UUID taskId, long version, String question, List<Question> questions, Map<String,String> stored) {
+            this(owner, taskId, version, question, questions, TaskOptions.conditions(stored), TaskOptions.Frozen.from(stored));
+        }
         public Input {
             Objects.requireNonNull(owner);Objects.requireNonNull(taskId);new CreateTask(question,UUID.randomUUID());if(version<1||version>MAX_SAFE_VERSION)throw new IllegalArgumentException("任务版本无效");
             questions=List.copyOf(questions);userConditions=Map.copyOf(userConditions);

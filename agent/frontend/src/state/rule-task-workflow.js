@@ -92,7 +92,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     if(!usable()||state.busy||state.pending)return
     const current=guard(),task=state.ticket?.taskId;stopPolling();state.busy=true;state.error='';state.pending={action,clientRequestId:body.clientRequestId}
     try{
-      const ticket=await(action==='CREATE'?client.create(body.question,body.clientRequestId):action==='MESSAGE'?client.message(task,body):client.cancel(task,body));if(current())install(ticket,action)
+      const ticket=await(action==='CREATE'?client.create(body.question,body.clientRequestId,body.options):action==='MESSAGE'?client.message(task,body):client.cancel(task,body));if(current())install(ticket,action)
     }catch(error){if(current()&&error.code!=='STALE_RESPONSE'){
       const unknown=error.code==='NETWORK_UNAVAILABLE'||error.code==='BAD_RESPONSE'||!error.status
       if(unknown)state.error='受理结果尚未确认，请按原请求查询；不会自动重新提交。'
@@ -102,7 +102,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
   return {
     state,reset,refresh,resume,closeOriginal,
     async restoreLatest(){recent();if(!state.ticket&&state.recent.length)await resume(state.recent[0].taskId)},
-    async start(question){if(!usable()||state.busy||state.pending||state.ticket&&state.snapshot?.taskStatus==='ACTIVE')return;if(typeof question!=='string'||!question.trim()||question.length>2048)return;reset();state.question=question;await mutate('CREATE',{question,clientRequestId:keyFactory()})},
+    async start(question,options){if(!usable()||state.busy||state.pending||state.ticket&&state.snapshot?.taskStatus==='ACTIVE')return;if(typeof question!=='string'||!question.trim()||question.length>2048)return;reset();state.question=question;await mutate('CREATE',{question,options,clientRequestId:keyFactory()})},
     async recover(){const request=state.pending||state.abandonedRequest;if(!usable()||state.busy||!request)return;const current=guard(),pending={...request};state.busy=true;try{const ticket=await client.lookup(pending.action,pending.clientRequestId);if(current())install(ticket,pending.action)}catch(error){if(current()&&error.code!=='STALE_RESPONSE')state.error='原请求受理情况仍未确认，请稍后按原请求查询。'}finally{if(current())state.busy=false}},
     // P0-B：放弃等待是用户显式动作；原 clientRequestId 仍可按原请求查询，新提交使用新键，不把受理未知当作未受理。
     abandonPending(){if(!usable()||state.busy||!state.pending)return;state.abandonedRequest={...state.pending};state.pending=null;state.error='已停止等待本次结果。可稍后查询原请求；重新提问不会重复原请求。'},

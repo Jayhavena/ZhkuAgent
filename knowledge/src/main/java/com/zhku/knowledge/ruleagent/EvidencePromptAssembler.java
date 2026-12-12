@@ -16,6 +16,7 @@ final class EvidencePromptAssembler {
     private static final String EVIDENCE_END = "</rule_evidence>\n";
 
     record AssembledPrompt(
+            String systemPrompt,
             String userPrompt,
             Map<String, RulePassage> labeledPassages,
             Map<String, Span> spans,
@@ -66,7 +67,7 @@ final class EvidencePromptAssembler {
         prompt.append(EVIDENCE_START);
         promptOrder.forEach(label -> prompt.append(renderedEvidence.get(label)));
         prompt.append(EVIDENCE_END).append(feedback);
-        return new AssembledPrompt(prompt.toString(), Collections.unmodifiableMap(keptPassages),
+        return new AssembledPrompt(systemPrompt, prompt.toString(), Collections.unmodifiableMap(keptPassages),
                 Collections.unmodifiableMap(keptSpans), promptOrder, ledger);
     }
 

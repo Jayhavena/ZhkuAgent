@@ -66,6 +66,7 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
   </form>
   <!-- 对话态输入栏与提示留在报告滚动区之外，长内容仍能在输入栏内继续滚动。 -->
   <div v-else class="composer-bottom">
+    <slot v-if="!disabled" />
     <form class="composer composer--bottom" @submit.prevent="$emit('submit')">
       <label class="visually-hidden" for="question-next">提出新的校园规则问题</label>
       <UiTextarea

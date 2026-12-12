@@ -385,6 +385,10 @@ public final class RuleAgentTaskStore implements AutoCloseable {
     }
 
     public Accepted create(Owner owner, CreateTask request, String idempotencyKey, String traceId) {
+        return create(owner, request, idempotencyKey, traceId, TaskOptions.NONE);
+    }
+
+    public Accepted create(Owner owner, CreateTask request, String idempotencyKey, String traceId, TaskOptions options) {
         ensureOpen();
         Objects.requireNonNull(owner);
         Objects.requireNonNull(request);
@@ -396,11 +400,13 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 RuleAgentQuestionConditions.extract(request.question(), questions);
         var declared = new LinkedHashMap<String, String>();
         declarations.forEach(d -> declared.put(d.conditionId(), d.value()));
+        if (!TaskOptions.NONE.equals(options)) options.freeze(request.question(), declared);
         Map<String, String> initialConditions = Map.copyOf(declared);
 
         Instant now = clock.instant();
         Instant expiresAt = now.plusMillis(DEFAULT_BUDGET.taskTtlMillis());
-        String requestSha256 = sha256(canonicalPayload(List.of(request.question())));
+        String requestSha256 = sha256(canonicalPayload(TaskOptions.NONE.equals(options)
+                ? List.of(request.question()) : List.of(request.question(), options)));
 
         // 幂等重放或同键载荷冲突不得重复扣减单用户日配额与滑窗频控；并发冲突未建新任务时在 finally 立即退还。
         boolean knownExistingIdempotency = false;

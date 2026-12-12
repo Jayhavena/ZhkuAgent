@@ -5,7 +5,7 @@ import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDisclosure from '../ui/UiDisclosure.vue'
 
-const props = defineProps(['selectedId', 'rows', 'originalBusy', 'roleLabels', 'focusToken'])
+const props = defineProps(['detailed', 'selectedId', 'rows', 'originalBusy', 'roleLabels', 'focusToken'])
 defineEmits(['showOriginal'])
 
 // 用户点击行内引用时展开「依据与原文」并平滑定位到对应依据；
@@ -27,7 +27,7 @@ watch(() => props.focusToken, async () => {
 
 <template>
   <!-- 依据与原文区只展示服务端已发布字段：版本、用途、逐字摘录与可折叠的工程校验详情。 -->
-  <UiDisclosure v-if="rows.length" ref="panel" class="fold" data-testid="fold-evidence">
+  <UiDisclosure v-if="rows.length" ref="panel" :open="detailed" class="fold" data-testid="fold-evidence">
     <template #summary>
       <span class="fold-heading">
         <BookOpen :size="15" class="shrink-0 text-accent" aria-hidden="true" />

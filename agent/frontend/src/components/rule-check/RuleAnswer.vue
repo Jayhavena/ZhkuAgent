@@ -8,6 +8,7 @@ import UiButton from '../ui/UiButton.vue'
 import UiNotice from '../ui/UiNotice.vue'
 
 const props = defineProps([
+  'detailed',
   'state',
   'result',
   'active',
@@ -278,6 +279,7 @@ const hasRecoveryNotice = computed(() =>
 
       <!-- 零证据时不渲染任何空折叠面板；有依据时统一收拢至「依据与原文」。 -->
       <RuleEvidence
+        :detailed="detailed"
         v-if="evidenceRows.length"
         :selected-id="selectedEvidenceId"
         :rows="evidenceRows"

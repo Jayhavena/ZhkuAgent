@@ -22,7 +22,7 @@ export function createRuleTaskClient(options={}){
   return {
     ...auth,
     capabilities:async()=>{const x=await read('/tasks/capabilities');if(x.schemaVersion!==3||x.asynchronous!==true||Object.keys(x).length!==2)throw new RuleCheckError('BAD_RESPONSE');return x},
-    create:(question,clientRequestId)=>write('/tasks',{question,clientRequestId:requireId(clientRequestId)}),
+    create:(question,clientRequestId,options={})=>write('/tasks',{...options,question,clientRequestId:requireId(clientRequestId)}),
     snapshot:async task=>validateRuleAgentSnapshot(await read(`/tasks/${requireId(task)}`)),
     message:(task,body)=>write(`/tasks/${requireId(task)}/messages`,body),
     cancel:(task,body)=>write(`/tasks/${requireId(task)}/cancel`,body),

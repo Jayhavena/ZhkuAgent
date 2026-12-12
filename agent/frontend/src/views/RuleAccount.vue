@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Copy, KeyRound, LogIn, LogOut, RefreshCw, UserPlus } 
 import { ruleTaskClient as api } from '../api/rule-task.js'
 import { ruleCheckSession as session } from '../state/rule-check-session.js'
 import { safeRuleReturn } from '../router/rule-auth.js'
+import StudentMemory from '../components/rule-check/StudentMemory.vue'
 import RuleHeader from '../components/rule-check/RuleHeader.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -164,6 +165,7 @@ async function logout() {
         <UiNotice v-if="copyStatus !== null" :variant="copyStatus ? 'ok' : 'warn'">
           {{ copyStatus ? '用户 ID 已复制。' : '复制失败，可选中用户 ID 手动复制。' }}
         </UiNotice>
+        <StudentMemory v-if="account" :key="session.state.epoch" />
         <h2>修改密码</h2>
       </template>
       <form @submit.prevent="submit">

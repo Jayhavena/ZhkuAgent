@@ -12,6 +12,7 @@
 - **资料治理**：文档入库、分块、向量化、审核发布、下架撤回，回答时按当前发布状态判定能否展示。
 - **可追溯执行**：每次运行留下 Run 快照（步骤、工具调用、检索结果），可回放、可核查、可归档。
 - **多轮澄清**：信息不足时主动追问；本人历史会话跨进程可恢复（受控模式）。
+- **[账号记忆与 Skills](docs/student-memory-skills.md)**：在账号页保存入学年级、培养层次和依据展开偏好。查证时可逐项取消，并自动匹配、手选或关闭公选课学分和补考重修技能。
 
 ## 不做什么
 
@@ -42,7 +43,7 @@
 
 ## 技术栈
 
-Java 21 · Spring Boot 3.4 · Spring AI / Spring AI Alibaba（DashScope）· PostgreSQL 16 + pgvector · Flyway（`V1`–`V34`）· Maven Wrapper · Vue 3 + Vite 4 + Tailwind CSS v3（前端）· Docker Compose
+Java 21 · Spring Boot 3.4 · Spring AI / Spring AI Alibaba（DashScope）· PostgreSQL 16 + pgvector · Flyway（`V1`–`V35`）· Maven Wrapper · Vue 3 + Vite 4 + Tailwind CSS v3（前端）· Docker Compose
 
 ## 快速开始
 
@@ -89,7 +90,7 @@ scripts/         本机启动、凭证与 Docker 辅助脚本
 | --- | --- |
 | [`STATUS.md`](STATUS.md) | 项目当前做到哪、未完成边界与历史流水账入口 |
 | [`deploy/README.md`](deploy/README.md) | 单机 2C2G Linux Docker 部署、手册入库、错题导出与备份指南 |
-| [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md) | 现行 30 篇架构决策（ADR-001–030）与实证指标总账 |
+| [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md) | 现行 31 篇架构决策（ADR-001–031）与实证指标总账 |
 | [`docs/learning-guide/00-README.md`](docs/learning-guide/00-README.md) | 零基础/面试向系统源码导读与设计取舍解析 |
 | [`docs/README.md`](docs/README.md) | `docs/` 全目录索引（区分当前有效文档与历史归档） |
 | [`AGENTS.md`](AGENTS.md) / [`DESIGN.md`](DESIGN.md) | AI 协作开发约定与学生端前端设计护栏 |

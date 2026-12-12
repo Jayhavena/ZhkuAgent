@@ -1,0 +1,5 @@
+[
+  {"case":"公共选修课有什么学分要求？","variants":["不提供选项","2025 级全日制本科，自动匹配 elective-credit"],"source":"HybridOnlineRuleAgentPipelineTest.skillsAndDefaultsStaySeparateFromEvidenceAndSurviveJdbcReload"},
+  {"case":"多技能命中、关闭、手选、代问及比较","source":"HybridOnlineRuleAgentPipelineTest.choicesNeverOverrideTheCurrentSubjectOrInjectArbitraryInstructions"},
+  {"case":"身份隔离、重新登录、清空、CSRF 与双库迁移","source":"ControlledPilotDockerServerTempDbTest"}
+]

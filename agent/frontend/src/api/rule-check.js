@@ -1,3 +1,4 @@
+import { validMemory } from '../state/student-memory.js'
 import { ruleCheckSession, broadcastRuleLogin } from '../state/rule-check-session.js'
 export const PREFIX = '/api/zhku/controlled-preview/v2'
 export class RuleCheckError extends Error {
@@ -143,6 +144,22 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
   }
   return {
     csrf, me, cancelResults,
+    async memory(method = 'GET', body) {
+      if (session.state.identityBusy) throw new RuleCheckError('AUTH_TRANSITION')
+      if (!['GET', 'PUT', 'DELETE'].includes(method) || (method === 'PUT' && !validMemory(body))) throw new RuleCheckError('INVALID_MEMORY')
+      const epoch = session.state.epoch
+      const token = method === 'GET' ? undefined : session.csrf || await csrf()
+      current(epoch)
+      const value = await request(method, '/memory', body, { token })
+      if (!validMemory(value)) throw new RuleCheckError('BAD_RESPONSE')
+      return value
+    },
+    async skills() {
+      if (session.state.identityBusy) throw new RuleCheckError('AUTH_TRANSITION')
+      const result = await request('GET', '/skills')
+      if (!list(result.skills, s => text(s?.name, 48) && text(s.description, 80) && text(s.version, 32))) throw new RuleCheckError('BAD_RESPONSE')
+      return result.skills
+    },
     async account() {
       if (session.state.identityBusy) throw new RuleCheckError('AUTH_TRANSITION')
       const epoch = session.state.epoch, actorId = session.state.actor?.userId
