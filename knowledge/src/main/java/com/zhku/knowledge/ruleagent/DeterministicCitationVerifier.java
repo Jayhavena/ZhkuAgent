@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.knowledge.retrieval.structured.AcademicLexicalTokenizer;
@@ -37,7 +39,9 @@ public final class DeterministicCitationVerifier {
     static final int MAX_QUOTE_CHARS = 4096;
     public static final Set<String> SUPPORTED_CLARIFICATION_CONDITIONS =
             Set.of("courseType", "assessmentStatus", "educationLevel", "cohort");
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private static final Pattern CLAUSE_REF_PATTERN =
             Pattern.compile("第([0-9]{1,3}|[一二三四五六七八九十百零〇]{1,7})条");
     private static final Pattern COHORT_YEAR_PATTERN =

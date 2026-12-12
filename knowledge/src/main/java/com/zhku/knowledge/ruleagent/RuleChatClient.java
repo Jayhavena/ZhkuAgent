@@ -10,6 +10,7 @@ public interface RuleChatClient {
     enum ErrorKind {
         MISSING_API_KEY,
         AUTH_FAILURE,
+        QUOTA_COOLDOWN,
         RATE_LIMITED,
         TIMEOUT,
         CONNECTION_FAILURE,
@@ -27,13 +28,18 @@ public interface RuleChatClient {
         }
     }
 
-    record TokenUsage(int promptTokens, int completionTokens, int totalTokens) {
-        public static final TokenUsage ZERO = new TokenUsage(0, 0, 0);
+    record TokenUsage(int promptTokens, int completionTokens, int totalTokens, int cachedPromptTokens) {
+        public static final TokenUsage ZERO = new TokenUsage(0, 0, 0, 0);
+
+        public TokenUsage(int promptTokens, int completionTokens, int totalTokens) {
+            this(promptTokens, completionTokens, totalTokens, 0);
+        }
 
         public TokenUsage {
             promptTokens = Math.max(0, promptTokens);
             completionTokens = Math.max(0, completionTokens);
             totalTokens = Math.max(promptTokens + completionTokens, totalTokens);
+            cachedPromptTokens = Math.max(0, Math.min(promptTokens, cachedPromptTokens));
         }
 
         public TokenUsage plus(TokenUsage other) {
@@ -43,7 +49,8 @@ public interface RuleChatClient {
             return new TokenUsage(
                     promptTokens + other.promptTokens,
                     completionTokens + other.completionTokens,
-                    totalTokens + other.totalTokens
+                    totalTokens + other.totalTokens,
+                    cachedPromptTokens + other.cachedPromptTokens
             );
         }
     }

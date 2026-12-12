@@ -83,6 +83,13 @@ public class RuleAgentOnlineHttpConfiguration {
         }
 
         @Bean
+        @ConditionalOnMissingBean(RuleAgentTokenBudget.class)
+        RuleAgentTokenBudget ruleAgentTokenBudget(Environment environment) {
+            // 未显式配置时返回 unlimited()，保证未声明 token 软上限的既有上下文完全兼容。
+            return RuleAgentTokenBudget.fromEnvironment(environment);
+        }
+
+        @Bean
         @ConditionalOnMissingBean(RuleAgentTaskQuotaPolicy.class)
         RuleAgentTaskQuotaPolicy ruleAgentOnlineTaskQuotaPolicy(Environment environment) {
             return RuleAgentTaskQuotaPolicy.fromEnvironment(environment, true);
@@ -96,6 +103,7 @@ public class RuleAgentOnlineHttpConfiguration {
                 ObjectProvider<HybridOnlinePipelineConfig> pipelineConfigProvider,
                 ObjectProvider<DataSource> dataSourceProvider,
                 RuleAgentProviderCallBudget callBudget,
+                RuleAgentTokenBudget tokenBudget,
                 Environment environment
         ) {
             HybridOnlinePipelineConfig pipelineConfig = pipelineConfigProvider.getIfAvailable(
@@ -156,14 +164,14 @@ public class RuleAgentOnlineHttpConfiguration {
                         : new DashScopeChatConfig(
                                 chatEndpoint, baseChat.model(), baseChat.apiKeyEnvVar(), baseChat.temperature(),
                                 baseChat.maxTokens(), baseChat.connectTimeout(), baseChat.readTimeout(), baseChat.maxRetries());
-                chatClient = new DashScopeHttpRuleChatClient(chatConfig, callBudget);
+                chatClient = new DashScopeHttpRuleChatClient(chatConfig, callBudget, tokenBudget);
             }
 
             Predicate<Evidence> revalidator = dataSource == null
                     ? evidence -> true
                     : buildJdbcEvidenceRevalidator(new JdbcTemplate(dataSource));
             return new HybridOnlineRuleAgentFactory(
-                    retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator, callBudget);
+                    retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator, callBudget, tokenBudget);
         }
 
         @Bean
