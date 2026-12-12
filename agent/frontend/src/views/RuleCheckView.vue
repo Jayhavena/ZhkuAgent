@@ -133,7 +133,12 @@ const issueLabels = {
 }
 const sampleQuestions = computed(() => simulated.value
   ? ['我这门选修课没过，能不能重修？']
-  : ['公共选修课有什么学分要求？', '课程没通过后怎么办？'])
+  : [
+      '公共选修课有什么学分要求？',
+      '期末生病来不及考，缓考怎么申请？',
+      '缺课超过三分之一会被取消考试资格吗？',
+      '挂科重修或受过处分，会影响拿学位证吗？'
+    ])
 
 const restoredTask = computed(() => state.question === '已恢复的查证任务')
 const displayQuestion = computed(() => {

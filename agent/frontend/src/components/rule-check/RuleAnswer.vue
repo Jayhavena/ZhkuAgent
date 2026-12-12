@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AlertCircle, AlertTriangle, CheckCircle2, Flag, RotateCw, Square, ThumbsUp } from '@lucide/vue'
 import RuleClarification from './RuleClarification.vue'
 import RuleEvidence from './RuleEvidence.vue'
@@ -32,6 +32,30 @@ const props = defineProps([
   'evidenceFocusToken'
 ])
 defineEmits(['cancel', 'recover', 'abandon', 'refresh', 'newQuestion', 'update:choice', 'clarify', 'showOriginal', 'focusEvidence', 'submitFeedback'])
+
+const elapsedSeconds = ref(0)
+let waitTimer
+function resetWait() {
+  if (waitTimer !== undefined) clearInterval(waitTimer)
+  waitTimer = undefined
+  elapsedSeconds.value = 0
+}
+
+onMounted(() => {
+  watch(
+    () => (props.state.busy || props.active) && !props.state.cancelRequested,
+    waiting => {
+      if (!waiting) return resetWait()
+      // 手机切到后台时定时器可能被限频，按实际经过时间更新。
+      const started = Date.now()
+      waitTimer = setInterval(() => {
+        elapsedSeconds.value = Math.max(0, Math.floor((Date.now() - started) / 1000))
+      }, 1000)
+    },
+    { immediate: true }
+  )
+})
+onBeforeUnmount(resetWait)
 
 // 反馈只收集固定枚举：不提供自由文本，避免前端把后端不接受的字段带进请求。
 const feedbackReasons = [
@@ -106,6 +130,7 @@ const hasRecoveryNotice = computed(() =>
       <p class="progress-message">
         <span class="breath-dot" aria-hidden="true"></span>
         <span>{{ state.cancelRequested ? '已收到停止请求，正在确认本轮状态…' : '正在查证相关规则…' }}</span>
+        <span v-if="!state.cancelRequested && elapsedSeconds >= 1" class="progress-elapsed" aria-live="off">已等待 {{ elapsedSeconds }} 秒</span>
       </p>
       <UiButton
         v-if="active && state.ticket && !state.pending"
@@ -118,6 +143,7 @@ const hasRecoveryNotice = computed(() =>
         <Square :size="13" aria-hidden="true" />
         {{ state.cancelRequested ? '正在停止…' : '停止本次查证' }}
       </UiButton>
+      <p v-if="!state.cancelRequested && elapsedSeconds >= 4" class="progress-hint">正在检索手册并核对依据原文，通常需几秒到十余秒</p>
     </div>
 
     <UiNotice v-if="state.evidenceUnavailable" variant="warn" role="alert" class="notice-banner flex-wrap items-center">
