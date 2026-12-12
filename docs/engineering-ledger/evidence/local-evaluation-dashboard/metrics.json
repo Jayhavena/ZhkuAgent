@@ -1,21 +1,43 @@
 {
-  "verification_level": "SYNTHETIC_FIXTURE + LOOPBACK_CONTRACT + MOCK_OR_H2 + PENDING_ONLINE_EVAL",
-  "sample_size": {"archiveCases": 6, "demoPairs": 12, "onlineCases": 0},
+  "verification_level": "TEMP_PG16 + LOOPBACK_MOCK + PENDING_ONLINE_EVAL",
+  "verification_scope": "dev",
   "onlineApiCalls": 0,
-  "baseline": {
-    "commit": "ba545b7d101fa9ef5abe652ff4e8004b330daac4",
-    "archive": "docs/agent/eval/chain/2026-11-08/report.json",
-    "pass": 4, "fail": 0, "notEvaluable": 2
-  },
+  "online_api_calls": 0,
+  "sample_size": {"devChunks": 10, "devQuestions": 20, "devAnchors": 10, "loopbackQuestions": 3, "onlineCases": 0},
+  "baseline": {"commit": "6efc1226d32e99cbd78ab0bed11108ef3772e437"},
   "candidate": {
-    "replayMatchesExpected": 6,
-    "javaOfflineTests": 1998,
+    "javaOfflineTests": 2018,
+    "architectureTests": 7,
     "coreTests": 350,
     "coreCriteria": 21,
     "knowledgePythonTests": 232,
-    "toolsPythonTests": 36,
-    "studentFrontendTests": 250,
-    "dashboardNodeTestFiles": 2,
+    "toolsPythonTests": 38,
+    "dashboardNodeTests": 6,
     "browserReviewPairsSaved": 12
+  },
+  "devPg16": {
+    "image": "pgvector/pgvector:0.8.6-pg16-bookworm",
+    "flywayVersion": 34,
+    "corpusHash": "43d7e749f93c65c795d0e8f7aa779af53d613b5edd8a377304c054f0607a577a",
+    "preflightExitCode": 0,
+    "boundAnchors": 10,
+    "cases": ["RFE-001", "RFE-003", "RFE-005"],
+    "done": 3,
+    "pending": 3,
+    "first": {"embedding": 4, "rerank": 4, "chat": 4, "cacheHits": 0, "cacheMisses": 4},
+    "repeat": {"embedding": 0, "rerank": 4, "chat": 3, "cacheHits": 4, "cacheMisses": 0},
+    "resume": {"remainingQuestions": 2, "calls": 5, "cumulativeCalls": 7, "cumulativeTokens": 105},
+    "feedbackEnrolled": 1,
+    "cleanupConfirmed": true
+  },
+  "frozenPreflight": {
+    "status": "BLOCKED_MISSING_ASSET",
+    "staticQuestions": 48,
+    "staticUniqueAnchors": 68,
+    "expectedChunks": 1281,
+    "expectedChunksSha256": "e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c",
+    "ready": false,
+    "preflightExitCode": null,
+    "boundAnchors": null
   }
 }

@@ -1,6 +1,6 @@
 # ZhkuAgent 当前状态总览
 
-> 更新时间：2026-12-11 · 完整开发流水账与历史验收明细已归档至 [`docs/archive/STATUS-history-2026.md`](docs/archive/STATUS-history-2026.md)。
+> 更新时间：2026-12-12 · 完整开发流水账与历史验收明细已归档至 [`docs/archive/STATUS-history-2026.md`](docs/archive/STATUS-history-2026.md)。
 
 ## 当前做到哪里
 
@@ -10,6 +10,7 @@
 | **受控试点与 Docker 部署** | 已完成编排与镜像自动构建 | 提供 2C2G Docker Compose 三件套（[`deploy/README.md`](deploy/README.md)）、`ControlledPilotDockerServer`（`PRELOADED_FULL_HANDBOOK`）、可选注册邀请码与密码下限策略、点踩错题零 PII 联表导出，以及 GHCR 自动镜像构建（[`.github/workflows/docker-images.yml`](.github/workflows/docker-images.yml)） |
 | **学生端前端** | 已完成原语迁移与双入口隔离 | 提供 `/rules`、`/login`、`/register`、`/account`（Tailwind v3 + Radix Vue），与离线 `replay` 入口 CSS 严格隔离（规范见 [`DESIGN.md`](DESIGN.md)） |
 | **评测集与 CI 门禁** | P0 离线冻结 + 双层 CI 门禁 | ADR-030 48 题 R2 报告集已离线冻结（单人自核 `SELF_REVIEWED_SINGLE_REVIEWER`）；GitHub Actions 常驻跑通 Java/Python/前端测试、回放 CSS 一致性与仓库护栏 [`verify_repo_guardrails.py`](knowledge/scripts/verify_repo_guardrails.py) |
+| **本机评测工作台** | Eval-S1 开发集回环通过，冻结集真库待验 | [启动与导入](tools/offline-deepseek-batch/review_ui/README.md) · [ADR-032 实证](docs/engineering-ledger/evidence/local-evaluation-dashboard/report.md)。临时 PG16 上用 B03 的 10 条原文预检 20 题，3 题验证重写、缓存与续跑。缺少 1,281 切片原件，48 题的 68 个锚点未做全量真库绑定。公网模型调用为零。 |
 
 ## 当前诚实边界（尚未完成）
 
@@ -22,7 +23,7 @@
 - 项目定位与快速上手：[`README.md`](README.md)
 - 单机 Linux Docker 部署指南：[`deploy/README.md`](deploy/README.md)
 - 全仓文档索引（区分有效与归档）：[`docs/README.md`](docs/README.md)
-- 30 篇架构决策与实证总账：[`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)
+- 32 篇架构决策与实证总账：[`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)
 - 系统源码与面试学习指南：[`docs/learning-guide/00-README.md`](docs/learning-guide/00-README.md)
 - 完整历史流水账（2026-12-01 至 2026-12-11）：[`docs/archive/STATUS-history-2026.md`](docs/archive/STATUS-history-2026.md)
 

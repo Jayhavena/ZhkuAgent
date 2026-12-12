@@ -31,11 +31,20 @@ python3 server.py --mode eval
 
 **停止与恢复**只允许单个评测进程和一个在途任务。刷新不会终止任务。停止或中断后，在原运行详情选择续跑，重新预检并确认独立预算。保留已完成回答，在新目录重试错误和未执行题。版本、构建、配置或语料变化时须新建评测。运行进度只统计已写入记录，汇总含继承样本的用量。
 
+## 批次额度与导入
+
+- 在新建或续跑时调整本批调用次数（1–500）、秒数（30–14400）和可选对话 Token 上限。CLI 对应参数为 `--max-calls`、`--seconds`、`--max-tokens`。Token 未指定时取 `ZHKU_RULE_AGENT_TOKEN_ALLOWANCE`，均未设置时不限。对话预扣按实结算，缺失用量时保留预扣。累计数包含父批的异常尝试，每批独立限额。意外退出时尚未写入的用量需与账单核对。
+- 配置 `ZHKU_VECTOR_CACHE_DIR` 或 CLI 的 `--vector-cache-dir` 可跨批复用查询向量。缓存请置于工作区外，生产与回环必须分目录。CLI 的 summary.json 提供 tokenBudget 和 embeddingCache。调用次数或时限达到 80% 时暂停派发。连续三题执行异常，或至少五题且异常率超过 10% 时熔断。已完成的引用质量错误只参与判分。
+- 通过 `POST /api/eval/runs/preflight` 的可选 `caseIds` 可选取开发或冻结集子集。仅同一子集可比较，子集不能代表全集。
+- 从“新建评测”底部选择“导入外部结果”。点踩接收 `export_weekly_bad_cases.py --include-details` 的单份 JSONL。导入时清理身份字段、拦截常见联系方式。请在上传前人工复核自由文本。点踩保留为待评，填写根因后才可进入回归集。
+- 独立 CLI 选择对应题集，上传同目录的 results.jsonl 和可选 summary.json。只读所选文件内容，服务端不读浏览器指定的磁盘路径。服务端按题号匹配、重算指标，拒绝重复和未知题号。导入的引文有效性来自 CLI 的记录。导入之间可按同题子集配对盲评，不能独立证明语料一致，不与工作台真实运行混比。
+- 本机同源 API 接收 JSON 对象。两个接口均用 `jsonl` 传入文本，可加 `label`，最大请求体 16 MiB。`POST /api/eval/imports/cli-run` 另需 `dataset`（dev、frozen 或 safety），可传 `summary`。`POST /api/eval/imports/bad-cases` 也接受 application/x-ndjson 正文。
+
 ## 存储与统计
 
-`artifacts/eval-runs/` 由 Git 忽略。每个运行目录保存清单、指纹、题面、回答与评分摘要。盲评目录保存顺序和锁定记录。原文、模型回答和手工备注仅供受控本机使用，请保护工作目录；本机文件拥有者仍能读取映射。导出 Markdown 只含指纹、汇总、题号与风险，不导出题面、回答和备注。接口沿用 `/api/eval` 前缀，只允许本机同源 JSON 写入。
+`artifacts/eval-runs/` 由 Git 忽略。每个运行目录保存清单、指纹、题面、回答与评分摘要。盲评目录保存顺序和锁定记录。原文、模型回答和手工备注仅供受控本机使用，请保护工作目录；本机文件拥有者仍能读取映射。导出 Markdown 只含指纹、汇总、题号与风险，不导出题面、回答和备注。接口沿用 `/api/eval` 前缀，只允许本机同源写入。
 
-- 全样本通过率为 P/(P+F+U)，已判定通过率为 P/(P+F)，无法判定率为 U/(P+F+U)。执行异常、待评另列，空分母显示横线。
+- 全题通过率为 P/总题数（含执行异常和待评），已评通过率为 P/(P+F+U)，无法判定率为 U/(P+F+U)。空分母显示横线。旧 API 字段 passAll 和 passJudged 分别指向 passRateAll 和 passRateJudged。
 - 版本净改善为（改善数减退步数）除以两侧都有通过或失败判定的题数。未配对结果单列。主张支撑由人工核对，引用定位正确仅说明原文可查。
 - 检索诊断按必要条款集合统计，召回与重排取前五名。成本只统计已记录的实际用量，示例的模拟用量独立展示。安全拒答与完成直接回答分别计数。
 
@@ -47,4 +56,11 @@ python3 server.py --mode eval
 python3 -m unittest discover -s tools/offline-deepseek-batch/tests
 (cd tools/offline-deepseek-batch/review_ui/dashboard && npm test && npm run build)
 python3 tools/offline-deepseek-batch/review_ui/smoke_dashboard.py
+```
+
+独立 PG16 验收需先用 JDK 21 运行 `bash ./mvnw -pl knowledge -am clean package` 生成受控 JAR 和 Surefire 测试类路径。安装 Docker 并准备 `pgvector/pgvector:0.8.6-pg16-bookworm`。以下命令自动创建随机库、注入本机三端、使用一次性缓存并清理容器。全量模式需在环境中提供已核验的 `ZHKU_EVAL_CHUNKS`。仅开发集模式读取 B03 的 10 条原文，不会退化为冻结集验收。
+
+```bash
+python3 -B tools/offline-deepseek-batch/tests/eval_pg16_smoke.py --dev-only
+python3 -B tools/offline-deepseek-batch/tests/eval_pg16_smoke.py
 ```
