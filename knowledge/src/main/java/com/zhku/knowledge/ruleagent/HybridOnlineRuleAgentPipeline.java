@@ -223,6 +223,10 @@ public final class HybridOnlineRuleAgentPipeline {
     }
 
     private String systemPrompt() {
+        return systemPrompt(config);
+    }
+
+    static String systemPrompt(HybridOnlinePipelineConfig config) {
         return PROMPT_BOUNDARY_INSTRUCTION + (config.qualificationPublishingConstraintEnabled()
                 ? CONSTRAINED_SYSTEM_PROMPT : BASELINE_SYSTEM_PROMPT);
     }

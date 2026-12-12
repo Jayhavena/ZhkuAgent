@@ -46,6 +46,11 @@ public class RuleAgentOnlineHttpConfiguration {
         return Hybrid.resolvePipelineConfig(env);
     }
 
+    /** 离线启动的评测进程也必须按发布时的同一套资格条件复查证据。 */
+    public static Predicate<Evidence> jdbcEvidenceRevalidator(DataSource dataSource) {
+        return Hybrid.buildJdbcEvidenceRevalidator(new JdbcTemplate(dataSource));
+    }
+
     public record Options(RuleAgentProvider.Settings settings, Supplier<String> key, Consumer<RuleAgentProvider.Trace> audit, int allowance) {
         public Options {
             Objects.requireNonNull(settings);
