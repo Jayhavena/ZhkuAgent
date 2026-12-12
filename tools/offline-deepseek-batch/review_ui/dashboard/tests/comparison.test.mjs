@@ -1,0 +1,24 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {initialPair,filterRows,percent,rateCounts,budgetBody} from '../src/model.js'
+
+test('默认配对跳过跨题集、未完成和工程回放',()=>{
+  const runs=['new','other','old','replay','running'].map(id=>({
+    id, dataset:id==='replay'?'replay':id==='other'?'dev':'frozen',status:id==='running'?'RUNNING':'COMPLETE'
+  }))
+  assert.deepEqual(initialPair(runs,'other','new'),{before:'old',after:'new'})
+  assert.deepEqual(initialPair(runs,'old'),{before:'old',after:'new'})
+})
+test('问题、风险标签、主题与裁决可同时筛选',()=>{
+  const list=[{question:'课程',tags:['MISSING_EXCEPTION'],topic:'选修',verdict:'FAIL'}, {question:'课程',topic:'必修',verdict:'PASS'}]
+  assert.deepEqual(filterRows(list,'missing','FAIL','选修'),[list[0]])
+  assert.equal(percent(null),'—')
+  assert.equal(percent(0),'0%')
+})
+
+test('两种分母和续跑预算独立展示',()=>{
+  assert.deepEqual(rateCounts({pass:2,fail:1,unknown:1,totalCount:7,judgedCount:4,pendingCount:2,errorCount:1}),
+    ['2/7 · 失败 1 · 无法判断 1','2/4 · 待评 2 · 异常 1'])
+  assert.deepEqual(budgetBody(8,90,''),{maxCalls:8,seconds:90,maxTokens:null})
+  assert.equal(budgetBody(5,60,400).maxTokens,400)
+})

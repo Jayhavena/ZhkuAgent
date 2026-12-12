@@ -95,7 +95,15 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: agent/frontend/package-lock.json
+          cache-dependency-path: |
+            agent/frontend/package-lock.json
+            tools/offline-deepseek-batch/review_ui/dashboard/package-lock.json
+      - name: 本机评测工作台测试与独立构建
+        working-directory: tools/offline-deepseek-batch/review_ui/dashboard
+        run: |
+          npm ci
+          npm test
+          npm run build
       - name: 学生页测试与双入口构建
         working-directory: agent/frontend
         run: |
