@@ -80,10 +80,11 @@ public final class RuleAgentTaskController {
         return web.invoke(p, r, 202, () -> {
             String headerKey = optionalIdempotencyKey(idempotencyHeader);
             var required = headerKey == null ? Set.of("question", "clientRequestId") : Set.of("question");
-            JsonNode n = payload(body, required, Set.of("question", "clientRequestId", "cohort", "educationLevel", "skill"));
+            JsonNode n = payload(body, required, Set.of("question", "clientRequestId", "cohort", "educationLevel", "skill", "parentTaskId"));
             var options = new TaskOptions(n.has("cohort") ? string(n, "cohort") : null,
                     n.has("educationLevel") ? string(n, "educationLevel") : null,
-                    n.has("skill") ? string(n, "skill") : "off");
+                    n.has("skill") ? string(n, "skill") : "off",
+                    n.has("parentTaskId") ? uuid(n, "parentTaskId") : null);
             UUID clientRequestId = resolveClientRequestId(n, RequestAction.CREATE, headerKey);
             String idempotencyKey = headerKey != null ? headerKey : clientRequestId.toString();
             String traceId = traceId(r);

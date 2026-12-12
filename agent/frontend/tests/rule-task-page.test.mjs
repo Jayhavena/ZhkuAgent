@@ -196,6 +196,21 @@ test('conversation keeps composer in a bottom dock and scrolls only the answer a
   assert.match(fallback, /需要补充条件/)
 })
 
+test('follow-up is explicit and its composer explains what will be carried over', async () => {
+  const { default: Options } = await server.ssrLoadModule('/src/components/rule-check/QuestionOptions.vue')
+  const { default: Composer } = await server.ssrLoadModule('/src/components/rule-check/RuleComposer.vue')
+  const renderOptions = canFollowUp => renderToString(createSSRApp(Options, { skills: [], canFollowUp, followUp: false }))
+  assert.doesNotMatch(await renderOptions(false), /接着上一题/)
+  const enabled = await renderOptions(true)
+  assert.match(enabled, /data-testid="follow-up"[^>]*aria-describedby="follow-up-note"/)
+  assert.match(enabled, /接着上一题/)
+  assert.doesNotMatch(enabled, /\schecked/)
+  const joined = await renderToString(createSSRApp(Composer, { question: '', terminal: true, followUp: true }))
+  assert.match(joined, /id="follow-up-note"/)
+  assert.match(joined, /只沿用上题可识别的主题和明确条件，以本题为准，不沿用证据。/)
+  assert.doesNotMatch(joined, /新问题将独立查证/)
+})
+
 test('evidence gaps carry a warm next-step accent while processing failure stays distinct', async () => {
   const gap = await render(data.snapshots.find(x => x.name === 'honest-data-gap').value)
   assert.match(gap, /class="[^"]*issue--gap[^"]*"/)

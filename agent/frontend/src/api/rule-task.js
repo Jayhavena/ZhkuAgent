@@ -1,5 +1,6 @@
 import {createRuleCheckClient,RuleCheckError} from './rule-check.js'
 import {validateRuleAgentSnapshot} from './rule-agent-contract.js'
+import { validSkill, validSuggestions } from '../state/student-memory.js'
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)
 const requireId=x=>{if(!uuid(x))throw new RuleCheckError('INVALID_TASK_REQUEST');return x}
 const feedbackRatings=['HELPFUL','INACCURATE']
@@ -17,12 +18,27 @@ export function validateAccepted(x){
   if(!x||Object.keys(x).length!==keys.length||Object.keys(x).some(k=>!keys.includes(k))||!uuid(x.taskId)||!uuid(x.turnId)||!uuid(x.runId)||!Number.isSafeInteger(x.version)||x.version<1||typeof x.duplicate!=='boolean')throw new RuleCheckError('BAD_RESPONSE')
   return x
 }
+function validateContext(value) {
+  const fields = ['skill', 'version', 'parentTaskId', 'suggestions']
+  if (!value || Object.keys(value).some(key => !fields.includes(key))
+    || (value.skill != null || value.version != null) && !validSkill(value.skill, value.version)
+    || value.parentTaskId != null && !uuid(value.parentTaskId)
+    || !validSuggestions(value.suggestions)) throw new RuleCheckError('BAD_RESPONSE')
+  return value
+}
 export function createRuleTaskClient(options={}){
   const auth=createRuleCheckClient(options),read=path=>auth.taskRequest('GET',path),write=async(path,body)=>validateAccepted(await auth.taskRequest('POST',path,body))
   return {
     ...auth,
     capabilities:async()=>{const x=await read('/tasks/capabilities');if(x.schemaVersion!==3||x.asynchronous!==true||Object.keys(x).length!==2)throw new RuleCheckError('BAD_RESPONSE');return x},
-    create:(question,clientRequestId,options={})=>write('/tasks',{...options,question,clientRequestId:requireId(clientRequestId)}),
+    async create(question, clientRequestId, options = {}) {
+      // 追问只引用任务 ID，不让上题正文、依据或确认令牌进入新任务。
+      const allowed = ['skill', 'cohort', 'educationLevel', 'parentTaskId']
+      if (Object.keys(options).some(key => !allowed.includes(key))) throw new RuleCheckError('INVALID_TASK_REQUEST')
+      if (Object.hasOwn(options, 'parentTaskId')) requireId(options.parentTaskId)
+      return write('/tasks', { ...options, question, clientRequestId: requireId(clientRequestId) })
+    },
+    context: async task => validateContext(await read(`/tasks/${requireId(task)}/context`)),
     snapshot:async task=>validateRuleAgentSnapshot(await read(`/tasks/${requireId(task)}`)),
     message:(task,body)=>write(`/tasks/${requireId(task)}/messages`,body),
     cancel:(task,body)=>write(`/tasks/${requireId(task)}/cancel`,body),

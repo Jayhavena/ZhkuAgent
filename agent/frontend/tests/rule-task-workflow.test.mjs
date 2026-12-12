@@ -22,6 +22,48 @@ test('snapshot identity and version conflicts are rejected without inventing tas
 test('HTTP version conflict preserves snapshot and asks for fresh query',async()=>{const {flow,timers}=setup({snapshot:async()=>sample('partial-and-clarification'),message:async()=>{throw{status:409}}});await flow.start('问题');await timers.shift()();await flow.clarify('A');assert.equal(flow.state.snapshot.taskStatus,'WAITING_USER');assert.match(flow.state.error,/更新/);flow.dispose()})
 test('late original and dispose cannot retain old identity content',async()=>{const delayed=deferred();const {flow,session,timers}=setup({original:()=>delayed.promise});await flow.start('问题');await timers.shift()();const pending=flow.openOriginal(ID);session.clear();delayed.resolve({contextText:'旧正文'});await pending;assert.equal(flow.state.original,null);flow.dispose()})
 
+test('a follow-up starts a fresh request, recovering only by its key when the acknowledgement is missing', async () => {
+  const child = '33333333-3333-4333-8333-333333333333'
+  const posts = [], lookups = []
+  const history = { list: () => [{ taskId: ID }], remember() {} }
+  const { flow } = setup({
+    async create(...args) { posts.push(args); throw { code: 'NETWORK_UNAVAILABLE' } },
+    async lookup(...args) { lookups.push(args); return { ...ticket, taskId: child } }
+  }, history)
+  await flow.restoreLatest()
+  await flow.start('不属于本题', { parentTaskId: child })
+  assert.equal(posts.length, 0)
+  await flow.start('那补考呢？', { parentTaskId: ID })
+  assert.deepEqual(flow.state.pending, { action: 'CREATE', clientRequestId: ID })
+  await flow.start('重复点击', { parentTaskId: ID })
+  await flow.recover()
+  assert.deepEqual(posts, [['那补考呢？', ID, { parentTaskId: ID }]])
+  assert.deepEqual(lookups, [['CREATE', ID]])
+  assert.equal(flow.state.ticket.taskId, child)
+  assert.equal(flow.state.snapshot, null)
+  flow.dispose()
+})
+
+test('an expired parent never downgrades silently to an independent submission', async () => {
+  for (const status of [404, 409]) {
+    const posts = []
+    const { flow, timers } = setup({
+      async create(q, key, options) {
+        posts.push(options)
+        if (options?.parentTaskId) throw { status }
+        return ticket
+      }
+    })
+    await flow.start('第一题')
+    await timers.shift()()
+    await flow.start('追问', { parentTaskId: ID })
+    assert.deepEqual(posts, [undefined, { parentTaskId: ID }])
+    assert.equal(flow.state.pending, null)
+    assert.match(flow.state.error, /上一题.*独立查证/)
+    flow.dispose()
+  }
+})
+
 test('snapshot qualification rejection retracts cached answer and original without retrying POST',async()=>{
   let withdrawn=false
   const {flow,timers,calls}=setup({snapshot:async()=>{if(withdrawn)throw{status:409};return sample('complete')}})

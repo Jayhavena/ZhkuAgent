@@ -307,9 +307,12 @@ public final class HybridOnlineRuleAgentPipeline {
 
             Map<String, String> mergedConditions = new LinkedHashMap<>(input.options().defaults());
             mergedConditions.putAll(extracted.declaredConditions());
+            if (input.options().followUp()) auditDetail.put("follow_up", true);
             if (!input.options().skill().isEmpty()) {
                 auditDetail.put("skill_id", input.options().skill());
                 auditDetail.put("skill_version", input.options().version());
+                auditDetail.put("skill_digest", input.options().digest());
+                auditDetail.put("skill_applied", false);
             }
             if (input.userConditions() != null) {
                 mergedConditions.putAll(input.userConditions());
@@ -320,7 +323,9 @@ public final class HybridOnlineRuleAgentPipeline {
             }
 
             // 澄清恢复轮强制重写查询语句 + 注入年级硬过滤 + 执行全新检索与重排（绝不复用上轮结果）
-            String effectiveQuery = buildEffectiveQuery(input.question(), mergedConditions, reRetrieved || !input.options().defaults().isEmpty());
+            String contextualQuestion = input.options().contextualize(input.question());
+            String effectiveQuery = buildEffectiveQuery(contextualQuestion, mergedConditions,
+                    reRetrieved || !input.options().defaults().isEmpty());
             RuleRetrievalRequest retrievalRequest = new RuleRetrievalRequest(
                     effectiveQuery,
                     declaredCohort,
@@ -512,7 +517,7 @@ public final class HybridOnlineRuleAgentPipeline {
             int approxClarifications = Math.max(0, (int) ((input.version() - 2) / 2));
             long analyzeStartNs = System.nanoTime();
             Optional<HybridSlotGapAnalyzer.SlotClarificationPrompt> slotGap = HybridSlotGapAnalyzer.analyze(
-                    input.question(),
+                    contextualQuestion,
                     mergedConditions,
                     extracted.comparativeSlots(),
                     retrievalResult,
@@ -559,6 +564,9 @@ public final class HybridOnlineRuleAgentPipeline {
                 }
                 recordPromptRoundAudit(auditDetail, turn, round, true, prompt, promptBudgetRounds);
 
+                if (!input.options().skill().isEmpty() && !prompt.systemPrompt().equals(systemPrompt())) {
+                    auditDetail.put("skill_applied", true);
+                }
                 modelAttempts++;
                 context.advanceStep();
                 ChatResponse chatResponse;
@@ -608,7 +616,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 verifierAttempts++;
                 VerificationResult verified = DeterministicCitationVerifier.verifyWithSpans(
                         chatResponse.content(), prompt.labeledPassages(), prompt.spans(), declaredCohort,
-                        config.qualificationPublishingConstraintEnabled(), input.question(), mergedConditions);
+                        config.qualificationPublishingConstraintEnabled(), contextualQuestion, mergedConditions);
                 turn.verifyMs += verified.verifyMs();
                 lastVerification = verified;
 
@@ -1770,7 +1778,7 @@ public final class HybridOnlineRuleAgentPipeline {
     private EvidenceContextPacker.PackedEvidence packEvidence(
             RuleAgentRunner.Input input, Map<String, String> conditions,
             Map<String, RulePassage> labeled, List<SubquestionSpec> subquestions) {
-        return EvidenceContextPacker.pack(input.question(), subquestions, conditions, labeled,
+        return EvidenceContextPacker.pack(input.options().contextualize(input.question()), subquestions, conditions, labeled,
                 PassageSpanIndexer.index(labeled), config.maxPackedEvidenceChars(), config.evidencePackingEnabled());
     }
 
@@ -1811,16 +1819,17 @@ public final class HybridOnlineRuleAgentPipeline {
         var budget = new PromptTokenBudget(config.maxTotalPromptTokens(), config.reservedOutputTokens());
         String base = systemPrompt();
         var options = input.options();
-        String guidance = StudentSkills.instructions(options.skill(), options.version());
+        String guidance = StudentSkills.instructions(options.skill(), options.version(), options.digest());
         if (!guidance.isEmpty()) {
             var candidate = EvidencePromptAssembler.assemble(budget, base + guidance, input.question(), conditions,
-                    List.of(), labeledPassages, spans, retryFeedback);
+                    options.history(), labeledPassages, spans, retryFeedback);
             // 指引优先级低于任何一段证据。首轮与重写都按实际提交的系统消息计费。
-            if (!candidate.ledger().overBudgetAfterEviction() && candidate.ledger().evictedPassages() == 0) {
+            if (!candidate.ledger().overBudgetAfterEviction() && candidate.ledger().evictedPassages() == 0
+                    && candidate.ledger().evictedHistoryTurns() == 0) {
                 return candidate;
             }
         }
-        return EvidencePromptAssembler.assemble(budget, base, input.question(), conditions, List.of(),
+        return EvidencePromptAssembler.assemble(budget, base, input.question(), conditions, options.history(),
                 labeledPassages, spans, retryFeedback);
     }
 

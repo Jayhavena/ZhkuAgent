@@ -400,8 +400,6 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 RuleAgentQuestionConditions.extract(request.question(), questions);
         var declared = new LinkedHashMap<String, String>();
         declarations.forEach(d -> declared.put(d.conditionId(), d.value()));
-        if (!TaskOptions.NONE.equals(options)) options.freeze(request.question(), declared);
-        Map<String, String> initialConditions = Map.copyOf(declared);
 
         Instant now = clock.instant();
         Instant expiresAt = now.plusMillis(DEFAULT_BUDGET.taskTtlMillis());
@@ -410,7 +408,7 @@ public final class RuleAgentTaskStore implements AutoCloseable {
 
         // 幂等重放或同键载荷冲突不得重复扣减单用户日配额与滑窗频控；并发冲突未建新任务时在 finally 立即退还。
         boolean knownExistingIdempotency = false;
-        if (quotaRepository != null && quotaPolicy != null) {
+        if (options.parentTaskId() != null || (quotaRepository != null && quotaPolicy != null)) {
             try {
                 stateRepository.lookupIdempotency(owner, RequestAction.CREATE, idempotencyKey, now);
                 knownExistingIdempotency = true;
@@ -420,6 +418,18 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 }
             }
         }
+
+        // 重放仍由 createTask 核对原请求摘要。父任务可能已先过期，不能因此改变已受理请求的结果。
+        if (!knownExistingIdempotency && !TaskOptions.NONE.equals(options)) {
+            StudentFollowUp previous = StudentFollowUp.EMPTY;
+            if (options.parentTaskId() != null) {
+                var parent = stateRepository.findTask(owner, options.parentTaskId(), now);
+                if (parent.status() != DbTaskStatus.RESOLVED) throw new Failure(Code.CONFLICT);
+                previous = StudentFollowUp.from(parent.question(), parent.conditions(), request.question());
+            }
+            options.freeze(request.question(), declared, previous);
+        }
+        Map<String, String> initialConditions = Map.copyOf(declared);
 
         RuleAgentQuotaRepository.TaskSubmissionReservation reservation = null;
         if (quotaRepository != null && quotaPolicy != null && !knownExistingIdempotency) {
@@ -613,6 +623,18 @@ public final class RuleAgentTaskStore implements AutoCloseable {
             slot.requestStopIfActive(accepted.runId(), AgentStopReason.USER_REQUEST);
         }
         return accepted;
+    }
+
+    public record StudentContext(String skill, String version, UUID parentTaskId, Map<String, String> suggestions) {}
+
+    /** 只读投影不外发任务条件、原问题或技能正文。提议由学生明确确认后才通过账号接口保存。 */
+    public StudentContext studentContext(Owner owner, UUID taskId) {
+        ensureOpen();
+        var row = stateRepository.findTask(owner, taskId, clock.instant());
+        var stored = row.conditions();
+        String parent = stored.get("@parentTaskId");
+        return new StudentContext(stored.get("@skill"), stored.get("@version"),
+                parent == null ? null : UUID.fromString(parent), StudentProfilePolicy.suggestions(row.question()));
     }
 
     public TaskSnapshot snapshot(Owner owner, UUID taskId) {
@@ -1625,20 +1647,9 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                 return "REQUIRED";
             }
         }
-        if (condition.conditionId().equals("cohort") && !text.matches(".*(?:不确定|可能|也许|或者|还是|区别).*")) {
-            var m = java.util.regex.Pattern.compile("(?<!\\d)(20[1-3][0-9])(?:\\s*级)?(?!\\d)").matcher(text);
-            String found = null;
-            int distinctCount = 0;
-            while (m.find()) {
-                String yr = m.group(1);
-                if (!yr.equals(found)) {
-                    found = yr;
-                    distinctCount++;
-                }
-            }
-            if (distinctCount == 1 && condition.allowedValues().contains(found)) {
-                return found;
-            }
+        if (condition.conditionId().equals("cohort")) {
+            var found = HybridSlotGapAnalyzer.extract(text).declaredConditions().get("cohort");
+            if (found != null && condition.allowedValues().contains(found)) return found;
         }
         if (condition.conditionId().equals("assessmentStatus")) {
             if (condition.allowedValues().contains("ABSENT")

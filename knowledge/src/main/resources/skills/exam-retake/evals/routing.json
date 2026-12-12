@@ -1,0 +1,14 @@
+[
+  {"question":"课程没通过后怎么办？","expected":"exam-retake"},
+  {"question":"高数挂了能再考一次吗","expected":"exam-retake"},
+  {"question":"我这门选修课没过，能不能重修？","expected":"exam-retake"},
+  {"question":"期末生病来不及考，缓考怎么申请？","expected":"exam-retake"},
+  {"question":"课程未通过要怎么处理？","expected":"exam-retake"},
+  {"question":"缺考和旷考有什么区别？","expected":"exam-retake"},
+  {"question":"挂了一门必修课会怎么样？","expected":"exam-retake"},
+  {"question":"补考不及格后还可以重修吗？","expected":"exam-retake"},
+  {"question":"挂科重修或受过处分，会影响拿学位证吗？","expected":""},
+  {"question":"教务系统挂了怎么办？","expected":""},
+  {"question":"缺课超过三分之一会被取消考试资格吗？","expected":""},
+  {"question":"补考申请条件和公选课学分要求分别是什么？","expected":""}
+]

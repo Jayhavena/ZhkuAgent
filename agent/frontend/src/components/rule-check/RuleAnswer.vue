@@ -231,6 +231,7 @@ const hasRecoveryNotice = computed(() =>
             <component :is="statusBadgeIcon" :size="13" class="shrink-0" aria-hidden="true" />
             {{ answerStatus }}
           </UiBadge>
+          <slot name="context" />
           <span v-if="result.publishedVersion < state.snapshot.version" class="meta-tag">以下为上一轮已确认内容，本轮补充仍在处理。</span>
           <span v-if="state.snapshot.execution.mode === 'ENGINEERING_REPLAY'" class="meta-tag">{{ state.snapshot.execution.answerSource === 'SEALED_REPLAY' ? '工程回放使用已封存的响应，不代表在线模型能力。' : '当前为零模型工程验证，不代表在线模型能力。' }}</span>
         </div>
@@ -302,6 +303,8 @@ const hasRecoveryNotice = computed(() =>
           <p class="issue-next-step">下一步：{{ issue.nextStep }}</p>
         </div>
       </section>
+
+      <slot name="memory" />
 
       <!-- 零证据时不渲染任何空折叠面板；有依据时统一收拢至「依据与原文」。 -->
       <RuleEvidence

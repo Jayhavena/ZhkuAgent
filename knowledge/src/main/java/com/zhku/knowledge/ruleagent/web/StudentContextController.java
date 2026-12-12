@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
 import com.zhku.knowledge.ruleagent.StudentSkills;
 import com.zhku.knowledge.security.PreviewIdentityRepository;
 import com.zhku.knowledge.security.PreviewPrincipal;
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,12 +23,20 @@ import org.springframework.web.bind.annotation.*;
 public final class StudentContextController {
     private final PreviewIdentityRepository identities;
     private final RuleAgentWebSupport web;
+    private final RuleAgentTaskStore tasks;
     private final java.util.List<StudentSkills.Info> skills;
 
-    public StudentContextController(PreviewIdentityRepository identities) {
+    public StudentContextController(PreviewIdentityRepository identities, RuleAgentTaskStore tasks) {
+        this.tasks = tasks;
         this.identities = identities;
         this.web = new RuleAgentWebSupport(identities);
         this.skills = StudentSkills.catalogue();
+    }
+
+    @GetMapping("/tasks/{taskId}/context")
+    public ResponseEntity<?> context(@PathVariable UUID taskId, @AuthenticationPrincipal PreviewPrincipal p,
+                                     HttpServletRequest request) {
+        return web.invoke(p, request, 200, () -> tasks.studentContext(RuleAgentWebSupport.owner(request), taskId));
     }
 
     @GetMapping("/memory")

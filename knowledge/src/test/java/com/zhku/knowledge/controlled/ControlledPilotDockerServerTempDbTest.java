@@ -373,6 +373,30 @@ class ControlledPilotDockerServerTempDbTest {
                 assertThat(original.path("sourceLocator").asText()).isEqualTo("第二十一条");
                 assertThat(original.path("recordedPageNumber").asInt()).isEqualTo(42);
                 assertThat(original.path("contextText").asText()).contains("平均学分绩点达到 2.0");
+
+                String contextPath = "/tasks/" + taskId + "/context";
+                assertThat(client.get(contextPath).statusCode()).isEqualTo(200);
+                var followUp = JSON.writeValueAsString(Map.of("question", "我是本科生，平均学分绩点要求是多少？",
+                        "skill", "off", "parentTaskId", taskId, "clientRequestId", UUID.randomUUID().toString()));
+                var next = client.postJson("/tasks", followUp);
+                assertThat(next.statusCode()).isEqualTo(202);
+                String nextId = JSON.readTree(next.body()).path("taskId").asText();
+                assertThat(awaitTerminalTask(client, nextId).path("taskStatus").asText()).isEqualTo("RESOLVED");
+                var projection = JSON.readTree(client.get("/tasks/" + nextId + "/context").body());
+                assertThat(projection.path("parentTaskId").asText()).isEqualTo(taskId);
+                assertThat(projection.path("suggestions").path("educationLevel").asText()).isEqualTo("UNDERGRADUATE");
+                assertThat(projection.has("question")).isFalse();
+                assertThat(JSON.readTree(client.get("/memory").body()).path("educationLevel").isNull()).isTrue();
+                assertThat(client.postJson("/tasks", followUp.replace(taskId, "invalid")).statusCode()).isEqualTo(400);
+                // 同账号重新登录可读取账号资料，任务的访问和引用仍严格绑定创建会话。
+                try (var fresh = new HttpSessionClient(port)) {
+                    assertThat(fresh.get(contextPath).statusCode()).isEqualTo(401);
+                    fresh.refreshCsrf();
+                    assertThat(fresh.postForm("/auth/login", "username=" + username + "&password=" + secret).statusCode()).isEqualTo(200);
+                    fresh.refreshCsrf();
+                    assertThat(fresh.get(contextPath).statusCode()).isEqualTo(404);
+                    assertThat(fresh.postJson("/tasks", followUp).statusCode()).isEqualTo(404);
+                }
             }
         }
     }

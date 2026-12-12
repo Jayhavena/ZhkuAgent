@@ -39,6 +39,7 @@
 | [ADR-031](adr/ADR-031-provider-client-hardening-token-budget-and-archunit.md) | 在线客户端防呆加固、Token 预扣预算与 ArchUnit 架构边界守卫 | 客户端加固与边界守卫 PR | 禁 HTTP 重定向+有界响应流（4 MiB/512 KiB）+严格 JSON+402/欠费 5m 冷却（隔离 429）+Token 预扣按实结算+前缀缓存遥测+test 域 ArchUnit+`ListAppender` 顺序隔离 | 维持现状不防御大包/欠费风暴；搬运 EchoFrame 多租户与分布式中间件 | 回环消融：`402` 连续请求 `5→1` HTTP、`bounded(400)` 外发 `5→2` / 实耗 `750→300` / 预拦 `3`、三端 `302` 跳转 `0`、超 512 KiB/4 MiB 拦截；ArchUnit `7/7`、定向 `61/61`、clean 离线门禁 `42 + 1,961 = 2,003`、核心 `350/21`、切片 `8/8`、护栏 `7,328` 文件 `0` 违规 | `MOCK_OR_H2 + LOOPBACK_CONTRACT + PENDING_ONLINE_EVAL` | [provider-client-hardening-and-archunit](evidence/provider-client-hardening-and-archunit/report.md) |
 | [ADR-032](adr/ADR-032-local-evaluation-dashboard.md) | 本机校园规则查证评测与历史版本盲评 | Eval-S1 | 受控批次、预算续跑、脱敏导入与双侧盲评 | 仅导入旧报告或常驻学生服务 | PG16 入库 1,281 条，48 题预检通过，68/68 锚点绑定。3 题跨主题回环，Embedding 请求 4 → 0 | `TEMP_PG16_FULL_1281 + LOOPBACK_MOCK + PENDING_ONLINE_EVAL` | [local-evaluation-dashboard](evidence/local-evaluation-dashboard/report.md) |
 | [ADR-033](adr/ADR-033-student-memory-skills.md) | 学生记忆与 Skills | 学生端 | 身份库显式设置、任务冻结选项、按需加载受审指引 | 对话自动召回、脚本插件 | PG16 3 项通过，单题提示估算 1140 → 1257 token | `REAL_PG16 + MOCK_OR_H2` | [student-memory-skills](evidence/student-memory-skills/report.md) |
+| [ADR-034](adr/ADR-034-student-context-and-skill-routing.md) | 显式追问、资料建议与技能路由 | 学生端 | 直接上题声明、按题重新检索、技能包内容校验 | 自动携带历史、对话向量库 | 合成题资料条件 5/12 → 12/12，技能路由 15/24 → 24/24，PG16 3 项通过 | `REAL_PG16 + MOCK_OR_H2` | [student-context-v2](evidence/student-context-v2/report.md) |
 
 ## 2. 验证级别图例（Honesty Legend）
 

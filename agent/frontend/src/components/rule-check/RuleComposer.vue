@@ -4,7 +4,7 @@ import { ArrowUp, Loader2 } from '@lucide/vue'
 import UiButton from '../ui/UiButton.vue'
 import UiTextarea from '../ui/UiTextarea.vue'
 
-const props = defineProps(['question', 'hero', 'disabled', 'busy', 'waitingForClarification', 'evidenceUnavailable', 'terminal'])
+const props = defineProps(['question', 'hero', 'disabled', 'busy', 'waitingForClarification', 'evidenceUnavailable', 'terminal', 'followUp'])
 const emit = defineEmits(['update:question', 'submit'])
 const questionModel = computed({ get: () => props.question, set: value => emit('update:question', value) })
 const nextQuestion = ref(null)
@@ -68,7 +68,7 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
   <div v-else class="composer-bottom">
     <slot v-if="!disabled" />
     <form class="composer composer--bottom" @submit.prevent="$emit('submit')">
-      <label class="visually-hidden" for="question-next">提出新的校园规则问题</label>
+      <label class="visually-hidden" for="question-next">{{ followUp ? '输入追问' : '提出新的校园规则问题' }}</label>
       <UiTextarea
         id="question-next"
         ref="nextQuestion"
@@ -76,7 +76,7 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
         rows="1"
         maxlength="2048"
         :disabled="disabled"
-        :placeholder="evidenceUnavailable ? '旧结果已暂停展示，请重新查证或点击顶栏「新提问」…' : waitingForClarification ? '当前任务待补充，请点击顶栏「新提问」重新开始…' : '提出新的校园规则问题…'"
+        :placeholder="evidenceUnavailable ? '旧结果已暂停展示，请重新查证或点击顶栏「新提问」…' : waitingForClarification ? '当前任务待补充，请点击顶栏「新提问」重新开始…' : followUp ? '接着上一题追问…' : '提出新的校园规则问题…'"
         data-testid="question-next"
         class="composer-input border-0 bg-transparent focus:bg-transparent"
         @keydown.enter.exact.prevent="$emit('submit')"
@@ -97,7 +97,9 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
     </form>
     <p v-if="evidenceUnavailable" class="composer-note">旧结果已暂停展示，请点击上方按钮重新查证或点击顶栏「新提问」。</p>
     <p v-else-if="waitingForClarification" class="composer-note">当前任务待补充，可点击顶栏「新提问」重新查证。</p>
-    <p v-else-if="terminal" class="composer-note">新问题将独立查证，不会自动沿用上一题条件。</p>
+    <p v-else-if="terminal" id="follow-up-note" class="composer-note" aria-live="polite">
+      {{ followUp ? '只沿用上题可识别的主题和明确条件，以本题为准，不沿用证据。' : '新问题将独立查证，不会自动沿用上一题条件。' }}
+    </p>
     <p v-else class="composer-note">依据不足时会明确说明</p>
   </div>
 </template>

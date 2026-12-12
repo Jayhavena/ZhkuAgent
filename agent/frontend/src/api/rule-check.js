@@ -1,4 +1,4 @@
-import { validMemory } from '../state/student-memory.js'
+import { validMemory, validSkill } from '../state/student-memory.js'
 import { ruleCheckSession, broadcastRuleLogin } from '../state/rule-check-session.js'
 export const PREFIX = '/api/zhku/controlled-preview/v2'
 export class RuleCheckError extends Error {
@@ -157,7 +157,7 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
     async skills() {
       if (session.state.identityBusy) throw new RuleCheckError('AUTH_TRANSITION')
       const result = await request('GET', '/skills')
-      if (!list(result.skills, s => text(s?.name, 48) && text(s.description, 80) && text(s.version, 32))) throw new RuleCheckError('BAD_RESPONSE')
+      if (!list(result?.skills, s => validSkill(s?.name, s?.version) && text(s.description, 1024))) throw new RuleCheckError('BAD_RESPONSE')
       return result.skills
     },
     async account() {
