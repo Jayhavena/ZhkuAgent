@@ -75,7 +75,7 @@ def route(runs, path, query, data):
             if action == "/stop":
                 return runs.stop(job)
             if action == "/resume":
-                return runs.preflight(job, previous=job)
+                return runs.resume(job, data)
             if action == "/baseline":
                 return runs.set_baseline(job)
     raise KeyError()

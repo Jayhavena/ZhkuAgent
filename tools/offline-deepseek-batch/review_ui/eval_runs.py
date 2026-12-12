@@ -77,6 +77,11 @@ class Runs:
         if any(job["status"] == "RUNNING" for job in self.jobs.values()):
             raise ValueError("已有评测运行中，请等待完成或停止")
 
+    def resume(self, job, data):
+        if set(data) - {"maxCalls", "maxTokens", "seconds"}:
+            raise ValueError("续跑只能调整本次调用、Token 与时限")
+        return self.preflight({**job, **data}, previous=job)
+
     def preflight(self, data, previous=None):
         self.idle()
         key = data.get("dataset")
@@ -118,6 +123,8 @@ class Runs:
 
     def _create(self, plan):
         job = {k: plan[k] for k in ("dataset", "mode", "name", "topic", "maxCalls", "seconds", "fp", "parent")}
+        if plan.get("vectorCacheDir"):
+            job["vectorCacheDir"] = plan["vectorCacheDir"]
         job.update(maxTokens=plan.get("maxTokens"), cacheEnabled=bool(plan.get("vectorCacheDir")))
         job.update(id=secrets.token_hex(12), status="RUNNING", createdAt=now(), total=len(plan["cases"]),
                    reason="", version=job["fp"]["git"][:8], models=job["fp"]["models"],
@@ -126,6 +133,7 @@ class Runs:
         folder.mkdir(mode=0o700)
         write(folder / "cases.json", plan["cases"])
         write(folder / "carry.json", plan["carry"])
+        job.update(self._usage(job, []))
         write(folder / "manifest.json", job)
         self.jobs[job["id"]] = job
         return job
@@ -188,6 +196,19 @@ class Runs:
             raise ValueError("运行结果已变化，无法核验")
         return rows
 
+    def _usage(self, job, current):
+        # 继承的是父链实耗，不能重计 carry，也不能漏掉上次失败后重试的那一题。
+        parent = self.jobs.get(job.get("parent"))
+        prior = {}
+        if parent:
+            prior = parent if "cumulativeCalls" in parent else self._usage(
+                parent, worker.progress(self.root / parent["id"]))
+        metrics = [r.get("metrics", {}) for r in current]
+        calls = sum(m.get("calls", 0) for m in metrics)
+        tokens = sum(max(m.get("tokens") or 0, m.get("chargedTokens") or 0) for m in metrics)
+        return dict(cumulativeCalls=prior.get("cumulativeCalls", 0) + calls,
+                    cumulativeTokens=prior.get("cumulativeTokens", 0) + tokens)
+
     def _finish(self, job, status, reason):
         rows = self._raw(job)
         ids = {r["caseId"] for r in rows}
@@ -195,6 +216,7 @@ class Runs:
             status, reason = "FAILED", "运行题号重复或不匹配"
         if status == "COMPLETE" and len(rows) != job["total"]:
             status, reason = "FAILED", "运行结果不完整"
+        job.update(self._usage(job, worker.progress(self.root / job["id"])))
         job.update(status=status, reason=reason, resultsHash=digest(rows), endedAt=now())
         if status == "COMPLETE" and job["dataset"] != "replay":
             initial = self.rows(job, {})
@@ -236,8 +258,11 @@ class Runs:
     def describe(self, job, details=False):
         rows = self.rows(job)
         summary = None if job["dataset"] == "replay" else summarize(rows)
-        calls = sum(r.get("metrics", {}).get("calls", 0) for r in worker.progress(self.root / job["id"]))
-        return dict(**job, summary=summary, calls=calls, completed=sum(r["status"] != "PENDING" for r in rows),
+        current = worker.progress(self.root / job["id"])
+        calls = sum(r.get("metrics", {}).get("calls", 0) for r in current)
+        public = {k:v for k,v in job.items() if k != "vectorCacheDir"}
+        public.update(self._usage(job, current))
+        return dict(**public, summary=summary, calls=calls, completed=sum(r["status"] != "PENDING" for r in rows),
                     **({"rows": rows} if details else {}))
 
     def set_baseline(self, job):

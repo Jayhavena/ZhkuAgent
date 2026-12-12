@@ -38,3 +38,10 @@ export function filterRows(rows, query, verdict, topic) {
   return rows.filter(r => (!topic || r.topic === topic) && (!verdict || r.verdict === verdict)
     && [r.caseId, r.question, r.answer, r.cause, ...(r.tags || [])].some(x => (x || '').toLowerCase().includes(needle)))
 }
+
+export const rateCounts = s => [
+  `${s.pass}/${s.totalCount} · 失败 ${s.fail} · 无法判断 ${s.unknown}`,
+  `${s.pass}/${s.judgedCount} · 待评 ${s.pendingCount} · 异常 ${s.errorCount}`
+]
+export const budgetBody = (maxCalls, seconds, tokens) =>
+  ({maxCalls, seconds, maxTokens:tokens==='' ? null : tokens})

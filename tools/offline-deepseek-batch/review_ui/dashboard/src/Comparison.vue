@@ -1,7 +1,7 @@
 <script setup>
 import { computed,ref,watch } from 'vue'
 import { api } from './api'
-import { prefix,comparable,initialPair,tone,statuses,date,percent,ms,metricNames } from './model'
+import { rateCounts,prefix,comparable,initialPair,tone,statuses,date,percent,ms,metricNames } from './model'
 import Answer from './Answer.vue'
 const props=defineProps({runs:Array,baseline:String,candidate:String})
 const emit=defineEmits(['started'])
@@ -57,6 +57,9 @@ async function detail(pair){
         <button v-else class="btn primary" @click="start" :disabled="busy">开始双侧盲评</button>
       </div>
       <small v-if="available.find(r=>r.id===before)?.mode==='demo'" class="warn">模拟示例 · 仅供体验</small>
+      <p class="small muted" v-for="(s,i) in [report.summaryBefore,report.summaryAfter]" :key="i">
+        {{i?'候选':'基线'}} · 全题通过率 {{percent(s.passRateAll)}}（{{rateCounts(s)[0]}}） · 已评通过率 {{percent(s.passRateJudged)}}（{{rateCounts(s)[1]}}）
+      </p>
       <div class="counts">
         <button v-for="(key,code) in categories" :key="key" :aria-pressed="filter===code" @click="filter=filter===code?'':code;open=null">
           {{statuses[code]}}<strong :class="tone(code)">{{report[key]}}</strong>

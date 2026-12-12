@@ -143,7 +143,7 @@ class Dashboard(unittest.TestCase):
             return cases,[c for c in cases if c["caseId"] not in carry],fp,{}
         def execute(folder,plan,fd):
             outputs = [dict(caseId=c["caseId"],answer="模拟错误回答",outcome="ANSWER",
-                            status="DONE",claims=[],citations=[],metrics=dict(calls=1))
+                            status="DONE",claims=[],citations=[],metrics=dict(calls=1,tokens=11))
                        for c in plan["pending"]]
             write(folder / "results.jsonl", outputs[:1],lines=True)
             return dict(reason="SOFT_LIMIT" if len(outputs)>1 else "COMPLETED")
@@ -154,13 +154,19 @@ class Dashboard(unittest.TestCase):
             token = self.request("/runs/preflight",preflight)["token"]
             first = self.request("/runs",dict(token=token,confirmOnline=True))
             self.assertEqual(self.wait(first["id"])["status"],"HALTED")
-            check = self.request("/runs/"+first["id"]+"/resume",{})
+            url = "/runs/"+first["id"]+"/resume"
+            for bad in ({"maxCalls": 501}, {"seconds": 29}, {"maxTokens": 0}, {"maxTokens": True}, {"dataset":"dev"}):
+                self.request(url, bad, 400)
+            check = self.request(url, dict(maxCalls=7, seconds=90, maxTokens=2000))
+            self.assertEqual([check[k] for k in ("maxCalls", "seconds", "maxTokens")], [7, 90, 2000])
             self.assertEqual(check["total"],1)
             second = self.request("/runs",dict(token=check["token"],confirmOnline=True))
             detail = self.wait(second["id"])
             self.assertEqual(detail["completed"],2)
             self.assertEqual(detail["summary"]["fail"],2)
             self.assertEqual(detail["calls"],1)
+            for record in [detail, read(self.root / second["id"] / "manifest.json")]:
+                self.assertEqual((record["cumulativeCalls"], record["cumulativeTokens"]), (2,22))
             self.request("/failures",dict(runId=second["id"],caseId=cases[0]["caseId"],
                          rootCause="未引用",fix="",state="OPEN",enrolled=True))
             self.assertEqual(self.request("/datasets")["datasets"][-1]["count"],1)

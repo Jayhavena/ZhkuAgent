@@ -33,7 +33,8 @@ class GradingTest(unittest.TestCase):
         self.assertEqual(pending["verdict"], "PENDING")
         self.assertIsNone(pending["diagnostics"]["claimSupport"])
         self.assertIsNone(pending["diagnostics"]["outcomeAccuracy"])
-        self.assertIsNone(summarize([pending])["passAll"])
+        self.assertEqual(summarize([pending])["passAll"], 0)
+        self.assertIsNone(summarize([pending])["passRateJudged"])
         for invalid in ([], [None], [1], [True, True]):
             uncertain = grade(self.case, self.result, {**self.decision, "support": invalid})
             self.assertEqual(uncertain["verdict"], "UNJUDGEABLE")
@@ -142,8 +143,12 @@ class GradingTest(unittest.TestCase):
                  grade(self.case, {"caseId": "c1", "status": "ERROR", "errors": ["TIMEOUT"],
                                    "metrics": {"tokens": 2, "latencyMs": 500, "calls": 1}}, self.decision)]
         summary = summarize(rows)
-        self.assertEqual(summary["passAll"], 1 / 3)
-        self.assertEqual(summary["passJudged"], 1 / 2)
+        self.assertEqual(summary["passAll"], 1 / 6)
+        self.assertEqual(summary["passRateAll"], summary["passAll"])
+        self.assertEqual(summary["passRateJudged"], summary["passJudged"])
+        self.assertEqual([summary[k] for k in ("totalCount", "judgedCount", "pendingCount", "errorCount")],
+                         [6, 3, 2, 1])
+        self.assertEqual(summary["passJudged"], 1 / 3)
         self.assertEqual(summary["unknownRate"], 1 / 3)
         self.assertEqual(summary["coverage"], 4 / 6)
         self.assertEqual(summary["error"], 1)
@@ -154,8 +159,10 @@ class GradingTest(unittest.TestCase):
         self.assertEqual(summary["calls"], 13)
         self.assertEqual(summary["topics"][0]["total"], 6)
         self.assertIsNone(summarize([])["coverage"])
-        self.assertIsNone(summarize([rows[2]])["passJudged"])
-        self.assertIsNone(summarize([rows[-1]])["passAll"])
+        self.assertEqual(summarize([rows[2]])["passJudged"], 0)
+        self.assertEqual(summarize([rows[-1]])["passAll"], 0)
+        self.assertIsNone(summarize([rows[-1]])["passRateJudged"])
+        self.assertIsNone(summarize([])["passRateAll"])
 
 
 class ComparisonTest(unittest.TestCase):

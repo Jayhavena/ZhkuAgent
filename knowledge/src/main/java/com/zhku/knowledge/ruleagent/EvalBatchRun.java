@@ -40,6 +40,7 @@ final class EvalBatchRun {
         String reason = "COMPLETED";
         int completed = 0;
         int errors = 0;
+        int consecutiveErrors = 0;
         try (var watcher = Executors.newSingleThreadScheduledExecutor(
                 Thread.ofPlatform().daemon().name("eval-stop").factory())) {
             for (var item : cases) {
@@ -87,14 +88,20 @@ final class EvalBatchRun {
                 // 评测集规模较小，按题原子发布前缀，取消或断电不让轮询端读到半行 JSON。
                 writeAtomic(results, lines.toString());
                 completed++;
-                if ("ERROR".equals(row.path("status").asText())) errors++;
+                // 质量错误必须保留给逐题比较，只有基础设施连续失败或达到最小样本量才熔断。
+                if ("ERROR".equals(row.path("status").asText())) {
+                    errors++;
+                    consecutiveErrors++;
+                } else {
+                    consecutiveErrors = 0;
+                }
                 if (Files.exists(stop)) reason = "STOPPED";
                 else if (System.nanoTime() - started >= duration) reason = "TIME_LIMIT";
                 else if (usage.rejected() > 0 || usage.remaining() == 0 && completed < cases.size())
                     reason = "TOKEN_LIMIT";
                 else if (stats.remaining() == 0 && (stats.rejected() > 0 || completed < cases.size()))
                     reason = "CALL_LIMIT";
-                else if (errors * 10 > completed || !row.path("errors").isEmpty() && "DONE".equals(row.path("status").asText()))
+                else if (consecutiveErrors >= 3 || (completed >= 5 && errors * 10 > completed))
                     reason = "CIRCUIT_OPEN";
                 if (!"COMPLETED".equals(reason)) break;
             }

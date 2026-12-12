@@ -193,14 +193,15 @@ def _numbers(rows, key):
 def summarize(rows):
     rows = list(rows)
     summary = _counts(rows)
-    judged = summary["pass"] + summary["fail"]
-    all_rated = judged + summary["unknown"]
+    judged = summary["pass"] + summary["fail"] + summary["unknown"]
+    all_rate = _rate(summary["pass"], summary["total"])
+    judged_rate = _rate(summary["pass"], judged)
     grouped = defaultdict(list)
     risks = Counter()
     for row in rows:
         grouped[row.get("topic", "")].append(row)
         risks.update(set(row.get("tags", [])))
-    # 基础设施失败和待审样本在质量分母之外；失败产生的调用和延迟仍是实耗。
+    # 执行覆盖与人工裁决分开计量，未判定、异常仍占全题分母。
     completed = [row for row in rows if row.get("status") == "DONE" or row["verdict"] in ANSWERS]
     latency = sorted(_numbers(rows, "latencyMs"))
     tokens, calls = _numbers(rows, "tokens"), _numbers(rows, "calls")
@@ -209,8 +210,11 @@ def summarize(rows):
         values = [row["diagnostics"][name] for row in completed if row.get("diagnostics", {}).get(name) is not None]
         metrics[name] = fmean(values) if values else None
     return {
-        **summary, "passAll": _rate(summary["pass"], all_rated), "passJudged": _rate(summary["pass"], judged),
-        "unknownRate": _rate(summary["unknown"], all_rated), "coverage": _rate(len(completed), len(rows)),
+        **summary, "totalCount": summary["total"], "judgedCount": judged,
+        "errorCount": summary["error"], "pendingCount": summary["pending"],
+        "passRateAll": all_rate, "passRateJudged": judged_rate,
+        "passAll": all_rate, "passJudged": judged_rate,
+        "unknownRate": _rate(summary["unknown"], judged), "coverage": _rate(len(completed), len(rows)),
         "p50Ms": latency[ceil(.50 * len(latency)) - 1] if latency else None,
         "p95Ms": latency[ceil(.95 * len(latency)) - 1] if latency else None,
         "tokens": sum(tokens) if tokens else None, "calls": sum(calls) if calls else None,

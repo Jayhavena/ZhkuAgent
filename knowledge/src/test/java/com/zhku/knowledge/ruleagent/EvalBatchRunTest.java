@@ -87,4 +87,74 @@ class EvalBatchRunTest {
                 RuleAgentProviderCallBudget.bounded(10), (item, ctx) -> { throw new AssertionError(); });
         assertThat(Files.readString(folder.resolve("summary.json"))).contains("STOPPED");
     }
+
+    private com.fasterxml.jackson.databind.JsonNode batch(String statuses, int expectedCount) throws Exception {
+        var input = new StringBuilder();
+        for (int i = 0; i < statuses.length(); i++) input.append(FIRST.replace("Q1", "Q" + i));
+        var items = RuleAgentEvalBatchCli.parseInput(input.toString());
+        EvalBatchRun.run(new Options(null, folder, false, 50, 60), items,
+                RuleAgentProviderCallBudget.bounded(50), (item, ctx) -> {
+                    int index = Integer.parseInt(item.path("caseId").asText().substring(1));
+                    if (statuses.charAt(index) == 'E') return EvalBatchCase.error("EXECUTION_ERROR");
+                    return EvalBatchCase.error("INVALID_CITATION").put("status", "DONE");
+                });
+        assertThat(Files.readAllLines(folder.resolve("results.jsonl"))).hasSize(expectedCount);
+        return JSON.readTree(folder.resolve("summary.json").toFile());
+    }
+
+    @Test
+    void citationFailuresDoNotOpenCircuit() throws Exception {
+        assertThat(batch("DDDDDD", 6).path("reason").asText()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void firstErrorCanRecoverBeforeMinimumSampleSize() throws Exception {
+        assertThat(batch("EDDD", 4).path("reason").asText()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void threeConsecutiveErrorsStopImmediately() throws Exception {
+        assertThat(batch("EEED", 3).path("reason").asText()).isEqualTo("CIRCUIT_OPEN");
+    }
+
+    @Test
+    void circuitUsesRateAtFiveCases() throws Exception {
+        assertThat(batch("EDEDDD", 5).path("reason").asText()).isEqualTo("CIRCUIT_OPEN");
+    }
+
+    @Test
+    void exactlyTenPercentDoesNotTrip() throws Exception {
+        assertThat(batch("DDDDDDDDDED", 11).path("reason").asText()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void tokenRejectionPublishesSummary() throws Exception {
+        var options = Options.parse("--input", "cases", "--out", folder.toString(), "--max-calls", "20",
+                "--seconds", "60", "--max-tokens", "10", "--vector-cache-dir", folder.toString());
+        assertThat(options.cacheDir()).isEqualTo(folder);
+        var tokens = options.tokens();
+        var items = RuleAgentEvalBatchCli.parseInput(FIRST + FIRST.replace("Q1", "Q2"));
+        EvalBatchRun.run(options, items, RuleAgentProviderCallBudget.bounded(20), (item, ctx) -> {
+            tokens.settle(tokens.reserve("chat", 5), 4);
+            tokens.reserve("chat", 8);
+            throw new AssertionError();
+        });
+        var summary = JSON.readTree(folder.resolve("summary.json").toFile());
+        assertThat(summary.path("reason").asText()).isEqualTo("TOKEN_LIMIT");
+        assertThat(summary.at("/tokenBudget/limit").asInt()).isEqualTo(10);
+        assertThat(summary.at("/tokenBudget/consumed").asInt()).isEqualTo(4);
+        assertThat(summary.at("/tokenBudget/rejected").asInt()).isEqualTo(1);
+        assertThat(summary.path("completed").asInt()).isEqualTo(1);
+        assertThatThrownBy(() -> Options.parse("--input", "x", "--out", "y", "--preflight", "--max-tokens", "0"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void loopbackCannotMixRealAndLocalProviders() {
+        var env = new MockEnvironment().withProperty("zhku.rule-agent.online.chat-endpoint", "http://127.0.0.1:9000/c");
+        assertThatThrownBy(() -> RuleAgentEvalBatchCli.settings(env)).isInstanceOf(IllegalArgumentException.class);
+        env.setProperty("zhku.rule-agent.online.embedding-endpoint", "http://127.0.0.1:9000/e");
+        env.setProperty("zhku.rule-agent.online.rerank-endpoint", "http://127.0.0.1:9000/r");
+        assertThat(RuleAgentEvalBatchCli.settings(env).chat().endpoint()).endsWith("/c");
+    }
 }

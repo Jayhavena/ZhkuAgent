@@ -1,7 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent } from 'vue'
 import { CircleCheck, CircleGauge, CircleHelp, Clock3, TriangleAlert } from '@lucide/vue'
-import { percent, count, ms, metricNames, statuses, tone } from './model.js'
+import { rateCounts, percent, count, ms, metricNames, statuses, tone } from './model.js'
 
 const Chart = defineAsyncComponent(() => import('./Chart.vue'))
 const props = defineProps({ run: Object, tags: Object })
@@ -9,8 +9,8 @@ const summary = computed(() => props.run.summary)
 const stats = computed(() => {
   const s = summary.value
   return [
-    ['全样本通过率', s.pending ? '待评完' : percent(s.passAll), s.pass+' 通过 / '+(s.pass+s.fail+s.unknown)+' 样本', CircleCheck],
-    ['已判定通过率', percent(s.passJudged), (s.pass+s.fail)+' 题已判定 · 覆盖 '+percent(s.coverage), CircleGauge],
+    ['全题通过率', percent(s.passRateAll), rateCounts(s)[0], CircleCheck],
+    ['已评通过率', percent(s.passRateJudged), rateCounts(s)[1], CircleGauge],
     ['无法判断率', percent(s.unknownRate), s.unknown+' 题无法判断 · '+s.pending+' 题待判', CircleHelp],
     ['P95 耗时', ms(s.p95Ms), '中位耗时 '+ms(s.p50Ms), Clock3]
   ]
@@ -56,6 +56,7 @@ const risks = computed(() => Object.entries(summary.value.risks || {}).filter(([
       {{run.mode==='demo'?'以下为模拟数据，仅用于体验评测流程。':'八道合成负例使用已有参考判定，不计为实际回答质量。'}}
     </div>
     <p class="small muted" v-if="run.mode==='online'">{{run.dataset==='frozen'?'冻结集 · 单人自核 · 仅供探索性比较':'开发或回归样本 · 仅供错误分析'}}。整题语义需人工盲评，实际账单未核验。</p>
+    <p v-if="run.mode==='online'" class="small muted">含续跑累计 {{run.cumulativeCalls}} 次调用 · {{run.cumulativeTokens}} Tokens（含保守预扣）</p>
     <section class="statistics">
       <article class="panel stat" v-for="[label,value,note,icon] in stats" :key="label">
         <div class="toolbar muted">{{label}}<component :is="icon"/></div>
