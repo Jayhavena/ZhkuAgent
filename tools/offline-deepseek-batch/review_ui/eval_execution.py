@@ -1,4 +1,5 @@
 """预检和受限的 JVM 入口。网页不能提供命令、密钥、文件名或模型地址。"""
+import eval_experiment as experiment
 import json
 import os
 from pathlib import Path
@@ -6,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-from eval_datasets import P0, ROOT, load_cases
+from eval_datasets import P0, ROOT, handbook_anchors, load_cases
 from eval_storage import checksum, digest, read, write
 from p0.collect_env_fingerprint import collect_db_schema_version, collect_git_state
 
@@ -43,7 +44,8 @@ def _jar():
 
 def _input(folder, cases):
     # 参考要点、陷阱、期望判定不进入执行管线。
-    rows = [{k: c[k] for k in ("caseId", "question", "anchors")} for c in cases]
+    rows = [{k: c[k] for k in ("caseId", "question", "anchors", "variant", "scenario") if k in c}
+            for c in cases]
     write(folder / "input.jsonl", rows, lines=True)
     return ["--input", folder / "input.jsonl", "--out", folder]
 
@@ -63,19 +65,26 @@ def _probe(jar, cases):
         return report
 
 
-def check(dataset, mode, topic, regression, carry, case_ids=None):
+def check(dataset, mode, topic, regression, carry, case_ids=None, matrix=False, source=None, saved=None):
     jar = _jar() if mode != "demo" and dataset != "safety" else None
     chunks = Path(os.environ.get("ZHKU_EVAL_CHUNKS", str(CHUNKS)))
     if dataset == "frozen" and not chunks.is_file():
         raise ValueError("缺少冻结集绑定的 2025 手册切片，请在启动前设置 ZHKU_EVAL_CHUNKS")
-    if dataset == "replay":
+    if matrix and saved is not None:
+        cases = saved
+    elif dataset == "replay":
         cases = [dict(caseId=r["caseId"], question=r["title"], topic="工程回放") for r in read(ARCHIVE)["results"]]
     elif dataset == "regression":
         cases = regression
     else:
         cases = load_cases(dataset, chunks if dataset == "frozen" else None)
+    if matrix and saved is None:
+        extra = {}
+        if isinstance(source, str) and "clause-" in source and chunks.is_file():
+            extra = handbook_anchors(chunks)
+        cases = experiment.prepare(cases, source, extra_anchors=extra)
     cases = [c for c in cases if not topic or c["topic"] == topic]
-    if case_ids is not None:
+    if case_ids is not None and saved is None:
         if dataset not in ("dev", "frozen") or not isinstance(case_ids, list) or not all(
                 isinstance(k, str) for k in case_ids):
             raise ValueError("仅可选择开发集或冻结集中的题号")
@@ -85,6 +94,8 @@ def check(dataset, mode, topic, regression, carry, case_ids=None):
             raise ValueError("题号不存在或重复")
     if not cases:
         raise ValueError("当前题集没有匹配的题目")
+    if matrix and saved is None:
+        cases = experiment.expand(cases)
     pending = [c for c in cases if c["caseId"] not in carry]
     if not pending:
         raise ValueError("没有需要重跑的题目")
@@ -99,6 +110,10 @@ def check(dataset, mode, topic, regression, carry, case_ids=None):
     ready = None
     if mode == "online":
         ready = _probe(jar, pending)
+        if matrix:
+            if ready.get("experimentSchema") != 1:
+                raise ValueError("当前受控 JAR 不支持四组对照，请重新构建")
+            fp["experiment"] = checksum(Path(experiment.__file__))
         fp.update(config=ready["configHash"], prompt=ready["promptHash"], corpus=ready["corpusHash"], models=ready["models"],
                   schema=collect_db_schema_version(ROOT)["latestVersion"])
         if dataset == "frozen":

@@ -8,6 +8,7 @@ from pathlib import Path
 import time
 
 import eval_execution as worker
+import eval_experiment as experiment
 from eval_datasets import load_cases, offline_results
 from eval_imports import parse_import
 from eval_metrics import compare, grade, summarize
@@ -79,6 +80,8 @@ class Runs:
             raise ValueError("已有评测运行中，请等待完成或停止")
 
     def resume(self, job, data):
+        if job.get("experimentId"):
+            raise ValueError("请从四组对照原批次续跑")
         if set(data) - {"maxCalls", "maxTokens", "seconds"}:
             raise ValueError("续跑只能调整本次调用、Token 与时限")
         return self.preflight({**job, **data}, previous=job)
@@ -88,12 +91,15 @@ class Runs:
         key = data.get("dataset")
         if not isinstance(key, str) or key not in DATASETS or DATASETS[key][1] != data.get("mode"):
             raise ValueError("题集与执行模式不匹配")
-        name = data.get("name") or DATASETS[key][0]
+        name = data.get("name") or ("四组对照" if data.get("matrix") else DATASETS[key][0])
         topic = data.get("topic", "")
         if not isinstance(name, str) or not name.strip() or len(name) > 80 or not name.isprintable():
             raise ValueError("请使用 1 至 80 字的名称")
         if not isinstance(topic, str) or topic and key != "frozen":
             raise ValueError("只有冻结集可以指定主题")
+        matrix = data.get("matrix", False)
+        if type(matrix) is not bool or (matrix and key != "dev") or ("source" in data and not matrix):
+            raise ValueError("四组对照只支持开发集或自定义题目")
         online = data["mode"] == "online"
         calls, seconds = (data.get("maxCalls"), data.get("seconds")) if online else (0, 0)
         if online and (type(calls) is not int or not 1 <= calls <= 500
@@ -107,6 +113,8 @@ class Runs:
             carry = {r["caseId"]: r for r in self._raw(previous) if r["status"] == "DONE"}
         try:
             options = {"case_ids": data["caseIds"]} if data.get("caseIds") is not None else {}
+            if matrix:
+                options.update(matrix=True, source=data.get("source"), saved=self.cases(previous) if previous else None)
             cases, pending, fp, ready = worker.check(key, data["mode"], topic, self._regression(), carry, **options)
         except subprocess.SubprocessError:
             return dict(ready=False, errors=["环境预检超时或无法读取 Git 信息"])
@@ -115,7 +123,7 @@ class Runs:
         if previous and previous["fp"] != fp:
             raise ValueError("构建、配置或题集已变更，请新建评测")
         ticket = secrets.token_hex(24)
-        self.tickets = {ticket: dict(dataset=key, name=name.strip(), mode=data["mode"], maxCalls=calls,
+        self.tickets = {ticket: dict(dataset=key, matrix=matrix, name=name.strip(), mode=data["mode"], maxCalls=calls,
                                      maxTokens=tokens, vectorCacheDir=cache, caseIds=data.get("caseIds"),
                                      seconds=seconds, topic=topic, fp=fp, cases=cases, pending=pending,
                                      ready=ready, carry=list(carry.values()), expires=time.monotonic()+300,
@@ -125,6 +133,10 @@ class Runs:
 
     def _create(self, plan):
         job = {k: plan[k] for k in ("dataset", "mode", "name", "topic", "maxCalls", "seconds", "fp", "parent")}
+        if plan.get("matrix"):
+            job["matrix"] = True
+        if plan.get("experimentId"):
+            job.update(experimentId=plan["experimentId"], variant=plan["variant"])
         if plan.get("caseIds"):
             job["caseIds"] = plan["caseIds"]
         if plan.get("vectorCacheDir"):
@@ -241,7 +253,31 @@ class Runs:
             initial = self.rows(job, {})
             write(self.root / job["id"] / "graded.json", initial)
             job["gradedHash"] = digest(initial)
+        if status == "COMPLETE" and job.get("matrix"):
+            # 拒绝旧版 JAR 或不完整投影，防止四次普通查证被误报为分组实验。
+            expected = {c["caseId"]:c["variant"] for c in self.cases(job)}
+            if any(r["status"] == "DONE" and r.get("variant") != expected[r["caseId"]] for r in rows):
+                job.update(status="FAILED", reason="对照组与执行结果不一致，请检查受控 JAR")
+            else:
+                job["groups"] = self._groups(job, rows)
         write(self.root / job["id"] / "manifest.json", job)
+
+    def _groups(self, job, rows):
+        # 四组投影复用已有判分和双侧盲评接口，不再发起模型请求。共同的基础题号用于一一配对。
+        cases = self.cases(job)
+        base = experiment.base_cases(cases)
+        results = {r["caseId"]:r for r in rows}
+        groups = {}
+        for arm, label in experiment.ARMS.items():
+            selected = [dict(results[c["caseId"]], caseId=c["sourceId"]) for c in cases if c["variant"] == arm]
+            plan = dict(name=f'{job["name"]} · {arm} {label}', dataset="experiment", mode="online",
+                        experimentId=job["id"], variant=arm, topic="", maxCalls=0, seconds=0, parent=None,
+                        cases=base, carry=[], fp={**job["fp"], "dataset":"experiment", "cases":digest(base), "variant":arm})
+            group = self._create(plan)
+            write(self.root / group["id"] / "results.jsonl", selected, lines=True)
+            self._finish(group, "COMPLETE", "对照组明细，已计入原批次")
+            groups[arm] = group["id"]
+        return groups
 
     def stop(self, job):
         if job["status"] != "RUNNING":
@@ -254,6 +290,12 @@ class Runs:
         raw = self._raw(job)
         if job["dataset"] == "replay":
             return raw
+        if job.get("groups") and decisions is None:
+            # 整批明细沿用各组最新锁定结果，恢复派发时的题号和顺序。双侧对比仍按同一轮锁定读取。
+            by_key = {(arm, row["caseId"]):row for arm, uid in job["groups"].items()
+                      for row in self.rows(self.jobs[uid])}
+            return [dict(by_key[c["variant"], c["sourceId"]], caseId=c["caseId"],
+                         sourceId=c["sourceId"], variant=c["variant"]) for c in self.cases(job)]
         # 保存首次执行时的机器判定。升级评分器后不可用新版口径重写旧结论。
         if decisions is None:
             locked = self.reviews.locked(job["id"])
@@ -275,6 +317,8 @@ class Runs:
                            cause="线上点踩待核查", tags=[], diagnostics={})
             else:
                 row = grade(case, result, decisions.get(key, result.get("decision")))
+            if job.get("matrix") or job.get("experimentId"):
+                row["goldKeys"] = sorted({a["key"] for a in case["anchors"]})
             rows.append({**{k:v for k,v in case.items() if k != "anchors"}, **row})
         return rows
 
@@ -285,12 +329,15 @@ class Runs:
         calls = sum(r.get("metrics", {}).get("calls", 0) for r in current)
         public = {k:v for k,v in job.items() if k != "vectorCacheDir"}
         public.update(self._usage(job, current))
+        if job.get("groups") and details:
+            public["comparison"] = {arm:experiment.measure([r for r in rows if r["variant"] == arm])
+                                    for arm in job["groups"]}
         return dict(**public, summary=summary, calls=calls, completed=sum(r["status"] != "PENDING" for r in rows),
                     **({"rows": rows} if details else {}))
 
     @staticmethod
     def _quality(job):
-        return job["mode"] == "imported_cli" or job["dataset"] not in ("safety", "replay", "online_feedback")
+        return not job.get("matrix") and (job["mode"] == "imported_cli" or job["dataset"] not in ("safety", "replay", "online_feedback"))
 
     def set_baseline(self, job):
         if job["status"] != "COMPLETE" or not self._quality(job):
@@ -307,6 +354,8 @@ class Runs:
         for field in ("dataset", "mode", "cases", "corpus", "rubric", "grader"):
             if a["fp"][field] != b["fp"][field]:
                 raise ValueError(f"两次运行的 {field} 不一致，不可直接比较")
+        if a["dataset"] == "experiment" and a["fp"]["experiment"] != b["fp"]["experiment"]:
+            raise ValueError("对照实验口径已变更")
         locked = self.reviews.locked(before, after)
         decisions = locked or ({}, {})
         left, right = self.rows(a, decisions[0]), self.rows(b, decisions[1])
@@ -316,6 +365,8 @@ class Runs:
             self.idle()
             if any(r["status"] != "DONE" for r in left + right):
                 raise ValueError("请先续跑缺失或执行异常的题目")
+            if a["dataset"] == "experiment" and a["fp"]["experiment"] != checksum(Path(experiment.__file__)):
+                raise ValueError("对照实验口径已更新，请重新运行")
             if a["fp"]["grader"] != checksum(Path(__file__).with_name("eval_metrics.py")):
                 raise ValueError("评分器已更新，不能对旧评分口径新增盲评")
             self.tickets.clear()

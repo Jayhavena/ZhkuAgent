@@ -12,17 +12,13 @@ import com.zhku.knowledge.retrieval.structured.RuleRetrievalRequest;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Evidence;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.EvidenceRole;
-import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskStatus;
-import com.zhku.knowledge.ruleagent.RuleAgentRunner.Input;
 import com.zhku.knowledge.ruleagent.RuleAgentRunner.Outcome;
-import com.zhku.knowledge.ruleagent.RuleAgentRunner.Question;
 import com.zhku.knowledge.ruleagent.RuleAgentTraceInspectCli.Settings;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -39,17 +35,18 @@ record EvalBatchCase(Settings settings, EvalCorpus corpus,
         var trace = new RuleAgentTraceInspection(false);
         var retrieved = new CopyOnWriteArrayList<RulePassage>();
         var reranked = new CopyOnWriteArrayList<RulePassage>();
+        var scenario = EvalScenario.parse(item);
         var pipeline = new HybridOnlineRuleAgentPipeline(request -> {
             var response = retriever.apply(request, recall -> retrieved.addAll(recall.fusedParents()));
             reranked.addAll(response.result().passages());
             return response;
-        }, chat, settings.pipeline(), settings.embedding().model(), settings.rerank().model(), budget, tokens);
+        }, chat, scenario.pipeline(settings.pipeline()), settings.embedding().model(), settings.rerank().model(), budget, tokens);
         // 金标、预期结论和参考答案都不得传给模型。
-        var input = new Input(new Owner(UUID.randomUUID(), UUID.randomUUID()), UUID.randomUUID(), 2, question,
-                List.of(new Question("q1", question)), Map.of());
+        var input = scenario.input(question);
         var outcome = pipeline.inspect(context, input, trace).orElseThrow();
         var row = project(outcome);
         var audit = outcome.auditDetail();
+        scenario.project(row, input, trace.conditions(), audit);
         var events = row.withArray("trace");
         var recalledKeys = keys(retrieved);
         var rankedKeys = keys(reranked);
@@ -57,6 +54,10 @@ record EvalBatchCase(Settings settings, EvalCorpus corpus,
         row.set("retrieved", JSON.valueToTree(recalledKeys));
         row.set("reranked", JSON.valueToTree(rankedKeys));
         row.set("contextKeys", JSON.valueToTree(contextKeys));
+        if (!scenario.variant().isEmpty()) {
+            // 分批召回的原始顺序不能代表补查后实际保留的前八条。
+            row.set("effectiveTop8", JSON.valueToTree(keys(trace.effectivePassages().stream().limit(8).toList())));
+        }
         stage(events, "condition", "已识别条件 " + (trace.conditions() == null ? 0 : trace.conditions().size()) + " 项",
                 null, List.of());
         stage(events, "retrieval", "混合召回与父条款回溯", audit.get("retrieval_ms"), recalledKeys);
@@ -64,7 +65,8 @@ record EvalBatchCase(Settings settings, EvalCorpus corpus,
                 : Boolean.TRUE.equals(audit.get("rerank_degraded")) ? "重排降级至融合排序" : "未重排",
                 audit.get("rerank_ms"), rankedKeys);
         stage(events, "context", "实际提交生成的证据", null, contextKeys);
-        stage(events, "generation", "生成尝试 " + outcome.snapshot().execution().modelAttemptCount() + " 次",
+        stage(events, "generation", "模型尝试 " + outcome.snapshot().execution().modelAttemptCount()
+                        + " 次，含规划 " + row.path("planAttempts").asInt() + " 次",
                 audit.get("llm_ms"), List.of());
         stage(events, "verification", "核验 " + audit.getOrDefault("verifier_attempts", 0) + " 次",
                 audit.get("verify_ms"), List.of());

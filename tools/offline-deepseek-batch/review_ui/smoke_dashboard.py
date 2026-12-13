@@ -64,6 +64,12 @@ def check(page, port, output):
     page.locator("details").first.wait_for()
     capture("failures")
     click("新建评测")
+    page.locator("form").first.locator("select").first.select_option("dev")
+    click("四组对照实验")
+    click("填入两道示例题")
+    assert page.locator("textarea").input_value().count('"caseId"') == 2
+    capture("experiment")
+    page.locator("form").first.locator("select").first.select_option("replay")
     click("环境预检")
     click("启动评测")
     page.get_by_text("符合预期 6 / 6", exact=True).wait_for()

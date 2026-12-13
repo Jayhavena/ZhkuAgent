@@ -28,7 +28,7 @@ const error = ref('')
 const drawer = ref(false)
 const loaded = ref(false)
 const busy = ref(false)
-const datasetName = id => catalog.value.datasets.find(d => d.id === id)?.title || (id === 'demo' ? '演示集' : id)
+const datasetName = id => catalog.value.datasets.find(d => d.id === id)?.title || (id === 'demo' ? '演示集' : id === 'experiment' ? '对照组明细' : id)
 const active = computed(() => page.value === 'detail' ? 'runs' : page.value)
 let generation = 0
 async function refresh(reloadCatalog = false) {

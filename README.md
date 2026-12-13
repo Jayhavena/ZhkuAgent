@@ -13,6 +13,7 @@
 - **可追溯执行**：每次运行留下 Run 快照（步骤、工具调用、检索结果），可回放、可核查、可归档。
 - **多轮澄清**：信息不足时主动追问；本人历史会话跨进程可恢复（受控模式）。
 - **[账号记忆与 Skills](docs/student-memory-skills.md)**：在账号页保存入学年级、培养层次和依据展开偏好。查证时可逐项取消，明确自述需确认才保存。支持主动追问、重新检索，以及自动匹配、手选或关闭公选课学分和补考重修技能。遇到「公选课挂科会影响毕业吗」这类复合问题，模型可以按需补查，页面展示实际查过什么、是否找到新条文。
+- **[四组对照评测](tools/offline-deepseek-batch/review_ui/README.md#四组对照与学生问题)** 支持导入脱敏题目，用同一批问题比较基础检索、记忆、技能和工具补查。工作台可核对回答依据、调用量和耗时，进行双侧盲评并导出报告。
 
 ## 不做什么
 
@@ -90,7 +91,7 @@ scripts/         本机启动、凭证与 Docker 辅助脚本
 | --- | --- |
 | [`STATUS.md`](STATUS.md) | 项目当前做到哪、未完成边界与历史流水账入口 |
 | [`deploy/README.md`](deploy/README.md) | 单机 2C2G Linux Docker 部署、手册入库、错题导出与备份指南 |
-| [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md) | 现行 35 篇架构决策（ADR-001–035）与实证指标总账 |
+| [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md) | 现行 36 篇架构决策（ADR-001–036）与实证指标总账 |
 | [`docs/learning-guide/00-README.md`](docs/learning-guide/00-README.md) | 零基础/面试向系统源码导读与设计取舍解析 |
 | [`docs/README.md`](docs/README.md) | `docs/` 全目录索引（区分当前有效文档与历史归档） |
 | [`AGENTS.md`](AGENTS.md) / [`DESIGN.md`](DESIGN.md) | AI 协作开发约定与学生端前端设计护栏 |

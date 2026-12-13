@@ -86,6 +86,13 @@ class Provider(BaseHTTPRequestHandler):
             out.update(results=[dict(index=i, relevance_score=max(.01, .99-i*.05)) for i in range(len(docs))])
         elif self.path == "/chat":
             prompt = data["messages"][-1]["content"]
+            assert "仅供评分的陷阱" not in str(data["messages"])
+            if "补查调度器" in data["messages"][0]["content"]:
+                action = dict(action="finish") if json.loads(prompt)["checks"] else dict(
+                    action="search", tool="graduation-credits")
+                message = dict(role="assistant", content=json.dumps(action))
+                out.update(choices=[dict(index=0, finish_reason="stop", message=message)])
+                return self._reply(out)
             match = re.search(r"\[(P\d+-S\d+)\] ([^\n]+)", prompt)
             if not match:
                 raise AssertionError("提示中无可核验的引用区间")
@@ -100,6 +107,9 @@ class Provider(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
+        self._reply(out)
+
+    def _reply(self, out):
         raw = json.dumps(out).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -160,7 +170,30 @@ def exercise(root, cases, dataset, selected):
                        fix="", enrolled=True))
     assert len(runs._regression()) == 1
     print("feedback enrolled=1 online_api_calls=0")
+    if dataset == "dev":
+        matrix(runs, launch)
     runs.guard.close()
+
+
+def matrix(runs, launch):
+    source = (Path(__file__).resolve().parents[1]/"review_ui/experiment-example.jsonl").read_text()
+    source = source.replace("断言个人能否毕业", "仅供评分的陷阱")
+    ticket = runs.preflight(dict(dataset="dev", mode="online", matrix=True, source=source,
+                                 maxCalls=100, maxTokens=200000, seconds=240))
+    batch, rows = launch(ticket)
+    assert batch["status"] == "COMPLETE" and len(rows) == 8
+    report = runs.describe(batch, True)["comparison"]
+    print("MATRIX", json.dumps(report, ensure_ascii=False), flush=True)
+    assert report["D"]["checks"] == 1 and report["D"]["plans"] == 2
+    assert all(not report[arm]["plans"] for arm in "ABC")
+    assert all(report[arm]["conditions"]["rate"] == 1 for arm in "BCD")
+    assert all(report[arm]["routing"]["rate"] == 1 for arm in "CD")
+    assert sum(group["calls"] for group in report.values()) == batch["cumulativeCalls"]
+    ids = batch["groups"]
+    assert len(runs.pair(ids["C"], ids["D"])["pairs"]) == 2
+    assert all(row["followUp"] == (row["variant"] != "A" and row["sourceId"] == "DEMO-02")
+               for row in rows)
+
 
 
 def main():

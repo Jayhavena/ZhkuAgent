@@ -20,6 +20,10 @@ def export_report(run):
              "仅适用于该快照和样本。模拟与归档结果不代表在线质量。单人复核不等于独立盲测。", ""]
     for title, section in (("汇总", run.get("engineering") or run["summary"]), ("运行指纹", run["fp"])):
         lines.extend([f"## {title}", "", "```json", json.dumps(section, ensure_ascii=False, indent=2), "```", ""])
+    if run.get("comparison"):
+        lines.extend(["## 四组对照", "", "A 基础检索 · B 加入记忆 · C 加入技能 · D 开启补查", "",
+                      "指标中的 n 为实际可评分题数。每组仅计算最新结果，重试历史计入原批累计。", "",
+                      "```json", json.dumps(run["comparison"], ensure_ascii=False, indent=2), "```", ""])
     lines.extend(["## 逐题判定", "", "| 用例 | 结果 | 风险标签 |", "| --- | --- | --- |"])
     for row in run["rows"]:
         lines.append(f"| {row['caseId']} | {row['verdict']} | {', '.join(row['tags'])} |")
@@ -115,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get("Origin") != f"http://{host}":
                     raise PermissionError("仅允许本机同源操作")
                 size = int(self.headers.get("Content-Length", 0))
-                limit = 16 * 1024**2 if path.startswith("/api/eval/imports/") else 32768
+                limit = 16 * 1024**2 if path.startswith("/api/eval/imports/") else (1024**2 if path == "/api/eval/runs/preflight" else 32768)
                 if not 0 < size <= limit:
                     raise ValueError("请求体为空或超出大小限制")
                 if path == "/api/eval/imports/bad-cases" and self.headers.get_content_type() in (

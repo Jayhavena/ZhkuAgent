@@ -124,7 +124,7 @@ class P0GatesAndFingerprintTest(unittest.TestCase):
             )
             self.assertEqual(exit_code, 0)
             self.assertEqual(fp["seed"], 20261209)
-            self.assertEqual(fp["dbSchemaVersion"]["latestVersion"], "V34")
+            self.assertEqual(fp["dbSchemaVersion"]["latestVersion"], "V35")
             self.assertGreater(fp["promptAndRubricHashes"]["fileCount"], 5)
             frozen_rel = f"tools/offline-deepseek-batch/p0/{validate_p0_gates.FROZEN_R2_FILENAME}"
             expected_r2_sha = hashlib.sha256((P0_DIR / validate_p0_gates.FROZEN_R2_FILENAME).read_bytes()).hexdigest()
