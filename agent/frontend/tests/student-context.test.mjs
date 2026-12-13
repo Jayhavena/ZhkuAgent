@@ -6,7 +6,8 @@ import { useStudentContext } from '../src/state/use-student-context.js'
 const task = '22222222-2222-4222-8222-222222222222'
 const other = '33333333-3333-4333-8333-333333333333'
 const memory = { cohort: '2025', educationLevel: 'UPGRADE', detail: 'DETAILED' }
-const context = { skill: 'exam-retake', version: '2.0.0', parentTaskId: other, suggestions: { cohort: '2026' } }
+const context = { skill: 'exam-retake', version: '2.0.0', parentTaskId: other, suggestions: { cohort: '2026' },
+  checks: [{ tool: 'retake-rules', status: 'ADDED' }] }
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const deferred = () => {
   let resolve
@@ -84,6 +85,24 @@ test('replay, unavailable services and late context responses never carry the ol
   assert.equal(ui.canFollowUp.value, false)
   assert.equal(ui.suggestion.value, '')
   assert.deepEqual(ui.optionsForQuestion(), {})
+})
+
+test('a late clarification context cannot replace the final checks on the same task', async t => {
+  const first = deferred()
+  const final = { ...context, checks: [{ tool: 'graduation-credits', status: 'CONFLICT' }] }
+  let reads = 0
+  const ui = fixture(t, { context: async () => ++reads === 1 ? first.promise : final })
+  ui.publish(task, 'WAITING_USER')
+  ui.state.snapshot = null
+  ui.publish(task, 'ACTIVE')
+  assert.equal(ui.taskContext.value, null)
+  assert.equal(reads, 1)
+  ui.publish()
+  await tick()
+  first.resolve(context)
+  await tick()
+  assert.equal(reads, 2)
+  assert.deepEqual(ui.taskContext.value, final)
 })
 
 test('only manual confirmation writes suggested changes, preserving fresh unsuggested fields and detail', async t => {

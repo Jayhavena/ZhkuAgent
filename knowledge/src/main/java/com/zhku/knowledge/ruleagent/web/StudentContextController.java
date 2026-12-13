@@ -36,7 +36,8 @@ public final class StudentContextController {
     @GetMapping("/tasks/{taskId}/context")
     public ResponseEntity<?> context(@PathVariable UUID taskId, @AuthenticationPrincipal PreviewPrincipal p,
                                      HttpServletRequest request) {
-        return web.invoke(p, request, 200, () -> tasks.studentContext(RuleAgentWebSupport.owner(request), taskId));
+        return web.invoke(p, request, 200, () -> tasks.studentContext(RuleAgentWebSupport.owner(request), taskId,
+                "true".equals(request.getParameter("includeChecks"))));
     }
 
     @GetMapping("/memory")

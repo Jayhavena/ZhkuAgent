@@ -451,8 +451,12 @@ public final class DeterministicCitationVerifier {
                     + "|支持[^，。；！？]{0,16}?(?<supported>转专业|转入)"
                     + "|(?<qualification>(?:不具备|具备)[^，。；！？]{0,24}资格)");
 
+    private static final String GRADUATION_IMPACT = "影响毕业";
     private static final Pattern ASSERTION_CUE = Pattern.compile(
-            ELIGIBILITY.pattern() + "|(?<onlyRetake>(?<!不能)只能重修)");
+            ELIGIBILITY.pattern() + "|(?<onlyRetake>(?<!不能)只能重修)"
+                    + "|(?<impact>(?<uncertainImpact>是否|会不会|可能|未必|不一定)?"
+                    + "(?<unaffected>不)?(?:会|将)?(?:直接)?影响到?(?:你|您|学生|其)?的?"
+                    + "(?:正常|按时|按期|如期|顺利)?毕业)(?!吗|么|论文|设计)");
     private static final Pattern ENUMERATED_ITEM = Pattern.compile(
             "(?:[（(][一二三四五六七八九十0-9]{1,3}[）)]|[一二三四五六七八九十0-9]{1,3}[、.])");
     private static final Pattern STEM_END = Pattern.compile(ENUMERATED_ITEM.pattern() + "|[\\r\\n]");
@@ -558,6 +562,9 @@ public final class DeterministicCitationVerifier {
             Matcher matcher = ASSERTION_CUE.matcher(sentence);
             int lastBranchEnd = 0;
             while (matcher.find()) {
+                if (matcher.group("uncertainImpact") != null) {
+                    continue;
+                }
                 // 同句的课程类别可延续，前一个动作的考核阶段不能带入后一个动作。
                 String premise = sentence.substring(0, matcher.start());
                 String clauseSlice = sentence.substring(lastBranchEnd, matcher.start());
@@ -578,7 +585,11 @@ public final class DeterministicCitationVerifier {
                 String action = matcher.group("allowed");
                 boolean denial = matcher.group("deny") != null || matcher.group("cancelled") != null;
                 String qualification = matcher.group("qualification");
-                if (denial) {
+                if (matcher.group("impact") != null) {
+                    // 影响与否要有同方向的直接依据，不能拿“修满学分可毕业”替代“挂科不影响毕业”。
+                    action = GRADUATION_IMPACT;
+                    denial = matcher.group("unaffected") == null;
+                } else if (denial) {
                     action = matcher.group("cancelled") != null ? matcher.group("cancelled") : matcher.group("denied");
                 } else if (qualification != null) {
                     Matcher qualifiedAction = ACTION.matcher(qualification);
@@ -745,7 +756,7 @@ public final class DeterministicCitationVerifier {
 
     private static boolean courseSensitive(String action) {
         return switch (action) {
-            case "补考", "重修", "缓考", "免修" -> true;
+            case "补考", "重修", "缓考", "免修", GRADUATION_IMPACT -> true;
             default -> false;
         };
     }

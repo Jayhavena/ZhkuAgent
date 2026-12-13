@@ -1,6 +1,6 @@
 import {createRuleCheckClient,RuleCheckError} from './rule-check.js'
 import {validateRuleAgentSnapshot} from './rule-agent-contract.js'
-import { validSkill, validSuggestions } from '../state/student-memory.js'
+import { validSkill, validSkillChecks, validSuggestions } from '../state/student-memory.js'
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)
 const requireId=x=>{if(!uuid(x))throw new RuleCheckError('INVALID_TASK_REQUEST');return x}
 const feedbackRatings=['HELPFUL','INACCURATE']
@@ -19,10 +19,11 @@ export function validateAccepted(x){
   return x
 }
 function validateContext(value) {
-  const fields = ['skill', 'version', 'parentTaskId', 'suggestions']
+  const fields = ['skill', 'version', 'parentTaskId', 'suggestions', 'checks']
   if (!value || Object.keys(value).some(key => !fields.includes(key))
     || (value.skill != null || value.version != null) && !validSkill(value.skill, value.version)
     || value.parentTaskId != null && !uuid(value.parentTaskId)
+    || Object.hasOwn(value, 'checks') && (!validSkillChecks(value.checks) || value.checks.length > 0 && !value.skill)
     || !validSuggestions(value.suggestions)) throw new RuleCheckError('BAD_RESPONSE')
   return value
 }
@@ -38,7 +39,7 @@ export function createRuleTaskClient(options={}){
       if (Object.hasOwn(options, 'parentTaskId')) requireId(options.parentTaskId)
       return write('/tasks', { ...options, question, clientRequestId: requireId(clientRequestId) })
     },
-    context: async task => validateContext(await read(`/tasks/${requireId(task)}/context`)),
+    context: async task => validateContext(await read(`/tasks/${requireId(task)}/context?includeChecks=true`)),
     snapshot:async task=>validateRuleAgentSnapshot(await read(`/tasks/${requireId(task)}`)),
     message:(task,body)=>write(`/tasks/${requireId(task)}/messages`,body),
     cancel:(task,body)=>write(`/tasks/${requireId(task)}/cancel`,body),

@@ -60,13 +60,40 @@ test('catalogue and context validate skill metadata and only accept explicit pro
   for (reply of [context, { ...context, version: '1.0' }, { ...context, version: 'v1.1-beta_2+rc' },
     { suggestions: {} }, { skill: null, version: null, parentTaskId: null, suggestions: {} }]) {
     assert.deepEqual(await api.context(id), reply)
-    assert.equal(requests.at(-1), PREFIX + '/tasks/' + id + '/context')
+    assert.equal(requests.at(-1), PREFIX + '/tasks/' + id + '/context?includeChecks=true')
   }
   for (reply of [
     {}, { ...context, parentTaskId: 'other' }, { ...context, skill: 'Other' }, { ...context, version: null },
     { ...context, originalToken: id }, { suggestions: [] }, { suggestions: { detail: 'BRIEF' } },
     { suggestions: { cohort: null } }, { suggestions: { cohort: 2025 } }, { suggestions: { educationLevel: ['GRADUATE'] } }
   ]) await assert.rejects(api.context(id), { code: 'BAD_RESPONSE' })
+})
+
+test('a task can report at most two distinct checks with known tools and statuses for a matched skill', async () => {
+  const context = { skill: 'exam-retake', version: '2.0.0', suggestions: {} }
+  const retake = { tool: 'retake-rules', status: 'ADDED' }
+  const graduation = { tool: 'graduation-credits', status: 'NO_NEW_EVIDENCE' }
+  const elective = { tool: 'elective-credits', status: 'UNAVAILABLE' }
+  const conflict = { ...graduation, status: 'CONFLICT' }
+  let reply
+  const api = createRuleTaskClient({ session: createControlledSession(), fetchImpl: async () => Response.json(reply) })
+  for (reply of [
+    { suggestions: {}, checks: [] }, { ...context, checks: [retake] }, { ...context, checks: [retake, graduation] },
+    { ...context, skill: 'elective-credit', checks: [elective, conflict] }
+  ]) assert.deepEqual(await api.context(id), reply)
+
+  for (const checks of [
+    null, retake, [null], ['retake-rules'], [{ tool: retake.tool }], [{ status: 'ADDED' }],
+    [retake, { ...retake, status: 'UNAVAILABLE' }], [retake, graduation, elective],
+    [{ ...retake, tool: 'unknown' }], [{ ...retake, tool: '__proto__' }], [{ ...retake, tool: [retake.tool] }],
+    [{ ...retake, status: 'ACCEPTED' }], [{ ...retake, status: 'constructor' }], [{ ...retake, status: ['ADDED'] }],
+    [{ ...retake, reason: 'private' }], [retake, { ...graduation, originalToken: id }]
+  ]) {
+    reply = { ...context, checks }
+    await assert.rejects(api.context(id), { code: 'BAD_RESPONSE' })
+  }
+  reply = { suggestions: {}, checks: [retake] }
+  await assert.rejects(api.context(id), { code: 'BAD_RESPONSE' })
 })
 
 test('task labels use only the short Chinese description of the exact matched skill release', () => {
@@ -92,7 +119,7 @@ test('a follow-up submits only the selected parent ID, the new question and this
   const parentTaskId = '33333333-3333-4333-8333-333333333333'
   const options = taskOptions(memory, {}, 'off', parentTaskId)
   await api.create('那补考呢？', id, options)
-  for (const bad of [{ parentTaskId: 'other' }, { parentTaskId, evidence: [] }, { parentTaskId, originalToken: id }]) {
+  for (const bad of [{ parentTaskId: 'other' }, { parentTaskId, evidence: [] }, { parentTaskId, originalToken: id }, { parentTaskId, checks: [] }]) {
     await assert.rejects(api.create('那补考呢？', id, bad), { code: 'INVALID_TASK_REQUEST' })
   }
   assert.deepEqual(posts, [{ parentTaskId, question: '那补考呢？', clientRequestId: id }])

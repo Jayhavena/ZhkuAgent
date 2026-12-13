@@ -5,7 +5,7 @@ import java.util.*;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
-/** 只接受随应用发布的文本指引。请求只能选目录里的名称，不能指定资源路径。 */
+/** 只接受随应用发布的技能包。请求只能选目录里的名称，不能指定资源路径或检索工具。 */
 public final class StudentSkills {
     public record Info(String name, String description, String version) {}
     record Route(Optional<Info> match, boolean ambiguous) {}
@@ -69,7 +69,15 @@ public final class StudentSkills {
                 .map(StudentSkillPack.Content::instructions).orElse("");
     }
 
+    static List<SkillTool> tools(String name, String version, String digest) {
+        // 只有版本号的旧任务可以读取指引，但不能追溯启用后来增加的工具。
+        if (digest == null || digest.isBlank()) return List.of();
+        return load(name, version).filter(content -> content.digest().equals(digest))
+                .map(StudentSkillPack.Content::tools).orElse(List.of());
+    }
+
     private static Optional<StudentSkillPack.Content> load(String name, String version) {
+        if (name == null) return Optional.empty();
         var pack = ENTRIES.get(name);
         if (pack == null || !pack.info().version().equals(version)) return Optional.empty();
         try {

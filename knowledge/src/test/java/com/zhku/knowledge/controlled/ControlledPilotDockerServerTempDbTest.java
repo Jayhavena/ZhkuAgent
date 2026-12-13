@@ -388,6 +388,21 @@ class ControlledPilotDockerServerTempDbTest {
                 assertThat(projection.has("question")).isFalse();
                 assertThat(JSON.readTree(client.get("/memory").body()).path("educationLevel").isNull()).isTrue();
                 assertThat(client.postJson("/tasks", followUp.replace(taskId, "invalid")).statusCode()).isEqualTo(400);
+                // 用真实任务、授权、检索、审计回读验证工具循环。只有一条父条款，重复召回不算新增。
+                var loop = client.postJson("/tasks", JSON.writeValueAsString(Map.of(
+                        "question", "本科生公选课学分不足会影响毕业吗？", "skill", "auto",
+                        "clientRequestId", UUID.randomUUID().toString())));
+                assertThat(loop.statusCode()).isEqualTo(202);
+                var loopId = JSON.readTree(loop.body()).path("taskId").asText();
+                var done = awaitTerminalTask(client, loopId);
+                assertThat(done.path("taskStatus").asText()).isEqualTo("RESOLVED");
+                assertThat(done.path("execution").path("modelAttemptCount").asInt()).isEqualTo(3);
+                String path = "/tasks/" + loopId + "/context";
+                assertThat(JSON.readTree(client.get(path).body()).has("checks")).isFalse();
+                var checked = JSON.readTree(client.get(path + "?includeChecks=true").body());
+                assertThat(checked.path("checks")).isEqualTo(JSON.readTree("""
+                        [{"tool":"graduation-credits","status":"NO_NEW_EVIDENCE"}]
+                        """));
                 // 同账号重新登录可读取账号资料，任务的访问和引用仍严格绑定创建会话。
                 try (var fresh = new HttpSessionClient(port)) {
                     assertThat(fresh.get(contextPath).statusCode()).isEqualTo(401);
@@ -395,6 +410,7 @@ class ControlledPilotDockerServerTempDbTest {
                     assertThat(fresh.postForm("/auth/login", "username=" + username + "&password=" + secret).statusCode()).isEqualTo(200);
                     fresh.refreshCsrf();
                     assertThat(fresh.get(contextPath).statusCode()).isEqualTo(404);
+                    assertThat(fresh.get(path + "?includeChecks=true").statusCode()).isEqualTo(404);
                     assertThat(fresh.postJson("/tasks", followUp).statusCode()).isEqualTo(404);
                 }
             }
@@ -536,6 +552,12 @@ class ControlledPilotDockerServerTempDbTest {
             return new RuleChatClient() {
                 @Override
                 public ChatResponse complete(ChatRequest request) {
+                    if (request.systemPrompt().contains("补查调度器")) {
+                        String action = request.userPrompt().contains("NO_NEW_EVIDENCE")
+                                ? "{\"action\":\"finish\"}"
+                                : "{\"action\":\"search\",\"tool\":\"graduation-credits\"}";
+                        return new ChatResponse(action, model(), new TokenUsage(30, 10, 40), 1L, "stop");
+                    }
                     return new ChatResponse(
                             """
                             {

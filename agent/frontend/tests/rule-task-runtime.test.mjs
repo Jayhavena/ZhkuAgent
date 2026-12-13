@@ -116,7 +116,7 @@ test('changing identity during a profile confirmation cannot submit suggestions 
     globalThis.fetch = async (url, init) => {
       if (url.endsWith('/auth/me')) return Response.json({ userId: ID, role: 'USER', authRevision: 0 })
       if (url.endsWith('/skills')) return Response.json({ skills: [] })
-      if (url.endsWith('/context')) return Response.json({ suggestions: { cohort: '2026' } })
+      if (url === PREFIX + '/tasks/' + ID + '/context?includeChecks=true') return Response.json({ suggestions: { cohort: '2026' } })
       if (init.method === 'PUT') writes++
       if (url.endsWith('/memory') && ++reads === 2) return new Promise(resolve => { release = resolve })
       return Response.json(profile)

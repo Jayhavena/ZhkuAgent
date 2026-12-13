@@ -14,8 +14,9 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /** 发现阶段只保留路由和清单。选中后才加载对应包的正文与本地参考文本。 */
 record StudentSkillPack(StudentSkills.Info info, List<String> keywords, List<String> requires,
-                        List<String> excludes, List<String> references, Resource source, String header) {
-    record Content(String digest, String instructions) {}
+                        List<String> excludes, List<String> references, List<SkillTool> tools,
+                        Resource source, String header) {
+    record Content(String digest, String instructions, List<SkillTool> tools) {}
 
     private static final Set<String> FIELDS = Set.of("name", "description", "license", "compatibility",
             "allowed-tools", "metadata", "version", "keywords");
@@ -41,9 +42,11 @@ record StudentSkillPack(StudentSkills.Info info, List<String> keywords, List<Str
         var references = values(metadata, "references", 3, 80);
         if (references.stream().anyMatch(path -> !path.matches("references/[a-z0-9][a-z0-9_-]{0,63}\\.md")))
             throw new IllegalArgumentException();
+        var names = values(metadata, "zhku-tools", 3, 64);
+        if (new HashSet<>(names).size() != names.size()) throw new IllegalArgumentException();
         return new StudentSkillPack(new StudentSkills.Info(name, description.strip(), version),
                 keywords(metadata, "keywords"), keywords(metadata, "requires"), keywords(metadata, "excludes"),
-                references, resource, header);
+                references, names.stream().map(SkillTool::named).toList(), resource, header);
     }
 
     private static Map<String, String> metadata(Map<?, ?> fields) {
@@ -112,9 +115,13 @@ record StudentSkillPack(StudentSkills.Info info, List<String> keywords, List<Str
             content.append('\0').append(text);
             instructions.append('\n').append(text.strip());
         }
+        // 同名工具的固定查询或描述也可能随发布变化，跨实例恢复时一并核验。
+        for (var tool : tools) {
+            content.append('\0').append(tool.name()).append('\0').append(tool.description()).append('\0').append(tool.query());
+        }
         try {
             var hash = MessageDigest.getInstance("SHA-256").digest(content.toString().getBytes(StandardCharsets.UTF_8));
-            return new Content(HexFormat.of().formatHex(hash), instructions.toString());
+            return new Content(HexFormat.of().formatHex(hash), instructions.toString(), tools);
         } catch (NoSuchAlgorithmException unavailable) {
             throw new IllegalStateException(unavailable);
         }

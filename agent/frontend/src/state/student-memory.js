@@ -28,6 +28,32 @@ export function matchedSkillLabel(context, skills) {
     ? match.description : context.skill
 }
 
+const checkTopics = {
+  'retake-rules': '补考与重修规定',
+  'graduation-credits': '毕业学分要求',
+  'elective-credits': '公选课学分要求'
+}
+// 补查只描述候选条文的变化，回答实际引用的依据仍由已发布的证据关系决定。
+const checkMessages = {
+  ADDED: topic => `补查了${topic}，找到新的候选条文。`,
+  NO_NEW_EVIDENCE: topic => `补查了${topic}，未新增候选条文。`,
+  UNAVAILABLE: topic => `暂时无法补查${topic}。`,
+  CONFLICT: topic => `补查了${topic}，条文版本有冲突。`
+}
+
+export function validSkillChecks(checks) {
+  return Array.isArray(checks) && checks.length <= 2
+    && checks.every(item => item !== null && typeof item === 'object' && !Array.isArray(item)
+      && Object.keys(item).length === 2
+      && typeof item.tool === 'string' && Object.hasOwn(checkTopics, item.tool)
+      && typeof item.status === 'string' && Object.hasOwn(checkMessages, item.status))
+    && new Set(checks.map(item => item.tool)).size === checks.length
+}
+
+export function skillCheckLabel({ tool, status }) {
+  return checkMessages[status](checkTopics[tool])
+}
+
 export function taskOptions(memory, choices, skill, parentTaskId) {
   const options = {}
   if (memory?.cohort && choices.cohort) options.cohort = memory.cohort

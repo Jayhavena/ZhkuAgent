@@ -196,6 +196,32 @@ test('conversation keeps composer in a bottom dock and scrolls only the answer a
   assert.match(fallback, /需要补充条件/)
 })
 
+test('task context describes checks in Chinese without implying adoption or exposing the tool payload', async () => {
+  const { default: TaskContext } = await server.ssrLoadModule('/src/components/rule-check/TaskContext.vue')
+  const skills = [
+    { name: 'exam-retake', version: '2.0.0', description: '补考与重修' },
+    { name: 'elective-credit', version: '2.0.0', description: '公选课学分' }
+  ]
+  const renderContext = (skill, extra) => renderToString(createSSRApp(TaskContext, {
+    context: { skill, version: '2.0.0', suggestions: {}, ...extra }, skills
+  }))
+  for (const extra of [{}, { checks: [] }]) {
+    const html = await renderContext('exam-retake', extra)
+    assert.match(html, /独立查证 · 匹配技能 补考与重修/)
+    assert.doesNotMatch(html, /task-checks|补查/)
+  }
+  const exam = await renderContext('exam-retake', { checks: [
+    { tool: 'retake-rules', status: 'ADDED' }, { tool: 'graduation-credits', status: 'NO_NEW_EVIDENCE' }
+  ] })
+  assert.match(exam, /aria-label="本轮补查"/)
+  assert.match(exam, /补查了补考与重修规定，找到新的候选条文。.*补查了毕业学分要求，未新增候选条文。/)
+  const elective = await renderContext('elective-credit', { checks: [
+    { tool: 'elective-credits', status: 'UNAVAILABLE' }, { tool: 'graduation-credits', status: 'CONFLICT' }
+  ] })
+  assert.match(elective, /暂时无法补查公选课学分要求。.*补查了毕业学分要求，条文版本有冲突。/)
+  assert.doesNotMatch(exam + elective, /retake-rules|graduation-credits|elective-credits|ADDED|NO_NEW_EVIDENCE|UNAVAILABLE|CONFLICT|已采纳|已查全/)
+})
+
 test('follow-up is explicit and its composer explains what will be carried over', async () => {
   const { default: Options } = await server.ssrLoadModule('/src/components/rule-check/QuestionOptions.vue')
   const { default: Composer } = await server.ssrLoadModule('/src/components/rule-check/RuleComposer.vue')

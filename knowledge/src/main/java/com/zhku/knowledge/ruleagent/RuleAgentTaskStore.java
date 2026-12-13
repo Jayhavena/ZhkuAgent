@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zhku.agent.agent.runtime.AgentRunObservationDispatcher;
@@ -625,16 +626,25 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         return accepted;
     }
 
-    public record StudentContext(String skill, String version, UUID parentTaskId, Map<String, String> suggestions) {}
+    public record StudentCheck(String tool, String status) {}
+
+    public record StudentContext(String skill, String version, UUID parentTaskId, Map<String, String> suggestions,
+                                 @JsonInclude(JsonInclude.Include.NON_EMPTY) List<StudentCheck> checks) {}
+
+    public StudentContext studentContext(Owner owner, UUID taskId) {
+        return studentContext(owner, taskId, false);
+    }
 
     /** 只读投影不外发任务条件、原问题或技能正文。提议由学生明确确认后才通过账号接口保存。 */
-    public StudentContext studentContext(Owner owner, UUID taskId) {
+    public StudentContext studentContext(Owner owner, UUID taskId, boolean includeChecks) {
         ensureOpen();
-        var row = stateRepository.findTask(owner, taskId, clock.instant());
+        Instant now = clock.instant();
+        var row = stateRepository.findTask(owner, taskId, now);
         var stored = row.conditions();
         String parent = stored.get("@parentTaskId");
         return new StudentContext(stored.get("@skill"), stored.get("@version"),
-                parent == null ? null : UUID.fromString(parent), StudentProfilePolicy.suggestions(row.question()));
+                parent == null ? null : UUID.fromString(parent), StudentProfilePolicy.suggestions(row.question()),
+                includeChecks ? StudentCheckProjection.read(row, now, stateRepository::listAuditEvents) : List.of());
     }
 
     public TaskSnapshot snapshot(Owner owner, UUID taskId) {

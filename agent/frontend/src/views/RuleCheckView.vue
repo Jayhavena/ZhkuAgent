@@ -1,8 +1,8 @@
 <script setup>
 import { ref, computed, watch, nextTick, inject, onMounted, onUnmounted } from 'vue'
 import QuestionOptions from '../components/rule-check/QuestionOptions.vue'
+import TaskContext from '../components/rule-check/TaskContext.vue'
 import { useStudentContext } from '../state/use-student-context.js'
-import { matchedSkillLabel } from '../state/student-memory.js'
 import RuleHeader from '../components/rule-check/RuleHeader.vue'
 import RuleLogin from '../components/rule-check/RuleLogin.vue'
 import RuleWelcome from '../components/rule-check/RuleWelcome.vue'
@@ -393,11 +393,7 @@ watch(
             @submit-feedback="({ rating, reason }) => flow.submitFeedback(rating, reason)"
           >
             <template #context>
-              <span v-if="taskContext" class="text-xs text-ink-secondary [overflow-wrap:anywhere]" data-testid="task-context"
-                :title="taskContext.skill ? taskContext.skill + ' ' + taskContext.version : undefined">
-                {{ taskContext.parentTaskId ? '追问' : '独立查证' }} ·
-                {{ taskContext.skill ? '匹配技能 ' + matchedSkillLabel(taskContext, skills) : '未匹配技能' }}
-              </span>
+              <TaskContext v-if="taskContext" :context="taskContext" :skills="skills" />
             </template>
             <template #memory>
               <div v-if="suggestion || saveMessage" class="flex items-center flex-wrap gap-2 text-[13px] text-ink-secondary" data-testid="memory-suggestion">

@@ -40,6 +40,7 @@
 | [ADR-032](adr/ADR-032-local-evaluation-dashboard.md) | 本机校园规则查证评测与历史版本盲评 | Eval-S1 | 受控批次、预算续跑、脱敏导入与双侧盲评 | 仅导入旧报告或常驻学生服务 | PG16 入库 1,281 条，48 题预检通过，68/68 锚点绑定。3 题跨主题回环，Embedding 请求 4 → 0 | `TEMP_PG16_FULL_1281 + LOOPBACK_MOCK + PENDING_ONLINE_EVAL` | [local-evaluation-dashboard](evidence/local-evaluation-dashboard/report.md) |
 | [ADR-033](adr/ADR-033-student-memory-skills.md) | 学生记忆与 Skills | 学生端 | 身份库显式设置、任务冻结选项、按需加载受审指引 | 对话自动召回、脚本插件 | PG16 3 项通过，单题提示估算 1140 → 1257 token | `REAL_PG16 + MOCK_OR_H2` | [student-memory-skills](evidence/student-memory-skills/report.md) |
 | [ADR-034](adr/ADR-034-student-context-and-skill-routing.md) | 显式追问、资料建议与技能路由 | 学生端 | 直接上题声明、按题重新检索、技能包内容校验 | 自动携带历史、对话向量库 | 合成题资料条件 5/12 → 12/12，技能路由 15/24 → 24/24，PG16 3 项通过 | `REAL_PG16 + MOCK_OR_H2` | [student-context-v2](evidence/student-context-v2/report.md) |
+| [ADR-035](adr/ADR-035-skill-tool-loop.md) | 技能按需补查和引用核验 | 学生端 | 限定工具、按轮决策、共享检索预算、只读补查记录 | 固定全部检索、模型自由查询 | 1 道合成题新增毕业学分引用，模拟外发 3 → 7，临时 PG16 3 项通过 | `SYNTHETIC_FIXTURE + MOCK_OR_H2 + REAL_PG16` | [skill-tool-loop](evidence/skill-tool-loop/report.md) |
 
 ## 2. 验证级别图例（Honesty Legend）
 
