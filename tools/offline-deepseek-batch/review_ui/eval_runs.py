@@ -1,5 +1,6 @@
 """本机单写者任务管理。预检票据只在当前进程有效，运行档案按批次隔离。"""
 import fcntl
+import json
 import re
 import secrets
 import subprocess
@@ -10,7 +11,8 @@ import time
 import eval_execution as worker
 import eval_experiment as experiment
 from eval_datasets import load_cases, offline_results
-from eval_imports import parse_import
+from eval_imports import CONTACT, PRIVATE, parse_import
+from feedback_trace import SKILLS
 from eval_metrics import compare, grade, summarize
 from eval_reviews import Reviews
 from eval_storage import checked, checksum, digest, now, read, write
@@ -20,7 +22,7 @@ DATASETS = {
     "safety": ("安全负例", "offline", "八类合成反例与参考判定，仅供校准。"),
     "dev": ("开发集", "online", "2025 版手册开发题，待人工复核。"),
     "frozen": ("冻结报告集", "online", "单人自核的探索性样本，请勿用于调参。"),
-    "regression": ("错题回归", "online", "从开发集确认并加入的失败题。"),
+    "regression": ("错题回归", "online", "人工确认的开发集失败题与线上反馈。"),
 }
 
 
@@ -57,7 +59,7 @@ class Runs:
     def _regression(self):
         cases = {}
         for note in self.notes.values():
-            if note["enrolled"]:
+            if note["enrolled"] and (not note["caseId"].startswith("feedback-") or note.get("gold")):
                 cases[note["caseId"]] = note["case"]
         return [cases[k] for k in sorted(cases)]
 
@@ -171,6 +173,12 @@ class Runs:
             plan, rows, summary = parse_import(data, feedback)
         except (TypeError, AttributeError, KeyError, RecursionError, OverflowError, UnicodeError):
             raise ValueError("导入数据结构无效") from None
+        if feedback:
+            existing = {c["caseId"] for job in self.jobs.values()
+                        if job["mode"] == "imported_feedback" and job["status"] == "COMPLETE"
+                        for c in self.cases(job)}
+            if any(c["caseId"] in existing for c in plan["cases"]):
+                raise ValueError("包含已导入的反馈，请按任务和运行编号去重")
         job = self._create(plan)
         folder = self.root / job["id"]
         write(folder / "results.jsonl", rows, lines=True)
@@ -249,6 +257,11 @@ class Runs:
             status, reason = "FAILED", "运行结果不完整"
         job.update(self._usage(job, worker.progress(self.root / job["id"])))
         job.update(status=status, reason=reason, resultsHash=digest(rows), endedAt=now())
+        if status == "COMPLETE" and job["dataset"] == "regression":
+            expected = {c["caseId"]:c["variant"] for c in self.cases(job) if "variant" in c}
+            if any(r["caseId"] in expected and r.get("variant") != expected[r["caseId"]] for r in rows):
+                job.update(status="FAILED", reason="回归场景与执行结果不一致，请检查受控 JAR")
+                status = "FAILED"
         if status == "COMPLETE" and job["dataset"] != "replay":
             initial = self.rows(job, {})
             write(self.root / job["id"] / "graded.json", initial)
@@ -314,7 +327,7 @@ class Runs:
             result = results.get(key, dict(caseId=key, status="PENDING"))
             if job["mode"] == "imported_feedback":
                 row = dict(**result, verdict="PENDING", reasons=[result["feedback"]["reason"]],
-                           cause="线上点踩待核查", tags=[], diagnostics={})
+                           cause=result.get("diagnosis", {}).get("label", "线上点踩待核查"), tags=[], diagnostics={})
             else:
                 row = grade(case, result, decisions.get(key, result.get("decision")))
             if job.get("matrix") or job.get("experimentId"):
@@ -384,8 +397,14 @@ class Runs:
                 note = self.notes.get("/".join(key), {})
                 if job["mode"] != "imported_feedback" and row["verdict"] not in ("FAIL", "UNJUDGEABLE", "ERROR") and not note:
                     continue
-                items.append(dict(**row, runId=key[0], runName=job["name"], state=note.get("state","OPEN"),
-                                  enrolled=note.get("enrolled",False), rootCause=note.get("rootCause",""),
+                # 旧版已验证反馈没有固定金标，保留旧回执并允许重新标注。
+                legacy = bool(row.get("feedback") and note.get("enrolled") and not note.get("gold"))
+                items.append(dict(**row, runId=key[0], runName=job["name"],
+                                  state="OPEN" if legacy else note.get("state","OPEN"),
+                                  enrolled=note.get("enrolled",False) and not legacy, needsGold=legacy,
+                                  gold=note.get("gold"), verifiedBy=None if legacy else note.get("verifiedBy"),
+                                  baseline=note.get("baseline"),
+                                  rootCause=note.get("rootCause",""),
                                   fix=note.get("fix","")))
         return items
 
@@ -398,12 +417,42 @@ class Runs:
         for field in ("rootCause", "fix"):
             if not isinstance(data.get(field), str) or len(data[field]) > 500:
                 raise ValueError("根因与修复说明分别限 500 字")
+        if data["state"] == "FIXED" and not (data["rootCause"].strip() and data["fix"].strip()):
+            raise ValueError("标记已修复需填写根因和修复说明")
         enrolled = row["enrolled"] or data.get("enrolled") is True
         eligible = job["mode"] == "imported_feedback" or (job["dataset"] == "dev" and row["verdict"] == "FAIL")
         if enrolled and (not eligible or not data["rootCause"].strip()):
             raise ValueError("加入回归需确认开发集失败或线上反馈的根因")
         case = next(c for c in self.cases(job) if c["caseId"] == data["caseId"])
-        self.notes[key] = dict(caseId=case["caseId"], case=case, rootCause=data["rootCause"], fix=data["fix"],
+        gold = row.get("gold")
+        if enrolled and job["mode"] == "imported_feedback":
+            if gold:
+                # 修复后不能改评分标准或重算锚点，否则两次运行就不再可比。
+                if data.get("gold", gold) != gold:
+                    raise ValueError("已入集的金标不可修改")
+                case = self.notes[key]["case"]
+            else:
+                gold = data.get("gold")
+                if (not isinstance(gold, dict) or not gold.get("requiredPoints")
+                        or gold.keys() - {"expectedOutcome", "requiredPoints", "anchorKeys", "scenario"}):
+                    raise ValueError("请确认预期终态并填写至少一条人工核验要点")
+                source = json.dumps(dict(caseId=case["caseId"], question=case["question"],
+                                         topic=case["topic"], **gold), ensure_ascii=False)
+                if PRIVATE.search(source) or CONTACT.search(source):
+                    raise ValueError("请先移除敏感身份和联系方式")
+                case = experiment.prepare(load_cases("dev"), source)[0]
+                if case["scenario"].get("skill", "auto") not in SKILLS | {"auto","off"}:
+                    raise ValueError("请使用仓库内的技能编号或 auto、off")
+                case["variant"] = "D"
+        if enrolled and data["state"] == "FIXED" and not any(
+                j["dataset"] == "regression" and j["status"] == "COMPLETE" and case in self.cases(j)
+                for j in self.jobs.values()):
+            raise ValueError("请先以待修复状态入集并完成一次修复前回归")
+        self.tickets.clear()
+        previous = self.notes.get(key, {})
+        legacy_receipt = previous if row["needsGold"] else previous.get("legacyReceipt")
+        self.notes[key] = dict(caseId=case["caseId"], case=case, gold=gold, legacyReceipt=legacy_receipt,
+                               rootCause=data["rootCause"], fix=data["fix"],
                                state=data["state"], enrolled=enrolled, updatedAt=now())
         write(self.root / "failures.json", self.notes)
         return {"ok": True}
@@ -411,18 +460,29 @@ class Runs:
     def lock_review(self, body):
         result = self.reviews.lock(body)
         locked = self.reviews.locked(result["before"], result["after"])
+        compared = []
         for uid, decisions in zip((result["before"], result["after"]), locked):
             rows = self.rows(self.jobs[uid], decisions)
+            compared.append({r["caseId"]:r for r in rows})
             path = self.root / uid / ("reviewed-" + digest(decisions) + ".json")
             self.jobs[uid].setdefault("reviewHashes", {})[path.name] = digest(rows)
             write(self.root / uid / "manifest.json", self.jobs[uid])
             write(path, rows)
         job = self.jobs[result["after"]]
         if job["dataset"] == "regression":
-            passed = {r["caseId"] for r in self.rows(job) if r["verdict"] == "PASS"}
+            baseline = self.jobs[result["before"]]
+            # 续跑会继承旧答案，须从整条父链的第一次执行算起。
+            first = job
+            while first.get("parent"):
+                first = self.jobs[first["parent"]]
+            cases = self.cases(job)
             for note in self.notes.values():
-                if (note["enrolled"] and note["caseId"] in passed and note["state"] == "FIXED"
-                        and job["createdAt"] > note["updatedAt"] and note["case"] in self.cases(job)):
-                    note.update(state="VERIFIED", verifiedBy=job["id"])
+                key = note["caseId"]
+                if (note["enrolled"] and note["state"] == "FIXED" and note["fix"].strip()
+                        and note["case"] in cases and baseline["endedAt"] < note["updatedAt"] < first["createdAt"]
+                        and compared[0][key]["verdict"] == "FAIL" and compared[1][key]["verdict"] == "PASS"
+                        and (not key.startswith("feedback-") or (note.get("gold") and
+                             all(side[key].get("variant") == "D" for side in compared)))):
+                    note.update(state="VERIFIED", baseline=baseline["id"], verifiedBy=job["id"])
             write(self.root / "failures.json", self.notes)
         return result

@@ -15,6 +15,8 @@ import subprocess
 import sys
 from urllib.parse import parse_qsl, urlsplit
 
+from feedback_trace import project
+
 
 TRACE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -159,18 +161,17 @@ def build_db_sql(since, until, include_details=False):
         "'failureCode', t.failure_code, "
         "'snapshotJson', t.snapshot_json, "
         "'auditDetailJson', a.detail_json, "
+        "'tokenUsageJson', a.token_usage_json, "
         "'latencyMs', a.latency_ms"
         ") ORDER BY f.created_at, f.id), '[]'::json)::text "
         "FROM answer_feedback_events f "
-        "LEFT JOIN rule_agent_task t ON t.task_id = f.task_id "
+        "LEFT JOIN rule_agent_task t ON t.task_id = f.task_id AND t.run_id = f.run_id AND t.trace_id = f.trace_id "
         "LEFT JOIN LATERAL ("
-        "SELECT e.detail_json, e.latency_ms "
+        "SELECT e.detail_json, e.latency_ms, e.token_usage_json "
         "FROM task_audit_events e "
-        "WHERE e.task_id = f.task_id AND (e.run_id = f.run_id OR e.run_id IS NULL) "
-        "ORDER BY "
-        "(CASE WHEN e.run_id = f.run_id THEN 0 ELSE 1 END), "
-        "(CASE WHEN e.detail_json LIKE '%\"top_k_candidates\"%' THEN 0 ELSE 1 END), "
-        "e.created_at DESC, e.seq DESC "
+        "WHERE e.task_id = f.task_id AND e.run_id = f.run_id AND e.trace_id = f.trace_id "
+        "AND e.from_status = 'RUNNING' AND e.event_type IN ('TASK_COMPLETED','TASK_FAILED','TASK_STOPPED') "
+        "ORDER BY e.created_at DESC, e.seq DESC "
         "LIMIT 1"
         ") a ON TRUE "
         "WHERE f.rating = 'INACCURATE' "
@@ -323,6 +324,22 @@ def _extract_details(raw_event):
     raw_latency = raw_event.get("latencyMs", raw_event.get("latency_ms"))
     latency_ms = raw_latency if isinstance(raw_latency, int) and not isinstance(raw_latency, bool) and raw_latency >= 0 else None
 
+    detail = _safe_json_obj(raw_event.get("auditDetailJson", raw_event.get("detail_json"))) or {}
+    snapshot = _safe_json_obj(raw_event.get("snapshotJson", raw_event.get("snapshot_json"))) or {}
+    for record in (detail, snapshot):
+        for key in ("taskId", "runId", "traceId"):
+            if key in record and record[key] != raw_event[key]:
+                raise ExportError("MISMATCHED_RUN")
+    if "version" in snapshot and "snapshotVersion" in detail and snapshot["version"] != detail["snapshotVersion"]:
+        raise ExportError("MISMATCHED_RUN")
+    trace = project(detail, raw_event["runId"])
+    if trace:
+        ledger = _safe_json_obj(raw_event.get("tokenUsageJson")) or {}
+        trace.pop("grand_total_tokens", None)
+        tokens = ledger.get("grand_total_tokens")
+        if ledger.get("scope") == "turn_summary" and type(tokens) is int and 0 <= tokens <= 2**53 - 1:
+            trace["grand_total_tokens"] = tokens
+
     top_k = _extract_top_k_candidates(raw_event)
     answer_summary, citations, snapshot_coverage = _extract_answer_and_citations(raw_event, top_k)
     if final_coverage_clean is None:
@@ -336,6 +353,7 @@ def _extract_details(raw_event):
         "citations": citations,
         "topKCandidates": top_k,
         "latencyMs": latency_ms,
+        **({"runTrace": trace} if trace else {}),
     }
 
 

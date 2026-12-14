@@ -301,7 +301,11 @@ public final class HybridOnlineRuleAgentPipeline {
 
             // Stage A: 合并首问提取槽位与用户澄清恢复条件（用户澄清优先级严格高于首问推测）
             long extractStartNs = System.nanoTime();
-            HybridSlotGapAnalyzer.SlotExtraction extracted = HybridSlotGapAnalyzer.extract(input.question());
+            HybridSlotGapAnalyzer.SlotExtraction extracted;
+            try (var step = turn.steps.start(RuleRunTrace.Stage.CONTEXT)) {
+                extracted = HybridSlotGapAnalyzer.extract(input.question());
+            }
+            auditDetail.put("has_defaults", !input.options().defaults().isEmpty());
             slotAnalyzeNs += System.nanoTime() - extractStartNs;
             turn.slotAnalyzeMs = toElapsedMs(slotAnalyzeNs);
 
@@ -341,7 +345,7 @@ public final class HybridOnlineRuleAgentPipeline {
             }
             long retrievalAttemptStartedNs = System.nanoTime();
             TimedRetrievalResult timedRetrieval;
-            try {
+            try (var step = turn.steps.start(RuleRunTrace.Stage.RETRIEVE)) {
                 timedRetrieval = retriever.retrieveWithTelemetry(retrievalRequest);
             } catch (RuntimeException interruptedOrFailed) {
                 // 检索未返回分段数据时，仍保留已经发生的耗时供终态审计。
@@ -535,10 +539,12 @@ public final class HybridOnlineRuleAgentPipeline {
                     turn.loop = new SkillToolLoop(tools, config, automaticQueries, input.version());
                 }
                 var next = turn.loop.next(context, contextualQuestion, passages, traceId,
-                        config, chatClient, callBudget, tokenBudget, turn::recordChatCall);
+                        config, chatClient, callBudget, tokenBudget, turn::recordChatCall, turn.steps);
                 if (next.isEmpty()) break;
-                supplements = searchSkillTool(next.get(), retrievalRequest, supplements, mergedConditions,
-                        subquestions, automaticQueries, turn, auditDetail);
+                try (var step = turn.steps.start(RuleRunTrace.Stage.TOOL)) {
+                    supplements = searchSkillTool(next.get(), retrievalRequest, supplements, mergedConditions,
+                            subquestions, automaticQueries, turn, auditDetail);
+                }
             }
 
             // Stage C3: 受控生成（temperature=0）+ 第一层确定性核验 + 最多 1 次结构化重写 + Fail-Safe 兜底
@@ -586,7 +592,9 @@ public final class HybridOnlineRuleAgentPipeline {
                     if (trace != null) {
                         trace.submitted(chatRequest);
                     }
-                    chatResponse = chatClient.complete(chatRequest);
+                    try (var step = turn.steps.start(round == 1 ? RuleRunTrace.Stage.GENERATE : RuleRunTrace.Stage.REWRITE)) {
+                        chatResponse = chatClient.complete(chatRequest);
+                    }
                     // 当前生成端口返回完整响应，TTFT 取首次响应抵达管线的时间，包含客户端重试。
                     if (turn.ttftMs == null) {
                         turn.ttftMs = toElapsedMs(System.nanoTime() - chatStartedNs);
@@ -621,9 +629,12 @@ public final class HybridOnlineRuleAgentPipeline {
 
                 RuleAgentRunDeadline.checkActive();
                 verifierAttempts++;
-                VerificationResult verified = DeterministicCitationVerifier.verifyWithSpans(
-                        chatResponse.content(), prompt.labeledPassages(), prompt.spans(), declaredCohort,
-                        config.qualificationPublishingConstraintEnabled(), contextualQuestion, mergedConditions);
+                VerificationResult verified;
+                try (var step = turn.steps.start(RuleRunTrace.Stage.VERIFY)) {
+                    verified = DeterministicCitationVerifier.verifyWithSpans(
+                            chatResponse.content(), prompt.labeledPassages(), prompt.spans(), declaredCohort,
+                            config.qualificationPublishingConstraintEnabled(), contextualQuestion, mergedConditions);
+                }
                 turn.verifyMs += verified.verifyMs();
                 lastVerification = verified;
 
@@ -2024,6 +2035,7 @@ public final class HybridOnlineRuleAgentPipeline {
             detail.put("ttft_ms", turn.ttftMs);
         }
         detail.put("verify_ms", turn.verifyMs);
+        detail.put("run_steps", turn.steps.snapshot());
         detail.put("stage_durations_ms", Map.of(
                 "slot_analyze", turn.slotAnalyzeMs,
                 "retrieval", turn.retrievalMs,
@@ -2188,6 +2200,7 @@ public final class HybridOnlineRuleAgentPipeline {
     }
 
     private static final class TurnTelemetry {
+        final RuleRunTrace steps = new RuleRunTrace();
         SkillToolLoop loop;
 
         // 所有出口共用本轮累计计数，尤其是补查触发的提前澄清和失败降级。

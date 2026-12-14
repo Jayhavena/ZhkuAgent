@@ -1,0 +1,10 @@
+{
+  "verification_level": ["SYNTHETIC_FIXTURE", "MOCK_OR_H2", "REAL_PG16"],
+  "sample_size": 1,
+  "online_api_calls": 0,
+  "prior_commit": "86ab91cef4aa3b13e8dd15b284f0ec658785f054",
+  "baseline": {"exported_steps": 0, "exported_tokens": null},
+  "candidate": {"exported_steps": 2, "exported_tokens": 42},
+  "pg16_fixture": {"distractors": 4, "selected_latency_ms": 19, "enrolled": 1, "reviewed": 1, "verified": 1},
+  "tests": {"java": 2113, "java_core_subset": 350, "weekly_export": 10, "workbench_python": 46, "dashboard_node": 7}
+}

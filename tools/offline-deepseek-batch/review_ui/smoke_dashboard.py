@@ -1,5 +1,6 @@
 """可选浏览器回归。使用临时目录、合成判定和本机 Chromium，不读取个人评测历史。"""
 import argparse
+import json
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
@@ -63,6 +64,36 @@ def check(page, port, output):
     click("错题与回归")
     page.locator("details").first.wait_for()
     capture("failures")
+    click("新建评测")
+    click("导入外部结果")
+    sample = dict(taskId="demo", runId="run-001", traceId="trace-campus-demo", reason="MISSING_CLAUSE",
+                  question="公选课学分不够，补考通过后可以计入吗？", answerSummary="请咨询教务处。",
+                  latencyMs=928, runTrace=dict(runId="run-001", skill_id="elective-credit", has_defaults=True,
+                      skill_checks=[dict(tool="retake-rules", status="UNAVAILABLE")],
+                      run_steps=[dict(stage=name, ms=ms) for name, ms in
+                                 [("CONTEXT", 1), ("RETRIEVE", 126), ("PLAN", 210), ("TOOL", 80),
+                                  ("GENERATE", 402), ("VERIFY", 5)]], grand_total_tokens=812))
+    page.locator("input[type=file]").set_input_files(dict(name="sample.jsonl", mimeType="application/json",
+                                                        buffer=json.dumps(sample).encode()))
+    click("导入")
+    click(sample["question"])
+    page.get_by_text("retake-rules · 工具不可用", exact=True).first.wait_for()
+    page.get_by_text("elective-credit · 携带默认条件").wait_for()
+    capture("feedback-trace")
+    click("错题与回归")
+    page.get_by_text(sample["question"], exact=True).first.click()
+    page.get_by_label("确认根因").first.fill("补查不可用时遗漏了补考条件")
+    page.get_by_label("永久加入回归集").first.check()
+    page.get_by_label("预期终态").first.select_option("QUALIFIED_ANSWER")
+    page.get_by_label("核验要点").first.fill("区分补考资格与公选课学分认定条件")
+    page.get_by_label("入学年级").first.fill("2025")
+    capture("feedback-gold")
+    page.set_viewport_size(dict(width=390,height=844))
+    capture("feedback-mobile")
+    click("保存记录")
+    page.get_by_text("已保存记录", exact=False).first.wait_for()
+    assert page.get_by_label("核验要点").first.is_disabled()
+    page.set_viewport_size(dict(width=1440,height=900))
     click("新建评测")
     page.locator("form").first.locator("select").first.select_option("dev")
     click("四组对照实验")

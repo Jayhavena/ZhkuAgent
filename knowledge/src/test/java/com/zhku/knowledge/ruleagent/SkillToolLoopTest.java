@@ -111,6 +111,16 @@ class SkillToolLoopTest {
         assertThat(after.snapshot().execution().toolStepCount()).isEqualTo(3);
         assertThat(after.snapshot().result().evidence()).extracting(RuleAgentContract.Evidence::chunkId)
                 .contains(additional.chunkId());
+        var mapper = new ObjectMapper();
+        var steps = mapper.valueToTree(after.auditDetail()).path("run_steps");
+        assertThat(steps.findValuesAsText("stage")).containsExactly(
+                "CONTEXT", "RETRIEVE", "PLAN", "TOOL", "PLAN", "GENERATE", "VERIFY");
+        steps.forEach(step -> {
+            assertThat(step.size()).isEqualTo(2);
+            assertThat(step.path("ms").asLong(-1)).isNotNegative();
+        });
+        assertThat(mapper.valueToTree(before.auditDetail()).path("run_steps").findValuesAsText("stage"))
+                .containsExactly("CONTEXT", "RETRIEVE", "GENERATE", "VERIFY");
         assertThat(plans).hasSize(2);
         assertThat(plans.getFirst().userPrompt()).contains("retake-rules", "graduation-credits", BASE)
                 .doesNotContain("elective-credits", EXTRA);

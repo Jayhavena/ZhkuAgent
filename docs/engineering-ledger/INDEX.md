@@ -42,6 +42,7 @@
 | [ADR-034](adr/ADR-034-student-context-and-skill-routing.md) | 显式追问、资料建议与技能路由 | 学生端 | 直接上题声明、按题重新检索、技能包内容校验 | 自动携带历史、对话向量库 | 合成题资料条件 5/12 → 12/12，技能路由 15/24 → 24/24，PG16 3 项通过 | `REAL_PG16 + MOCK_OR_H2` | [student-context-v2](evidence/student-context-v2/report.md) |
 | [ADR-035](adr/ADR-035-skill-tool-loop.md) | 技能按需补查和引用核验 | 学生端 | 限定工具、按轮决策、共享检索预算、只读补查记录 | 固定全部检索、模型自由查询 | 1 道合成题新增毕业学分引用，模拟外发 3 → 7，临时 PG16 3 项通过 | `SYNTHETIC_FIXTURE + MOCK_OR_H2 + REAL_PG16` | [skill-tool-loop](evidence/skill-tool-loop/report.md) |
 | [ADR-036](adr/ADR-036-student-eval-experiment.md) | 学生查证四组对照 | 评测工作台 | 同批轮换、统一外发预算、按组盲评 | 人工分批切换、四次独立预检 | 2 道合成题共 8 次执行，24 次本机模拟请求，D 组规划 2 次、补查 1 次 | `SYNTHETIC_FIXTURE + REAL_PG16 + MOCK_OR_H2` | [student-eval-experiment](evidence/student-eval-experiment/report.md) |
+| [ADR-037](adr/ADR-037-feedback-trace.md) | 点踩与回归验证 | 查证评测 | 同轮轨迹、冻结金标、双侧验证 | 推断步骤、单侧过关 | 临时 PG16 排除 4 条干扰审计，1 条合成反馈完成模拟盲评闭环 | `REAL_PG16 + SYNTHETIC_FIXTURE + MOCK_OR_H2` | [feedback-trace](evidence/feedback-trace/report.md) |
 
 ## 2. 验证级别图例（Honesty Legend）
 

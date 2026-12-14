@@ -89,7 +89,8 @@ final class SkillToolLoop {
 
     Optional<SkillTool> next(AgentRunContext context, String question, List<RulePassage> evidence, String traceId,
                              HybridOnlinePipelineConfig config, RuleChatClient client,
-                             RuleAgentProviderCallBudget calls, RuleAgentTokenBudget tokens, UsageRecorder recorder) {
+                             RuleAgentProviderCallBudget calls, RuleAgentTokenBudget tokens, UsageRecorder recorder,
+                             RuleRunTrace steps) {
         if (stop != null) return Optional.empty();
         if (attempts >= limit) return end("LIMIT");
         RuleAgentRunDeadline.checkActive();
@@ -113,7 +114,10 @@ final class SkillToolLoop {
              var scope = calls.enterSupplementaryScope(1, 1)) {
             context.advanceStep();
             attempts++;
-            var response = client.complete(request);
+            RuleChatClient.ChatResponse response;
+            try (var step = steps.start(RuleRunTrace.Stage.PLAN)) {
+                response = client.complete(request);
+            }
             responses++;
             recorder.record("skill_plan_" + attempts, response.model(), response.usage(), response.latencyMs());
             RuleAgentRunDeadline.limit(PLAN_WINDOW);

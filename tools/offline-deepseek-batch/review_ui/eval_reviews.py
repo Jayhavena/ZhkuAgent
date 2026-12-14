@@ -7,6 +7,8 @@ from eval_storage import checked, digest, now, read, write
 
 def _reference(case):
     excerpts = []
+    if case["caseId"].startswith("feedback-"):
+        excerpts.extend("核验要点 · " + point for point in case["requiredPoints"])
     for anchor in case["anchors"]:
         if anchor.get("sentences") and anchor.get("sentenceIndices"):
             excerpts.extend(anchor["sentences"][idx] for idx in anchor["sentenceIndices"])

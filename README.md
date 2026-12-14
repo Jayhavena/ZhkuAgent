@@ -91,7 +91,7 @@ scripts/         本机启动、凭证与 Docker 辅助脚本
 | --- | --- |
 | [`STATUS.md`](STATUS.md) | 项目当前做到哪、未完成边界与历史流水账入口 |
 | [`deploy/README.md`](deploy/README.md) | 单机 2C2G Linux Docker 部署、手册入库、错题导出与备份指南 |
-| [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md) | 现行 36 篇架构决策（ADR-001–036）与实证指标总账 |
+| [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md) | 现行 37 篇架构决策（ADR-001–037）与实证指标总账 |
 | [`docs/learning-guide/00-README.md`](docs/learning-guide/00-README.md) | 零基础/面试向系统源码导读与设计取舍解析 |
 | [`docs/README.md`](docs/README.md) | `docs/` 全目录索引（区分当前有效文档与历史归档） |
 | [`AGENTS.md`](AGENTS.md) / [`DESIGN.md`](DESIGN.md) | AI 协作开发约定与学生端前端设计护栏 |

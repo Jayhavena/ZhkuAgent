@@ -1,11 +1,15 @@
 """只收本机上传的内容。禁止网页指定服务端读取路径，且永不采信外部评分。"""
 import json
 import re
+import sys
 
-from eval_datasets import P0, load_cases
+from eval_datasets import P0, ROOT, load_cases
 from eval_metrics import OUTCOMES, grade
 from eval_storage import checksum, digest, encode
 from pathlib import Path
+
+sys.path.insert(0, str(ROOT / "knowledge/scripts"))
+from feedback_trace import diagnose, project, timeline
 
 PRIVATE = re.compile(r"actor[_-]?hash|owner[_-]?actor[_-]?id|owner[_-]?session[_-]?nonce", re.I)
 CONTACT = re.compile(r"(?<!\d)(?:1[3-9]\d{9}|\d{17}[0-9Xx])(?!\d)|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
@@ -43,6 +47,10 @@ def _feedback(raw):
     metadata = _select(raw, "traceId taskId runId reason reportedAt weekBucket finalCoverage failureCode latencyMs")
     for key in ("taskId", "runId", "traceId", "reason"):
         _text(metadata.get(key))
+    trace = project(raw.get("runTrace"), metadata["runId"])
+    if "runTrace" in raw and not trace:
+        raise ValueError("反馈与执行轨迹不属于同一轮")
+    label, basis = diagnose(trace, metadata["reason"])
     question = _text(raw.get("question"))
     if len(question.encode("utf-16-le")) > 4096:
         raise ValueError("问题长度超过批处理上限")
@@ -68,8 +76,9 @@ def _feedback(raw):
     row = dict(caseId=key, status="DONE", answer="\n".join(_text(v) for v in content if v), outcome="",
                claims=[], citations=proofs, topKCandidates=candidates, feedback=metadata,
                answerSummary=dict(claims=claims, issues=issues, clarifications=asks),
-               trace=[dict(stage=f"Top-{i}", detail=encode(v)) for i,v in enumerate(candidates, 1)],
-               metrics=dict(latencyMs=metadata.get("latencyMs"), calls=0))
+               runTrace=trace, diagnosis=dict(label=label, basis=basis),
+               trace=timeline(trace) + [dict(stage=f"Top-{i}", detail=encode(v)) for i,v in enumerate(candidates, 1)],
+               metrics=dict(latencyMs=metadata.get("latencyMs"), tokens=(trace or {}).get("grand_total_tokens")))
     return case, row
 
 
