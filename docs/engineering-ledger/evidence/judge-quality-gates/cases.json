@@ -1,0 +1,67 @@
+[
+  {
+    "caseId": "BASE",
+    "variant": "A",
+    "skill": "",
+    "conditions": {},
+    "mutations": {},
+    "blockedBy": []
+  },
+  {
+    "caseId": "MEMORY",
+    "variant": "B",
+    "skill": "",
+    "conditions": {
+      "cohort": "2025",
+      "educationLevel": "UNDERGRADUATE"
+    },
+    "mutations": {
+      "metrics": {
+        "tokens": 10,
+        "calls": 2,
+        "chargedTokens": 0,
+        "latencyMs": 6
+      }
+    },
+    "blockedBy": [
+      "maxCalls"
+    ]
+  },
+  {
+    "caseId": "SKILL",
+    "variant": "C",
+    "skill": "exam-retake",
+    "conditions": {},
+    "mutations": {
+      "citations": [
+        {
+          "id": "e1",
+          "key": "00000000-0000-4000-8000-000000000023",
+          "quote": "第二十三条 因突发重大疾病住院并提交医院诊断证明的，可在考后三日内补办缓考。",
+          "valid": false,
+          "locator": "p.20"
+        }
+      ]
+    },
+    "blockedBy": [
+      "ANSWER",
+      "EVIDENCE"
+    ]
+  },
+  {
+    "caseId": "OVERRIDE",
+    "variant": "D",
+    "skill": "exam-retake",
+    "conditions": {
+      "cohort": "2024"
+    },
+    "mutations": {
+      "appliedConditions": {
+        "cohort": "2025"
+      }
+    },
+    "blockedBy": [
+      "ROUTING"
+    ]
+  }
+]

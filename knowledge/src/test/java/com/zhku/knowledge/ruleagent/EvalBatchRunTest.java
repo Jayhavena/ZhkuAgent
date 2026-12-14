@@ -22,17 +22,47 @@ import org.springframework.mock.env.MockEnvironment;
 
 class EvalBatchRunTest {
     @TempDir Path folder;
+    private static final UUID FIXTURE_ID = UUID.fromString("00000000-0000-4000-8000-000000000023");
     static final String FIRST = """
             {"question":"因突发重大疾病住院如何补办缓考？","caseId":"Q1","anchors":[]}
             """;
 
     @Test
     void offlinePipelineProjectsEvidenceAndUsageWithoutSessionSecrets() throws Exception {
+        var output = runFixture(FIRST);
+        assertThat(output).doesNotContain("originalToken", "continuationToken", "sessionNonce");
+        var row = JSON.readTree(output);
+        assertThat(row.path("outcome").asText()).as(output).isEqualTo("ANSWER");
+        assertThat(row.at("/citations/0/valid").asBoolean()).isTrue();
+        assertThat(row.at("/contextKeys/0").asText()).isEqualTo(FIXTURE_ID.toString());
+        assertThat(row.at("/metrics/tokens").asInt()).as(output).isEqualTo(10);
+    }
+
+    @Test
+    void currentBuildProducesQualityGateRows() throws Exception {
+        // 四种模式走同一份离线语料和真实查证管线，外部能力使用固定替身，避免 CI 需要凭证。
+        String input = """
+                {"caseId":"BASE","variant":"A","question":"因突发重大疾病住院如何补办缓考？","scenario":{},"anchors":[]}
+                {"caseId":"MEMORY","variant":"B","question":"因突发重大疾病住院如何补办缓考？","scenario":{"cohort":"2025","educationLevel":"UNDERGRADUATE"},"anchors":[]}
+                {"caseId":"SKILL","variant":"C","question":"因突发重大疾病住院如何补办缓考？","scenario":{"skill":"auto"},"anchors":[]}
+                {"caseId":"OVERRIDE","variant":"D","question":"2024级因突发重大疾病住院如何补办缓考？","scenario":{"cohort":"2025","skill":"auto"},"anchors":[]}
+                """;
+        var output = runFixture(input);
+        assertThat(output.lines().count()).isEqualTo(4);
+        String path = System.getProperty("zhku.eval.qualityOut");
+        if (path != null) {
+            var file = Path.of(path).toAbsolutePath();
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, output);
+        }
+    }
+
+    private String runFixture(String input) throws Exception {
         var source = UUID.randomUUID();
-        var id = UUID.randomUUID();
+        var id = FIXTURE_ID;
         var text = "第二十三条 因突发重大疾病住院并提交医院诊断证明的，可在考后三日内补办缓考。";
         var sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
-        var cases = RuleAgentEvalBatchCli.parseInput(FIRST);
+        var cases = RuleAgentEvalBatchCli.parseInput(input);
         var chunk = new EvalCorpus.Chunk(id, source, EvalCorpus.HANDBOOK_SHA, "2025.9.2",
                 "p.20", "教务/考核", sha, text, true, null);
         var corpus = new EvalCorpus(List.of(chunk), cases, "test");
@@ -56,13 +86,7 @@ class EvalBatchRunTest {
                             true, true, true, false, null), 1, 1);
                 }, chat, proof -> true, budget, RuleAgentTokenBudget.unlimited());
         assertThat(EvalBatchRun.run(new Options(null, folder, false, 10, 60), cases, budget, evaluator::evaluate)).isZero();
-        var output = Files.readString(folder.resolve("results.jsonl"));
-        assertThat(output).doesNotContain("originalToken", "continuationToken", "sessionNonce");
-        var row = JSON.readTree(output);
-        assertThat(row.path("outcome").asText()).as(output).isEqualTo("ANSWER");
-        assertThat(row.at("/citations/0/valid").asBoolean()).isTrue();
-        assertThat(row.at("/contextKeys/0").asText()).isEqualTo(id.toString());
-        assertThat(row.at("/metrics/tokens").asInt()).as(output).isEqualTo(10);
+        return Files.readString(folder.resolve("results.jsonl"));
     }
 
     @Test

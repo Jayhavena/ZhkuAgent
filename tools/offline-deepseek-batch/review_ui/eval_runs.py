@@ -14,6 +14,8 @@ from eval_datasets import load_cases, offline_results
 from eval_imports import CONTACT, PRIVATE, parse_import
 from feedback_trace import SKILLS
 from eval_metrics import compare, grade, summarize
+from eval_judge import Judge
+from eval_quality_gate import release_gate
 from eval_reviews import Reviews
 from eval_storage import checked, checksum, digest, now, read, write
 
@@ -27,7 +29,7 @@ DATASETS = {
 
 
 class Runs:
-    def __init__(self, root):
+    def __init__(self, root, *, recover=True):
         self.root = root
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         # 本地运行可能含学生原文，连同锁与续跑快照一起排除在 Git 之外。
@@ -41,6 +43,7 @@ class Runs:
             raise ValueError("已有进程正在使用本机评测目录") from None
         self.lock = threading.RLock()
         self.reviews = Reviews(root)
+        self.judge = Judge(self)
         self.tickets = {}
         self.jobs = {}
         self.baseline = read(root / "baseline.json") if (root / "baseline.json").exists() else None
@@ -50,7 +53,7 @@ class Runs:
             if not re.fullmatch("[0-9a-f]{24}", path.parent.name) or job["id"] != path.parent.name:
                 raise ValueError("运行目录与清单不一致")
             self.jobs[job["id"]] = job
-            if job["status"] == "RUNNING":
+            if recover and job["status"] == "RUNNING":
                 self._finish(job, "STOPPED", "上次执行中断，可重新预检后续跑")
 
     def cases(self, job):
@@ -78,6 +81,8 @@ class Runs:
         return result
 
     def idle(self):
+        if self.judge.active:
+            raise ValueError("已有自动评审运行中，请等待或停止")
         if any(job["status"] == "RUNNING" for job in self.jobs.values()):
             raise ValueError("已有评测运行中，请等待完成或停止")
 
@@ -369,6 +374,9 @@ class Runs:
                 raise ValueError(f"两次运行的 {field} 不一致，不可直接比较")
         if a["dataset"] == "experiment" and a["fp"]["experiment"] != b["fp"]["experiment"]:
             raise ValueError("对照实验口径已变更")
+        # 即使已缓存评分，也要验证配对题面的指纹。
+        for side in (a,b):
+            self.cases(side)
         locked = self.reviews.locked(before, after)
         decisions = locked or ({}, {})
         left, right = self.rows(a, decisions[0]), self.rows(b, decisions[1])
@@ -383,8 +391,10 @@ class Runs:
             if a["fp"]["grader"] != checksum(Path(__file__).with_name("eval_metrics.py")):
                 raise ValueError("评分器已更新，不能对旧评分口径新增盲评")
             self.tickets.clear()
+            self.judge.pending = None
             return self.reviews.start(before, after, self.cases(a), left, right)
-        return dict(**compare(left, right), reviewed=bool(locked),
+        gate = release_gate(left, right, bool(locked), a["mode"] == b["mode"] == "online")
+        return dict(**compare(left, right), reviewed=bool(locked), gate=gate,
                     summaryBefore=summarize(left), summaryAfter=summarize(right))
 
     def failures(self):

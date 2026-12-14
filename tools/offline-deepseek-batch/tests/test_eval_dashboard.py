@@ -265,6 +265,14 @@ class Dashboard(unittest.TestCase):
             runs.lock_review(review)
             expected = "VERIFIED" if prior == "FAIL" and not parent else "FIXED"
             self.assertEqual(runs.notes[job["id"]+"/"+key]["state"],expected)
+        from eval_quality_gate import locked_pair
+        self.assertTrue(runs.pair(before,after)["gate"]["passed"])
+        runs.guard.close()
+        self.assertTrue(locked_pair(self.root,before,after)["passed"])
+        self.assertFalse(locked_pair(self.root,before,old)["passed"])
+        write(self.root/after/"cases.json",[])
+        with self.assertRaises(ValueError):
+            locked_pair(self.root,before,after)
 
     def test_cli_import_validates_regrades_pairs_and_allows_blind_review(self):
         url = "/imports/cli-run"

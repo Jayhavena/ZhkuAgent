@@ -14,12 +14,18 @@ DIST = Path(__file__).parent / "dashboard/dist"
 ROOT_DIR = ROOT / "artifacts/eval-runs"
 
 
-def export_report(run):
+def export_report(run, judge=None):
     lines = ["# 校园规则查证评测", "", f"运行 `{run['id']}` · {run['version']} · {run['createdAt']}",
              f"模式 {run['mode']} · 题集 {run['dataset']} · {run['status']} · {run['completed']}/{run['total']} 题",
              "仅适用于该快照和样本。模拟与归档结果不代表在线质量。单人复核不等于独立盲测。", ""]
     for title, section in (("汇总", run.get("engineering") or run["summary"]), ("运行指纹", run["fp"])):
         lines.extend([f"## {title}", "", "```json", json.dumps(section, ensure_ascii=False, indent=2), "```", ""])
+    if judge:
+        # 自由文本可能包含原文片段，导出仅保留模型、口径、数量和用量。
+        summary = {k:judge[k] for k in ("mode","model","status","promptHash","evaluator","calls","tokens",
+                                        "total","counts","agreement")}
+        lines.extend(["## 自动评审", "", "自动建议独立于人工判定。离线检查只核对字面匹配。", "",
+                      "```json", encode(summary), "```", ""])
     if run.get("comparison"):
         lines.extend(["## 四组对照", "", "A 基础检索 · B 加入记忆 · C 加入技能 · D 开启补查", "",
                       "指标中的 n 为实际可评分题数。每组仅计算最新结果，重试历史计入原批累计。", "",
@@ -73,11 +79,19 @@ def route(runs, path, query, data):
         if data is None:
             if not action:
                 return runs.describe(job, True)
+            if action == "/judge":
+                return dict(judge=runs.judge.view(job))
             if action == "/export":
-                return export_report(runs.describe(job, True))
+                return export_report(runs.describe(job, True), runs.judge.view(job))
             if action.startswith("/cases/"):
                 return next(r for r in runs.rows(job) if r["caseId"] == action[7:])
         else:
+            if action == "/judge/preflight":
+                return runs.judge.preflight(job, data)
+            if action == "/judge":
+                return runs.judge.start(job, data)
+            if action == "/judge/stop":
+                return runs.judge.stop(job)
             if action == "/stop":
                 return runs.stop(job)
             if action == "/resume":

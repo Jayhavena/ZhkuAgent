@@ -1,6 +1,9 @@
 """可选浏览器回归。使用临时目录、合成判定和本机 Chromium，不读取个人评测历史。"""
 import argparse
 import json
+import os
+from unittest.mock import patch
+from eval_datasets import load_cases
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
@@ -33,8 +36,17 @@ def check(page, port, output):
     click("加载示例")
     page.locator("canvas").first.wait_for()
     capture("overview")
+    click("查看运行详情")
+    click("评审预检")
+    click("开始自动评审")
+    page.get_by_text("离线检查 · 已评 12 / 12", exact=True).wait_for()
+    capture("judge")
+    page.locator("td.wrap a").first.click()
+    page.get_by_text("字面命中",exact=False).first.wait_for()
+    capture("judge-detail")
     click("版本对比")
     page.locator("td button").first.wait_for()
+    page.get_by_text("发布门禁 · 待锁定").wait_for()
     capture("comparison")
     page.locator("td button").first.click()
     page.get_by_text("返回对比列表").wait_for()
@@ -59,6 +71,7 @@ def check(page, port, output):
             page.get_by_text("已保存 1 / 12 题", exact=True).wait_for()
     click("锁定并查看对比")
     page.get_by_text("单人盲评已锁定").wait_for()
+    page.get_by_text("发布门禁 · 未通过").wait_for()
     capture("mobile-comparison")
     page.set_viewport_size(dict(width=1440, height=900))
     click("错题与回归")
@@ -108,6 +121,39 @@ def check(page, port, output):
     with page.expect_download() as download:
         click("导出报告")
     assert "NOT_EVALUABLE" in download.value.path().read_text(encoding="utf-8")
+
+    # 本机模拟供应商，从导入到评审全程不向外发请求。
+    case = load_cases("dev")[0]
+    anchor = case["anchors"][0]
+    claim = "学校选修课分为专业选修课和公共选修课。"
+    source = dict(caseId=case["caseId"], status="DONE", outcome="ANSWER", answer=claim,
+                  claims=[dict(text=claim,citationIds=["e1"])],
+                  citations=[dict(id="e1",quote=anchor["text"],valid=True,key=anchor["key"],locator="第四条")])
+    click("新建评测")
+    click("导入外部结果")
+    page.locator("details form select").first.select_option("cli-run")
+    page.locator("details form input[maxlength]").fill("模拟模型评审 · 公选课")
+    page.locator("input[type=file]").set_input_files(dict(name="results.jsonl",mimeType="application/json",
+                                                        buffer=json.dumps(source).encode()))
+    click("导入")
+    decision = dict(note="合成评审示例。已区分两类选修课，遗漏校内与网络公选课的分类及文本版本。",
+                    rating="FAIL", tags=[], support=[True], coverage=[True,False,False],outcome="COMPLETE_ANSWER")
+    with patch.dict(os.environ,DASHSCOPE_API_KEY="loopback-placeholder"), patch("eval_judge.online",return_value=(decision,37)) as provider:
+        page.get_by_label("评审方式").select_option("online")
+        click("评审预检")
+        page.get_by_text("开始自动评审",exact=True).wait_for()
+        assert page.get_by_text("开始自动评审",exact=True).is_disabled()
+        page.get_by_role("checkbox").first.check()
+        click("开始自动评审")
+        page.get_by_text("qwen-plus · 已评 1 / 1").wait_for()
+        provider.assert_called_once()
+    click(case["question"])
+    page.get_by_text("模型建议 · 失败").wait_for()
+    page.get_by_text("模型判定未通过",exact=True).wait_for()
+    assert page.get_by_text("人工判定未通过",exact=True).count() == 0
+    capture("judge-simulated")
+    page.set_viewport_size(dict(width=390,height=844))
+    capture("judge-mobile")
 
 
 if __name__ == "__main__":

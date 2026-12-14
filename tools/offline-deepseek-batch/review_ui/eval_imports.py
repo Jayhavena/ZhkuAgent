@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(ROOT / "knowledge/scripts"))
 from feedback_trace import diagnose, project, timeline
+from offline_llm_judge import load_json
 
 PRIVATE = re.compile(r"actor[_-]?hash|owner[_-]?actor[_-]?id|owner[_-]?session[_-]?nonce", re.I)
 CONTACT = re.compile(r"(?<!\d)(?:1[3-9]\d{9}|\d{17}[0-9Xx])(?!\d)|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
@@ -122,7 +123,7 @@ def parse_import(data, feedback):
     if len(label) > 80 or not label.isprintable():
         raise ValueError("导入名称不合法")
     text = _text(data.get("jsonl") or data.get("results"))
-    raw = [_clean(json.loads(line)) for line in text.lstrip("\ufeff").splitlines() if line.strip()]
+    raw = [_clean(load_json(line)) for line in text.lstrip("\ufeff").splitlines() if line.strip()]
     if not raw or len(raw) > 1000 or not all(isinstance(r, dict) for r in raw):
         raise ValueError("需要 1 至 1000 条 JSONL 对象")
     summary = {}
