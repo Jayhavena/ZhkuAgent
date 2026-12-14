@@ -90,6 +90,17 @@ def _frozen_anchor(evidence, by_key):
     return anchor
 
 
+def handbook_anchors(chunks):
+    # 自定义题只能引用经 SHA 校验的原文。无需把冻结题的答案、题面或人工标签加载到开发集。
+    inventory = _read(P0 / "scope-lock.json")["corpusInventory"]
+    rows = _read(Path(chunks), inventory["chunksExportSha256"], lines=True)
+    anchors = {r["chunkId"]: dict(key=r["chunkId"], hierarchyPath=r["hierarchyPath"], text=r["text"],
+               sentences=r["sentences"], sentenceIndices=list(range(len(r["sentences"])))) for r in rows}
+    if len(rows) != len(anchors) or len(rows) != inventory["totalChunks"]:
+        raise ValueError("手册切片编号重复或数量有误")
+    return anchors
+
+
 def _frozen_cases(chunks):
     scope = _read(P0 / "scope-lock.json")
     metadata = scope["r2ReportSet"]

@@ -1,0 +1,16 @@
+{
+  "verification_level": ["SYNTHETIC_FIXTURE", "MOCK_OR_H2", "REAL_PG16"],
+  "sample_size": 36,
+  "online_api_calls": 0,
+  "baseline": {
+    "commit": "8069ea5eaa76941700adf7a8600de8d8b9c94c87",
+    "profile_filters": {"correct": 5, "total": 12},
+    "skill_routing": {"correct": 15, "total": 24}
+  },
+  "candidate": {
+    "profile_filters": {"correct": 12, "total": 12},
+    "skill_routing": {"correct": 24, "total": 24},
+    "pg16_controlled_pilot_tests_passed": 3,
+    "pg16_cleanup_confirmed": true
+  }
+}

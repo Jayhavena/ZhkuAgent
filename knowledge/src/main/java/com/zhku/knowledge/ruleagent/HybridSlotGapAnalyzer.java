@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -27,8 +26,6 @@ public final class HybridSlotGapAnalyzer {
 
     public static final String MULTI_VALUE_MARKER = "__MULTI__";
 
-    private static final Pattern COHORT_MENTION_PATTERN =
-            Pattern.compile("(?:^|[^0-9])(20[1-3][0-9])\\s*级");
     private static final Pattern COMPARISON_PATTERN =
             Pattern.compile("区别|差别|差异|不同|比较|相比|分别|各自|和.*有什么不同|还是");
     private static final Pattern FAILURE_OR_MAKEUP_QUERY =
@@ -104,19 +101,10 @@ public final class HybridSlotGapAnalyzer {
         Map<String, String> declared = new LinkedHashMap<>();
         Set<String> comparative = new LinkedHashSet<>();
 
-        // 1. 入学年级
-        Set<String> cohorts = new LinkedHashSet<>();
-        Matcher cohortMatcher = COHORT_MENTION_PATTERN.matcher(text);
-        while (cohortMatcher.find()) {
-            cohorts.add(cohortMatcher.group(1));
-        }
-        if (cohorts.size() == 1 && !COMPARISON_PATTERN.matcher(text).find()) {
-            declared.put(AcademicSlot.COHORT.conditionId(), cohorts.iterator().next());
-        } else if (cohorts.size() > 1) {
-            comparative.add(AcademicSlot.COHORT.conditionId());
-        }
+        // 入学年级会成为硬过滤条件。首问与记忆复用必须同判否定、冲突，避免绕开默认值保护。
+        StudentProfilePolicy.extractConditions(text, declared, comparative);
 
-        // 2. 课程性质（优先复用 PR 1 保守规则提取公选/专选；对逗号分隔但单一主体清晰的口语单问补充安全兜底提取）
+        // 课程性质（优先复用 PR 1 保守规则提取公选/专选；对逗号分隔但单一主体清晰的口语单问补充安全兜底提取）
         List<RuleAgentRunner.Question> split = RuleAgentTaskStore.splitQuestions(text);
         List<RuleAgentQuestionConditions.Declared> legacyCourseTypes =
                 RuleAgentQuestionConditions.extract(text, split);
@@ -135,7 +123,7 @@ public final class HybridSlotGapAnalyzer {
             }
         }
 
-        // 3. 考核状态：仅匹配已明确发生的事实或澄清答复，不能把“能不能办理缓考”这类政策可行性询问误当成“已办缓考”状态，
+        // 考核状态：仅匹配已明确发生的事实或澄清答复，不能把“能不能办理缓考”这类政策可行性询问误当成“已办缓考”状态，
         //    否则会掩盖同句“选修课”造成的公共选修 vs 专业选修规定分叉并漏掉澄清门控。
         boolean hasFirstFail = containsAny(text, "首次考核", "首次考砸", "第一次挂科", "第一次没过", "正常考试没过", "初考不及格");
         boolean hasAbsent = containsAny(text, "旷考", "无故不参加", "无故缺考", "睡过头", "无故没去");
@@ -155,23 +143,6 @@ public final class HybridSlotGapAnalyzer {
                 declared.put(AcademicSlot.ASSESSMENT_STATUS.conditionId(), "DEFERRED");
             } else {
                 declared.put(AcademicSlot.ASSESSMENT_STATUS.conditionId(), "DISCIPLINARY_VIOLATION");
-            }
-        }
-
-        // 4. 培养层次
-        boolean hasUg = containsAny(text, "本科生", "普通本科", "全日制本科", "本科阶段");
-        boolean hasUpgrade = containsAny(text, "专升本");
-        boolean hasGrad = containsAny(text, "研究生", "硕士");
-        int levelCount = (hasUg ? 1 : 0) + (hasUpgrade ? 1 : 0) + (hasGrad ? 1 : 0);
-        if (levelCount > 1) {
-            comparative.add(AcademicSlot.EDUCATION_LEVEL.conditionId());
-        } else if (levelCount == 1) {
-            if (hasUg) {
-                declared.put(AcademicSlot.EDUCATION_LEVEL.conditionId(), "UNDERGRADUATE");
-            } else if (hasUpgrade) {
-                declared.put(AcademicSlot.EDUCATION_LEVEL.conditionId(), "UPGRADE");
-            } else {
-                declared.put(AcademicSlot.EDUCATION_LEVEL.conditionId(), "GRADUATE");
             }
         }
 

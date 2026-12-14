@@ -150,6 +150,66 @@ public final class PreviewIdentityRepository implements AutoCloseable {
         });
     }
 
+    public StudentMemory memory(TrustedActor actor) {
+        return execute(new Work<>(() -> {}), (connection, budget) -> {
+            try (var st = connection.prepareStatement("""
+                    SELECT m.cohort, m.education_level, coalesce(m.detail,'BRIEF')
+                    FROM preview_identity i LEFT JOIN student_memory m ON i.user_id=m.user_id
+                    WHERE i.user_id=? AND i.enabled AND i.role='USER' AND i.auth_revision=?
+                    """)) {
+                st.setQueryTimeout(1);
+                st.setObject(1, actor.userId());
+                st.setLong(2, actor.authRevision());
+                try (var row = st.executeQuery()) {
+                    if (!row.next()) throw new Failure(Code.AUTH_REVOKED);
+                    return new StudentMemory(row.getString(1), row.getString(2), row.getString(3));
+                }
+            }
+        });
+    }
+
+    public void updateMemory(TrustedActor actor, Optional<StudentMemory> replacement) {
+        execute(new Work<Void>(() -> {}), (connection, budget) -> {
+            connection.setAutoCommit(false);
+            try {
+                // 与改密、撤销登录串行化，避免旧页面的迟到写入。
+                try (var check = connection.prepareStatement("""
+                        SELECT 1 FROM preview_identity
+                        WHERE user_id=? AND enabled AND role='USER' AND auth_revision=? FOR UPDATE
+                        """)) {
+                    check.setQueryTimeout(1);
+                    check.setObject(1, actor.userId());
+                    check.setLong(2, actor.authRevision());
+                    try (var row = check.executeQuery()) {
+                        if (!row.next()) throw new Failure(Code.AUTH_REVOKED);
+                    }
+                }
+                String sql = replacement.isEmpty() ? "DELETE FROM student_memory WHERE user_id=?" : """
+                        INSERT INTO student_memory(user_id,cohort,education_level,detail) VALUES (?,?,?,?)
+                        ON CONFLICT(user_id) DO UPDATE SET cohort=excluded.cohort,
+                            education_level=excluded.education_level, detail=excluded.detail, updated_at=clock_timestamp()
+                        """;
+                try (var st = connection.prepareStatement(sql)) {
+                    st.setQueryTimeout(1);
+                    st.setObject(1, actor.userId());
+                    if (replacement.isPresent()) {
+                        var memory = replacement.get();
+                        st.setString(2, memory.cohort());
+                        st.setString(3, memory.educationLevel());
+                        st.setString(4, memory.detail());
+                    }
+                    st.executeUpdate();
+                }
+                budget.check();
+                connection.commit();
+                return null;
+            } catch (Exception ex) {
+                connection.rollback();
+                throw ex;
+            }
+        });
+    }
+
     public void changePassword(TrustedActor actor, char[] oldPassword, char[] newPassword) {
         if (!validPassword(oldPassword) || !validPassword(newPassword)) throw new Failure(Code.INVALID_INPUT);
         char[] oldCopy=oldPassword.clone(), newCopy=newPassword.clone();

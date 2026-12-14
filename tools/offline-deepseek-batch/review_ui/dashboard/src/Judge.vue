@@ -1,0 +1,105 @@
+<script setup>
+import { ref,computed,watch,onMounted,onUnmounted } from 'vue'
+import { ScanText } from '@lucide/vue'
+import { api } from './api'
+import { prefix, statuses,tone,outcomes } from './model'
+
+const props=defineProps({run:Object,selected:Object,tags:Object})
+const emit=defineEmits(['result'])
+const mode=ref('offline'),limit=ref(Math.min(50,props.run.total)),ticket=ref(null)
+const result=ref(null),busy=ref(false),error=ref(''),consent=ref(false)
+const endpoint=prefix+'/runs/'+props.run.id+'/judge'
+const running=computed(()=>result.value?.status==='RUNNING')
+const item=computed(()=>result.value?.items[props.selected?.caseId])
+const done=computed(()=>Object.keys(result.value?.items||{}).length)
+const label=x=>x===true?'是':x===false?'否':'待核'
+let timer,disposed=false
+watch([mode,limit],()=>{ticket.value=null;consent.value=false})
+async function refresh(){
+  clearTimeout(timer)
+  try{
+    const {judge}=await api(endpoint)
+    if(disposed)return
+    result.value=judge
+    emit('result',judge)
+    if(running.value)timer=setTimeout(refresh,900)
+  }catch(e){error.value=e.message}
+}
+async function action(which){
+  busy.value=true
+  error.value=''
+  try{
+    if(which==='check'){
+      ticket.value=null
+      consent.value=false
+      ticket.value=await api(endpoint+'/preflight',{mode:mode.value,maxCalls:limit.value})
+    }else{
+      if(which==='stop')await api(endpoint+'/stop',{})
+      else {
+        const token=ticket.value.token
+        ticket.value=null
+        await api(endpoint,{token,confirmOnline:consent.value})
+      }
+      await refresh()
+    }
+  }catch(e){error.value=e.message}finally{busy.value=false}
+}
+onMounted(refresh)
+onUnmounted(()=>{disposed=true;clearTimeout(timer)})
+</script>
+<template>
+  <section class="panel stack" v-if="!selected">
+    <div class="toolbar">
+      <div class="row"><ScanText :size="20"/><h2>自动评审</h2>
+        <span v-if="result" :class="['badge',tone(result.status)]">{{statuses[result.status]}}</span>
+      </div>
+      <button v-if="running" class="btn danger" :disabled="busy" @click="action('stop')">停止后续评审</button>
+      <div v-else class="row">
+        <select aria-label="评审方式" v-model="mode" :disabled="busy">
+          <option value="offline">离线字面检查</option>
+          <option v-if="run.mode!=='demo'" value="online">在线模型评审</option>
+        </select>
+        <label v-if="mode==='online'">调用上限 <input v-model.number="limit" type="number" min="1" max="50" :disabled="busy"/></label>
+        <button class="btn" :disabled="busy" @click="action('check')">评审预检</button>
+      </div>
+    </div>
+    <p class="small muted">离线检查只核对主张与引文的字面匹配。在线评审检查语义、要点与风险，建议独立保存，不计入人工通过率。</p>
+    <div v-if="ticket" class="alert stack">
+      <p v-if="ticket.mode==='offline'">本机检查 {{ticket.total}} 题，外部调用 0 次。</p>
+      <template v-else>
+        <p>DashScope · {{ticket.model}} · {{ticket.total}} 题，最多 {{ticket.total}} 次请求，每题最多输出 {{ticket.outputLimit}} Token。重新运行会产生新的费用。</p>
+        <label><input type="checkbox" v-model="consent"/> 已核对脱敏，确认发送题面、模拟背景、回答、引文和评分参考并承担调用费用</label>
+      </template>
+      <div><button class="btn primary" :disabled="busy||ticket.mode==='online'&&!consent" @click="action('start')">开始自动评审</button></div>
+    </div>
+    <p v-if="error" class="alert problem" role="alert">{{error}}</p>
+    <div v-if="result" class="stack" aria-live="polite">
+      <div class="toolbar">
+        <b>{{result.mode==='offline'?'离线检查':result.model}} · 已评 {{done}} / {{result.total}}</b>
+        <span class="muted small">{{result.calls}} 次调用 · {{result.tokens??'未知'}} Token</span>
+      </div>
+      <progress v-if="running" :value="done" :max="result.total"/>
+      <div class="row">
+        <span class="good">建议通过 {{result.counts.PASS||0}}</span>
+        <span class="bad">建议失败 {{result.counts.FAIL||0}}</span>
+        <span class="muted">待核 {{done-(result.counts.PASS||0)-(result.counts.FAIL||0)}}</span>
+      </div>
+      <p v-if="result.mode==='online'" class="small muted">与已锁定人工裁决一致 {{result.agreement.agreed}} / {{result.agreement.paired}} · 误放行 {{result.agreement.falsePass}} 题</p>
+      <p v-if="result.status==='FAILED'" class="alert problem">调用或结果校验失败。已保留完成项，未自动重试。</p>
+    </div>
+  </section>
+  <section v-else-if="item" class="alert stack">
+    <div class="row"><b>{{result.mode==='offline'?'离线检查':'模型建议'}} · {{statuses[item.suggestion]}}</b>
+      <span>{{outcomes[item.outcome]}}</span>
+      <span v-for="tag in item.tags" :key="tag" class="badge bad">{{tags[tag]}}</span>
+    </div>
+    <p>{{item.note}}</p>
+    <div v-if="item.suggestion!==item.rating && result.mode==='online'">模型原判 {{statuses[item.rating]}}，程序核验已否决</div>
+    <p v-if="item.reasons?.length">{{item.reasons.join(' · ')}}</p>
+    <div v-for="(v,i) in item.support" :key="'s'+i">引文支持 · {{label(v)}}　{{selected.claims[i]?.text}}</div>
+    <div v-for="(v,i) in item.coverage" :key="'p'+i">要点覆盖 · {{label(v)}}　{{selected.requiredPoints[i]}}</div>
+  </section>
+</template>
+<style scoped>
+progress{width:100%;accent-color:var(--teal)}input[type=number]{width:5rem}.alert{overflow-wrap:anywhere}
+</style>

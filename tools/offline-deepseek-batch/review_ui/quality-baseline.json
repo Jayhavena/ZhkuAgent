@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "minimumPassPercent": 90,
+  "fixture": {
+    "answer": "可在考后三日内补办缓考。",
+    "quote": "第二十三条 因突发重大疾病住院并提交医院诊断证明的，可在考后三日内补办缓考。",
+    "anchor": "00000000-0000-4000-8000-000000000023",
+    "maxCalls": 1,
+    "maxTokens": 10,
+    "cases": {
+      "BASE": {"variant":"A", "skill":"", "appliedConditions":{}},
+      "MEMORY": {"variant":"B", "skill":"", "appliedConditions":{"cohort":"2025","educationLevel":"UNDERGRADUATE"}},
+      "SKILL": {"variant":"C", "skill":"exam-retake", "appliedConditions":{}},
+      "OVERRIDE": {"variant":"D", "skill":"exam-retake", "appliedConditions":{"cohort":"2024"}}
+    }
+  }
+}

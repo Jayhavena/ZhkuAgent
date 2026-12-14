@@ -57,7 +57,9 @@ public final class RuleAgentOnlineSupport {
                 env.getProperty(HybridOnlinePipelineConfig.MAX_TOTAL_PROMPT_TOKENS_PROPERTY,
                         Integer.class, HybridOnlinePipelineConfig.DEFAULT_MAX_TOTAL_PROMPT_TOKENS),
                 env.getProperty(HybridOnlinePipelineConfig.RESERVED_OUTPUT_TOKENS_PROPERTY,
-                        Integer.class, HybridOnlinePipelineConfig.DEFAULT_RESERVED_OUTPUT_TOKENS));
+                        Integer.class, HybridOnlinePipelineConfig.DEFAULT_RESERVED_OUTPUT_TOKENS),
+                env.getProperty(HybridOnlinePipelineConfig.SKILL_LOOP_ENABLED_PROPERTY,
+                        Boolean.class, HybridOnlinePipelineConfig.DEFAULT_SKILL_LOOP_ENABLED));
     }
 
     public static Predicate<Evidence> jdbcEvidenceRevalidator(DataSource source) {

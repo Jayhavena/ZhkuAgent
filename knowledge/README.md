@@ -10,7 +10,7 @@
 | `retrieval/`、`ingestion/`、`notice/`、`publication/`、`governance/` | 2025 手册结构化切分与入库 CLI（`StructuredHandbookIngestCli` + 磁盘向量缓存）、PG16 词法/向量双路检索、审核发布与动态时效过滤 |
 | `controlled/`、`security/`、`rulecheck/`、`conversation/` | 受控试点宿主（`ControlledPilotDockerServer`、`PersistentRuleCheckLocalHost`）、账号/邀请码/持久登录与并发状态机 |
 | `feedback/`、`privacy/`、`telemetry/`、`eval/` | 匿名点踩反馈（与 `export_weekly_bad_cases.py` 联表错题导出）及离线评测链路 |
-| `src/main/resources/db/migration/` | Flyway 迁移脚本（当前 `V1`–`V34`，只追加不修改历史版本） |
+| `src/main/resources/db/migration/` | Flyway 迁移脚本（当前 `V1`–`V35`，只追加不修改历史版本） |
 
 ## 主要打包产物（`knowledge/pom.xml`）
 

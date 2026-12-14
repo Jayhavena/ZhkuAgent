@@ -397,6 +397,45 @@ class PassageSpanIndexerTest {
     }
 
     @Test
+    void graduationImpactNeedsDirectEvidenceForTheSameCourseAndDirection() {
+        var passages = Map.of(
+                "P1", passage("第十条", "第十条 必修课考核不合格者可参加补考。"),
+                "P2", passage("第十一条", "第十一条 学生修满培养方案规定学分可以毕业。"),
+                "P3", passage("第十二条", "第十二条 公共选修课挂科不影响毕业。"));
+        String question = "公选课挂科会影响毕业吗？";
+        String guide = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "statement":"%s","spanIds":[%s]}],"unaddressed_gaps":[]}
+                """;
+        for (String statement : List.of("挂科一定会影响毕业。", "挂科不会影响毕业。", "挂科会直接影响按时毕业。")) {
+            assertThat(violationCodes(passages, guide.formatted(statement, "\"P1-S1\",\"P2-S1\""), question))
+                    .as(statement).containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+        }
+        for (String statement : List.of("公选课挂科会影响毕业。", "必修课挂科不影响毕业。")) {
+            assertThat(violationCodes(passages, guide.formatted(statement, "\"P3-S1\""), question))
+                    .as(statement).containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+        }
+        assertThat(violationCodes(passages, guide.formatted("公选课挂科不会影响毕业。", "\"P3-S1\""), question))
+                .isEmpty();
+    }
+
+    @Test
+    void graduationImpactQuestionsRemainGapsWithoutMaskingSeparateAssertions() {
+        String gap = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"EVIDENCE_GAP",
+                "statement":"%s","spanIds":[]}],"unaddressed_gaps":["%s"]}
+                """;
+        String question = "挂科影响毕业吗？";
+        String reminder = "需核实是否影响毕业。";
+        assertThat(violationCodes(Map.of(), gap.formatted(reminder, "挂科会不会影响毕业还需核实。"), question))
+                .isEmpty();
+        assertThat(violationCodes(Map.of(), gap.formatted("是否会影响毕业待核实，但挂科不影响毕业。", reminder), question))
+                .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+        assertThat(violationCodes(Map.of(), gap.formatted(reminder, "挂科一定会影响毕业。"), question))
+                .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+    }
+
+    @Test
     void companionRetakePathInEligibilityDenyMustBeBackedByCitedPassage() {
         // 否定结论常与“只能重修”同句出现；禁则命中不代表同句处理路径也有依据，否则会外推未引用的重修资格。
         RulePassage retake = passage("第十六条", "第十六条 缺考或补考不及格者只能重修，不能再参加补考。");

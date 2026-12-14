@@ -173,9 +173,15 @@ class HybridOnlineRuleAgentPipelineTest {
                     .hasSize(2);
             assertThat(chatCalls.get()).isZero();
 
-            // 用户以自然语言 "2024级" 回复澄清，触发强制 RE_RETRIEVE（带 cohort=2024 硬过滤重新检索）
+            for (var unsafe : List.of("我不是2024级", "2024届", "2022级还是2024级", "2022级或者2024")) {
+                assertThatThrownBy(() -> store.message(owner, created.taskId(),
+                        new Message(unsafe, waiting.continuationToken(), waiting.version(), UUID.randomUUID())))
+                        .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class, ex ->
+                                assertThat(ex.code).isEqualTo(RuleAgentTaskStore.Code.NEEDS_CONFIRMATION));
+            }
+            // 两位入学年份同样要触发全新检索。
             store.message(owner, created.taskId(),
-                    new Message("我是2024级", waiting.continuationToken(), waiting.version(), UUID.randomUUID()));
+                    new Message("我是24级", waiting.continuationToken(), waiting.version(), UUID.randomUUID()));
             drainQueue();
 
             TaskSnapshot resolved = store.snapshot(owner, created.taskId());
@@ -1434,6 +1440,198 @@ class HybridOnlineRuleAgentPipelineTest {
             detail.path("clarification_downgrade_violation_codes").forEach(node -> finalCodes.add(node.asText()));
             // 只记录末轮违规码，避免把首轮 INVALID_CLARIFICATION 误当成最终拒答原因。
             assertThat(finalCodes).containsExactly("UNSUPPORTED_CLARIFICATION");
+        }
+    }
+
+    @Test
+    void skillsAndDefaultsStaySeparateFromEvidenceAndSurviveJdbcReload() throws Exception {
+        String question = "公共选修课有什么学分要求？";
+        var requests = new ArrayList<RuleRetrievalRequest>();
+        var prompts = new ArrayList<RuleChatClient.ChatRequest>();
+        var proof = passage(SRC_ACADEMIC, "credits", "2025.9.2", List.of("ALL"), "第三条",
+                "第三条 公共选修课毕业要求为8学分。", 0.95);
+        RuleRetrievalPort retriever = request -> {
+            requests.add(request);
+            return new TimedRetrievalResult(new RuleRetrievalResult(List.of(proof), List.of(),
+                    true, true, true, false, null), 1, 1);
+        };
+        RuleChatClient chat = new RuleChatClient() {
+            public String model() { return "offline"; }
+            public ChatResponse complete(ChatRequest request) {
+                prompts.add(request);
+                return new ChatResponse("""
+                        {"decision":"ANSWER","claims":[{"statement":"公共选修课毕业要求为8学分。",
+                        "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                        """, model(), new TokenUsage(10, 1, 11), 1, "stop");
+            }
+        };
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, HybridOnlinePipelineConfig.defaults(), "e", "r");
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, new RuleAgentTaskStore.Limits(128, 32, 512),
+                repository, ReliabilityConfig.defaults())) {
+            var task = new CreateTask(question, UUID.randomUUID());
+            var options = new TaskOptions("2025", "UNDERGRADUATE", "auto");
+            var ticket = store.create(owner, task, "memory-key", "memory-trace", options);
+            assertThat(store.create(owner, task, "memory-key", "memory-trace", options).duplicate()).isTrue();
+            assertThatThrownBy(() -> store.create(owner, task, "memory-key", "memory-trace", TaskOptions.NONE))
+                    .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class,
+                            ex -> assertThat(ex.code).isEqualTo(RuleAgentTaskStore.Code.CONFLICT));
+            var stored = repository.findTask(owner, ticket.taskId(), clock.instant());
+            assertThat(stored.question()).isEqualTo(question);
+            assertThat(stored.conditions()).containsEntry("@skill", "elective-credit").containsEntry("@version", "2.0.0");
+            drainQueue();
+            var result = store.snapshot(owner, ticket.taskId());
+            assertThat(result.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(result.result().items().getFirst().claims().getFirst().when())
+                    .containsEntry("cohort", "2025").containsEntry("educationLevel", "UNDERGRADUATE")
+                    .doesNotContainKeys("@version", "@skill");
+            assertThat(requests.getFirst().cohort()).isEqualTo("2025");
+            assertThat(requests.getFirst().query()).contains("全日制本科");
+            assertThat(prompts.getFirst().systemPrompt()).contains("核对公选课学分").doesNotContain("核对补考与重修");
+            assertThat(prompts.getFirst().userPrompt()).doesNotContain("@skill", "核对公选课学分");
+            var audit = JSON.readTree(store.auditEvents(ticket.taskId()).getLast().detailJson());
+            assertThat(audit.path("skill_id").asText()).isEqualTo("elective-credit");
+            assertThat(audit.path("skill_digest").asText()).matches("[0-9a-f]{64}");
+            assertThat(audit.path("skill_applied").asBoolean()).isTrue();
+            assertThat(audit.path("declared_conditions").has("cohort")).isFalse();
+            store.create(owner, new CreateTask(question, UUID.randomUUID()));
+            drainQueue();
+            assertThat(requests.getLast().cohort()).isNull();
+            assertThat(prompts.getLast().systemPrompt()).doesNotContain("核对公选课学分");
+            // 同一份合成原文交替运行，统计实际组装的提示预算，不把桩返回的固定 token 当作实测。
+            var elapsed = List.of(new ArrayList<Long>(), new ArrayList<Long>());
+            long[] estimated = new long[2];
+            for (int n = 0; n < 20; n++) {
+                int variant = n % 2;
+                var request = new CreateTask(question, UUID.randomUUID());
+                int before = requests.size();
+                long start = System.nanoTime();
+                var accepted = store.create(owner, request, request.clientRequestId().toString(), "memory-trace",
+                        variant == 0 ? TaskOptions.NONE : options);
+                drainQueue();
+                var snapshot = store.snapshot(owner, accepted.taskId());
+                elapsed.get(variant).add((System.nanoTime() - start) / 1000);
+                assertThat(snapshot.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+                assertThat(snapshot.result().evidence().getFirst().sourceId()).isEqualTo(SRC_ACADEMIC);
+                assertThat(requests.size() - before).isOne();
+                var stats = JSON.readTree(store.auditEvents(accepted.taskId()).getLast().detailJson());
+                assertThat(stats.path("verifier_passed").asBoolean()).isTrue();
+                estimated[variant] = stats.required("prompt_budget_estimated_tokens").asLong();
+            }
+            var limited = HybridOnlinePipelineConfig.defaults().withPromptTokenBudget((int) estimated[1] - 1 + 1500, 1500);
+            var pipeline = new HybridOnlineRuleAgentPipeline(retriever, chat, limited, "e", "r");
+            var input = new RuleAgentRunner.Input(owner, ticket.taskId(), 2, question,
+                    List.of(new RuleAgentRunner.Question("q1", question)), stored.conditions());
+            var fallback = pipeline.run(AgentRunContext.create(question), input);
+            assertThat(fallback.snapshot().taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(prompts.getLast().systemPrompt()).doesNotContain("核对公选课学分");
+            assertThat(prompts.getLast().userPrompt()).contains("公共选修课毕业要求为8学分");
+            for (int i = 0; i < 2; i++) {
+                elapsed.get(i).sort(Long::compare);
+                System.out.printf("MEMORY_SKILL variant=%d runs=%d prompt_estimate=%d p50_us=%d%n",
+                        i, elapsed.get(i).size(), estimated[i], elapsed.get(i).get(4));
+            }
+        }
+    }
+
+    @Test
+    void choicesNeverOverrideTheCurrentSubjectOrInjectArbitraryInstructions() {
+        var options = new TaskOptions("2025", "UPGRADE", "auto");
+        for (String q : List.of("2024级本科生能补考吗", "帮同学问补考", "2024级和2025级有区别吗")) {
+            var stored = new java.util.HashMap<String, String>();
+            options.freeze(q, stored);
+            assertThat(TaskOptions.Frozen.from(stored).defaults()).isEmpty();
+        }
+        assertThat(StudentSkills.resolve("auto", "课程没通过后怎么办？").orElseThrow().name()).isEqualTo("exam-retake");
+        assertThat(StudentSkills.resolve("auto", "公选课能补考吗").orElseThrow().name()).isEqualTo("exam-retake");
+        assertThat(StudentSkills.resolve("auto", "公选课多少学分，挂科怎么补考")).isEmpty();
+        assertThat(StudentSkills.resolve("off", "重修")).isEmpty();
+        assertThat(StudentSkills.resolve("exam-retake", "公选课").orElseThrow().name()).isEqualTo("exam-retake");
+        assertThat(StudentSkills.instructions("exam-retake", "obsolete")).isEmpty();
+        assertThatThrownBy(() -> new TaskOptions("2025", null, "../skill")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new TaskOptions("abc", null, "off")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void followUpIsBoundToOwnerAndRequeriesFromTypedContext() throws Exception {
+        var requests = new ArrayList<RuleRetrievalRequest>();
+        var prompts = new ArrayList<RuleChatClient.ChatRequest>();
+        RuleRetrievalPort retriever = request -> {
+            requests.add(request);
+            var text = requests.size() == 1 ? "第三条 允许申请重修。" : "第四条 重修按学分收费。";
+            var proof = passage(SRC_ACADEMIC, "retake", "2025.9.2", List.of("ALL"), "重修", text, 0.95);
+            return new TimedRetrievalResult(new RuleRetrievalResult(List.of(proof), List.of(),
+                    true, true, true, false, null), 1, 1);
+        };
+        RuleChatClient chat = new RuleChatClient() {
+            public String model() { return "offline"; }
+            public ChatResponse complete(ChatRequest request) {
+                prompts.add(request);
+                var claim = requests.size() == 1 ? "允许申请重修。" : "重修按学分收费。";
+                return new ChatResponse("""
+                        {"decision":"ANSWER","claims":[{"statement":"%s","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                        """.formatted(claim), model(), new TokenUsage(10, 1, 11), 1, "stop");
+            }
+        };
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, HybridOnlinePipelineConfig.defaults(), "e", "r");
+        var now = new AtomicReference<>(clock.instant());
+        Clock ticking = new Clock() {
+            public Instant instant() { return now.get(); }
+            public ZoneId getZone() { return ZoneOffset.UTC; }
+            public Clock withZone(ZoneId zone) { throw new UnsupportedOperationException(); }
+        };
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, ticking, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var parent = store.create(owner, new CreateTask("我是24级本科生，公选课挂科能申请重修吗？", UUID.randomUUID()),
+                    "first", "trace", new TaskOptions("2025", null, "auto"));
+            var child = new CreateTask("那要交钱吗？", UUID.randomUUID());
+            var options = new TaskOptions("2025", "UPGRADE", "auto", parent.taskId());
+            assertThatThrownBy(() -> store.create(owner, child, "next", "trace", options))
+                    .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class, ex ->
+                            assertThat(ex.code).isEqualTo(RuleAgentTaskStore.Code.CONFLICT));
+            drainQueue();
+            assertThat(store.snapshot(owner, parent.taskId()).taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(store.studentContext(owner, parent.taskId()).suggestions())
+                    .containsExactlyInAnyOrderEntriesOf(Map.of("cohort", "2024", "educationLevel", "UNDERGRADUATE"));
+            for (var other : List.of(new Owner(owner.actorId(), UUID.randomUUID()), new Owner(UUID.randomUUID(), owner.sessionNonce()))) {
+                assertThatThrownBy(() -> store.studentContext(other, parent.taskId()))
+                        .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class, ex ->
+                                assertThat(ex.code).isEqualTo(RuleAgentTaskStore.Code.NOT_AVAILABLE));
+                assertThatThrownBy(() -> store.create(other, child, "next", "trace", options))
+                        .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class, ex ->
+                                assertThat(ex.code).isEqualTo(RuleAgentTaskStore.Code.NOT_AVAILABLE));
+            }
+            now.set(clock.instant().plusSeconds(2));
+            var next = store.create(owner, child, "next", "trace", options);
+            var stored = repository.findTask(owner, next.taskId(), now.get());
+            assertThat(stored.question()).isEqualTo(child.question());
+            assertThat(stored.conditions()).containsEntry("@skill", "exam-retake")
+                    .containsEntry("@cohort", "2024").containsEntry("@educationLevel", "UNDERGRADUATE")
+                    .containsEntry("@courseType", "PUBLIC").doesNotContainValue("允许申请重修。");
+            drainQueue();
+            var result = store.snapshot(owner, next.taskId());
+            assertThat(result.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(result.result().items().getFirst().claims().getFirst().when())
+                    .containsEntry("cohort", "2024").doesNotContainKeys("@parentTaskId", "@digest", "@topic");
+            assertThat(store.studentContext(owner, next.taskId()).parentTaskId()).isEqualTo(parent.taskId());
+            assertThat(store.studentContext(owner, next.taskId()).suggestions()).isEmpty();
+            assertThat(requests).hasSize(2);
+            assertThat(requests.getLast().query()).contains("那要交钱", "重修", "2024级").doesNotContain("我是", "允许申请重修");
+            assertThat(requests.getLast().cohort()).isEqualTo("2024");
+            assertThat(prompts.getLast().userPrompt()).contains("<conversation_history>", "重修按学分收费")
+                    .doesNotContain("我是24级", "允许申请重修", parent.taskId().toString());
+            assertThat(prompts.getLast().systemPrompt()).contains("核对补考与重修");
+            var audit = JSON.readTree(store.auditEvents(next.taskId()).getLast().detailJson());
+            assertThat(audit.path("follow_up").asBoolean()).isTrue();
+            assertThat(audit.path("declared_conditions").has("cohort")).isFalse();
+            var differentParent = new TaskOptions("2025", "UPGRADE", "auto", next.taskId());
+            assertThatThrownBy(() -> store.create(owner, child, "next", "trace", differentParent))
+                    .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class, ex ->
+                            assertThat(ex.code).isEqualTo(RuleAgentTaskStore.Code.CONFLICT));
+            now.set(repository.findTaskForExecution(parent.taskId()).orElseThrow().expiresAt());
+            assertThat(store.create(owner, child, "next", "trace", options).duplicate()).isTrue();
+            assertThatThrownBy(() -> store.create(owner, child, "expired", "trace", options))
+                    .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class, ex ->
+                            assertThat(ex.code).isEqualTo(RuleAgentTaskStore.Code.EXPIRED));
         }
     }
 

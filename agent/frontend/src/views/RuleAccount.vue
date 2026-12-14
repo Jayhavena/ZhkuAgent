@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Copy, KeyRound, LogIn, LogOut, RefreshCw, UserPlus } 
 import { ruleTaskClient as api } from '../api/rule-task.js'
 import { ruleCheckSession as session } from '../state/rule-check-session.js'
 import { safeRuleReturn } from '../router/rule-auth.js'
+import StudentMemory from '../components/rule-check/StudentMemory.vue'
 import RuleHeader from '../components/rule-check/RuleHeader.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
@@ -17,6 +18,7 @@ const mode = computed(() => route.meta.accountMode)
 const username = ref(''), password = ref(''), confirmPassword = ref(''), currentPassword = ref(''), inviteCode = ref('')
 const remember = ref(true), busy = ref(false), message = ref(''), loginUnconfirmed = ref(false)
 const account = ref(null)
+const supportsMemory = !['simulated', 'http-fixture'].includes(import.meta.env.VITE_DEMO_MODE)
 const DEFAULT_REGISTER_POLICY = { inviteCodeRequired: false, minPasswordLength: 16 }
 const registerPolicy = ref({ ...DEFAULT_REGISTER_POLICY })
 const ACCOUNT_USERNAME_RE = /^[a-z][a-z0-9-]{2,31}$/
@@ -164,6 +166,7 @@ async function logout() {
         <UiNotice v-if="copyStatus !== null" :variant="copyStatus ? 'ok' : 'warn'">
           {{ copyStatus ? '用户 ID 已复制。' : '复制失败，可选中用户 ID 手动复制。' }}
         </UiNotice>
+        <StudentMemory v-if="supportsMemory && account && session.state.actor?.role === 'USER'" :key="session.state.epoch" />
         <h2>修改密码</h2>
       </template>
       <form @submit.prevent="submit">

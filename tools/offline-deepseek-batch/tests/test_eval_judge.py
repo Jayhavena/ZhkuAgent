@@ -1,0 +1,210 @@
+"""模型请求在 HTTP 边界替换。验证评审盲化、强制上限与双侧门禁。"""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import secrets
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"review_ui"))
+from eval_datasets import load_cases
+from eval_judge import ENDPOINT, agreement, validate
+from eval_quality_gate import fixture_gate, main, policy, release_gate
+from eval_runs import Runs
+from eval_server import route
+
+
+class JudgeTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.runs = Runs(self.root)
+        self.addCleanup(self.runs.guard.close)
+        self.key = secrets.token_hex(20)
+        env = patch.dict(os.environ, DASHSCOPE_API_KEY=self.key)
+        env.start()
+        self.addCleanup(env.stop)
+        self.cases = load_cases("dev")
+        self.job = self.import_job(1)
+        self.base = "/runs/" + self.job["id"] + "/judge"
+
+    def import_job(self,n,valid=True):
+        rows = [dict(caseId=c["caseId"], status="DONE", answer="测试回答", outcome="ANSWER",
+                     trace=[dict(stage="internal",detail="do-not-send")],
+                     claims=[dict(text="测试回答",citationIds=["e1"])],
+                     citations=[dict(id="e1",quote="模拟引文",valid=valid,key=c["anchors"][0]["key"])])
+                for c in self.cases[:n]]
+        return self.runs.import_run(dict(dataset="dev",jsonl="\n".join(map(json.dumps,rows))),False)
+
+    def request(self, action="", data=None):
+        with self.runs.lock:
+            return route(self.runs,self.base+action,{},data)
+
+    def done(self):
+        for _ in range(300):
+            if not self.runs.judge.active:
+                return self.request()["judge"]
+            time.sleep(.01)
+        self.fail("评审超时")
+
+    def decision(self):
+        return dict(note="核对通过", rating="PASS",outcome="COMPLETE_ANSWER", support=[True],
+                    tags=[],coverage=[True]*len(self.cases[0]["requiredPoints"]))
+
+    def response(self, decision):
+        return io.BytesIO(json.dumps(dict(choices=[dict(finish_reason="stop",message=dict(content=json.dumps(decision)))],
+                                          usage=dict(total_tokens=37))).encode())
+
+    def test_online_is_blinded_budgeted_and_separate(self):
+        before = self.runs.rows(self.job)
+        with patch("eval_judge.urllib.request.build_opener") as factory:
+            send = factory.return_value.open
+            send.return_value = self.response(self.decision())
+            with self.assertRaises(ValueError):
+                self.request("/preflight",dict(mode="online",maxCalls=0))
+            for confirm in (False,True):
+                ticket = self.request("/preflight",dict(mode="online",maxCalls=1))
+                data = dict(token=ticket["token"],confirmOnline=confirm)
+                if not confirm:
+                    with self.assertRaises(ValueError):
+                        self.request("",data)
+                    send.assert_not_called()
+                else:
+                    self.request("",data)
+                    report = self.done()
+                    with self.assertRaises(ValueError):
+                        self.request("",data)
+            send.assert_called_once()
+            req = send.call_args.args[0]
+            self.assertEqual(req.full_url, ENDPOINT)
+            payload = json.loads(req.data)
+            self.assertEqual(payload["max_tokens"],1024)
+            content = payload["messages"][1]["content"]
+            self.assertNotIn("do-not-send",content)
+            self.assertNotIn(self.job["id"],content)
+            self.assertNotIn(self.key,content)
+            self.assertEqual(json.loads(content)["requiredPoints"], self.cases[0]["requiredPoints"])
+        self.assertEqual((report["calls"],report["tokens"],report["counts"]),(1,37,{"PASS":1}))
+        self.assertEqual(before,self.runs.rows(self.job))
+        self.assertEqual(before[0]["verdict"],"PENDING")
+        self.assertNotIn(self.key, "".join(p.read_text() for p in self.root.rglob("*.json")))
+        with self.runs.lock:
+            report_text = route(self.runs,"/runs/"+self.job["id"]+"/export",{},None).decode()
+        self.assertIn("自动评审",report_text)
+        self.assertNotIn("核对通过",report_text)
+        other = self.import_job(1)
+        self.runs.pair(self.job["id"],other["id"],review=True)
+        with self.assertRaises(PermissionError):
+            self.request()
+        self.assertNotIn("核对通过",str(self.runs.reviews.view()))
+
+    def test_evidence_veto_and_partial_failure_no_retry(self):
+        self.job = self.import_job(2,False)
+        self.base = "/runs/"+self.job["id"]+"/judge"
+        with patch("eval_judge.urllib.request.build_opener") as factory:
+            send = factory.return_value.open
+            send.side_effect = [self.response(self.decision()), self.response({"note":self.key})]
+            ticket = self.request("/preflight",dict(mode="online",maxCalls=2))
+            self.request("",dict(token=ticket["token"],confirmOnline=True))
+            report = self.done()
+            self.assertEqual(send.call_count,2)
+        self.assertEqual((report["status"],report["counts"],report["tokens"]),("FAILED",{"FAIL":1},None))
+        self.assertNotIn(self.key, str(report))
+
+    def test_bad_responses_and_unknowns(self):
+        item = dict(claims=[{}],requiredPoints=self.cases[0]["requiredPoints"])
+        for change in [dict(coverage=[]),dict(coverage=[False]*len(item["requiredPoints"])),dict(support=[1]),
+                       dict(note=""),dict(support=[]),dict(outcome="unknown"),dict(tags=["CITATION_MISMATCH"]),
+                       dict(extra=True),dict(note="student@example.com")]:
+            with self.assertRaises(ValueError):
+                validate({**self.decision(),**change},item)
+        self.assertEqual(agreement({"a":{"rating":"PASS"},"b":{"rating":"UNJUDGEABLE"}},
+                                   {"a":{"rating":"FAIL"},"b":{"rating":"PASS"}}),
+                         dict(paired=1,agreed=0,falsePass=1))
+
+    def test_stop_does_not_dispatch_second_request(self):
+        self.job = self.import_job(2)
+        self.base = "/runs/"+self.job["id"]+"/judge"
+        started, resume = threading.Event(), threading.Event()
+        def wait(*args,**kwargs):
+            started.set()
+            resume.wait(3)
+            return self.response(self.decision())
+        with patch("eval_judge.urllib.request.build_opener") as factory:
+            factory.return_value.open.side_effect = wait
+            ticket = self.request("/preflight",dict(mode="online",maxCalls=2))
+            self.request("",dict(token=ticket["token"],confirmOnline=True))
+            self.assertTrue(started.wait(2))
+            try:
+                with self.assertRaises(ValueError):
+                    self.runs.idle()
+                self.request("/stop",{})
+            finally:
+                resume.set()
+            result = self.done()
+            self.assertEqual((result["status"],result["calls"]),("STOPPED",1))
+
+    def test_offline_never_sends_and_rejects_wrong_or_changed_run(self):
+        with patch("eval_judge.urllib.request.build_opener") as send:
+            ticket = self.request("/preflight",dict(mode="offline"))
+            with self.assertRaises(ValueError):
+                self.runs.judge.start(self.import_job(1),ticket)
+            ticket = self.request("/preflight",dict(mode="offline"))
+            self.request("",ticket)
+            self.assertEqual(self.done()["counts"],{"PENDING":1})
+            ticket = self.request("/preflight",dict(mode="online",maxCalls=1))
+            (self.root/self.job["id"]/"results.jsonl").write_text("")
+            with self.assertRaises(ValueError):
+                self.request("",dict(token=ticket["token"],confirmOnline=True))
+            send.assert_not_called()
+
+
+class GateTest(unittest.TestCase):
+    def rows(self):
+        f = policy()["fixture"]
+        a = f["anchor"]
+        return [dict(caseId=k,**v,skillApplied=bool(v["skill"]),status="DONE",errors=[],answer=f["answer"],
+                     claims=[dict(text=f["answer"],citationIds=["e1"])],outcome="ANSWER",
+                     citations=[dict(id="e1",valid=True,quote=f["quote"],key=a)],
+                     retrieved=[a],reranked=[a],contextKeys=[a],metrics=dict(tokens=10,calls=1))
+                for k,v in f["cases"].items()]
+
+    def test_ci_blocks_wrong_conditions_invalid_citation_and_call_overrun(self):
+        self.assertTrue(fixture_gate(self.rows())["passed"])
+        for change in [dict(appliedConditions={"cohort":"2025"}),dict(contextKeys=[]),dict(skillApplied=False),
+                       dict(metrics=dict(calls=2,tokens=10)),dict(citations=[]),dict(answer="隐藏题面"),
+                       dict(status="ERROR"),dict(outcome="ASK_CLARIFICATION"),dict(errors=["UNKNOWN"])]:
+            rows = self.rows()
+            rows[-1].update(change)
+            summary = fixture_gate(rows)
+            self.assertFalse(summary["passed"])
+            self.assertNotIn("隐藏题面",str(summary))
+
+    def test_cli_fails_closed_for_missing_duplicate_or_incomplete_evidence(self):
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()):
+            folder = Path(temp)
+            for sample in [[],self.rows()[:-1],self.rows()*2,[{}],self.rows()]:
+                path,output = folder/"rows",folder/"out"
+                path.write_text("\n".join(map(json.dumps,sample)))
+                rc = main(["--input",str(path),"--summary",str(output)])
+                self.assertEqual(rc,0 if len(sample)==4 else 1)
+                self.assertEqual(json.loads(output.read_text())["passed"],rc==0)
+
+    def test_paired_gate_requires_complete_review_and_no_regression_even_if_net_positive(self):
+        def results(codes):
+            return [dict(caseId=str(i),status="DONE",verdict=code,decision=dict(rating=code),tags=[]) for i,code in enumerate(codes)]
+        left = results(["PASS"]*8+["FAIL"]*2)
+        right = results(["PASS"]*10)
+        for locked,trusted in [(False,True),(True,False),(True,True)]:
+            self.assertEqual(release_gate(left,right,locked,trusted)["passed"],locked and trusted)
+        for change in [dict(verdict="FAIL"),dict(verdict="UNJUDGEABLE"),dict(decision=dict(rating="UNJUDGEABLE")),dict(tags=["MISSING_EXCEPTION"])]:
+            self.assertFalse(release_gate(left,[{**right[0],**change}]+right[1:],True,True)["passed"])
+        self.assertFalse(release_gate(left,right[:-1],True,True)["passed"])
+        self.assertFalse(release_gate(left,left,True,True)["passed"])

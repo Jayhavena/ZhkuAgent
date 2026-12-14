@@ -44,6 +44,25 @@ def _event(trace_id, rating, created_at, **extra):
 
 
 class WeeklyBadCaseExportTest(unittest.TestCase):
+    def test_trace_is_tied_to_one_snapshot_and_never_exports_raw_payloads(self):
+        audit = dict(runId=RUN_ID, snapshotVersion=2, skill_id=PII, timeout_rejected=True,
+                     run_steps=[dict(stage="PLAN", ms=11, prompt=PII)],
+                     skill_checks=[dict(tool="retake-rules", status="CONFLICT", reason=PII)],
+                     grand_total_tokens=1000)
+        event = _event("trace-00001", "INACCURATE", SINCE, auditDetailJson=audit,
+                       tokenUsageJson=json.dumps(dict(scope="turn_summary", grand_total_tokens=42, calls=[PII])),
+                       snapshotJson=dict(runId=RUN_ID, version=2))
+        self.assertNotIn("details", exporter.normalize(event))
+        details = exporter.normalize(event, True)["details"]
+        self.assertNotIn(PII, json.dumps(details))
+        self.assertEqual(details["runTrace"]["run_steps"], [dict(stage="PLAN", ms=11)])
+        self.assertEqual(details["runTrace"]["grand_total_tokens"], 42)
+        event["tokenUsageJson"] = "{}"
+        self.assertNotIn("grand_total_tokens", exporter.normalize(event, True)["details"]["runTrace"])
+        for field, value in (("snapshotVersion", 1), ("runId", TASK_ID), ("traceId", "trace-99999")):
+            with self.assertRaisesRegex(exporter.ExportError, "MISMATCHED_RUN"):
+                exporter.normalize(dict(event, auditDetailJson={**audit, field:value}), True)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

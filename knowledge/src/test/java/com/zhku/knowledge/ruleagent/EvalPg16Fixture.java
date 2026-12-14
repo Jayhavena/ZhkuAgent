@@ -66,7 +66,7 @@ public final class EvalPg16Fixture {
                 if (!rs.next() || rs.getInt(1) != 16 || rs.getInt(2) != 0) throw new IllegalStateException("必须为空库 PG16");
             }
             var migration = Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
-            if (!"34".equals(migration.targetSchemaVersion)) throw new IllegalStateException("迁移版本不匹配");
+            if (!"35".equals(migration.targetSchemaVersion)) throw new IllegalStateException("迁移版本不匹配");
             var result = new JdbcStructuredRuleIngestor(source).ingest(doc, DEFAULT_PROFILE_ID, "offline",
                     DashScopeEmbeddingConfig.DEFAULT_MODEL, offline, JdbcStructuredRuleIngestor.VersionMode.COEXIST_BY_COHORT);
             System.out.printf("PG16 Flyway=%s chunks=%d indexed=%d%n", migration.targetSchemaVersion,

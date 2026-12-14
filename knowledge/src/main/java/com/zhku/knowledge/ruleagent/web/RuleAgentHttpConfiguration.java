@@ -40,6 +40,10 @@ import org.springframework.transaction.PlatformTransactionManager;
         RuleAgentQuotaConfiguration.class, RuleAgentOnlineHttpConfiguration.class,
         RuleAgentReviewedToolsConfiguration.class})
 public class RuleAgentHttpConfiguration {
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(name = "zhku.rule-agent-http.online-enabled", havingValue = "true")
+    @Import(StudentContextController.class)
+    static class StudentOptionsConfiguration {}
 
     @Bean(name = "ruleAgentHttpExecutor", destroyMethod = "shutdown")
     @ConditionalOnMissingBean(name = "ruleAgentHttpExecutor")

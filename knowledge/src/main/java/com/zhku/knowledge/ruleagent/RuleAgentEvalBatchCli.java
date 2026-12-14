@@ -71,6 +71,8 @@ public final class RuleAgentEvalBatchCli {
             ready.put("inputHash", sha256(input));
             stage = "MODEL_CONFIG_INVALID";
             var settings = settings(new StandardEnvironment());
+            for (var item : cases) EvalScenario.parse(item).pipeline(settings.pipeline());
+            ready.put("experimentSchema", 1);
             ready.put("configHash", sha256(settings.toString()));
             ready.put("promptHash", sha256(HybridOnlineRuleAgentPipeline.systemPrompt(settings.pipeline())));
             ready.putObject("models").put("profileId", settings.profileId())
@@ -213,6 +215,7 @@ public final class RuleAgentEvalBatchCli {
                     || question.length() > 2048 || !row.path("anchors").isArray()) {
                 throw new IllegalArgumentException("INPUT_INVALID");
             }
+            EvalScenario.parse(row);
             cases.add(row);
         }
         if (cases.isEmpty()) throw new IllegalArgumentException("INPUT_EMPTY");

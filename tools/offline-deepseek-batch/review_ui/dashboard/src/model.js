@@ -26,7 +26,7 @@ export function tone(value) {
   if (['FAIL','FAILED','ERROR','HALTED','REGRESSED','BOTH_FAIL'].includes(value)) return 'bad'
   return 'warn'
 }
-export const comparable = r => r.status === 'COMPLETE' && (r.mode==='imported_cli' || !['safety','replay','online_feedback'].includes(r.dataset))
+export const comparable = r => !r.matrix && r.status === 'COMPLETE' && (r.mode==='imported_cli' || !['safety','replay','online_feedback'].includes(r.dataset))
 export function initialPair(runs, baseline, candidate) {
   const available = runs.filter(comparable)
   const after = available.find(r => r.id === candidate) ?? available.find(r => r.id !== baseline)

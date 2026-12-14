@@ -1,0 +1,12 @@
+[
+  {
+    "case": "公选课挂科了，会影响毕业吗？",
+    "source": "SkillToolLoopTest.sameQuestionWithAndWithoutLoopShowsEvidenceAndCallCost",
+    "count": 1,
+    "skill": "exam-retake",
+    "primary": "公共选修课重修申请应当在规定时间内提交。",
+    "supplementary": "毕业要求修满培养方案规定的学分。",
+    "decisions": [{"action":"search","tool":"graduation-credits"},{"action":"finish"}],
+    "criterion": "同一合成题和首检结果，切换开关，比较新增条款是否出现在最终引用中及外发计数。"
+  }
+]

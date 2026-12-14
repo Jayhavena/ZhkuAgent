@@ -1,0 +1,22 @@
+{
+  "verification_level": ["SYNTHETIC_FIXTURE", "MOCK_OR_H2", "REAL_PG16"],
+  "sample_size": 1,
+  "online_api_calls": 0,
+  "baseline": {
+    "prior_commit": "8f644ac92654e7ba57e6aca0d7c0efe28c4db437",
+    "skill_loop_enabled": false,
+    "searches": 1,
+    "planner_requests": 0,
+    "simulated_provider_calls": 3,
+    "graduation_clause_cited": false
+  },
+  "candidate": {
+    "skill_loop_enabled": true,
+    "searches": 2,
+    "planner_requests": 2,
+    "simulated_provider_calls": 7,
+    "graduation_clause_cited": true,
+    "pg16_controlled_pilot_tests_passed": 3,
+    "pg16_cleanup_confirmed": true
+  }
+}

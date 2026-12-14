@@ -1,0 +1,24 @@
+[
+  {
+    "case": "受试者识别和资料覆盖",
+    "source": "StudentProfileRegressionTest.finalFiltersReflectTheSubjectOfThisQuestion",
+    "defaults": {"cohort": "2025", "educationLevel": "UPGRADE"},
+    "count": 12,
+    "criterion": "合并后的入学年级、培养层次同时与预期一致"
+  },
+  {
+    "case": "公选课学分、补考与重修的自动选择和回退",
+    "source": "StudentSkillsRoutingTest.checkPerSkillRoutingCases",
+    "fixtures": ["skills/elective-credit/evals/routing.json", "skills/exam-retake/evals/routing.json"],
+    "count": 24,
+    "criterion": "技能名完全一致，空串代表回退普通查证"
+  },
+  {
+    "case": "显式追问、跨会话拒绝、首次受理后上题过期的幂等重放",
+    "source": "HybridOnlineRuleAgentPipelineTest.followUpIsBoundToOwnerAndRequeriesFromTypedContext"
+  },
+  {
+    "case": "账号确认、双库迁移、HTTP 授权与追问接口",
+    "source": "ControlledPilotDockerServerTempDbTest"
+  }
+]

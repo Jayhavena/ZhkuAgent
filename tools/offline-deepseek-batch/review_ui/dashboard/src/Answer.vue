@@ -9,8 +9,13 @@ defineProps({row:Object})
       <small v-if="row.feedback">点踩反馈 · {{row.feedback.reason}}</small>
       <small class="muted">{{ms(row.metrics?.latencyMs)}} · {{count(row.metrics?.tokens)}} Tokens</small>
     </div>
+    <div v-if="row.feedback" class="small muted">
+      Trace ID　{{row.feedback.traceId}}<br/>运行编号　{{row.feedback.runId}}
+      <p v-if="!row.runTrace?.run_steps?.length">缺少本轮步骤记录，无法还原执行顺序。</p>
+    </div>
     <div v-if="row.reasons?.length || row.cause" class="alert">
       <strong v-if="row.cause">排查线索 · {{row.cause}}</strong>
+      <p v-if="row.diagnosis">{{row.diagnosis.basis}}</p>
       <p v-for="reason in row.reasons" :key="reason">{{reason}}</p>
     </div>
     <p class="body">{{row.answer || '暂无回答'}}</p>

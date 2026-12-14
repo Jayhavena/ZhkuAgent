@@ -1,0 +1,11 @@
+{
+  "verification_level": ["MOCK_OR_H2", "REAL_PG16", "SYNTHETIC_FIXTURE"],
+  "sample_size": 1,
+  "runs_per_variant": 10,
+  "online_api_calls": 0,
+  "baseline": {"expected_source_hits": 10, "clarifications": 0, "estimated_input_tokens": 1140, "local_p50_us": 12452},
+  "candidate": {"expected_source_hits": 10, "clarifications": 0, "estimated_input_tokens": 1257, "local_p50_us": 13399},
+  "pg16_controlled_pilot_tests_passed": 3,
+  "java_offline_tests_passed": 1992,
+  "frontend_tests_passed": 252
+}

@@ -1,5 +1,8 @@
 <script setup>
 import { ref, computed, watch, nextTick, inject, onMounted, onUnmounted } from 'vue'
+import QuestionOptions from '../components/rule-check/QuestionOptions.vue'
+import TaskContext from '../components/rule-check/TaskContext.vue'
+import { useStudentContext } from '../state/use-student-context.js'
 import RuleHeader from '../components/rule-check/RuleHeader.vue'
 import RuleLogin from '../components/rule-check/RuleLogin.vue'
 import RuleWelcome from '../components/rule-check/RuleWelcome.vue'
@@ -7,6 +10,7 @@ import RuleComposer from '../components/rule-check/RuleComposer.vue'
 import RuleAnswer from '../components/rule-check/RuleAnswer.vue'
 import RuleOriginal from '../components/rule-check/RuleOriginal.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
+import UiButton from '../components/ui/UiButton.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import { ruleTaskClient } from '../api/rule-task.js'
 import { ruleCheckSession } from '../state/rule-check-session.js'
@@ -35,6 +39,12 @@ const originalOpen = computed(() => !!state.originalToken)
 let alive = true
 
 const student = computed(() => session.state.actor?.role === 'USER')
+const contextOwner = computed(() => student.value && !runtime && !simulated.value && !httpFixture
+  && !session.state.identityBusy && !authChecking.value ? session.state.actor.userId : null)
+const {
+  memory, skills, choices, skill, taskContext, canFollowUp, followUp, optionsForQuestion, resetOptions,
+  suggestion, saving, saveMessage, saveSuggestion
+} = useStudentContext(api, contextOwner, state)
 const result = computed(() => state.evidenceUnavailable ? null : state.snapshot?.result)
 const nextCondition = computed(() => result.value?.items.flatMap(item => item.clarification)[0])
 const active = computed(() => !!state.ticket && (!state.snapshot || state.snapshot.taskStatus === 'ACTIVE'))
@@ -187,6 +197,8 @@ const distinctConditions = computed(() => {
 
 function conditionName(key) {
   if (key === 'courseType') return '课程类型'
+  if (key === 'cohort') return '入学年级'
+  if (key === 'educationLevel') return '培养层次'
   if (key === 'grade') return '年级'
   if (key === 'semester') return '学期'
   return '适用条件'
@@ -276,7 +288,8 @@ async function submitQuestion() {
   if (composerDisabled.value) return
   const value = question.value.trim()
   if (!value) return
-  const pending = flow.start(value)
+  const pending = flow.start(value, optionsForQuestion())
+  resetOptions()
   question.value = ''
   await pending
 }
@@ -286,6 +299,7 @@ function useExample(value) {
 function newQuestion(prefill) {
   if (active.value || state.pending || state.busy) return
   flow.reset()
+  resetOptions()
   // 依据变化后的重查保留原问题：预填输入框由用户确认提交，仍走 start() 生成新 clientRequestId。
   question.value = typeof prefill === 'string' ? prefill : ''
   choice.value = ''
@@ -349,7 +363,9 @@ watch(
       当前账号不是学生查证身份，请退出后使用学生查证身份登录。
     </UiNotice>
 
-    <RuleWelcome v-else-if="!hasConversation" v-model:question="question" :composer-disabled="composerDisabled" :busy="state.busy" :sample-questions="sampleQuestions" @submit="submitQuestion" @example="useExample" />
+    <RuleWelcome v-else-if="!hasConversation" v-model:question="question" :composer-disabled="composerDisabled" :busy="state.busy" :sample-questions="sampleQuestions" @submit="submitQuestion" @example="useExample">
+      <QuestionOptions v-model:choices="choices" v-model:skill="skill" :memory="memory" :skills="skills" :disabled="composerDisabled" />
+    </RuleWelcome>
 
     <section v-else class="conversation-layout" :class="{ 'conversation-layout--with-original': originalOpen }" aria-label="规则查证对话">
       <div class="conversation-main">
@@ -361,10 +377,41 @@ watch(
             <UiBadge v-if="restoredTask && displayQuestion !== '已恢复的查证任务'" variant="neutral" class="question-bar-tag">已恢复</UiBadge>
           </header>
 
-          <RuleAnswer v-model:choice="choice" :state="state" :result="result" :active="active" :identity-busy="session.state.identityBusy" :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle" :lead-claim="usesConclusionTitle ? leadClaim : null" :remaining-claims="remainingClaims" :claim-citations="claimCitations" :evidence-index="evidenceIndex" :distinct-conditions="distinctConditions" :evidence-rows="evidenceRows" :selected-evidence-id="selectedEvidenceId" :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure" :issue-labels="issueLabels" :waiting-for-clarification="waitingForClarification" :next-condition="nextCondition" :evidence-focus-token="evidenceFocusToken" @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending" @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify" @show-original="flow.openOriginal" @focus-evidence="focusEvidence" @submit-feedback="({ rating, reason }) => flow.submitFeedback(rating, reason)" />
+          <RuleAnswer
+            :detailed="memory?.detail === 'DETAILED'" v-model:choice="choice" :state="state" :result="result"
+            :active="active" :identity-busy="session.state.identityBusy"
+            :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle"
+            :lead-claim="usesConclusionTitle ? leadClaim : null" :remaining-claims="remainingClaims"
+            :claim-citations="claimCitations" :evidence-index="evidenceIndex" :distinct-conditions="distinctConditions"
+            :evidence-rows="evidenceRows" :selected-evidence-id="selectedEvidenceId"
+            :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure"
+            :issue-labels="issueLabels" :waiting-for-clarification="waitingForClarification"
+            :next-condition="nextCondition" :evidence-focus-token="evidenceFocusToken"
+            @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending"
+            @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify"
+            @show-original="flow.openOriginal" @focus-evidence="focusEvidence"
+            @submit-feedback="({ rating, reason }) => flow.submitFeedback(rating, reason)"
+          >
+            <template #context>
+              <TaskContext v-if="taskContext" :context="taskContext" :skills="skills" />
+            </template>
+            <template #memory>
+              <div v-if="suggestion || saveMessage" class="flex items-center flex-wrap gap-2 text-[13px] text-ink-secondary" data-testid="memory-suggestion">
+                <template v-if="suggestion">
+                  <span>将本题提到的「<strong>{{ suggestion }}</strong>」设为提问时的默认资料？</span>
+                  <UiButton variant="secondary" size="sm" class="min-h-[40px]" :disabled="saving || state.busy" @click="saveSuggestion">
+                    {{ saving ? '正在保存…' : '保存到账户' }}
+                  </UiButton>
+                </template>
+                <p v-if="saveMessage" role="status">{{ saveMessage }}</p>
+              </div>
+            </template>
+          </RuleAnswer>
         </div>
 
-        <RuleComposer v-if="!hasClarificationForm" v-model:question="question" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :evidence-unavailable="state.evidenceUnavailable" :terminal="terminal" @submit="submitQuestion" />
+        <RuleComposer v-if="!hasClarificationForm" v-model:question="question" :follow-up="canFollowUp && followUp" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :evidence-unavailable="state.evidenceUnavailable" :terminal="terminal" @submit="submitQuestion">
+          <QuestionOptions v-model:follow-up="followUp" :can-follow-up="canFollowUp" v-model:choices="choices" v-model:skill="skill" :memory="memory" :skills="skills" :disabled="composerDisabled" />
+        </RuleComposer>
       </div>
 
       <RuleOriginal v-if="originalOpen" :state="state" :original-parts="originalParts" :original-link="originalLink" @close="flow.closeOriginal" @retry-original="retryOriginal" />

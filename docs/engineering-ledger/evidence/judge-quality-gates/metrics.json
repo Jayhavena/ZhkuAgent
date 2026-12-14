@@ -1,0 +1,45 @@
+{
+  "verification_level": [
+    "SYNTHETIC_FIXTURE",
+    "MOCK_OR_H2"
+  ],
+  "sample_size": 4,
+  "online_api_calls": 0,
+  "prior_commit": "e96c6dda401ccb79d39da296b5bb34a9dcc6b402",
+  "baseline": {
+    "failures": {},
+    "onlineCalls": 0,
+    "passed": true,
+    "passedCases": 4,
+    "policyHash": "b037520f5a9ce61a8b6457a489c0b23f47b37273b5da8d4a6debddf24feb7202",
+    "scope": "OFFLINE_FIXTURE",
+    "total": 4
+  },
+  "candidate": {
+    "failures": {
+      "MEMORY": [
+        "maxCalls"
+      ],
+      "OVERRIDE": [
+        "ROUTING"
+      ],
+      "SKILL": [
+        "ANSWER",
+        "EVIDENCE"
+      ]
+    },
+    "onlineCalls": 0,
+    "passed": false,
+    "passedCases": 1,
+    "policyHash": "b037520f5a9ce61a8b6457a489c0b23f47b37273b5da8d4a6debddf24feb7202",
+    "scope": "OFFLINE_FIXTURE",
+    "total": 4
+  },
+  "tests": {
+    "java": 2114,
+    "core_subset": 350,
+    "workbench_python": 54,
+    "offline_judge": 10,
+    "dashboard_node": 7
+  }
+}

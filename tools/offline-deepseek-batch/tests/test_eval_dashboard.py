@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'review_ui'))
 from eval_datasets import load_cases
 from eval_server import make_eval_server
-from eval_storage import digest, read, write
+from eval_storage import checksum, digest, read, write
 from eval_runs import Runs
 
 
@@ -191,10 +191,88 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(row["verdict"],"PENDING")
         body = dict(runId=job["id"],caseId=row["caseId"],state="OPEN",fix="",enrolled=True,rootCause="")
         self.request("/failures",body,400)
-        self.request("/failures",dict(body,rootCause="缺少材料说明"))
+        body.update(rootCause="缺少材料说明")
+        self.request("/failures",body,400)
+        gold = dict(expectedOutcome="COMPLETE_ANSWER", requiredPoints=["说明材料"], scenario={"cohort":"2025"})
+        self.request("/failures",dict(body,gold=dict(gold,anchorKeys=["unknown"])),400)
+        self.request("/failures",dict(body,gold=dict(gold,requiredPoints=["secret-e@example.org"])),400)
+        self.request("/failures",dict(body,gold=dict(gold,scenario={"skill":"missing-skill"})),400)
+        key = job["id"]+"/"+row["caseId"]
+        runs = self.server.runs
+        runs.notes[key] = dict(body,state="VERIFIED",verifiedBy="old",case=runs.cases(runs.jobs[job["id"]])[0])
+        legacy, = self.request("/failures")["items"]
+        self.assertTrue(legacy["needsGold"])
+        self.assertFalse(runs._regression())
+        self.request("/failures",dict(body,gold=gold))
+        self.assertEqual(runs.notes[key]["legacyReceipt"]["verifiedBy"],"old")
+        self.request("/failures",dict(body,gold=dict(gold,requiredPoints=["修改"])),400)
+        self.request("/failures",dict(body,state="FIXED"),400)
+        self.request("/failures",dict(body,state="FIXED",fix="改进"),400)
+        self.request(url,dict(jsonl=json.dumps(entry)),400)
+        regression = self.server.runs._regression()[0]
+        self.assertEqual(regression["allowedOutcomes"],["COMPLETE_ANSWER"])
+        self.assertEqual(regression["variant"],"D")
+        self.assertNotIn("traceId",json.dumps(regression))
         self.assertEqual(self.request("/datasets")["datasets"][-1]["count"],1)
         for path in self.root.rglob("*.json*"):
             self.assertNotRegex(path.read_text(),r"secret-|actor_hash|owner_actor_id|owner_session_nonce|actorHash")
+
+    def test_trace_rechecks_uploaded_fields_and_keeps_feedback_pending(self):
+        entry = dict(taskId="t", runId="r", traceId="trace-123", reason="MISSING_CLAUSE",
+                     answerSummary="测试回答", question="补考？", diagnosis={"label":"fake"},
+                     runTrace=dict(runId="r", grand_total_tokens=81, skill_loop_stop="FINISH",
+                                   skill_checks=[dict(tool="retake-rules", status="CONFLICT", raw="fake")],
+                                   run_steps=[dict(stage="TOOL", ms=6, prompt="fake")]))
+        url = "/imports/bad-cases"
+        self.request(url, dict(jsonl=json.dumps(dict(entry, runId="other"))), 400)
+        self.request(url, dict(jsonl=json.dumps(entry)))
+        row, = self.request("/failures")["items"]
+        self.assertEqual((row["verdict"],row["cause"],row["metrics"]["tokens"]), ("PENDING","技能补查",81))
+        self.assertEqual(row["trace"][0], dict(stage="技能补查",ms=6,detail="retake-rules · 证据冲突"))
+        self.assertNotIn("fake",json.dumps(row))
+
+    def test_verification_rejects_passing_baseline_and_pre_fix_carry(self):
+        runs = self.server.runs
+        entry = dict(taskId="t", runId="r", traceId="trace-001", reason="OTHER",
+                     answerSummary="测试回答", question="需要补考吗？")
+        job = runs.import_run(dict(jsonl=json.dumps(entry)), True)
+        key = runs.failures()[0]["caseId"]
+        note = dict(runId=job["id"], caseId=key, state="OPEN", rootCause="条件不完整", fix="",
+                    enrolled=True, gold=dict(expectedOutcome="ASK_CLARIFICATION", requiredPoints=["追问课程"]))
+        runs.annotate(note)
+        cases = runs._regression()
+        fp = dict(dataset="regression", mode="online", git="test-only", cases=digest(cases), models={},
+                  corpus="test", rubric="1", grader=checksum(Path(__file__).resolve().parents[1]/"review_ui/eval_metrics.py"))
+
+        def batch(parent=None):
+            job = runs._create(dict(dataset="regression", mode="online", name="回归", topic="", maxCalls=5,
+                                    seconds=60, fp=fp, parent=parent, cases=cases, carry=[]))
+            row = dict(caseId=key, variant="D", status="DONE", answer="请说明课程类型", outcome="ASK_CLARIFICATION",
+                       claims=[], citations=[], metrics={})
+            write(self.root/job["id"]/"results.jsonl", [row], lines=True)
+            runs._finish(job, "COMPLETE", "")
+            return job["id"]
+
+        before, old = batch(), batch()
+        runs.annotate(dict(note, state="FIXED", fix="加入澄清"))
+        for parent, prior in [(None,"PASS"), (old,"FAIL"), (None,"FAIL")]:
+            after = batch(parent)
+            review = runs.pair(before, after, review=True)
+            item, = runs.reviews._state()[1]["items"]
+            decisions = [dict(rating=prior if i==item["flip"] else "PASS", outcome="ASK_CLARIFICATION",
+                              tags=[], support=[]) for i in range(2)]
+            runs.reviews.save(dict(id=review["id"], itemId=item["id"], decisions=decisions))
+            runs.lock_review(review)
+            expected = "VERIFIED" if prior == "FAIL" and not parent else "FIXED"
+            self.assertEqual(runs.notes[job["id"]+"/"+key]["state"],expected)
+        from eval_quality_gate import locked_pair
+        self.assertTrue(runs.pair(before,after)["gate"]["passed"])
+        runs.guard.close()
+        self.assertTrue(locked_pair(self.root,before,after)["passed"])
+        self.assertFalse(locked_pair(self.root,before,old)["passed"])
+        write(self.root/after/"cases.json",[])
+        with self.assertRaises(ValueError):
+            locked_pair(self.root,before,after)
 
     def test_cli_import_validates_regrades_pairs_and_allows_blind_review(self):
         url = "/imports/cli-run"

@@ -1,0 +1,14 @@
+[
+  {"question":"公共选修课有什么学分要求？","expected":"elective-credit"},
+  {"question":"2025 级公选课毕业要修满多少学分？","expected":"elective-credit"},
+  {"question":"公选学分能否跨学期累计？","expected":"elective-credit"},
+  {"question":"通识选修课每学期最多能算几分？","expected":"elective-credit"},
+  {"question":"公共选修课一共要修几门？","expected":"elective-credit"},
+  {"question":"公 选 课 要 拿 多 少 学 分","expected":"elective-credit"},
+  {"question":"公共选修课选课调整怎么办理","expected":""},
+  {"question":"专业选修课能拿多少学分？","expected":""},
+  {"question":"公选课什么时候开始报名？","expected":""},
+  {"question":"公选课能补考吗","expected":"exam-retake"},
+  {"question":"我公选课不及格了要重修怎么办","expected":"exam-retake"},
+  {"question":"公选课要修多少学分，考试没考过能补考吗？","expected":""}
+]

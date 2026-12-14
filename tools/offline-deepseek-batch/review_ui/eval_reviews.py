@@ -7,12 +7,23 @@ from eval_storage import checked, digest, now, read, write
 
 def _reference(case):
     excerpts = []
+    if case["caseId"].startswith("feedback-"):
+        excerpts.extend("核验要点 · " + point for point in case["requiredPoints"])
     for anchor in case["anchors"]:
         if anchor.get("sentences") and anchor.get("sentenceIndices"):
             excerpts.extend(anchor["sentences"][idx] for idx in anchor["sentenceIndices"])
         elif anchor.get("text"):
             excerpts.append(anchor["text"])
     return list(dict.fromkeys(excerpts))
+
+
+def _question(case):
+    # 评审两侧看到相同的用户背景，不能暴露具体哪侧启用了记忆、工具或规划。
+    data = case.get("scenario", {})
+    fields = [data.get(k) for k in ("cohort", "educationLevel") if data.get(k)]
+    if data.get("previousQuestion"):
+        fields.append("上题「" + data["previousQuestion"] + "」")
+    return ("模拟背景　" + " · ".join(fields) + "。本题　" if fields else "") + case["question"]
 
 
 def _public(row):
@@ -73,7 +84,7 @@ class Reviews:
             key = case["caseId"]
             flip = secrets.randbelow(2)
             items.append(dict(id=secrets.token_hex(12), caseId=key, flip=flip,
-                              question=case["question"], reference=_reference(case),
+                              question=_question(case), reference=_reference(case),
                               sides=[_public(sides[flip][key]), _public(sides[1-flip][key])]))
         secrets.SystemRandom().shuffle(items)
         folder = self.directory / secrets.token_hex(12)

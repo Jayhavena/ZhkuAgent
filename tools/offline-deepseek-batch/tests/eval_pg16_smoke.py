@@ -86,6 +86,13 @@ class Provider(BaseHTTPRequestHandler):
             out.update(results=[dict(index=i, relevance_score=max(.01, .99-i*.05)) for i in range(len(docs))])
         elif self.path == "/chat":
             prompt = data["messages"][-1]["content"]
+            assert "仅供评分的陷阱" not in str(data["messages"])
+            if "补查调度器" in data["messages"][0]["content"]:
+                action = dict(action="finish") if json.loads(prompt)["checks"] else dict(
+                    action="search", tool="graduation-credits")
+                message = dict(role="assistant", content=json.dumps(action))
+                out.update(choices=[dict(index=0, finish_reason="stop", message=message)])
+                return self._reply(out)
             match = re.search(r"\[(P\d+-S\d+)\] ([^\n]+)", prompt)
             if not match:
                 raise AssertionError("提示中无可核验的引用区间")
@@ -100,6 +107,9 @@ class Provider(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
+        self._reply(out)
+
+    def _reply(self, out):
         raw = json.dumps(out).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -152,15 +162,96 @@ def exercise(root, cases, dataset, selected):
     assert child["status"] == "COMPLETE" and child["cumulativeCalls"] == 2 + child["execution"]["calls"]
     assert child["cumulativeTokens"] > stopped["cumulativeTokens"]
     print("resume", child["cumulativeCalls"], child["cumulativeTokens"], "cache", first, "-> 0")
-    feedback = dict(taskId="example", runId="demo", traceId="trace", reason="BAD_ANSWER",
-                    question=rows[0]["question"], answerSummary={"claims":[rows[0]["answer"]]}, actor_hash="remove")
+    exercise_feedback(runs, launch, plan, rows[0])
+    if dataset == "dev":
+        matrix(runs, launch)
+    runs.guard.close()
+
+
+def exercise_feedback(runs, launch, plan, row):
+    import export_weekly_bad_cases as weekly
+
+    # 只在临时库中造一条点踩。刻意最后写入错轮、错链路、空轮次和非终态干扰项。
+    db = os.environ["POSTGRES_DB"]
+    assert re.fullmatch(r"eval_s1_[0-9a-f]{16}", db)
+    task, run = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+    since, until = map(weekly.parse_instant, ("2026-10-01T00:00:00Z", "2026-10-08T00:00:00Z"))
+    snapshot = dict(version=2, runId=run, result=dict(items=[dict(claims=[dict(text=row["answer"])])]))
+    detail = dict(runId=run, snapshotVersion=2, verifier_attempts=1, verifier_passed=True,
+                  run_steps=[dict(stage="RETRIEVE", ms=4), dict(stage="VERIFY", ms=2)])
+    def literal(text):
+        return "'" + text.replace("'", "''") + "'"
+
+    seed = f"""
+    INSERT INTO rule_agent_task(task_id,owner_actor_id,owner_session_nonce,question,status,snapshot_version,
+                                turn_id,run_id,trace_id,snapshot_json,expires_at)
+    VALUES ('{task}',gen_random_uuid(),gen_random_uuid(),{literal(row['question'])},'RESOLVED',2,
+            gen_random_uuid(),'{run}','trace-demo',{literal(json.dumps(snapshot))},now()+interval '1 day');
+    INSERT INTO answer_feedback_events VALUES
+        (gen_random_uuid(),'trace-demo','{task}','{run}',repeat('a',64),'INACCURATE','MISSING_CLAUSE','2026-10-03');
+    INSERT INTO task_audit_events(id,task_id,run_id,trace_id,event_type,from_status,to_status,detail_json,
+                                  latency_ms,token_usage_json)
+    VALUES (gen_random_uuid(),'{task}','{run}','trace-demo','TASK_COMPLETED','RUNNING','RESOLVED',
+            {literal(json.dumps(detail))},19,'{{"scope":"turn_summary","grand_total_tokens":42}}');
+    INSERT INTO task_audit_events(id,task_id,run_id,trace_id,event_type,from_status,to_status,detail_json,latency_ms)
+    SELECT gen_random_uuid(),'{task}',r::uuid,t,e,'RUNNING','RESOLVED','{{"top_k_candidates":[]}}',999
+    FROM (VALUES ('{task}','trace-demo','TASK_COMPLETED'),(NULL,'trace-demo','TASK_COMPLETED'),
+                 ('{run}','trace-other','TASK_COMPLETED'),('{run}','trace-demo','MODEL_ERROR')) AS fake(r,t,e);
+    """
+    result = subprocess.run(["docker","exec","-i",db,"psql","-U","eval_fixture","-d",db,"-XqAt","-v","ON_ERROR_STOP=1"],
+                            input=seed + weekly.build_db_sql(since, until, True) + ";", text=True,
+                            stdout=subprocess.PIPE, check=True)
+    records, _ = weekly.export(json.loads(result.stdout), since, until, True)
+    feedback, = records
+    assert feedback["latencyMs"] == 19 and feedback["runTrace"]["grand_total_tokens"] == 42
     job = runs.import_run(dict(jsonl=json.dumps(feedback)), True)
     case = runs.rows(runs.jobs[job["id"]])[0]
-    runs.annotate(dict(runId=job["id"], caseId=case["caseId"], state="OPEN", rootCause="待复核引用",
-                       fix="", enrolled=True))
+    assert case["verdict"] == "PENDING" and case["trace"][0]["ms"] == 4
+    note = dict(runId=job["id"], caseId=case["caseId"], state="OPEN", rootCause="回答遗漏限定条件",
+                fix="", enrolled=True, gold=dict(expectedOutcome="COMPLETE_ANSWER", requiredPoints=["仅供评分的陷阱"],
+                                                 scenario={"cohort":"2025"}))
+    runs.annotate(note)
     assert len(runs._regression()) == 1
-    print("feedback enrolled=1 online_api_calls=0")
-    runs.guard.close()
+    check = {**plan, "dataset":"regression"}
+    check.pop("caseIds")
+    before, left = launch(runs.preflight(check))
+    runs.annotate(dict(note, state="FIXED", fix="补齐限定条件"))
+    after, right = launch(runs.preflight(check))
+    assert all(side[0].get("variant") == "D" for side in (left, right))
+    review = runs.pair(before["id"], after["id"], review=True)
+    item, = runs.reviews.view()["items"]
+    assert "仅供评分的陷阱" in str(item["reference"]) and "trace-demo" not in str(item)
+    # 仅测试中读取随机顺序，模拟两次独立人工判定，不据此报告回答改善。
+    flip = runs.reviews._state()[1]["items"][0]["flip"]
+    decisions = [dict(rating="FAIL" if i == flip else "PASS", outcome="COMPLETE_ANSWER", tags=[],
+                      support=[True]*len(side["claims"])) for i,side in enumerate(item["sides"])]
+    runs.reviews.save(dict(id=review["id"], itemId=item["id"], decisions=decisions))
+    assert runs.failures()[0]["state"] == "FIXED"
+    runs.lock_review(dict(id=review["id"]))
+    saved = runs.notes[job["id"] + "/" + case["caseId"]]
+    assert saved["state"] == "VERIFIED" and saved["verifiedBy"] == after["id"] and saved["baseline"] == before["id"]
+    print("feedback distractors=4 latencyMs=19 tokens=42 enrolled=1 reviewed=1 verified=1 online_api_calls=0")
+
+
+def matrix(runs, launch):
+    source = (Path(__file__).resolve().parents[1]/"review_ui/experiment-example.jsonl").read_text()
+    source = source.replace("断言个人能否毕业", "仅供评分的陷阱")
+    ticket = runs.preflight(dict(dataset="dev", mode="online", matrix=True, source=source,
+                                 maxCalls=100, maxTokens=200000, seconds=240))
+    batch, rows = launch(ticket)
+    assert batch["status"] == "COMPLETE" and len(rows) == 8
+    report = runs.describe(batch, True)["comparison"]
+    print("MATRIX", json.dumps(report, ensure_ascii=False), flush=True)
+    assert report["D"]["checks"] == 1 and report["D"]["plans"] == 2
+    assert all(not report[arm]["plans"] for arm in "ABC")
+    assert all(report[arm]["conditions"]["rate"] == 1 for arm in "BCD")
+    assert all(report[arm]["routing"]["rate"] == 1 for arm in "CD")
+    assert sum(group["calls"] for group in report.values()) == batch["cumulativeCalls"]
+    ids = batch["groups"]
+    assert len(runs.pair(ids["C"], ids["D"])["pairs"]) == 2
+    assert all(row["followUp"] == (row["variant"] != "A" and row["sourceId"] == "DEMO-02")
+               for row in rows)
+
 
 
 def main():

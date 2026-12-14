@@ -22,3 +22,9 @@ test('两种分母和续跑预算独立展示',()=>{
   assert.deepEqual(budgetBody(8,90,''),{maxCalls:8,seconds:90,maxTokens:null})
   assert.equal(budgetBody(5,60,400).maxTokens,400)
 })
+
+test('四组合并批次不可与组明细配对，C 和 D 可直接对照',()=>{
+  const groups=['C','D'].map(id=>({id,dataset:'experiment',mode:'online',status:'COMPLETE'}))
+  const batch={...groups[0],id:'parent',matrix:true}
+  assert.deepEqual(initialPair([batch,...groups],'parent','D'),{before:'C',after:'D'})
+})

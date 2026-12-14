@@ -1,0 +1,168 @@
+{
+  "verification_level": [
+    "SYNTHETIC_FIXTURE",
+    "REAL_PG16",
+    "MOCK_OR_H2"
+  ],
+  "sample_size": 2,
+  "online_api_calls": 0,
+  "prior_commit": "16b45302a1d532787dd9bfbe2bc30f6b72e2e0fb",
+  "baseline": {
+    "conditions": {
+      "n": 2,
+      "rate": 0.0
+    },
+    "routing": {
+      "n": 2,
+      "rate": 0.0
+    },
+    "tools": {
+      "n": 2,
+      "rate": 0.5
+    },
+    "citations": {
+      "n": 1,
+      "rate": 1.0
+    },
+    "recallAt8": {
+      "n": 1,
+      "rate": 1.0
+    },
+    "unsupported": {
+      "n": 0,
+      "rate": null
+    },
+    "done": 2,
+    "total": 2,
+    "passed": 0,
+    "failed": 1,
+    "unknown": 0,
+    "pending": 1,
+    "errors": 0,
+    "plans": 0,
+    "checks": 0,
+    "calls": 6,
+    "meanTokens": 45.0,
+    "tokenSamples": 2,
+    "p95Ms": 821
+  },
+  "candidates": {
+    "B": {
+      "conditions": {
+        "n": 2,
+        "rate": 1.0
+      },
+      "routing": {
+        "n": 2,
+        "rate": 0.0
+      },
+      "tools": {
+        "n": 2,
+        "rate": 0.5
+      },
+      "citations": {
+        "n": 1,
+        "rate": 1.0
+      },
+      "recallAt8": {
+        "n": 1,
+        "rate": 1.0
+      },
+      "unsupported": {
+        "n": 0,
+        "rate": null
+      },
+      "done": 2,
+      "total": 2,
+      "passed": 0,
+      "failed": 1,
+      "unknown": 0,
+      "pending": 1,
+      "errors": 0,
+      "plans": 0,
+      "checks": 0,
+      "calls": 6,
+      "meanTokens": 45.0,
+      "tokenSamples": 2,
+      "p95Ms": 90
+    },
+    "C": {
+      "conditions": {
+        "n": 2,
+        "rate": 1.0
+      },
+      "routing": {
+        "n": 2,
+        "rate": 1.0
+      },
+      "tools": {
+        "n": 2,
+        "rate": 0.5
+      },
+      "citations": {
+        "n": 1,
+        "rate": 1.0
+      },
+      "recallAt8": {
+        "n": 1,
+        "rate": 1.0
+      },
+      "unsupported": {
+        "n": 0,
+        "rate": null
+      },
+      "done": 2,
+      "total": 2,
+      "passed": 0,
+      "failed": 1,
+      "unknown": 0,
+      "pending": 1,
+      "errors": 0,
+      "plans": 0,
+      "checks": 0,
+      "calls": 4,
+      "meanTokens": 30.0,
+      "tokenSamples": 2,
+      "p95Ms": 122
+    },
+    "D": {
+      "conditions": {
+        "n": 2,
+        "rate": 1.0
+      },
+      "routing": {
+        "n": 2,
+        "rate": 1.0
+      },
+      "tools": {
+        "n": 2,
+        "rate": 1.0
+      },
+      "citations": {
+        "n": 1,
+        "rate": 1.0
+      },
+      "recallAt8": {
+        "n": 1,
+        "rate": 1.0
+      },
+      "unsupported": {
+        "n": 0,
+        "rate": null
+      },
+      "done": 2,
+      "total": 2,
+      "passed": 0,
+      "failed": 1,
+      "unknown": 0,
+      "pending": 1,
+      "errors": 0,
+      "plans": 2,
+      "checks": 1,
+      "calls": 8,
+      "meanTokens": 60.0,
+      "tokenSamples": 2,
+      "p95Ms": 251
+    }
+  }
+}

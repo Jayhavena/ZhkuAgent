@@ -68,6 +68,12 @@ test('student page mount checks /auth/me without requesting /tasks/runtime or se
       if (target.includes('/tasks/runtime')) {
         throw new Error('student page must not request blocked /tasks/runtime')
       }
+      if (target.endsWith('/memory')) {
+        return Response.json({ cohort: '2025', educationLevel: 'UNDERGRADUATE', detail: 'DETAILED' })
+      }
+      if (target.endsWith('/skills')) {
+        return Response.json({ skills: [{ name: 'exam-retake', version: '2.0.0', description: '补考与重修' }] })
+      }
       if (target.endsWith('/auth/me')) {
         return new Response(JSON.stringify({ userId: ID, role: 'USER', authRevision: 0 }), {
           status: 200,
@@ -84,13 +90,59 @@ test('student page mount checks /auth/me without requesting /tasks/runtime or se
     assert.equal(setup.authChecking, false)
     assert.equal('modeError' in setup, false)
     assert.equal('hostInfo' in setup, false)
-    assert.deepEqual(seenUrls, [PREFIX + '/auth/me'])
+    assert.deepEqual(seenUrls, ['/auth/me', '/memory', '/skills'].map(path => PREFIX + path))
+    await tick()
+    assert.equal(setup.memory.cohort, '2025')
+    assert.equal(setup.skills[0].name, 'exam-retake')
+    ruleCheckSession.clear()
+    assert.equal(setup.memory, null)
+    assert.deepEqual(setup.skills, [])
     assert.equal(seenUrls.some(url => url.includes('/tasks/runtime')), false)
     app.unmount()
   } finally {
     globalThis.fetch = originalFetch
     ruleCheckSession.clear()
     ruleCheckSession.csrf = null
+  }
+})
+
+test('changing identity during a profile confirmation cannot submit suggestions from the old session', async () => {
+  const originalFetch = globalThis.fetch
+  const profile = { cohort: '2025', educationLevel: 'UPGRADE', detail: 'DETAILED' }
+  let release, reads = 0, writes = 0
+  ruleCheckSession.clear()
+  let page
+  try {
+    globalThis.fetch = async (url, init) => {
+      if (url.endsWith('/auth/me')) return Response.json({ userId: ID, role: 'USER', authRevision: 0 })
+      if (url.endsWith('/skills')) return Response.json({ skills: [] })
+      if (url === PREFIX + '/tasks/' + ID + '/context?includeChecks=true') return Response.json({ suggestions: { cohort: '2026' } })
+      if (init.method === 'PUT') writes++
+      if (url.endsWith('/memory') && ++reads === 2) return new Promise(resolve => { release = resolve })
+      return Response.json(profile)
+    }
+    page = mountRuleCheckView()
+    const { setup } = page
+    await tick()
+    setup.state.ticket = { taskId: ID }
+    setup.state.snapshot = { taskId: ID, taskStatus: 'RESOLVED', terminated: true, execution: { mode: 'ONLINE' } }
+    await tick()
+    assert.equal(setup.suggestion, '2026 级')
+    setup.followUp = true
+    const pending = setup.saveSuggestion()
+    ruleCheckSession.clear('IDENTITY_CHANGED_ELSEWHERE')
+    assert.equal(setup.taskContext, null)
+    assert.equal(setup.followUp, false)
+    assert.equal(setup.suggestion, '')
+    assert.equal(setup.memory, null)
+    release(Response.json(profile))
+    await pending
+    assert.equal(writes, 0)
+    assert.equal(setup.saveMessage, '')
+  } finally {
+    page?.app.unmount()
+    globalThis.fetch = originalFetch
+    ruleCheckSession.clear()
   }
 })
 

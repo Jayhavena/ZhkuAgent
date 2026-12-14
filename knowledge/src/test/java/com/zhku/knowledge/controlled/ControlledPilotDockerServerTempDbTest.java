@@ -319,6 +319,30 @@ class ControlledPilotDockerServerTempDbTest {
                 assertThat(login.statusCode()).isEqualTo(200);
                 client.refreshCsrf();
 
+                assertThat(JSON.readTree(client.get("/skills").body()).path("skills").size()).isGreaterThanOrEqualTo(2);
+                assertThat(JSON.readTree(client.get("/memory").body()).path("detail").asText()).isEqualTo("BRIEF");
+                String memory = JSON.writeValueAsString(Map.of("cohort", "2025", "educationLevel", "UPGRADE", "detail", "DETAILED"));
+                assertThat(client.writeMemory("PUT", memory, false).statusCode()).isEqualTo(403);
+                assertThat(client.writeMemory("PUT", "{\"detail\":\"BRIEF\",\"userId\":\"other\"}", true).statusCode()).isEqualTo(400);
+                assertThat(client.writeMemory("PUT", memory, true).statusCode()).isEqualTo(200);
+                try (var second = new HttpSessionClient(port)) {
+                    assertThat(second.get("/memory").statusCode()).isEqualTo(401);
+                    second.refreshCsrf();
+                    String other = "other-" + UUID.randomUUID().toString().substring(0, 8);
+                    assertThat(second.postJson("/auth/register", JSON.writeValueAsString(Map.of(
+                            "username", other, "password", secret, "confirmPassword", secret))).statusCode()).isEqualTo(201);
+                    assertThat(second.postForm("/auth/login", "username=" + other + "&password=" + secret).statusCode()).isEqualTo(200);
+                    assertThat(JSON.readTree(second.get("/memory").body()).path("cohort").isNull()).isTrue();
+                }
+                try (var fresh = new HttpSessionClient(port)) {
+                    fresh.refreshCsrf();
+                    assertThat(fresh.postForm("/auth/login", "username=" + username + "&password=" + secret).statusCode()).isEqualTo(200);
+                    fresh.refreshCsrf();
+                    assertThat(JSON.readTree(fresh.get("/memory").body())).isEqualTo(JSON.readTree(memory));
+                    assertThat(fresh.writeMemory("DELETE", "", true).statusCode()).isEqualTo(200);
+                }
+                assertThat(JSON.readTree(client.get("/memory").body()).path("cohort").isNull()).isTrue();
+
                 // 锁定路由仍必须保持 403 denyAll。
                 assertThat(client.get("/tasks/runtime").statusCode()).isEqualTo(403);
                 assertThat(client.postJson("/rule-check", "{\"question\":\"毕业学分\"}").statusCode()).isEqualTo(403);
@@ -349,6 +373,46 @@ class ControlledPilotDockerServerTempDbTest {
                 assertThat(original.path("sourceLocator").asText()).isEqualTo("第二十一条");
                 assertThat(original.path("recordedPageNumber").asInt()).isEqualTo(42);
                 assertThat(original.path("contextText").asText()).contains("平均学分绩点达到 2.0");
+
+                String contextPath = "/tasks/" + taskId + "/context";
+                assertThat(client.get(contextPath).statusCode()).isEqualTo(200);
+                var followUp = JSON.writeValueAsString(Map.of("question", "我是本科生，平均学分绩点要求是多少？",
+                        "skill", "off", "parentTaskId", taskId, "clientRequestId", UUID.randomUUID().toString()));
+                var next = client.postJson("/tasks", followUp);
+                assertThat(next.statusCode()).isEqualTo(202);
+                String nextId = JSON.readTree(next.body()).path("taskId").asText();
+                assertThat(awaitTerminalTask(client, nextId).path("taskStatus").asText()).isEqualTo("RESOLVED");
+                var projection = JSON.readTree(client.get("/tasks/" + nextId + "/context").body());
+                assertThat(projection.path("parentTaskId").asText()).isEqualTo(taskId);
+                assertThat(projection.path("suggestions").path("educationLevel").asText()).isEqualTo("UNDERGRADUATE");
+                assertThat(projection.has("question")).isFalse();
+                assertThat(JSON.readTree(client.get("/memory").body()).path("educationLevel").isNull()).isTrue();
+                assertThat(client.postJson("/tasks", followUp.replace(taskId, "invalid")).statusCode()).isEqualTo(400);
+                // 用真实任务、授权、检索、审计回读验证工具循环。只有一条父条款，重复召回不算新增。
+                var loop = client.postJson("/tasks", JSON.writeValueAsString(Map.of(
+                        "question", "本科生公选课学分不足会影响毕业吗？", "skill", "auto",
+                        "clientRequestId", UUID.randomUUID().toString())));
+                assertThat(loop.statusCode()).isEqualTo(202);
+                var loopId = JSON.readTree(loop.body()).path("taskId").asText();
+                var done = awaitTerminalTask(client, loopId);
+                assertThat(done.path("taskStatus").asText()).isEqualTo("RESOLVED");
+                assertThat(done.path("execution").path("modelAttemptCount").asInt()).isEqualTo(3);
+                String path = "/tasks/" + loopId + "/context";
+                assertThat(JSON.readTree(client.get(path).body()).has("checks")).isFalse();
+                var checked = JSON.readTree(client.get(path + "?includeChecks=true").body());
+                assertThat(checked.path("checks")).isEqualTo(JSON.readTree("""
+                        [{"tool":"graduation-credits","status":"NO_NEW_EVIDENCE"}]
+                        """));
+                // 同账号重新登录可读取账号资料，任务的访问和引用仍严格绑定创建会话。
+                try (var fresh = new HttpSessionClient(port)) {
+                    assertThat(fresh.get(contextPath).statusCode()).isEqualTo(401);
+                    fresh.refreshCsrf();
+                    assertThat(fresh.postForm("/auth/login", "username=" + username + "&password=" + secret).statusCode()).isEqualTo(200);
+                    fresh.refreshCsrf();
+                    assertThat(fresh.get(contextPath).statusCode()).isEqualTo(404);
+                    assertThat(fresh.get(path + "?includeChecks=true").statusCode()).isEqualTo(404);
+                    assertThat(fresh.postJson("/tasks", followUp).statusCode()).isEqualTo(404);
+                }
             }
         }
     }
@@ -444,10 +508,10 @@ class ControlledPilotDockerServerTempDbTest {
             // 验证独立身份库已由 Flyway 建表，且与规章库同端口隔离。
             try (Connection idConn = DriverManager.getConnection(identityUrl, "zhkuagent", dbPassword);
                  var ps = idConn.prepareStatement(
-                         "SELECT count(*) FROM information_schema.tables WHERE table_name = 'preview_identity'");
+                         "SELECT count(*) FROM information_schema.tables WHERE table_name IN ('preview_identity','student_memory')");
                  var rs = ps.executeQuery()) {
                 assertThat(rs.next()).isTrue();
-                assertThat(rs.getInt(1)).isEqualTo(1);
+                assertThat(rs.getInt(1)).isEqualTo(2);
             }
 
             // 发送 SIGTERM（与 docker stop 相同信号）并验证优雅排空退出日志。
@@ -488,6 +552,12 @@ class ControlledPilotDockerServerTempDbTest {
             return new RuleChatClient() {
                 @Override
                 public ChatResponse complete(ChatRequest request) {
+                    if (request.systemPrompt().contains("补查调度器")) {
+                        String action = request.userPrompt().contains("NO_NEW_EVIDENCE")
+                                ? "{\"action\":\"finish\"}"
+                                : "{\"action\":\"search\",\"tool\":\"graduation-credits\"}";
+                        return new ChatResponse(action, model(), new TokenUsage(30, 10, 40), 1L, "stop");
+                    }
                     return new ChatResponse(
                             """
                             {
@@ -602,6 +672,14 @@ class ControlledPilotDockerServerTempDbTest {
                             .POST(HttpRequest.BodyPublishers.ofString(json))
                             .build(),
                     HttpResponse.BodyHandlers.ofString());
+        }
+
+        HttpResponse<String> writeMemory(String method, String json, boolean csrf) throws Exception {
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + PREFIX + "/memory"))
+                    .timeout(Duration.ofSeconds(5)).header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofString(json));
+            if (csrf) request.header("X-CSRF-TOKEN", csrfToken);
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
         }
 
         HttpResponse<String> postForm(String path, String form) throws Exception {

@@ -187,7 +187,7 @@ async function finish(lock) {
         </div>
         <h2 ref="question" tabindex="-1">{{ item.question }}</h2>
         <details v-if="item.reference?.length" open>
-          <summary><BookOpen :size="15" /> 参考原文 · {{ item.reference.length }} 条</summary>
+          <summary><BookOpen :size="15" /> 核验参考 · {{ item.reference.length }} 条</summary>
           <ol><li v-for="(text, index) in item.reference" :key="index">{{ text }}</li></ol>
         </details>
         <p v-else class="muted">此题未提供参考原文，请留意证据是否充分。</p>

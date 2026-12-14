@@ -9,7 +9,7 @@ name: agent-eval-chain
 on:
   pull_request:
   push:
-    branches: [main, feat/zhkuagent-v3-frontend]
+    branches: [main, feat/zhkuagent-v3-frontend, feat/memory-skills-v2]
   workflow_dispatch:
 
 permissions:
@@ -40,7 +40,16 @@ jobs:
       # 在线/人工租约测试）；本步骤要保留默认排除语义，因此不传 -Dtest，也不要传
       # zhku.rulecheck.evidenceDir。仅透出切片评测报告路径并由后续 Python 门禁负责阈值裁决与脱敏摘要上传。
       - name: ADR-017 默认离线全门禁（无数据库及供应商）
-        run: mvn -B -pl knowledge -am -Dzhku.eval.sliceReportOut="$PWD/target/slice-eval-report.json" -Dzhku.eval.enforceThresholds=false test
+        run: mvn -B -pl knowledge -am -Dzhku.eval.qualityOut="$PWD/target/p0-quality.jsonl" -Dzhku.eval.sliceReportOut="$PWD/target/slice-eval-report.json" -Dzhku.eval.enforceThresholds=false test
+      - name: 校验本次构建的查证、记忆与技能结果
+        if: ${{ !cancelled() }}
+        run: python3 -B tools/offline-deepseek-batch/review_ui/eval_quality_gate.py --input target/p0-quality.jsonl --summary target/p0-quality-summary.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: p0-quality-summary
+          path: target/p0-quality-summary.json
+          if-no-files-found: error
       - name: 核对所有核心类和21条固定要求均已执行
         if: always()
         run: python3 knowledge/scripts/verify_core_regression.py --reports knowledge/target/surefire-reports --summary target/core-regression-summary.json

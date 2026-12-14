@@ -3,6 +3,7 @@ package com.zhku.knowledge.ruleagent.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zhku.knowledge.ruleagent.RuleAgentContract;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
+import com.zhku.knowledge.ruleagent.TaskOptions;
 import com.zhku.knowledge.rulecheck.RuleCheckOriginalEvidenceService;
 import com.zhku.knowledge.rulecheck.RuleCheckVerifiedExcerpt;
 import com.zhku.knowledge.security.PreviewIdentityRepository;
@@ -78,13 +79,16 @@ public final class RuleAgentTaskController {
             HttpServletRequest r) {
         return web.invoke(p, r, 202, () -> {
             String headerKey = optionalIdempotencyKey(idempotencyHeader);
-            JsonNode n = headerKey == null
-                    ? payload(body, Set.of("question", "clientRequestId"), Set.of("question", "clientRequestId"))
-                    : payload(body, Set.of("question"), Set.of("question", "clientRequestId"));
+            var required = headerKey == null ? Set.of("question", "clientRequestId") : Set.of("question");
+            JsonNode n = payload(body, required, Set.of("question", "clientRequestId", "cohort", "educationLevel", "skill", "parentTaskId"));
+            var options = new TaskOptions(n.has("cohort") ? string(n, "cohort") : null,
+                    n.has("educationLevel") ? string(n, "educationLevel") : null,
+                    n.has("skill") ? string(n, "skill") : "off",
+                    n.has("parentTaskId") ? uuid(n, "parentTaskId") : null);
             UUID clientRequestId = resolveClientRequestId(n, RequestAction.CREATE, headerKey);
             String idempotencyKey = headerKey != null ? headerKey : clientRequestId.toString();
             String traceId = traceId(r);
-            return tasks.create(owner(r), new CreateTask(string(n, "question"), clientRequestId), idempotencyKey, traceId);
+            return tasks.create(owner(r), new CreateTask(string(n, "question"), clientRequestId), idempotencyKey, traceId, options);
         });
     }
 
