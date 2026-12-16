@@ -34,6 +34,22 @@ class PublicElectiveRetakeSharedCorpusTest {
         String url = com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl();
         String user = System.getProperty("zhku.db.user", "zhkuagent");
         String password = ZhkuDatabaseTestConfig.databasePassword();
+        com.zhku.knowledge.ZhkuFlywayTestSupport.migrate(url, user, password);
+        com.zhku.knowledge.publication.ReviewedKnowledgePublisher publisher =
+                new com.zhku.knowledge.publication.ReviewedKnowledgePublisher(
+                        new DriverManagerDataSource(url, user, password));
+        com.zhku.knowledge.publication.ReviewedKnowledgeJsonReader jsonReader =
+                new com.zhku.knowledge.publication.ReviewedKnowledgeJsonReader();
+        publisher.publishReplacingScope(
+                jsonReader.read(java.nio.file.Path.of(
+                        "data/curation/2025版学生手册2025.9.2-选修课重修审核知识片段.json")),
+                "STUDENT_HANDBOOK",
+                "ELECTIVE_RETAKE");
+        publisher.publishReplacingScope(
+                jsonReader.read(java.nio.file.Path.of(
+                        "data/curation/2025版学生手册2025.9.2-公共选修单学期学分上限审核知识片段.json")),
+                "STUDENT_HANDBOOK",
+                "PUBLIC_ELECTIVE_CREDIT_LIMIT");
         EvaluationDataset dataset = new EvaluationDatasetLoader().loadDataset(
                 Paths.get("src", "test", "resources", "eval", "datasets", "five-level-routing-v1.json"));
         assertThat(dataset.corpusFingerprint()).isEqualTo(

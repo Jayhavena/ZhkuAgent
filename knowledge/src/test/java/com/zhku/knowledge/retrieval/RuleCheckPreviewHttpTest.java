@@ -61,8 +61,8 @@ class RuleCheckPreviewHttpTest {
                 }
                 var revoked=user.get("/auth/me");assertThat(revoked.statusCode()).isEqualTo(401);
                 assertThat(revoked.headers().allValues("set-cookie")).isEmpty();
-                assertThat(user.get("/auth/me").statusCode()).isEqualTo(401);
-                assertThat(user.json("{\"question\":\"合成问题\",\"confirmedConditions\":{}}",true,false).statusCode()).isEqualTo(401);
+                assertThat(user.get("/auth/account").statusCode()).isEqualTo(401);
+                assertThat(user.putJson("/auth/password","{\"currentPassword\":\"x\",\"newPassword\":\"y\",\"confirmPassword\":\"y\"}",true).statusCode()).isEqualTo(401);
                 user.csrf();assertThat(user.login(app.accounts.get(1),true).statusCode()).isEqualTo(200);user.csrf();
                 assertThat(JSON.readTree(user.get("/auth/me").body()).path("userId").asText()).isEqualTo(app.accounts.get(1).id().toString());
             }
@@ -78,7 +78,8 @@ class RuleCheckPreviewHttpTest {
             assertThat(decision.confirmedFacts()).isEmpty();
             try(var user=new User(app.port);var bare=HttpClient.newHttpClient()) {
                 user.csrf();assertThat(user.login(app.accounts.get(2),true).statusCode()).isEqualTo(200);
-                user.csrf();assertThat(user.json("{}",true,false).statusCode()).isEqualTo(403);
+                user.csrf();assertThat(user.get("/auth/account").statusCode()).isEqualTo(403);
+                assertThat(user.get("/tasks/capabilities").statusCode()).isEqualTo(403);
                 for(String path:List.of("/api/zhku/controlled-preview/v1/auth/me","/api/zhku/local-admin/sources","/api/zhku/local-preview/chat")) {
                     assertThat(bare.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+app.port+path)).GET().build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isIn(401,403);
                 }
@@ -88,27 +89,18 @@ class RuleCheckPreviewHttpTest {
             }
         })).doesNotThrowAnyException();
     }
-    @Test void actualJsonApiRejectsUnsafeShapesAndPreservesClosedCatalogue() {
+    @Test void blockedLegacyRuleCheckAndRuntimeRoutesReturn403ForAuthenticatedUser() {
         assertThatCode(()->withApp(app->{
             try(var user=new User(app.port)) {
-                user.csrf();assertThat(user.login(app.accounts.get(0),true).statusCode()).isEqualTo(200);user.csrf();
-                String payload="{\"question\":\"中文查证问题\",\"confirmedConditions\":{}}";
-                assertThat(user.json(payload,false,false).statusCode()).isEqualTo(403);
-                var response=user.json(payload,true,false);assertThat(response.statusCode()).isEqualTo(200);
-                var body=JSON.readTree(response.body());assertThat(body.path("status").asText()).isEqualTo("INSUFFICIENT_EVIDENCE");
-                assertThat(body.path("confirmedFacts").size()).isZero();assertThat(body.path("conditionSource").asText()).isEqualTo("USER_DECLARED");
-                assertThat(body.path("referenceRevision").asText()).isEqualTo("2025.9.2");
-                assertThat(response.headers().firstValue("Cache-Control").orElse("")).isEqualTo("no-store");
-                for(String invalid:List.of("{\"question\":\"q\",\"confirmedConditions\":{},\"qualified\":true}",
-                    "{\"question\":12,\"confirmedConditions\":{}}","{\"question\":\"q\",\"confirmedConditions\":{\"x\":false}}",
-                    "{\"question\":\"q\",\"question\":\"other\",\"confirmedConditions\":{}}",payload+" {}"))
-                    assertThat(user.json(invalid,true,false).statusCode()).isEqualTo(400);
-                assertThat(user.post("/rule-check","question=do-not-echo",true).statusCode()).isEqualTo(415);
+                login(user,app.accounts.get(0));
+                var legacyPost=user.json("{\"question\":\"合成问题\",\"confirmedConditions\":{}}",true,false);
+                assertThat(legacyPost.statusCode()).isEqualTo(403);
+                assertThat(legacyPost.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+                assertThat(user.get("/rule-check/originals/"+UUID.randomUUID()).statusCode()).isEqualTo(403);
+                assertThat(user.get("/tasks/runtime").statusCode()).isEqualTo(403);
             }
         })).doesNotThrowAnyException();
     }
-    @Test void actualKnownLengthBodyOverLimitIsRejected() {assertBodyLimit(false);}
-    @Test void actualChunkedBodyWithoutLengthOverLimitIsRejected() {assertBodyLimit(true);}
     @Test void encodedBusinessPathsCannotBypassActualBodyLimit() {
         assertThatCode(()->withApp(app->{
             try(var user=new User(app.port)) {
@@ -130,76 +122,10 @@ class RuleCheckPreviewHttpTest {
             }
         })).doesNotThrowAnyException();
     }
-    void assertBodyLimit(boolean chunked) {
-        assertThatCode(()->withApp(app->{
-            try(var user=new User(app.port)) {
-                user.csrf();assertThat(user.login(app.accounts.get(0),true).statusCode()).isEqualTo(200);user.csrf();
-                var response=user.json(" ".repeat(32769),true,chunked);
-                assertThat(response.statusCode()).isEqualTo(413);
-                assertThat(response.body()).contains("REQUEST_TOO_LARGE");
-                assertThat(response.headers().firstValue("Cache-Control").orElse("")).isEqualTo("no-store");
-            }
-        })).doesNotThrowAnyException();
+    static void login(User user,Account account) throws Exception {
+        user.csrf();assertThat(user.login(account,true).statusCode()).isEqualTo(200);user.csrf();
     }
-    @Test void realHttpClarificationUsesServerContextAndCannotReplayConsumedToken() {
-        assertThatCode(()->withApp(true,app->{
-            try(var user=new User(app.port)) {
-                user.csrf();assertThat(user.login(app.accounts.get(0),true).statusCode()).isEqualTo(200);user.csrf();
-                String token=clarificationToken(user,"q");
-                var response=user.json(continuationBody("q",token),true,false);assertThat(response.statusCode()).isEqualTo(200);
-                var answer=JSON.readTree(response.body());assertThat(answer.path("status").asText()).isEqualTo("ANSWERED");
-                assertThat(answer.path("confirmedConditions").path("year").asText()).isEqualTo("A");
-                assertThat(answer.path("confirmedConditions").path("type").asText()).isEqualTo("ordinary");
-                assertThat(answer.path("scope").path("questionScope").asText()).isEqualTo("合成续答范围");
-                assertThat(user.json(continuationBody("q",token),true,false).statusCode()).isEqualTo(409);
-                var fixture=app.context.getBean(ClarificationFixture.class);assertThat(fixture.checks).hasValue(1);assertThat(fixture.resumes).hasValue(1);
-            }
-        })).doesNotThrowAnyException();
-    }
-    @Test void realLoginAccountSwitchCannotContinuePreviousActorsQuestion() {
-        assertThatCode(()->withApp(true,app->{
-            try(var user=new User(app.port)) {
-                user.csrf();assertThat(user.login(app.accounts.get(0),true).statusCode()).isEqualTo(200);user.csrf();String token=clarificationToken(user,"q");
-                assertThat(user.login(app.accounts.get(1),true).statusCode()).isEqualTo(200);user.csrf();
-                assertThat(JSON.readTree(user.get("/auth/me").body()).path("userId").asText()).isEqualTo(app.accounts.get(1).id().toString());
-                assertThat(user.json(continuationBody("q",token),true,false).statusCode()).isEqualTo(409);
-                assertThat(app.context.getBean(ClarificationFixture.class).resumes).hasValue(0);
-            }
-        })).doesNotThrowAnyException();
-    }
-    @Test void realHttpClarificationExpiresAtControlledClockBoundary() {
-        assertThatCode(()->withApp(true,app->{
-            try(var user=new User(app.port)) {
-                user.csrf();assertThat(user.login(app.accounts.get(0),true).statusCode()).isEqualTo(200);user.csrf();String token=clarificationToken(user,"q");
-                var fixture=app.context.getBean(ClarificationFixture.class);fixture.clock.now=fixture.clock.now.plusSeconds(300);
-                assertThat(user.json(continuationBody("q",token),true,false).statusCode()).isEqualTo(409);assertThat(fixture.resumes).hasValue(0);
-            }
-        })).doesNotThrowAnyException();
-    }
-    @Test void realConcurrentOlderResponseCannotOverwriteNewQuestion() {
-        assertThatCode(()->withApp(true,app->{
-            var worker=java.util.concurrent.Executors.newSingleThreadExecutor();var fixture=app.context.getBean(ClarificationFixture.class);
-            try(var user=new User(app.port)) {
-                user.csrf();assertThat(user.login(app.accounts.get(0),true).statusCode()).isEqualTo(200);user.csrf();
-                var old=worker.submit(()->user.json(initialBody("slow"),true,false));
-                assertThat(fixture.slowEntered.await(2,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-                String current=clarificationToken(user,"new question");fixture.releaseSlow.countDown();
-                assertThat(old.get(5,java.util.concurrent.TimeUnit.SECONDS).statusCode()).isEqualTo(409);
-                assertThat(user.json(continuationBody("new question",current),true,false).statusCode()).isEqualTo(200);
-            } finally {fixture.releaseSlow.countDown();worker.shutdownNow();assertThat(worker.awaitTermination(2,java.util.concurrent.TimeUnit.SECONDS)).isTrue();}
-        })).doesNotThrowAnyException();
-    }
-    static String initialBody(String question) throws Exception {return JSON.writeValueAsString(Map.of("question",question,"confirmedConditions",Map.of("year","A")));}
-    static String continuationBody(String question,String token) throws Exception {return JSON.writeValueAsString(Map.of("question",question,"confirmedConditions",Map.of("type","ordinary"),"clarificationToken",token));}
-    static String clarificationToken(User user,String question) throws Exception {
-        var response=user.json(initialBody(question),true,false);assertThat(response.statusCode()).isEqualTo(200);
-        var result=JSON.readTree(response.body());assertThat(result.path("status").asText()).isEqualTo("NEED_CLARIFICATION");
-        assertThat(result.path("clarificationToken").isTextual()).isTrue();return result.path("clarificationToken").asText();
-    }
-    static void withApp(Checked action) throws Exception {withApp(false,action);}
-    static void withApp(boolean clarificationFixture,Checked action) throws Exception {
-        withApp(clarificationFixture?ClarificationFixtureConfiguration.class:null,action);
-    }
+    static void withApp(Checked action) throws Exception {withApp(null,action);}
     static void withApp(Class<?> testConfiguration,Checked action) throws Exception {
         withApp(testConfiguration,Map.of(),action);
     }
@@ -243,47 +169,6 @@ class RuleCheckPreviewHttpTest {
     }
     record App(ServletWebServerApplicationContext context,int port,DataSource source,List<Account> accounts) {}
     @FunctionalInterface interface Checked {void run(App app) throws Exception;}
-    static final class FixtureClock extends java.time.Clock {
-        volatile java.time.Instant now=java.time.Instant.EPOCH;
-        public java.time.ZoneId getZone(){return java.time.ZoneOffset.UTC;}public java.time.Clock withZone(java.time.ZoneId zone){return this;}public java.time.Instant instant(){return now;}
-    }
-    static final class ClarificationFixture {
-        final FixtureClock clock=new FixtureClock();final java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger(),resumes=new java.util.concurrent.atomic.AtomicInteger();
-        final java.util.concurrent.CountDownLatch slowEntered=new java.util.concurrent.CountDownLatch(1),releaseSlow=new java.util.concurrent.CountDownLatch(1);
-        RuleCheckScopedResult result(String question,Map<String,String> values,RuleCheckRuntimeSettings settings) {
-            var year=new RuleCheckRuleTemplate.Condition("year","合成年级",List.of("A","B"));
-            var type=new RuleCheckRuleTemplate.Condition("type","合成类型",List.of("ordinary","other"));
-            var binding=new RuleCheckRuleTemplate.EvidenceBinding(UUID.randomUUID(),UUID.randomUUID(),settings.referenceRevision(),"a".repeat(64),0,4,"合成原文");
-            var fact=new RuleCheckRuleTemplate.Fact("fixture-only","合成确认事实",false,Map.of("year","A","type","ordinary"),List.of(binding));
-            var rule=new RuleCheckRuleTemplate("fixture-only",settings.referenceRevision(),RuleCheckRuleTemplate.ReviewState.APPROVED,"合成测试责任",java.time.LocalDate.of(2026,10,8),List.of(fact),List.of(year,type),List.of(),List.of());
-            var entry=new RuleCheckApplicationService.CatalogEntry(rule,"合成续答范围");
-            var scope=new RuleCheckScopedResult.Scope(rule.ruleId(),entry.questionScope(),rule.conditions(),Map.of(fact.id(),fact.when()));
-            if(!values.containsKey("type")) {
-                var decision=new RuleCheckDecision(RuleCheckDecision.Status.NEED_CLARIFICATION,settings.referenceRevision(),List.of(),List.of(new RuleCheckDecision.Clarification(type.key(),type.question(),type.allowedValues())),List.of(),List.of());
-                return new RuleCheckScopedResult(decision,scope,new RuleCheckScopedResult.Continuation(settings,entry,question,values,type));
-            }
-            var quote=new RuleCheckVerifiedExcerpt("fixture-citation",binding.sourceId(),binding.chunkId(),binding.revision(),binding.checksum(),binding.startInclusive(),binding.endExclusive(),binding.quote());
-            var decision=new RuleCheckDecision(RuleCheckDecision.Status.ANSWERED,settings.referenceRevision(),List.of(new RuleCheckDecision.SupportedFact(fact.id(),fact.text(),List.of(quote))),List.of(),List.of(),List.of());
-            return new RuleCheckScopedResult(decision,scope,null);
-        }
-        RuleCheckScopedResult check(String question,Map<String,String> values,RuleCheckRuntimeSettings settings) throws InterruptedException {
-            checks.incrementAndGet();if(question.equals("slow")){slowEntered.countDown();if(!releaseSlow.await(4,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("合成慢请求未释放");}
-            return result(question,values,settings);
-        }
-    }
-    @Configuration(proxyBeanMethods=false) static class ClarificationFixtureConfiguration {
-        @Bean ClarificationFixture clarificationFixture(){return new ClarificationFixture();}
-        @Bean @Primary FixtureClock fixtureClock(ClarificationFixture fixture){return fixture.clock;}
-        @Bean @Primary RuleCheckApplicationService syntheticClarificationService(ClarificationFixture fixture,RuleCheckRuntimeSettings settings) {
-            var service=mock(RuleCheckApplicationService.class);
-            // 此组是续答协议替身；真Runtime末端复查在独立OriginalHttpTest验证。
-            when(service.isCurrent(any())).thenReturn(true);
-            when(service.check(anyString(),anyMap())).thenAnswer(i->fixture.check(i.getArgument(0),i.getArgument(1),settings).decision());
-            when(service.checkWithContext(anyString(),anyMap())).thenAnswer(i->fixture.check(i.getArgument(0),i.getArgument(1),settings));
-            when(service.resume(any(),anyMap())).thenAnswer(i->{fixture.resumes.incrementAndGet();RuleCheckScopedResult.Continuation saved=i.getArgument(0);
-                var values=new LinkedHashMap<>(saved.confirmedConditions());values.putAll(i.getArgument(1));return fixture.result(saved.question(),values,settings);});return service;
-        }
-    }
     static final class User implements AutoCloseable {
         final int port;final CookieManager cookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);
         final HttpClient client;String token;
@@ -293,6 +178,12 @@ class RuleCheckPreviewHttpTest {
         HttpResponse<String> login(Account a,boolean csrf) throws Exception {return post("/auth/login","username="+URLEncoder.encode(a.login(),java.nio.charset.StandardCharsets.UTF_8)+"&password="+URLEncoder.encode(a.password(),java.nio.charset.StandardCharsets.UTF_8),csrf);}
         HttpResponse<String> get(String path) throws Exception {return send(path,null,false);}
         HttpResponse<String> post(String path,String body,boolean csrf) throws Exception {return send(path,body,csrf);}
+        HttpResponse<String> putJson(String path,String body,boolean csrf) throws Exception {
+            var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+PREFIX+path)).timeout(Duration.ofSeconds(5))
+                .header("Content-Type","application/json; charset=UTF-8");
+            if(csrf)request.header("X-CSRF-TOKEN",token);
+            return client.send(request.PUT(HttpRequest.BodyPublishers.ofString(body)).build(),HttpResponse.BodyHandlers.ofString());
+        }
         HttpResponse<String> json(String body,boolean csrf,boolean chunked) throws Exception {
             var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+PREFIX+"/rule-check")).timeout(Duration.ofSeconds(5))
                 .header("Content-Type","application/json; charset=UTF-8");if(csrf)request.header("X-CSRF-TOKEN",token);

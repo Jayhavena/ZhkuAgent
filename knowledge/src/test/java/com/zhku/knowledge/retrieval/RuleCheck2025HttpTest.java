@@ -33,7 +33,7 @@ class RuleCheck2025HttpTest {
             assertThat(app.context().getBeanNamesForType(Fixture.class)).isEmpty();
             var inputs=RuleCheckDevelopmentInputs.load(root);var rows=new ArrayList<Object>();
             try(var user=new User(app.port())){
-                RuleCheckOriginalHttpTest.login(user,app.accounts().getFirst());
+                RuleCheckPreviewHttpTest.login(user,app.accounts().getFirst());
                 String q12=inputs.reference().path("records").get(11).path("question").asText();
                 var answer=ask(user,q12);assertThat(answer.path("status").asText()).isEqualTo("ANSWERED");
                 assertThat(answer.path("scope").path("questionScope").asText()).contains("第8条没有列出具体例外");rows.add(answer);
@@ -70,7 +70,7 @@ class RuleCheck2025HttpTest {
         withApp(Configuration2025.class,app->{
             var f=app.context().getBean(Fixture.class);var rows=new ArrayList<Object>();
             try(var user=new User(app.port())) {
-                RuleCheckOriginalHttpTest.login(user,app.accounts().getFirst());
+                RuleCheckPreviewHttpTest.login(user,app.accounts().getFirst());
                 for(var ref:f.inputs.reference().path("records")) {
                     var result=ask(user,ref.path("question").asText());
                     assertThat(result.path("status").asText()).as(ref.path("reviewId").asText()).isEqualTo(ref.path("humanReview").path("acceptedStatus").asText());
@@ -86,7 +86,7 @@ class RuleCheck2025HttpTest {
         withApp(Configuration2025.class,app->{
             var f=app.context().getBean(Fixture.class);
             try(var user=new User(app.port());var other=new User(app.port())) {
-                RuleCheckOriginalHttpTest.login(user,app.accounts().getFirst());RuleCheckOriginalHttpTest.login(other,app.accounts().get(1));
+                RuleCheckPreviewHttpTest.login(user,app.accounts().getFirst());RuleCheckPreviewHttpTest.login(other,app.accounts().get(1));
                 var result=ask(user,reference(f,"Q12").path("question").asText());
                 assertThat(result.path("status").asText()).isEqualTo("ANSWERED");
                 assertThat(result.path("scope").path("questionScope").asText()).contains("第8条没有列出具体例外及审批办法。","现行适用性未核实");
@@ -114,7 +114,7 @@ class RuleCheck2025HttpTest {
         withApp(Configuration2025.class,app->{
             var f=app.context().getBean(Fixture.class);var rows=new ArrayList<Object>();
             try(var user=new User(app.port())) {
-                RuleCheckOriginalHttpTest.login(user,app.accounts().getFirst());
+                RuleCheckPreviewHttpTest.login(user,app.accounts().getFirst());
                 String q10=reference(f,"Q10").path("question").asText();f.overrideId="S01/GENERAL";
                 assertThat(ask(user,q10).path("status").asText()).isEqualTo("INSUFFICIENT_EVIDENCE");
                 // 同主题本科正对照排除固定ID/null及未知主题混淆，再强制尝试同一规则的研究生问题。

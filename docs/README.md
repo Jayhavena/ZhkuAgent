@@ -8,11 +8,13 @@
 
 | 目录 / 文件 | 内容 |
 | --- | --- |
-| [`engineering-ledger/`](engineering-ledger/INDEX.md) | **最核心技术档案**：30 篇架构决策（ADR-001–030）与可复现消融/可靠性实证总账 |
+| [`engineering-ledger/`](engineering-ledger/INDEX.md) | **最核心技术档案**：38 篇架构决策（ADR-001–038）与可复现消融/可靠性实证总账 |
 | [`learning-guide/`](learning-guide/00-README.md) | 系统学习指南（5 讲）：从全局地图、任务状态机到混合检索与前端核验 |
 | [`operations/`](operations/controlled-pilot-single-host-runbook.md) | 单机受控试点运维手册（`controlled-pilot-single-host-runbook.md`） |
 | [`design/`](design/rule-agent-contract-v3.md) | 核心接口契约与主流程设计（如 `rule-agent-contract-v3.md`、`rule-agent-task-store.md`） |
 | `agent/m4/` & `agent/eval/chain/` | [M4 持续回归基线](agent/m4/README.md) 与 [评测链路说明](agent/eval/chain/README.md) |
+| [`student-memory-skills.md`](student-memory-skills.md) | 学生查证记忆设置、连续追问上下文与 `SKILL.md` 技能扩展指南 |
+| [`plans/2026-12-16-agent-eval-and-internship-roadmap.md`](plans/2026-12-16-agent-eval-and-internship-roadmap.md) | 下一阶段智能体能力扩充、真实评测闭环与实习求职任务拆解（`T1`–`T8`） |
 | `agents/`、`git-commit-workflow.md`、`local-docker-readiness.md` | AI 协作与本机操作红线（总纲见根目录 [`../AGENTS.md`](../AGENTS.md)） |
 
 ## 二、历史记录与归档（按需查证）

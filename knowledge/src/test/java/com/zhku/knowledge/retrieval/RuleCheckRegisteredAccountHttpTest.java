@@ -58,9 +58,9 @@ class RuleCheckRegisteredAccountHttpTest {
         });
     }
 
-    @Test void registeredUsersHaveSeparateSessionsAndCannotUseEachOthersContinuation() throws Exception {
-        String first = name(), second = name(), firstPassword = secret(), secondPassword = secret();
-        withApp(true, app -> {
+    @Test void registeredUsersHaveSeparateSessionsAndAccountMutationsStayIsolated() throws Exception {
+        String first = name(), second = name(), firstPassword = secret(), secondPassword = secret(), nextPassword = secret();
+        withApp(app -> {
             try (var a = new User(app.port()); var b = new User(app.port())) {
                 try {
                     a.csrf(); b.csrf();
@@ -73,10 +73,21 @@ class RuleCheckRegisteredAccountHttpTest {
                     assertThat(firstMe.path("username").asText()).isEqualTo(first);
                     assertThat(secondMe.path("username").asText()).isEqualTo(second);
                     assertThat(firstMe.path("userId").asText()).isNotEqualTo(secondMe.path("userId").asText());
+                    assertThat(JSON.readTree(a.get("/auth/account").body()).path("username").asText()).isEqualTo(first);
+                    assertThat(JSON.readTree(b.get("/auth/account").body()).path("username").asText()).isEqualTo(second);
                     a.csrf(); b.csrf();
-                    String continuation = clarificationToken(a, "q");
-                    assertThat(b.json(continuationBody("q", continuation), true, false).statusCode()).isEqualTo(409);
-                    assertThat(a.json(continuationBody("q", continuation), true, false).statusCode()).isEqualTo(200);
+                    String changeBody = JSON.writeValueAsString(Map.of(
+                            "currentPassword", firstPassword,
+                            "newPassword", nextPassword,
+                            "confirmPassword", nextPassword));
+                    assertThat(a.putJson("/auth/password", changeBody, false).statusCode()).isEqualTo(403);
+                    assertThat(a.putJson("/auth/password", changeBody, true).statusCode()).isEqualTo(204);
+                    assertThat(a.get("/auth/me").statusCode()).isEqualTo(401);
+                    assertThat(b.get("/auth/me").statusCode()).isEqualTo(200);
+                    a.csrf();
+                    assertThat(login(a, first, firstPassword, false).statusCode()).isEqualTo(401);
+                    assertThat(login(a, first, nextPassword, false).statusCode()).isEqualTo(200);
+                    a.csrf();
                     assertThat(a.post("/auth/logout", "", true).statusCode()).isEqualTo(204);
                     assertThat(a.get("/auth/me").statusCode()).isEqualTo(401);
                     assertThat(b.get("/auth/me").statusCode()).isEqualTo(200);

@@ -161,3 +161,4 @@ docker exec -i -e PGPASSWORD <target-container> \
     - **D 类（8 类）**：`ControlledCampusTestFixtures$Running.remainingConnections()` 在 `context.close()` 关闭 Spring `HikariDataSource` 后再次借连触发 `受控连接退出未确认`（5 个进程内测试 + 3 个派生子进程重启/演示测试）；
     - **E 类（1 类）**：`RuleCheckPersistentLoginSecurityHttpTest` 并发持久登录恢复出现 `[503, 200]` 竞态；
     - **F 类（1 类）**：`RuleHybridRetrievalAblationTempDbTest` `e4Report.conflictPositiveRecall()` 实测 `0.5`（断言 `1.0`）。
+- **遗留 A/B 类 `@Tag("tempdb")` 测试收口（2026-12-16）**：继 Pilot-S3b 修复上述 C/D/E/F 共 11 类后，本次移除 2 个仅测已封锁 `/rule-check*` 老路由的测试类（`RuleCheckOriginalHttpTest`、`RuleCheckBrowserHttpTest`，全仓 `tempdb` 总量更新为 **79** 类），保留活跃 `/auth/*` 会话隔离用例，并为 6 个 B 类测试补齐 `ZhkuFlywayTestSupport` 自动建表与审核语料初始化；定向实测本次治理的 **8/8 类（38 项测试）**及前序 **30/30 类（141 项测试）**在独立 PG16 容器全部通过（`cleanupConfirmed=true`）。

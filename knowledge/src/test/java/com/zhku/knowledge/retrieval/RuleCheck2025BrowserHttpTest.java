@@ -24,7 +24,7 @@ class RuleCheck2025BrowserHttpTest {
         withApp(RuleCheck2025HttpTest.Configuration2025.class,app->{
             var f=app.context().getBean(RuleCheck2025HttpTest.Fixture.class);
             try(var user=new User(app.port())) {
-                RuleCheckOriginalHttpTest.login(user,app.accounts().getFirst());
+                RuleCheckPreviewHttpTest.login(user,app.accounts().getFirst());
                 var result=RuleCheck2025HttpTest.ask(user,RuleCheck2025HttpTest.reference(f,"Q12").path("question").asText());
                 assertThat(result.path("scope").path("questionScope").asText()).contains("第8条没有列出具体例外及审批办法。");
             }

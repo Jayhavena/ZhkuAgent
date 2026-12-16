@@ -49,6 +49,34 @@ class PublicElectiveGroundedAnswerAcceptanceTest {
         assertThat(answer.citations()).isEmpty();
     }
 
+    @org.junit.jupiter.api.BeforeAll
+    static void setUpDatabase() throws Exception {
+        com.zhku.knowledge.ZhkuFlywayTestSupport.migrate(
+                DATABASE_URL,
+                DATABASE_USER,
+                DATABASE_PASSWORD
+        );
+        ReviewedKnowledgePublisher publisher = new ReviewedKnowledgePublisher(
+                new DriverManagerDataSource(
+                        DATABASE_URL,
+                        DATABASE_USER,
+                        DATABASE_PASSWORD
+                )
+        );
+        com.zhku.knowledge.publication.ReviewedKnowledgeJsonReader reader =
+                new com.zhku.knowledge.publication.ReviewedKnowledgeJsonReader();
+        publisher.publish(reader.read(java.nio.file.Path.of(
+                "data/curation/2025版学生手册2025.9.2-公共选修候选知识片段.json"
+        )));
+        publisher.publishReplacingScope(
+                reader.read(java.nio.file.Path.of(
+                        "data/curation/2025版学生手册2025.9.2-选修课重修审核知识片段.json"
+                )),
+                "STUDENT_HANDBOOK",
+                "ELECTIVE_RETAKE"
+        );
+    }
+
     private GroundedAnswerService service() {
         ReviewedKnowledgePublisher publisher = new ReviewedKnowledgePublisher(
                 new DriverManagerDataSource(

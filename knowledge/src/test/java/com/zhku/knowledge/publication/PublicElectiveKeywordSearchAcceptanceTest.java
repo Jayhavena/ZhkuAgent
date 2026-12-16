@@ -35,6 +35,35 @@ class PublicElectiveKeywordSearchAcceptanceTest {
     private static final String DATABASE_PASSWORD =
             ZhkuDatabaseTestConfig.databasePassword();
 
+    @org.junit.jupiter.api.BeforeAll
+    static void setUpDatabase() throws Exception {
+        com.zhku.knowledge.ZhkuFlywayTestSupport.migrate(
+                DATABASE_URL,
+                DATABASE_USER,
+                DATABASE_PASSWORD
+        );
+        com.zhku.knowledge.publication.ReviewedKnowledgePublisher publisher =
+                new com.zhku.knowledge.publication.ReviewedKnowledgePublisher(
+                        new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                                DATABASE_URL,
+                                DATABASE_USER,
+                                DATABASE_PASSWORD
+                        )
+                );
+        com.zhku.knowledge.publication.ReviewedKnowledgeJsonReader reader =
+                new com.zhku.knowledge.publication.ReviewedKnowledgeJsonReader();
+        publisher.publish(reader.read(java.nio.file.Path.of(
+                "data/curation/2025版学生手册2025.9.2-公共选修候选知识片段.json"
+        )));
+        publisher.publishReplacingScope(
+                reader.read(java.nio.file.Path.of(
+                        "data/curation/2025版学生手册2025.9.2-公共选修单学期学分上限审核知识片段.json"
+                )),
+                "STUDENT_HANDBOOK",
+                "PUBLIC_ELECTIVE_CREDIT_LIMIT"
+        );
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("keywordProbes")
     void shouldFindExpectedCitationForEachPublicElectiveProbe(

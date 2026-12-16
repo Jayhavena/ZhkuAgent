@@ -24,6 +24,11 @@ class JdbcCreditLimitEvidenceFinderIntegrationTest {
 
     @Test
     void shouldReadPublishedStudentVisibleCreditLimitEvidenceFromDedicatedScope() throws Exception {
+        com.zhku.knowledge.ZhkuFlywayTestSupport.migrate(
+                DATABASE_URL,
+                DATABASE_USER,
+                DATABASE_PASSWORD
+        );
         DriverManagerDataSource dataSource = new DriverManagerDataSource(
                 DATABASE_URL,
                 DATABASE_USER,

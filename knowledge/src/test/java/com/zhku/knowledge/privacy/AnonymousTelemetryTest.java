@@ -25,6 +25,14 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 @Tag(TestLayers.TEMPDB)
 class AnonymousTelemetryTest {
 
+    @org.junit.jupiter.api.BeforeAll
+    static void migrateDatabase() {
+        com.zhku.knowledge.ZhkuFlywayTestSupport.migrate(
+                ZhkuDatabaseTestConfig.databaseUrl(),
+                System.getProperty("zhku.db.user", "zhkuagent"),
+                ZhkuDatabaseTestConfig.databasePassword());
+    }
+
     private static final DataSource DATA_SOURCE = new DriverManagerDataSource(
             com.zhku.knowledge.ZhkuDatabaseTestConfig.databaseUrl(),
             System.getProperty("zhku.db.user", "zhkuagent"),
