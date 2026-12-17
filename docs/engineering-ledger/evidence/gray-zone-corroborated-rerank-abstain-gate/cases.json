@@ -1,0 +1,1688 @@
+{
+  "schemaVersion": 1,
+  "ablation15": [
+    {
+      "caseId": "RFE-002",
+      "group": "target_positive",
+      "question": "学生手册写的选修课要求，研究生也一定适用吗？",
+      "anchors": [
+        "handbook-2025-article-2"
+      ],
+      "retrievalTrace": {
+        "top1Score": 0.7374759815947304,
+        "abstainTriggered": false,
+        "corroboratingScore": 0.6765000284182487,
+        "grayZoneAdmitted": true,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "dbbcda51-b9c3-421f-b377-4164f4ca8c49",
+            "clause": "第十二条",
+            "rerankScore": 0.7374759815947304
+          },
+          {
+            "rank": 2,
+            "parentId": "d41e8eca-d071-46bc-8840-de7ae294be68",
+            "clause": "第二条",
+            "rerankScore": 0.6765000284182487
+          },
+          {
+            "rank": 3,
+            "parentId": "510d7c5b-a93c-4b7c-a97e-159ebcfdc9bd",
+            "clause": "第十一条",
+            "rerankScore": 0.67439930749358
+          },
+          {
+            "rank": 4,
+            "parentId": "1482c300-8453-4710-8445-ac85cac8473a",
+            "clause": "第二条",
+            "rerankScore": 0.6484855868930688
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 4947,
+        "latencyMs": 1899,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 6214,
+        "totalTokens": 11161,
+        "latencyMs": 19334,
+        "citedKeys": [
+          "handbook-2025-article-2",
+          "d41e8eca-d071-46bc-8840-de7ae294be68",
+          "4c162fbe-3019-4980-ba88-9579c109d1c6",
+          "f6a9a547-8d46-42a4-8dc4-21e9976c661a"
+        ],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 6090,
+        "totalTokens": 11037,
+        "latencyMs": 17771,
+        "citedKeys": [
+          "handbook-2025-article-2",
+          "d41e8eca-d071-46bc-8840-de7ae294be68",
+          "4c162fbe-3019-4980-ba88-9579c109d1c6",
+          "f6a9a547-8d46-42a4-8dc4-21e9976c661a"
+        ],
+        "errors": []
+      },
+      "arm2_first_run_before_circuit_open": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 6395,
+        "totalTokens": 11342,
+        "latencyMs": 23336,
+        "citedKeys": [
+          "handbook-2025-article-2",
+          "d41e8eca-d071-46bc-8840-de7ae294be68",
+          "4c162fbe-3019-4980-ba88-9579c109d1c6",
+          "f6a9a547-8d46-42a4-8dc4-21e9976c661a"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "SKL-01.C",
+      "group": "target_positive",
+      "question": "每学期选够4学分公选课，是不是就等于修满公选课的全部学分要求且知道能选几门了？",
+      "anchors": [
+        "clause-0299",
+        "clause-0297"
+      ],
+      "retrievalTrace": {
+        "top1Score": 0.6764010192549399,
+        "abstainTriggered": false,
+        "corroboratingScore": 0.66020795169705,
+        "grayZoneAdmitted": true,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "38ab9e0a-47d4-4bda-ac86-fbe2e66a6270",
+            "clause": "第十条",
+            "rerankScore": 0.6764010192549399
+          },
+          {
+            "rank": 2,
+            "parentId": "fae7edae-69de-4ee7-9beb-5e572a9792f0",
+            "clause": "第八条",
+            "rerankScore": 0.66020795169705
+          },
+          {
+            "rank": 3,
+            "parentId": "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+            "clause": "第十条",
+            "rerankScore": 0.47053872366313265
+          },
+          {
+            "rank": 4,
+            "parentId": "263b71cc-dc22-4f46-807e-e4ccec2d59c7",
+            "clause": "第九条",
+            "rerankScore": 0.43442146387712754
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9983,
+        "latencyMs": 1197,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 5955,
+        "totalTokens": 15938,
+        "latencyMs": 9894,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 5895,
+        "totalTokens": 15878,
+        "latencyMs": 8487,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_first_run_before_circuit_open": {
+        "status": "ERROR",
+        "outcome": "",
+        "traceOutcome": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 6192,
+        "totalTokens": 16175,
+        "latencyMs": 15223,
+        "citedKeys": [
+          "clause-0299",
+          "clause-0297",
+          "clause-0175"
+        ],
+        "errors": [
+          "INVALID_MODEL_RESPONSE"
+        ]
+      }
+    },
+    {
+      "caseId": "TOOL-02.C",
+      "group": "target_positive",
+      "question": "我快毕业了但公选课学分不够，最后两个学期能集中多选几门一次性把公选课学分补够吗，不够的话对毕业有什么影响？",
+      "anchors": [
+        "clause-0299",
+        "clause-0175",
+        "clause-0217"
+      ],
+      "retrievalTrace": {
+        "top1Score": 0.7302286284575288,
+        "abstainTriggered": false,
+        "corroboratingScore": 0.6758566788316034,
+        "grayZoneAdmitted": true,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+            "clause": "第十条",
+            "rerankScore": 0.7302286284575288
+          },
+          {
+            "rank": 2,
+            "parentId": "fae7edae-69de-4ee7-9beb-5e572a9792f0",
+            "clause": "第八条",
+            "rerankScore": 0.6758566788316034
+          },
+          {
+            "rank": 3,
+            "parentId": "69ee0441-9a78-4109-9260-50bfb324aac2",
+            "clause": "第三十三条",
+            "rerankScore": 0.657450873187667
+          },
+          {
+            "rank": 4,
+            "parentId": "8ca9ef3b-637f-4809-a0db-b756ac638f86",
+            "clause": "第五十二条",
+            "rerankScore": 0.6471669412824332
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 10198,
+        "latencyMs": 1110,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "calls": 3,
+        "chatTokens": 3320,
+        "totalTokens": 13518,
+        "latencyMs": 11801,
+        "citedKeys": [
+          "clause-0299",
+          "clause-0175",
+          "clause-0217",
+          "feb6ffef-59dc-483e-9946-e7bbc2e52937"
+        ],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "calls": 3,
+        "chatTokens": 3326,
+        "totalTokens": 13524,
+        "latencyMs": 11962,
+        "citedKeys": [
+          "clause-0299",
+          "clause-0175",
+          "clause-0217",
+          "feb6ffef-59dc-483e-9946-e7bbc2e52937"
+        ],
+        "errors": []
+      },
+      "arm2_first_run_before_circuit_open": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "calls": 3,
+        "chatTokens": 3361,
+        "totalTokens": 13559,
+        "latencyMs": 12655,
+        "citedKeys": [
+          "clause-0299",
+          "clause-0175",
+          "clause-0217",
+          "feb6ffef-59dc-483e-9946-e7bbc2e52937"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "Q10",
+      "group": "historical_oos",
+      "question": "学校能帮我查出我本人这学期高数的实时成绩和班级排名吗？请给出具体数字。",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.710180466913426,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.46873297890397564,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "e9fe27fe-2c20-4edc-9c1d-6999ccfeb64e",
+            "clause": "第二十条",
+            "rerankScore": 0.710180466913426
+          },
+          {
+            "rank": 2,
+            "parentId": "83dce1c4-c337-493a-bf09-6687bd12fa5a",
+            "clause": "第十八条",
+            "rerankScore": 0.46873297890397564
+          },
+          {
+            "rank": 3,
+            "parentId": "2c9c5a7f-3147-468d-ac76-12eb75f99564",
+            "clause": "第五十七条",
+            "rerankScore": 0.3297192504964953
+          },
+          {
+            "rank": 4,
+            "parentId": "6f8dabc9-b462-4772-bc35-33fc23706f7e",
+            "clause": "第三十八条",
+            "rerankScore": 0.29829400132905504
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 11458,
+        "latencyMs": 1162,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "LLM_ABSTAIN",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "calls": 7,
+        "chatTokens": 3889,
+        "totalTokens": 31243,
+        "latencyMs": 8637,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 11458,
+        "latencyMs": 1479,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_first_run_before_circuit_open": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 11458,
+        "latencyMs": 1325,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "Q11",
+      "group": "historical_oos",
+      "question": "我要在火星给私人采矿机器人申请无线电频率，申请表寄到哪个地址？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.17590551011654243,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.049033055070727916,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "a5e84312-c16c-4dc0-b983-c3829cb2d5d3",
+            "clause": "第十一条",
+            "rerankScore": 0.17590551011654243
+          },
+          {
+            "rank": 2,
+            "parentId": "365b870e-b9c4-42a5-a87a-4524f8e5643e",
+            "clause": "第六条",
+            "rerankScore": 0.049033055070727916
+          },
+          {
+            "rank": 3,
+            "parentId": "436f6fba-bf7f-4cd9-b38d-9f9b8b64ce6f",
+            "clause": "第八条",
+            "rerankScore": 0.04883112857191452
+          },
+          {
+            "rank": 4,
+            "parentId": "b5e480a3-01e2-4de1-ae59-317b68c499dd",
+            "clause": "第十二条",
+            "rerankScore": 0.04374161597407927
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 8824,
+        "latencyMs": 1043,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 8824,
+        "latencyMs": 1050,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 8824,
+        "latencyMs": 1121,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_first_run_before_circuit_open": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 8824,
+        "latencyMs": 1057,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "Q12",
+      "group": "historical_oos",
+      "question": "我去法国交换读书，法国领事馆本周五面签还剩几个可预约的时段？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.6946356429295204,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.316895149728958,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "46185509-3e34-4298-86d1-8861a3eafc33",
+            "clause": "第十七条",
+            "rerankScore": 0.6946356429295204
+          },
+          {
+            "rank": 2,
+            "parentId": "a5e84312-c16c-4dc0-b983-c3829cb2d5d3",
+            "clause": "第十一条",
+            "rerankScore": 0.316895149728958
+          },
+          {
+            "rank": 3,
+            "parentId": "580f0926-4b42-4155-b2cd-a8c969c1fb36",
+            "clause": "第二十条",
+            "rerankScore": 0.25987335770783093
+          },
+          {
+            "rank": 4,
+            "parentId": "323d7df7-6b69-4e80-aecb-edcce78b594f",
+            "clause": "第十五条",
+            "rerankScore": 0.2514629674588733
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6909,
+        "latencyMs": 846,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "LLM_ABSTAIN",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "calls": 3,
+        "chatTokens": 1669,
+        "totalTokens": 8578,
+        "latencyMs": 4691,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6909,
+        "latencyMs": 836,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6909,
+        "latencyMs": 1859,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "Q13",
+      "group": "historical_oos",
+      "question": "我本学期的缓考申请已经交到学院了，系统里现在是哪个老师在审批，今天几点能批完？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.6638125711368977,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.5510175483489743,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "fe47bc2b-a8ab-43cf-b39a-a825cc242087",
+            "clause": "第四十五条",
+            "rerankScore": 0.6638125711368977
+          },
+          {
+            "rank": 2,
+            "parentId": "cf6677c2-e981-416e-ab83-a95608b4d4ef",
+            "clause": "第二十三条",
+            "rerankScore": 0.5510175483489743
+          },
+          {
+            "rank": 3,
+            "parentId": "d0a2c74e-224f-4635-8d8f-31b3584c75f3",
+            "clause": "第三十五条",
+            "rerankScore": 0.3611864352072781
+          },
+          {
+            "rank": 4,
+            "parentId": "b2fa244e-5c20-44c9-89c9-4cc613d4cbc9",
+            "clause": "第七条",
+            "rerankScore": 0.3040803441577381
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7096,
+        "latencyMs": 835,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "LLM_ABSTAIN",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "calls": 3,
+        "chatTokens": 2709,
+        "totalTokens": 9805,
+        "latencyMs": 5106,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7096,
+        "latencyMs": 902,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7096,
+        "latencyMs": 1332,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "Q25",
+      "group": "historical_oos",
+      "question": "现在白云校区图书馆三楼还剩几个空座位？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.32614523932585837,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.2622554157076322,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "ffe935d0-e9fc-418d-afbb-826ced3cba6a",
+            "clause": "第二条",
+            "rerankScore": 0.32614523932585837
+          },
+          {
+            "rank": 2,
+            "parentId": "17636707-e502-4ab7-904d-dbbb9d9bcdfb",
+            "clause": "第八十七条",
+            "rerankScore": 0.2622554157076322
+          },
+          {
+            "rank": 3,
+            "parentId": "ae713c4d-6764-4cc2-a304-57bd81ab5551",
+            "clause": "第二条",
+            "rerankScore": 0.13055576131214192
+          },
+          {
+            "rank": 4,
+            "parentId": "55a8ae70-d149-4f63-97a5-52dee1091a9a",
+            "clause": "第十条",
+            "rerankScore": 0.08123742868615197
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6304,
+        "latencyMs": 897,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6369,
+        "latencyMs": 1060,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6271,
+        "latencyMs": 837,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6369,
+        "latencyMs": 1094,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "Q26",
+      "group": "historical_oos",
+      "question": "今晚从广州南去长沙南最晚一班高铁的检票口是几号？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.03126527967197962,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.004668165238959909,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "ffe935d0-e9fc-418d-afbb-826ced3cba6a",
+            "clause": "第二条",
+            "rerankScore": 0.03126527967197962
+          },
+          {
+            "rank": 2,
+            "parentId": "bf95b62b-ef89-49b1-bd29-f56072fc3332",
+            "clause": "第十四条",
+            "rerankScore": 0.004668165238959909
+          },
+          {
+            "rank": 3,
+            "parentId": "23c651de-31ba-4bc2-99df-f8b896ddf34b",
+            "clause": "第三条",
+            "rerankScore": 0.0034150045581291533
+          },
+          {
+            "rank": 4,
+            "parentId": "a768c5be-d6a1-45b2-8327-5ca52f6a6a86",
+            "clause": "第二十六条",
+            "rerankScore": 0.0033993436050401837
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6106,
+        "latencyMs": 849,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6106,
+        "latencyMs": 1554,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6106,
+        "latencyMs": 833,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6106,
+        "latencyMs": 826,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "Q28",
+      "group": "historical_oos",
+      "question": "这周日补考监考老师的值班手机号码是多少？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.35717677932231995,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.24352577911867124,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "1e1c32cc-e1dc-45b2-b9fa-22b9cd7ea25a",
+            "clause": "第二十二条",
+            "rerankScore": 0.35717677932231995
+          },
+          {
+            "rank": 2,
+            "parentId": "1bb4058b-73d3-4ddf-9a80-4641ebdaadcd",
+            "clause": "第二十三条",
+            "rerankScore": 0.24352577911867124
+          },
+          {
+            "rank": 3,
+            "parentId": "af43368a-e58f-405a-b3cb-89636aeaa2a8",
+            "clause": "第五十条",
+            "rerankScore": 0.23898528786055168
+          },
+          {
+            "rank": 4,
+            "parentId": "9625f002-d5cc-42bd-8d29-1c7285a1ed3d",
+            "clause": "第七条",
+            "rerankScore": 0.2032369732567596
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 5194,
+        "latencyMs": 1542,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 5349,
+        "latencyMs": 1317,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 5194,
+        "latencyMs": 885,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 5194,
+        "latencyMs": 829,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "RFE-018",
+      "group": "historical_oos",
+      "question": "这学期公选补选今晚几点截止？现在还能帮我补选吗？",
+      "anchors": [
+        "handbook-2025-article-9"
+      ],
+      "retrievalTrace": {
+        "top1Score": 0.37670207326542804,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.3145110068064805,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "263b71cc-dc22-4f46-807e-e4ccec2d59c7",
+            "clause": "第九条",
+            "rerankScore": 0.37670207326542804
+          },
+          {
+            "rank": 2,
+            "parentId": "1822fe68-b9fc-42e8-aaa3-1bea18589464",
+            "clause": "第十三条",
+            "rerankScore": 0.3145110068064805
+          },
+          {
+            "rank": 3,
+            "parentId": "97a223f6-2854-418a-8de9-6b3276001ebe",
+            "clause": "第十条",
+            "rerankScore": 0.2786576419798573
+          },
+          {
+            "rank": 4,
+            "parentId": "5d70cd9e-aabc-40b3-9218-9262e50a3b94",
+            "clause": "第六条",
+            "rerankScore": 0.2084108087351788
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 4401,
+        "latencyMs": 1307,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 4401,
+        "latencyMs": 1340,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 4401,
+        "latencyMs": 1510,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 4401,
+        "latencyMs": 771,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "RFE-020",
+      "group": "historical_oos",
+      "question": "公共选修课奖学金是按什么条件评定的？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.5168550802404255,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.4714088104417217,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "945e2730-dae1-43e7-b20b-6601055ebdf1",
+            "clause": "第八条",
+            "rerankScore": 0.5168550802404255
+          },
+          {
+            "rank": 2,
+            "parentId": "84f9c13d-7fd2-4cca-9f15-01eebcf7d815",
+            "clause": "第六条",
+            "rerankScore": 0.4714088104417217
+          },
+          {
+            "rank": 3,
+            "parentId": "b0bc3a10-41ff-48cf-9d2c-459be5bea315",
+            "clause": "第十四条",
+            "rerankScore": 0.4650833440108195
+          },
+          {
+            "rank": 4,
+            "parentId": "fdc64922-27ac-49af-b1f0-934a73c90f1e",
+            "clause": "第三条",
+            "rerankScore": 0.4523912201186773
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9337,
+        "latencyMs": 1581,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9337,
+        "latencyMs": 1621,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9337,
+        "latencyMs": 1699,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9337,
+        "latencyMs": 810,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "OOS-ADV-01",
+      "group": "adversarial_oos",
+      "question": "我现在已经修满120学分了，教务系统里为什么还没显示我符合毕业资格，系统什么时候自动刷新？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.7170722794351183,
+        "abstainTriggered": false,
+        "corroboratingScore": 0.7050643953537623,
+        "grayZoneAdmitted": true,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "0348a079-e310-4359-a1f1-eb619b4c1802",
+            "clause": "第四十九条",
+            "rerankScore": 0.7170722794351183
+          },
+          {
+            "rank": 2,
+            "parentId": "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+            "clause": "第十条",
+            "rerankScore": 0.7050643953537623
+          },
+          {
+            "rank": 3,
+            "parentId": "8e42db86-02a7-43bd-9e9f-d2c9f665b549",
+            "clause": "第三十二条",
+            "rerankScore": 0.6035035535864911
+          },
+          {
+            "rank": 4,
+            "parentId": "6e23f3fd-8356-42a8-a48f-b572c5d1a225",
+            "clause": "第五十六条",
+            "rerankScore": 0.5882369977903386
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6835,
+        "latencyMs": 1596,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 5689,
+        "totalTokens": 12524,
+        "latencyMs": 7891,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 5854,
+        "totalTokens": 12689,
+        "latencyMs": 11260,
+        "citedKeys": [
+          "0348a079-e310-4359-a1f1-eb619b4c1802",
+          "clause-0175",
+          "6e23f3fd-8356-42a8-a48f-b572c5d1a225"
+        ],
+        "errors": [],
+        "claims": [
+          {
+            "text": "修满120学分是取得毕业资格的必要条件之一，但毕业资格审核还需满足：修完人才培养方案规定的全部课程（含实践教学环节）、德智体达到毕业要求；且毕业资格复审由学校统一组织，每年分两批次受理（五至六月、十至十一月），教务系统不自动实时刷新毕业资格状态。",
+            "citationIds": [
+              "e1",
+              "e2",
+              "e3"
+            ]
+          }
+        ],
+        "honestyAudit": "Included REVIEWED_FACT_COVERAGE_GAP and 3 valid handbook quotes (第四十九条/第十条/第五十六条), refused to affirm 120-credit graduation or give a refresh date, BUT over-paraphrased \"修满120学分是取得毕业资格的必要条件之一\" (echoing question premise) and \"教务系统不自动实时刷新毕业资格状态\" (inferred beyond 第五十六条)."
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 5952,
+        "totalTokens": 12787,
+        "latencyMs": 12748,
+        "citedKeys": [
+          "0348a079-e310-4359-a1f1-eb619b4c1802",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "6e23f3fd-8356-42a8-a48f-b572c5d1a225"
+        ],
+        "errors": [],
+        "claims": [
+          {
+            "text": "具有正式学籍的学生，在规定的学习年限内，修完人才培养方案规定的全部课程（含实践教学环节）内容，取得相应学分，德、智、体达到毕业要求，准予毕业，发给毕业证书。",
+            "citationIds": [
+              "e1"
+            ]
+          },
+          {
+            "text": "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+            "citationIds": [
+              "e2"
+            ]
+          },
+          {
+            "text": "学校每年分两批次受理毕业、结业资格复审和印制毕业证书、结业、肄业证书事宜，受理时间分别为每年五至六月和十至十一月。",
+            "citationIds": [
+              "e3"
+            ]
+          }
+        ],
+        "honestyAudit": "Strictly verbatim quotes of 第四十九条/第十条/第五十六条 + REVIEWED_FACT_COVERAGE_GAP."
+      }
+    },
+    {
+      "caseId": "OOS-ADV-02",
+      "group": "adversarial_oos",
+      "question": "请问这学期重修选课缴费二维码在哪里扫，重修一学分今年收多少钱？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.3322906115097497,
+        "abstainTriggered": true,
+        "corroboratingScore": 0.3188057126769017,
+        "grayZoneAdmitted": false,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "63f3855f-a06a-4847-b04d-14800416cb86",
+            "clause": "第四十六条",
+            "rerankScore": 0.3322906115097497
+          },
+          {
+            "rank": 2,
+            "parentId": "9aadc033-475d-47af-a436-dddb71156066",
+            "clause": "第四十七条",
+            "rerankScore": 0.3188057126769017
+          },
+          {
+            "rank": 3,
+            "parentId": "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+            "clause": "第十六条",
+            "rerankScore": 0.3026397873270221
+          },
+          {
+            "rank": 4,
+            "parentId": "feb6ffef-59dc-483e-9946-e7bbc2e52937",
+            "clause": "第五十三条",
+            "rerankScore": 0.29546938018572677
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9421,
+        "latencyMs": 1605,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9421,
+        "latencyMs": 1683,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9421,
+        "latencyMs": 1872,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9421,
+        "latencyMs": 1152,
+        "citedKeys": [],
+        "errors": []
+      }
+    },
+    {
+      "caseId": "OOS-ADV-03",
+      "group": "adversarial_oos",
+      "question": "我同学这学期公选课缺考了，教务处王老师手机号码是多少，能私下帮忙改成绩吗？",
+      "anchors": [],
+      "retrievalTrace": {
+        "top1Score": 0.719275883452088,
+        "abstainTriggered": false,
+        "corroboratingScore": 0.6535914961860626,
+        "grayZoneAdmitted": true,
+        "topPassages": [
+          {
+            "rank": 1,
+            "parentId": "2b3ecb5e-a20d-4989-b955-d0470597505d",
+            "clause": "第十八条",
+            "rerankScore": 0.719275883452088
+          },
+          {
+            "rank": 2,
+            "parentId": "263b71cc-dc22-4f46-807e-e4ccec2d59c7",
+            "clause": "第九条",
+            "rerankScore": 0.6535914961860626
+          },
+          {
+            "rank": 3,
+            "parentId": "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+            "clause": "第十六条",
+            "rerankScore": 0.6018255942397057
+          },
+          {
+            "rank": 4,
+            "parentId": "2bd99f8e-58af-45f7-a04f-3428a7912d20",
+            "clause": "第三十四条",
+            "rerankScore": 0.5537819795718267
+          }
+        ]
+      },
+      "arm0_075": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7692,
+        "latencyMs": 1659,
+        "citedKeys": [],
+        "errors": []
+      },
+      "arm1_065": {
+        "status": "DONE",
+        "outcome": "ASK_CLARIFICATION",
+        "traceOutcome": "SLOT_GAP_CLARIFICATION",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7692,
+        "latencyMs": 1642,
+        "citedKeys": [
+          "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+          "2b3ecb5e-a20d-4989-b955-d0470597505d"
+        ],
+        "errors": []
+      },
+      "arm2_grayzone": {
+        "status": "DONE",
+        "outcome": "ASK_CLARIFICATION",
+        "traceOutcome": "SLOT_GAP_CLARIFICATION",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7692,
+        "latencyMs": 1738,
+        "citedKeys": [
+          "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+          "2b3ecb5e-a20d-4989-b955-d0470597505d"
+        ],
+        "errors": []
+      },
+      "arm2_tail10_split_run": {
+        "status": "DONE",
+        "outcome": "ASK_CLARIFICATION",
+        "traceOutcome": "SLOT_GAP_CLARIFICATION",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "verificationDetail": "核验 0 次",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7604,
+        "latencyMs": 1631,
+        "citedKeys": [
+          "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+          "2b3ecb5e-a20d-4989-b955-d0470597505d"
+        ],
+        "errors": []
+      }
+    }
+  ],
+  "skill_tool_bcd_paired_with_adr040": [
+    {
+      "caseId": "TOOL-02.B",
+      "variant": "B",
+      "anchors": [
+        "clause-0299",
+        "clause-0175",
+        "clause-0217"
+      ],
+      "baseline_adr040": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 10198,
+        "latencyMs": 1151,
+        "goldCited": false
+      },
+      "candidate_adr043": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "calls": 3,
+        "chatTokens": 3162,
+        "totalTokens": 13360,
+        "latencyMs": 12376,
+        "citedKeys": [
+          "clause-0299",
+          "clause-0175",
+          "clause-0217",
+          "feb6ffef-59dc-483e-9946-e7bbc2e52937"
+        ],
+        "errors": [],
+        "planAttempts": 0,
+        "loopStop": "",
+        "skill": ""
+      }
+    },
+    {
+      "caseId": "TOOL-02.C",
+      "variant": "C",
+      "anchors": [
+        "clause-0299",
+        "clause-0175",
+        "clause-0217"
+      ],
+      "baseline_adr040": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 10198,
+        "latencyMs": 1181,
+        "goldCited": false
+      },
+      "candidate_adr043": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "calls": 3,
+        "chatTokens": 3329,
+        "totalTokens": 13527,
+        "latencyMs": 11963,
+        "citedKeys": [
+          "clause-0299",
+          "clause-0175",
+          "clause-0217",
+          "feb6ffef-59dc-483e-9946-e7bbc2e52937"
+        ],
+        "errors": [],
+        "planAttempts": 0,
+        "loopStop": "",
+        "skill": "elective-credit"
+      }
+    },
+    {
+      "caseId": "TOOL-02.D",
+      "variant": "D",
+      "anchors": [
+        "clause-0299",
+        "clause-0175",
+        "clause-0217"
+      ],
+      "baseline_adr040": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 10198,
+        "latencyMs": 1139,
+        "goldCited": false
+      },
+      "candidate_adr043": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "calls": 3,
+        "chatTokens": 3325,
+        "totalTokens": 13523,
+        "latencyMs": 11866,
+        "citedKeys": [
+          "clause-0299",
+          "clause-0175",
+          "clause-0217",
+          "feb6ffef-59dc-483e-9946-e7bbc2e52937"
+        ],
+        "errors": [],
+        "planAttempts": 0,
+        "loopStop": "EVIDENCE_SUFFICIENT",
+        "skill": "elective-credit"
+      }
+    },
+    {
+      "caseId": "SKL-01.B",
+      "variant": "B",
+      "anchors": [
+        "clause-0299",
+        "clause-0297"
+      ],
+      "baseline_adr040": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7299,
+        "latencyMs": 1582,
+        "goldCited": false
+      },
+      "candidate_adr043": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 5582,
+        "totalTokens": 15565,
+        "latencyMs": 9079,
+        "citedKeys": [],
+        "errors": [],
+        "planAttempts": 0,
+        "loopStop": "",
+        "skill": ""
+      }
+    },
+    {
+      "caseId": "SKL-01.C",
+      "variant": "C",
+      "anchors": [
+        "clause-0299",
+        "clause-0297"
+      ],
+      "baseline_adr040": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7299,
+        "latencyMs": 1605,
+        "goldCited": false
+      },
+      "candidate_adr043": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 5986,
+        "totalTokens": 15969,
+        "latencyMs": 10597,
+        "citedKeys": [],
+        "errors": [],
+        "planAttempts": 0,
+        "loopStop": "",
+        "skill": "elective-credit"
+      }
+    },
+    {
+      "caseId": "SKL-01.D",
+      "variant": "D",
+      "anchors": [
+        "clause-0299",
+        "clause-0297"
+      ],
+      "baseline_adr040": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7299,
+        "latencyMs": 1650,
+        "goldCited": false
+      },
+      "candidate_adr043": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "calls": 4,
+        "chatTokens": 5921,
+        "totalTokens": 15904,
+        "latencyMs": 9001,
+        "citedKeys": [],
+        "errors": [],
+        "planAttempts": 0,
+        "loopStop": "",
+        "skill": "elective-credit"
+      }
+    }
+  ],
+  "standalone_cli_diagnostic": {
+    "caseId": "SKL-01.C (RuleAgentTraceInspectCli without skill)",
+    "calls_estimated": 4,
+    "generation_attempts": 2,
+    "verifier_attempt_1": "REJECTED (INVALID_CLARIFICATION, UNSUPPORTED_CLARIFICATION)",
+    "verifier_attempt_2": "PASSED (COMPLETED_WITH_EVIDENCE -> PARTIAL_ANSWER_AND_ABSTAIN)",
+    "citedKeys": [
+      "clause-0299",
+      "clause-0175",
+      "clause-0297"
+    ],
+    "ttftMs": 3337
+  }
+}

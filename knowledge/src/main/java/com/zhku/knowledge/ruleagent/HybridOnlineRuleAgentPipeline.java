@@ -415,10 +415,13 @@ public final class HybridOnlineRuleAgentPipeline {
 
             RuleAgentRunDeadline.checkActive();
 
-            // RRF 分数不属于语义重排分布，整轮拒答门槛仅应用于实际重排结果。
-            if (retrievalResult.rerankApplied()
-                    && top1RerankScore != null
-                    && top1RerankScore < config.abstainRerankThreshold()) {
+            // RRF 分数不属于语义重排分布，整轮拒答与双条款灰区印证门槛仅应用于实际重排结果。
+            LowRerankDecision lowRerankGate = evaluateLowRerankGate(passages, retrievalResult.rerankApplied(), config);
+            auditDetail.put("rerank_gray_zone_admitted", lowRerankGate.grayZoneAdmitted());
+            if (lowRerankGate.corroboratingScore() != null) {
+                auditDetail.put("rerank_corroborating_score", lowRerankGate.corroboratingScore());
+            }
+            if (lowRerankGate.fastAbstain()) {
                 String msg = "已审核校规库中未见与您所问情境高相关匹配的明确条款，当前资料暂不足以支撑肯定或否定结论。";
                 return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH, msg,
                         "FAST_ABSTAIN_LOW_RERANK", 0, 1, false,
@@ -2534,6 +2537,65 @@ public final class HybridOnlineRuleAgentPipeline {
             end--;
         }
         return content.substring(0, Math.max(1, end));
+    }
+
+    static LowRerankDecision evaluateLowRerankGate(
+            List<RulePassage> passages,
+            boolean rerankApplied,
+            HybridOnlinePipelineConfig config
+    ) {
+        if (!rerankApplied || passages == null || passages.isEmpty()) {
+            return new LowRerankDecision(false, false, null);
+        }
+        RulePassage top1 = passages.getFirst();
+        Double top1Score = top1.rerankScore();
+        if (top1Score == null || top1Score >= config.abstainRerankThreshold()) {
+            return new LowRerankDecision(false, false, null);
+        }
+        Double corroboratingScore = null;
+        for (int i = 1; i < passages.size(); i++) {
+            RulePassage candidate = passages.get(i);
+            Double score = candidate.rerankScore();
+            if (score == null || isSameRuleAs(top1, candidate)) {
+                continue;
+            }
+            if (corroboratingScore == null || score > corroboratingScore) {
+                corroboratingScore = score;
+            }
+        }
+        // 跨章或跨条款问句单片段重排分常落在 0.65-0.74 灰区；仅当存在独立第二条款共同印证时放行给生成+核验兜底。
+        boolean grayZoneEnabled = config.abstainGrayZoneMinTop1() < config.abstainRerankThreshold();
+        boolean admitted = grayZoneEnabled
+                && top1Score >= config.abstainGrayZoneMinTop1()
+                && corroboratingScore != null
+                && corroboratingScore >= config.abstainGrayZoneMinTop2();
+        return new LowRerankDecision(!admitted, admitted, corroboratingScore);
+    }
+
+    private static boolean isSameRuleAs(RulePassage top1, RulePassage other) {
+        if (top1.chunkId().equals(other.chunkId())) {
+            return true;
+        }
+        if (!top1.contentChecksum().isBlank() && top1.contentChecksum().equals(other.contentChecksum())) {
+            return true;
+        }
+        if (!top1.content().isBlank() && top1.content().strip().equals(other.content().strip())) {
+            return true;
+        }
+        // 同一文档族、路径与条款号（如 2024/2025 跨年级同条或长条拆分块）只能视作单一规则，防止单条伪阳性借双版本过关。
+        if (top1.docFamilyId().equals(other.docFamilyId())) {
+            String c1 = safeString(top1.clauseNo()).strip();
+            String c2 = safeString(other.clauseNo()).strip();
+            String h1 = safeString(top1.hierarchyPath()).strip();
+            String h2 = safeString(other.hierarchyPath()).strip();
+            if (!c1.isEmpty() && c1.equals(c2) && (h1.isEmpty() || h2.isEmpty() || h1.equals(h2))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    record LowRerankDecision(boolean fastAbstain, boolean grayZoneAdmitted, Double corroboratingScore) {
     }
 
     private static String safeNonBlank(String value, String fallback) {

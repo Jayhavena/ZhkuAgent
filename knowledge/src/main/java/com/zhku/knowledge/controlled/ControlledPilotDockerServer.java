@@ -227,6 +227,8 @@ public final class ControlledPilotDockerServer {
         appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_CANDIDATE_LIMIT", "zhku.rule-agent.online.candidate-limit");
         appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_TOP_K", "zhku.rule-agent.online.top-k");
         appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_ABSTAIN_THRESHOLD", "zhku.rule-agent.online.abstain-rerank-threshold");
+        appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_ABSTAIN_GRAY_ZONE_MIN_TOP1", "zhku.rule-agent.online.abstain-gray-zone-min-top1");
+        appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_ABSTAIN_GRAY_ZONE_MIN_TOP2", "zhku.rule-agent.online.abstain-gray-zone-min-top2");
         appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_MIN_PASSAGE_SCORE", "zhku.rule-agent.online.min-passage-rerank-score");
 
         return options.toArray(String[]::new);

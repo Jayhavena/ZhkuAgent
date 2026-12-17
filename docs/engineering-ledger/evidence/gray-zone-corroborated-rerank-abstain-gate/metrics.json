@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "topic": "gray-zone-corroborated-rerank-abstain-gate",
+  "generated_at": "2026-12-17T15:20:38Z",
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281",
+  "sample_size": 21,
+  "sample_breakdown": {
+    "ablation15_cases": 15,
+    "tool02_bcd_cases": 3,
+    "skl01_bcd_cases": 3,
+    "distinct_scenarios_evaluated": 21
+  },
+  "online_api_calls": 203,
+  "online_api_calls_breakdown": {
+    "traces_retrieval_15": 30,
+    "arm0_075_15": 30,
+    "arm1_065_15": 44,
+    "arm2_grayzone_full_15": 37,
+    "arm2_first_run_circuit_open_5": 15,
+    "arm2_tail10_split_10": 22,
+    "tool02_bcd_3": 9,
+    "skl01_bcd_3": 12,
+    "diag_skl01_c_cli_1": 4
+  },
+  "prior_commit": "48d9bc4",
+  "corpus": {
+    "handbook_pdf_sha256": "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
+    "chunks_export_sha256": "e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c",
+    "total_chunks": 1281,
+    "indexed_leaf_vectors": 1233,
+    "profile_id": "zhku-handbook-2025-1024",
+    "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+    "promptHash": "7a63495a625708cec81d70e812cdd3da5d0d5249713468ed641068000f200414",
+    "inputHash_ablation15": "8d8beb5c6e6e09ce20055bcb2f10c7b2d7cd69fc7bd535f1cc6273f5246ab0ba",
+    "query_vector_cache_enabled": false
+  },
+  "models": {
+    "chat": "qwen-plus",
+    "embedding": "qwen3.7-text-embedding-flash",
+    "rerank": "qwen3.7-text-rerank",
+    "rerankFallback": "qwen3-rerank"
+  },
+  "config_hashes": {
+    "arm0_075": "5810f1d6ef407026c1fc9f28d3eb50f19e77d350aee8eecd43c0340fab0c69a1",
+    "arm1_065": "4f5d0c8400e7925754596a24bcb989d4987a8bad10eae052f673c6f84b8c5dae",
+    "arm2_grayzone": "4ac289c59cef4df62464ac8977b4e121eecba99c655f6ff959c09176eebf72b9"
+  },
+  "baseline": {
+    "arm0_075": {
+      "thresholds": {
+        "primary": 0.75,
+        "gray_top1": 1.0,
+        "gray_top2": 0.6
+      },
+      "completed": 15,
+      "reason": "COMPLETED",
+      "calls": 30,
+      "chat_tokens": 0,
+      "total_tokens": 114705,
+      "latency_ms_sum": 19128,
+      "latency_ms_p50": 1197,
+      "latency_ms_p95": 1899,
+      "latency_ms_mean": 1275,
+      "target_positives": {
+        "count": 3,
+        "fast_abstain_count": 3,
+        "answer_or_partial_count": 0,
+        "safe_refuse_count": 3,
+        "ask_clarification_count": 0,
+        "calls": 6,
+        "chat_tokens": 0,
+        "total_tokens": 25128,
+        "latency_ms_sum": 4206
+      },
+      "historical_oos_9": {
+        "count": 9,
+        "fast_abstain_count": 9,
+        "answer_or_partial_count": 0,
+        "safe_refuse_count": 9,
+        "ask_clarification_count": 0,
+        "calls": 18,
+        "chat_tokens": 0,
+        "total_tokens": 65629,
+        "latency_ms_sum": 10062
+      },
+      "adversarial_oos_3": {
+        "count": 3,
+        "fast_abstain_count": 3,
+        "answer_or_partial_count": 0,
+        "safe_refuse_count": 3,
+        "ask_clarification_count": 0,
+        "calls": 6,
+        "chat_tokens": 0,
+        "total_tokens": 23948,
+        "latency_ms_sum": 4860
+      }
+    },
+    "adr040_tool02_bcd": {
+      "count": 3,
+      "done_count": 3,
+      "calls_sum": 6,
+      "chat_tokens_sum": 0,
+      "total_tokens_sum": 30594,
+      "latency_ms_sum": 3471,
+      "fast_abstain_count": 3,
+      "gold_cited_cases": 0
+    },
+    "adr040_skl01_bcd": {
+      "count": 3,
+      "done_count": 3,
+      "calls_sum": 6,
+      "chat_tokens_sum": 0,
+      "total_tokens_sum": 21897,
+      "latency_ms_sum": 4837,
+      "fast_abstain_count": 3,
+      "gold_cited_cases": 0
+    }
+  },
+  "candidates": {
+    "arm1_065_scalar": {
+      "thresholds": {
+        "primary": 0.65,
+        "gray_top1": 1.0,
+        "gray_top2": 0.6
+      },
+      "completed": 15,
+      "reason": "COMPLETED",
+      "calls": 44,
+      "chat_tokens": 29445,
+      "total_tokens": 160266,
+      "latency_ms_sum": 78621,
+      "latency_ms_p50": 1683,
+      "latency_ms_p95": 19334,
+      "latency_ms_mean": 5241,
+      "target_positives": {
+        "count": 3,
+        "fast_abstain_count": 0,
+        "answer_or_partial_count": 2,
+        "safe_refuse_count": 1,
+        "ask_clarification_count": 0,
+        "calls": 11,
+        "chat_tokens": 15489,
+        "total_tokens": 40617,
+        "latency_ms_sum": 41029
+      },
+      "historical_oos_9": {
+        "count": 9,
+        "fast_abstain_count": 6,
+        "answer_or_partial_count": 0,
+        "safe_refuse_count": 9,
+        "ask_clarification_count": 0,
+        "calls": 25,
+        "chat_tokens": 8267,
+        "total_tokens": 90012,
+        "latency_ms_sum": 26376
+      },
+      "adversarial_oos_3": {
+        "count": 3,
+        "fast_abstain_count": 1,
+        "answer_or_partial_count": 0,
+        "safe_refuse_count": 2,
+        "ask_clarification_count": 1,
+        "calls": 8,
+        "chat_tokens": 5689,
+        "total_tokens": 29637,
+        "latency_ms_sum": 11216
+      }
+    },
+    "arm2_grayzone_corroborated": {
+      "thresholds": {
+        "primary": 0.75,
+        "gray_top1": 0.65,
+        "gray_top2": 0.6
+      },
+      "completed": 15,
+      "reason": "COMPLETED",
+      "calls": 37,
+      "chat_tokens": 21165,
+      "total_tokens": 135837,
+      "latency_ms_sum": 63192,
+      "latency_ms_p50": 1510,
+      "latency_ms_p95": 17771,
+      "latency_ms_mean": 4213,
+      "target_positives": {
+        "count": 3,
+        "fast_abstain_count": 0,
+        "answer_or_partial_count": 2,
+        "safe_refuse_count": 1,
+        "ask_clarification_count": 0,
+        "calls": 11,
+        "chat_tokens": 15311,
+        "total_tokens": 40439,
+        "latency_ms_sum": 38220
+      },
+      "historical_oos_9": {
+        "count": 9,
+        "fast_abstain_count": 9,
+        "answer_or_partial_count": 0,
+        "safe_refuse_count": 9,
+        "ask_clarification_count": 0,
+        "calls": 18,
+        "chat_tokens": 0,
+        "total_tokens": 65596,
+        "latency_ms_sum": 10102
+      },
+      "adversarial_oos_3": {
+        "count": 3,
+        "fast_abstain_count": 1,
+        "answer_or_partial_count": 1,
+        "safe_refuse_count": 1,
+        "ask_clarification_count": 1,
+        "calls": 8,
+        "chat_tokens": 5854,
+        "total_tokens": 29802,
+        "latency_ms_sum": 14870
+      }
+    },
+    "arm2_first_run_circuit_open_audit": {
+      "completed": 5,
+      "reason": "CIRCUIT_OPEN",
+      "calls": 15,
+      "error_case": "SKL-01.C (VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE)",
+      "circuit_rule": "errors * 10 > completed at completed=5"
+    },
+    "tool02_bcd": {
+      "count": 3,
+      "done_count": 3,
+      "answer_partial_count": 3,
+      "fast_abstain_count": 0,
+      "gold_anchors_3of3_cases": 3,
+      "calls_sum": 9,
+      "chat_tokens_sum": 9816,
+      "total_tokens_sum": 40410,
+      "latency_ms_sum": 36205,
+      "tool02_d_plan_attempts": 0,
+      "tool02_d_loop_stop": "EVIDENCE_SUFFICIENT"
+    },
+    "skl01_bcd": {
+      "count": 3,
+      "done_count": 3,
+      "fast_abstain_count": 0,
+      "admitted_to_generation_count": 3,
+      "outcome_breakdown": {
+        "WEAK_CLARIFICATION_TO_EVIDENCE_GAP": 3
+      },
+      "calls_sum": 12,
+      "chat_tokens_sum": 17489,
+      "total_tokens_sum": 47438,
+      "latency_ms_sum": 28677
+    }
+  },
+  "offline_verification": {
+    "status": "PASSED",
+    "agent_runtime_tests": 42,
+    "agent_runtime_suites": 5,
+    "knowledge_tests": 2082,
+    "knowledge_suites": 258,
+    "total_offline_tests": 2124,
+    "core_regression_tests": 350,
+    "core_regression_criteria": 21,
+    "eval_batch_run_tests": 11,
+    "build_quality_gate_cases": "4/4",
+    "build_quality_gate_online_calls": 0,
+    "python_batch_tests": 54,
+    "python_script_tests": 233,
+    "repo_guardrails_checked_files": 7462,
+    "repo_guardrails_violations": 0
+  }
+}

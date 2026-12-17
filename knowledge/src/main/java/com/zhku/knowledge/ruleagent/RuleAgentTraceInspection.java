@@ -178,8 +178,9 @@ final class RuleAgentTraceInspection {
         heading(report, "4. 重排分数、拒答与冲突判定");
         double threshold = config.abstainRerankThreshold();
         double conflictFloor = RuleVersionConflictDetector.DetectionPolicy.DEFAULT.minRerankAbsoluteScore();
-        line(report, String.format(Locale.ROOT, "Top1 快速拒答线 < %.2f | 版本冲突重排绝对分下限 %.2f（RRF 回退用相对分）",
-                threshold, conflictFloor));
+        line(report, String.format(Locale.ROOT,
+                "Top1 快速拒答线 < %.2f（独立双条款灰区 top1>=%.2f 且 distinct_top2>=%.2f） | 版本冲突重排绝对分下限 %.2f（RRF 回退用相对分）",
+                threshold, config.abstainGrayZoneMinTop1(), config.abstainGrayZoneMinTop2(), conflictFloor));
         line(report, "min_passage_rerank_score=" + config.minPassageRerankScore()
                 + " | 通过门控后保留候选数=" + effectivePassages.size());
         if (retrieval == null) {
@@ -204,8 +205,12 @@ final class RuleAgentTraceInspection {
                     line(report, "- parent_id=" + p.chunkId() + " | 未进入最终排序，未取得可报告重排分"));
         }
         Double top1 = result.passages().isEmpty() ? null : result.passages().getFirst().rerankScore();
-        String lowScore = result.rerankApplied() && top1 != null ? String.valueOf(top1 < threshold) : "不适用";
-        line(report, "top1_rerank_score=" + shown(top1) + " | 低分拒答条件满足=" + lowScore);
+        var lowGate = HybridOnlineRuleAgentPipeline.evaluateLowRerankGate(
+                result.passages(), result.rerankApplied(), config);
+        String lowScore = result.rerankApplied() && top1 != null ? String.valueOf(lowGate.fastAbstain()) : "不适用";
+        line(report, "top1_rerank_score=" + shown(top1) + " | 低分拒答条件满足=" + lowScore
+                + " | corroborating_rerank_score=" + shown(lowGate.corroboratingScore())
+                + " | gray_zone_admitted=" + lowGate.grayZoneAdmitted());
         line(report, "version_conflict=" + !effectiveConflicts.isEmpty()
                 + (request.cohort() == null ? "" : "（已按年级过滤，跳过跨年级检测）"));
         effectiveConflicts.forEach(conflict -> line(report, "- doc_family=" + conflict.docFamilyId()

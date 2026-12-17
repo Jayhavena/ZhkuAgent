@@ -71,6 +71,8 @@ class ControlledPilotDockerServerTest {
         env.put("ZHKU_COOKIE_SECURE", "true");
         env.put("ZHKU_RULE_AGENT_MIN_INDEXED_VECTORS", "1200");
         env.put("ZHKU_RULE_AGENT_ONLINE_CANDIDATE_LIMIT", "40");
+        env.put("ZHKU_RULE_AGENT_ONLINE_ABSTAIN_GRAY_ZONE_MIN_TOP1", "0.66");
+        env.put("ZHKU_RULE_AGENT_ONLINE_ABSTAIN_GRAY_ZONE_MIN_TOP2", "0.61");
         env.put("ZHKU_MIN_PASSWORD_LENGTH", "8");
         env.put("ZHKU_REGISTER_INVITE_CODE", "synthetic-pilot-invite");
 
@@ -91,6 +93,8 @@ class ControlledPilotDockerServerTest {
                 "--zhku.rule-agent.online.profile-id=zhku-handbook-2025-1024",
                 "--zhku.rule-agent.online.min-indexed-vectors=1200",
                 "--zhku.rule-agent.online.candidate-limit=40",
+                "--zhku.rule-agent.online.abstain-gray-zone-min-top1=0.66",
+                "--zhku.rule-agent.online.abstain-gray-zone-min-top2=0.61",
                 "--zhku.rule-agent.quota.daily-provider-calls=500");
         assertThat(opts).noneMatch(s -> s.contains("synthetic-rule-pass")
                 || s.contains("synthetic-id-pass")
@@ -250,6 +254,8 @@ class ControlledPilotDockerServerTest {
                         "zhku.rule-agent.online.candidate-limit=40",
                         "zhku.rule-agent.online.top-k=6",
                         "zhku.rule-agent.online.abstain-rerank-threshold=0.68",
+                        "zhku.rule-agent.online.abstain-gray-zone-min-top1=0.63",
+                        "zhku.rule-agent.online.abstain-gray-zone-min-top2=0.58",
                         "zhku.rule-agent.quota.daily-provider-calls=500",
                         "zhku.rule-agent.quota.actor-daily-tasks=30",
                         "zhku.rule-agent.quota.actor-window-tasks=5")
@@ -266,6 +272,8 @@ class ControlledPilotDockerServerTest {
                     assertThat(cfg.candidateLimit()).isEqualTo(40);
                     assertThat(cfg.topK()).isEqualTo(6);
                     assertThat(cfg.abstainRerankThreshold()).isEqualTo(0.68);
+                    assertThat(cfg.abstainGrayZoneMinTop1()).isEqualTo(0.63);
+                    assertThat(cfg.abstainGrayZoneMinTop2()).isEqualTo(0.58);
                 });
 
         // 非在线混合分支（online-enabled=false）仍保留旧 ruleCheckOriginalEvidenceService，不破坏既有模式。

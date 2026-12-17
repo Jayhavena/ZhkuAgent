@@ -119,6 +119,18 @@ class RuleAgentTraceInspectCliTest {
                 }, chat);
         assertThat(conflicting).contains("version_conflict=true", "PRE_LLM_VERSION_CONFLICT",
                 "WAITING_USER", "诊断预览", "cohorts=[2024, 2025]");
+
+        var secondClause = new RulePassage(UUID.randomUUID(), UUID.randomUUID(), fused.sourceId(), fused.sourceTitle(),
+                fused.docFamilyId(), "2025.9.2", List.of("ALL"), "第十六条", "教务/重修", "p.21", 21,
+                "第十六条 缺考或补考不及格者只能重修，不能再参加补考。", "第十六条", "cd".repeat(32), 0.025, 0.62, 2, 3);
+        String grayZone = RuleAgentTraceInspectCli.inspect(
+                Options.parse(new String[]{"--query", QUESTION, "--cohort", "2025", "--retrieval-only"}), SETTINGS,
+                (request, observer) -> {
+                    observer.accept(recall(fused));
+                    return scored(List.of(current.withRerankScore(0.68), secondClause));
+                }, chat);
+        assertThat(grayZone).contains("低分拒答条件满足=false", "corroborating_rerank_score=0.62",
+                "gray_zone_admitted=true", "通过生成前门控");
         verify(chat, never()).complete(any());
     }
 

@@ -33,6 +33,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 /**
  * Step 4 在线查证硬化离线端到端单测：动态重排截尾、RRF 回退截尾、U 形证据排布、
@@ -136,6 +137,91 @@ class RuleAgentCutoffAndPromptHardeningTest {
         assertThat(outcome.snapshot().runState()).isEqualTo(AgentRunState.INCOMPLETE);
         assertThat(outcome.snapshot().execution().modelAttemptCount()).isZero();
         assertThat(outcome.snapshot().execution().answerSource()).isEqualTo(AnswerSource.NONE);
+    }
+
+    @Test
+    void grayZoneCorroborationAdmitsMultiClausePassagesAndRejectsUncorroboratedOrDuplicateVersions() {
+        // 1. 双独立条款在灰区相互印证（0.6764 / 0.6602 >= 0.65 / 0.60）：放行进入生成与核验。
+        RulePassage p1 = rerankPassage("elective", "第十条", "第十条 每学期选修公共选修课最高不得超过 4 个学分。", 0.6764);
+        RulePassage p2 = rerankPassage("elective", "第八条", "第八条 按照人才培养方案要求修读公共选修课，取得规定的学分，以达到毕业要求。", 0.6602);
+        AtomicReference<ChatRequest> prompt = new AtomicReference<>();
+        AtomicInteger calls = new AtomicInteger();
+
+        Outcome admitted = run(baseConfig(), List.of(p1, p2), List.of(), true, false,
+                recordingChat(ABSTAIN_JSON, prompt, calls), "每学期4学分公选课够毕业要求吗？");
+        assertThat(calls).hasValue(1);
+        assertThat(auditBoolean(admitted, "rerank_gray_zone_admitted")).isTrue();
+        assertThat(((Number) admitted.auditDetail().get("rerank_corroborating_score")).doubleValue()).isCloseTo(0.6602, within(1e-6));
+        assertThat(prompt.get().userPrompt()).contains(p1.content(), p2.content());
+
+        // 2. 即便 Top1=0.7102 高于 Top1 下限，若独立 Top2=0.4687 < 0.60（类似 Q10 个人成绩查分），仍快拒零调用大模型。
+        RulePassage q10LikeTop1 = rerankPassage("exam", "第二十条", "第二十条 学生可在考核结束两周后登录教务系统查询成绩。", 0.7102);
+        RulePassage q10LikeTop2 = rerankPassage("exam", "第十八条", "第十八条 学校应当健全学生学业成绩管理制度。", 0.4687);
+        AtomicInteger zeroCalls = new AtomicInteger();
+        RuleChatClient neverCalled = new RuleChatClient() {
+            @Override public ChatResponse complete(ChatRequest request) {
+                zeroCalls.incrementAndGet();
+                throw new AssertionError("未达双条款互证门限时严禁调用大模型");
+            }
+            @Override public String model() { return "stub"; }
+        };
+
+        Outcome singleSpike = run(baseConfig(), List.of(q10LikeTop1, q10LikeTop2), List.of(),
+                true, false, neverCalled, "帮我查高数实时班级排名");
+        assertThat(zeroCalls).hasValue(0);
+        assertThat(auditString(singleSpike, "intercept_stage")).isEqualTo("FAST_ABSTAIN_LOW_RERANK");
+        assertThat(auditBoolean(singleSpike, "rerank_gray_zone_admitted")).isFalse();
+
+        // 3. 同一条款的跨年级双版本（2025.9.2 / 2024.9.1）不构成独立第二条款印证；若另有第 3 条独立条款 >= 0.60 才可放行。
+        RulePassage v2025 = rerankPassage("exam_absent", "2025.9.2", List.of("2025"),
+                "第二十三条", "第二十三条 2025级旷考课程成绩以零分记入成绩档案。", 0.74);
+        RulePassage v2024 = rerankPassage("exam_absent", "2024.9.1", List.of("2024"),
+                "第二十三条", "第二十三条 2024级旷考课程成绩以零分记入成绩档案。", 0.72);
+        Outcome sameClauseCrossVersion = run(baseConfig(), List.of(v2025, v2024), List.of(),
+                true, false, neverCalled, QUESTION);
+        assertThat(auditString(sameClauseCrossVersion, "intercept_stage")).isEqualTo("FAST_ABSTAIN_LOW_RERANK");
+        assertThat(auditBoolean(sameClauseCrossVersion, "rerank_gray_zone_admitted")).isFalse();
+        assertThat(sameClauseCrossVersion.auditDetail()).doesNotContainKey("rerank_corroborating_score");
+
+        RulePassage distinctThird = rerankPassage("exam", "第十六条", "第十六条 缺考或补考不及格者只能重修。", 0.62);
+        // 含不同适用年级且获第 3 条独立条款（0.62）印证时，突破低分快拒后正常进入 PRE_LLM_VERSION_CONFLICT 澄清（仍零大模型调用）。
+        Outcome versionConflictAfterGrayZone = run(baseConfig(), List.of(v2025, v2024, distinctThird), List.of(),
+                true, false, neverCalled, QUESTION);
+        assertThat(auditString(versionConflictAfterGrayZone, "intercept_stage")).isEqualTo("PRE_LLM_VERSION_CONFLICT");
+        assertThat(auditBoolean(versionConflictAfterGrayZone, "rerank_gray_zone_admitted")).isTrue();
+        assertThat(((Number) versionConflictAfterGrayZone.auditDetail().get("rerank_corroborating_score")).doubleValue())
+                .isCloseTo(0.62, within(1e-6));
+
+        // 同适用年级多版本同条 + 第 3 条独立条款 >= 0.60 时，灰区门控放行并实际进入生成。
+        RulePassage vNewAll = rerankPassage("exam_absent", "2025.9.2", List.of("ALL"),
+                "第二十三条", "第二十三条 新版旷考课程成绩以零分记入成绩档案。", 0.74);
+        RulePassage vOldAll = rerankPassage("exam_absent", "2024.9.1", List.of("ALL"),
+                "第二十三条", "第二十三条 旧版旷考课程成绩以零分记入成绩档案。", 0.72);
+        Outcome withThirdClause = run(baseConfig(), List.of(vNewAll, vOldAll, distinctThird), List.of(),
+                true, false, recordingChat(ABSTAIN_JSON, prompt, calls), QUESTION);
+        assertThat(calls).hasValue(2);
+        assertThat(auditBoolean(withThirdClause, "rerank_gray_zone_admitted")).isTrue();
+        assertThat(((Number) withThirdClause.auditDetail().get("rerank_corroborating_score")).doubleValue())
+                .isCloseTo(0.62, within(1e-6));
+
+        // 4. Top1 < 0.65（即使 Top2 接近 0.63）与配置回滚（abstainGrayZoneMinTop1=1.0）均必须拒答，零大模型调用。
+        RulePassage low1 = rerankPassage("other", "第一条", "第一条 总则。", 0.6499);
+        RulePassage low2 = rerankPassage("other", "第二条", "第二条 适用范围。", 0.63);
+        Outcome belowMinTop1 = run(baseConfig(), List.of(low1, low2), List.of(), true, false, neverCalled, QUESTION);
+        assertThat(auditString(belowMinTop1, "intercept_stage")).isEqualTo("FAST_ABSTAIN_LOW_RERANK");
+
+        Outcome rolledBack = run(baseConfig().withAbstainGrayZone(1.0, 1.0), List.of(p1, p2), List.of(),
+                true, false, neverCalled, QUESTION);
+        assertThat(auditString(rolledBack, "intercept_stage")).isEqualTo("FAST_ABSTAIN_LOW_RERANK");
+        assertThat(auditBoolean(rolledBack, "rerank_gray_zone_admitted")).isFalse();
+        assertThat(zeroCalls).hasValue(0);
+
+        // 5. CLI/HTTP 属性绑定须同步生效。
+        HybridOnlinePipelineConfig customCli = RuleAgentTraceInspectCli.resolvePipelineConfig(new MockEnvironment()
+                .withProperty(HybridOnlinePipelineConfig.ABSTAIN_GRAY_ZONE_MIN_TOP1_PROPERTY, "0.68")
+                .withProperty(HybridOnlinePipelineConfig.ABSTAIN_GRAY_ZONE_MIN_TOP2_PROPERTY, "0.62"));
+        assertThat(customCli.abstainGrayZoneMinTop1()).isCloseTo(0.68, within(1e-6));
+        assertThat(customCli.abstainGrayZoneMinTop2()).isCloseTo(0.62, within(1e-6));
     }
 
     @Test

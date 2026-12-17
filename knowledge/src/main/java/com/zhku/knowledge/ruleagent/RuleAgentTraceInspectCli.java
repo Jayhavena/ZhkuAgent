@@ -1,6 +1,10 @@
 package com.zhku.knowledge.ruleagent;
 
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.ABSTAIN_GRAY_ZONE_MIN_TOP1_PROPERTY;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.ABSTAIN_GRAY_ZONE_MIN_TOP2_PROPERTY;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.ABSTAIN_THRESHOLD_PROPERTY;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP1;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP2;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_RERANK_THRESHOLD;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_MAX_TOTAL_PROMPT_TOKENS;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_MIN_PASSAGE_RERANK_SCORE;
@@ -146,6 +150,9 @@ public final class RuleAgentTraceInspectCli {
         return HybridOnlinePipelineConfig.defaults(
                         env.getProperty(ABSTAIN_THRESHOLD_PROPERTY, Double.class, DEFAULT_ABSTAIN_RERANK_THRESHOLD),
                         env.getProperty(MIN_PASSAGE_SCORE_PROPERTY, Double.class, DEFAULT_MIN_PASSAGE_RERANK_SCORE))
+                .withAbstainGrayZone(
+                        env.getProperty(ABSTAIN_GRAY_ZONE_MIN_TOP1_PROPERTY, Double.class, DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP1),
+                        env.getProperty(ABSTAIN_GRAY_ZONE_MIN_TOP2_PROPERTY, Double.class, DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP2))
                 .withRerankRelativeDropRatio(env.getProperty(
                         RERANK_RELATIVE_DROP_RATIO_PROPERTY, Double.class, DEFAULT_RERANK_RELATIVE_DROP_RATIO))
                 .withRrfFallbackCutoff(

@@ -23,12 +23,18 @@ public record HybridOnlinePipelineConfig(
         int rrfFallbackMaxPassages,
         int maxTotalPromptTokens,
         int reservedOutputTokens,
-        boolean skillLoopEnabled
+        boolean skillLoopEnabled,
+        double abstainGrayZoneMinTop1,
+        double abstainGrayZoneMinTop2
 ) {
 
     public static final String ABSTAIN_THRESHOLD_PROPERTY = "zhku.rule-agent.online.abstain-rerank-threshold";
+    public static final String ABSTAIN_GRAY_ZONE_MIN_TOP1_PROPERTY = "zhku.rule-agent.online.abstain-gray-zone-min-top1";
+    public static final String ABSTAIN_GRAY_ZONE_MIN_TOP2_PROPERTY = "zhku.rule-agent.online.abstain-gray-zone-min-top2";
     public static final String MIN_PASSAGE_SCORE_PROPERTY = "zhku.rule-agent.online.min-passage-rerank-score";
     public static final double DEFAULT_ABSTAIN_RERANK_THRESHOLD = 0.75;
+    public static final double DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP1 = 0.65;
+    public static final double DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP2 = 0.60;
     public static final double DEFAULT_MIN_PASSAGE_RERANK_SCORE = 0.30;
     /** 1,281+ 全量手册下保持在合同 maxEvidenceFragments=8 上限内放宽终选证据上限，避免 3 子问复合问题第 3 条款被 top5 挤出。 */
     public static final int DEFAULT_CANDIDATE_LIMIT = 32;
@@ -63,6 +69,12 @@ public record HybridOnlinePipelineConfig(
     public HybridOnlinePipelineConfig {
         if (Double.isNaN(abstainRerankThreshold) || abstainRerankThreshold < 0.0 || abstainRerankThreshold > 1.0) {
             throw new IllegalArgumentException("abstainRerankThreshold 必须在 [0, 1] 之间: " + abstainRerankThreshold);
+        }
+        if (Double.isNaN(abstainGrayZoneMinTop1) || abstainGrayZoneMinTop1 < 0.0 || abstainGrayZoneMinTop1 > 1.0) {
+            throw new IllegalArgumentException("abstainGrayZoneMinTop1 必须在 [0, 1] 之间: " + abstainGrayZoneMinTop1);
+        }
+        if (Double.isNaN(abstainGrayZoneMinTop2) || abstainGrayZoneMinTop2 < 0.0 || abstainGrayZoneMinTop2 > 1.0) {
+            throw new IllegalArgumentException("abstainGrayZoneMinTop2 必须在 [0, 1] 之间: " + abstainGrayZoneMinTop2);
         }
         if (Double.isNaN(minPassageRerankScore) || minPassageRerankScore < 0.0 || minPassageRerankScore > 1.0) {
             throw new IllegalArgumentException("minPassageRerankScore 必须在 [0, 1] 之间: " + minPassageRerankScore);
@@ -143,12 +155,39 @@ public record HybridOnlinePipelineConfig(
                 maxTotalPromptTokens, reservedOutputTokens, DEFAULT_SKILL_LOOP_ENABLED);
     }
 
+    public HybridOnlinePipelineConfig(double abstainRerankThreshold, double minPassageRerankScore,
+                                      int candidateLimit, int topK, int maxRewriteAttempts,
+                                      String catalogueVersion, String defaultReferenceRevision,
+                                      boolean qualificationPublishingConstraintEnabled,
+                                      boolean supplementaryRetrievalEnabled, int maxSupplementaryQueries,
+                                      boolean evidencePackingEnabled, int maxPackedEvidenceChars,
+                                      double rerankRelativeDropRatio, double rrfFallbackRelativeFloor,
+                                      int rrfFallbackMaxPassages, int maxTotalPromptTokens, int reservedOutputTokens,
+                                      boolean skillLoopEnabled) {
+        this(abstainRerankThreshold, minPassageRerankScore, candidateLimit, topK, maxRewriteAttempts,
+                catalogueVersion, defaultReferenceRevision, qualificationPublishingConstraintEnabled,
+                supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
+                rerankRelativeDropRatio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages,
+                maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled,
+                DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP1, DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP2);
+    }
+
+    public HybridOnlinePipelineConfig withAbstainGrayZone(double minTop1, double minTop2) {
+        return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore,
+                candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultReferenceRevision,
+                qualificationPublishingConstraintEnabled, supplementaryRetrievalEnabled, maxSupplementaryQueries,
+                evidencePackingEnabled, maxPackedEvidenceChars, rerankRelativeDropRatio, rrfFallbackRelativeFloor,
+                rrfFallbackMaxPassages, maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled,
+                minTop1, minTop2);
+    }
+
     public HybridOnlinePipelineConfig withSkillLoop(boolean enabled) {
         return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore,
                 candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultReferenceRevision,
                 qualificationPublishingConstraintEnabled, supplementaryRetrievalEnabled, maxSupplementaryQueries,
                 evidencePackingEnabled, maxPackedEvidenceChars, rerankRelativeDropRatio, rrfFallbackRelativeFloor,
-                rrfFallbackMaxPassages, maxTotalPromptTokens, reservedOutputTokens, enabled);
+                rrfFallbackMaxPassages, maxTotalPromptTokens, reservedOutputTokens, enabled,
+                abstainGrayZoneMinTop1, abstainGrayZoneMinTop2);
     }
 
     public HybridOnlinePipelineConfig withQualificationPublishingConstraint(boolean enabled) {
@@ -156,7 +195,8 @@ public record HybridOnlinePipelineConfig(
                 candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultReferenceRevision, enabled,
                 supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
                 rerankRelativeDropRatio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages,
-                maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled);
+                maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled,
+                abstainGrayZoneMinTop1, abstainGrayZoneMinTop2);
     }
 
     public HybridOnlinePipelineConfig withSupplementaryRetrieval(boolean enabled, int maxQueries) {
@@ -164,7 +204,8 @@ public record HybridOnlinePipelineConfig(
                 candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultReferenceRevision,
                 qualificationPublishingConstraintEnabled, enabled, maxQueries, evidencePackingEnabled,
                 maxPackedEvidenceChars, rerankRelativeDropRatio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages,
-                maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled);
+                maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled,
+                abstainGrayZoneMinTop1, abstainGrayZoneMinTop2);
     }
 
     public HybridOnlinePipelineConfig withEvidencePacking(boolean enabled, int maxChars) {
@@ -172,21 +213,24 @@ public record HybridOnlinePipelineConfig(
                 candidateLimit, topK, maxRewriteAttempts, catalogueVersion, defaultReferenceRevision,
                 qualificationPublishingConstraintEnabled, supplementaryRetrievalEnabled, maxSupplementaryQueries,
                 enabled, maxChars, rerankRelativeDropRatio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages,
-                maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled);
+                maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled,
+                abstainGrayZoneMinTop1, abstainGrayZoneMinTop2);
     }
 
     public HybridOnlinePipelineConfig withRerankRelativeDropRatio(double ratio) {
         return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore, candidateLimit, topK,
                 maxRewriteAttempts, catalogueVersion, defaultReferenceRevision, qualificationPublishingConstraintEnabled,
                 supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
-                ratio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages, maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled);
+                ratio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages, maxTotalPromptTokens, reservedOutputTokens,
+                skillLoopEnabled, abstainGrayZoneMinTop1, abstainGrayZoneMinTop2);
     }
 
     public HybridOnlinePipelineConfig withRrfFallbackCutoff(double relativeFloor, int maxPassages) {
         return new HybridOnlinePipelineConfig(abstainRerankThreshold, minPassageRerankScore, candidateLimit, topK,
                 maxRewriteAttempts, catalogueVersion, defaultReferenceRevision, qualificationPublishingConstraintEnabled,
                 supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
-                rerankRelativeDropRatio, relativeFloor, maxPassages, maxTotalPromptTokens, reservedOutputTokens, skillLoopEnabled);
+                rerankRelativeDropRatio, relativeFloor, maxPassages, maxTotalPromptTokens, reservedOutputTokens,
+                skillLoopEnabled, abstainGrayZoneMinTop1, abstainGrayZoneMinTop2);
     }
 
     public HybridOnlinePipelineConfig withPromptTokenBudget(int maxTotalTokens, int reservedOutputTokens) {
@@ -194,7 +238,8 @@ public record HybridOnlinePipelineConfig(
                 maxRewriteAttempts, catalogueVersion, defaultReferenceRevision, qualificationPublishingConstraintEnabled,
                 supplementaryRetrievalEnabled, maxSupplementaryQueries, evidencePackingEnabled, maxPackedEvidenceChars,
                 rerankRelativeDropRatio, rrfFallbackRelativeFloor, rrfFallbackMaxPassages,
-                maxTotalTokens, reservedOutputTokens, skillLoopEnabled);
+                maxTotalTokens, reservedOutputTokens, skillLoopEnabled,
+                abstainGrayZoneMinTop1, abstainGrayZoneMinTop2);
     }
 
     public static HybridOnlinePipelineConfig defaults() {
