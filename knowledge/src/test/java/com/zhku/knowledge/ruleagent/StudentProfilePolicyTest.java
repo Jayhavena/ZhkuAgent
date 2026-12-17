@@ -109,4 +109,12 @@ class StudentProfilePolicyTest {
     void doesNotGuessProfileFromGeneralQuestionsOrPartialPhrases(String question) {
         assertThat(StudentProfilePolicy.suggestions(question)).isEmpty();
     }
+
+    @Test
+    void doesNotTreatShiBuShiQuestionPhraseAsNegationForCourseType() {
+        assertThat(HybridSlotGapAnalyzer.extract("我这学期有一门专业选修课挂科了，是不是一定能直接参加补考而不用重修？")
+                .declaredConditions()).containsEntry("courseType", "PROFESSIONAL");
+        assertThat(HybridSlotGapAnalyzer.extract("这不是专业选修课，能补考吗？")
+                .declaredConditions()).doesNotContainKey("courseType");
+    }
 }

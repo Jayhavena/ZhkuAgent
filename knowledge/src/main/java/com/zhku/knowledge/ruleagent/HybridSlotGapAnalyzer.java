@@ -36,8 +36,9 @@ public final class HybridSlotGapAnalyzer {
             Pattern.compile("没去考|没参加期末考|没去参加.*考试|缺考|考试没去|漏考");
     private static final Pattern EXPLICIT_MISS_REASON =
             Pattern.compile("无故|旷考|睡过头|故意不去|迟到|缓考|急病|住院|三甲医院|申请了缓考|补办缓考|首次考核|第一次没过|正常考试");
+    // 口语疑问“是不是”含子串“不是”，不能误当否定词丢弃已声明的课程性质，真正的否定“不是XX课”仍须拦截。
     private static final Pattern UNSAFE_SINGLE_COURSE_DECLARATION = Pattern.compile(
-            "不是|并非|不属于|不算作|不算|除了|除|排除|不含|不包括|以外|之外|除外|"
+            "(?<!是)不是|并非|不属于|不算作|不算|除了|除|排除|不含|不包括|以外|之外|除外|"
                     + "听说|据说|传言|好像|可能|也许|或许|不确定|不清楚|同学说|室友|网上说|老师说|辅导员说|"
                     + "例如|比如|举例|“|”|\"|《|》|「|」|"
                     + "体育课|体育|高数|数学|英语|物理|化学|计算机|实验课|实践课|专业课");

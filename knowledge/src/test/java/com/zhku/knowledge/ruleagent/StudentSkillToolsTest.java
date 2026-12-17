@@ -24,7 +24,7 @@ class StudentSkillToolsTest {
         var retake = StudentSkills.tools(info.name(), VERSION, StudentSkills.digest(info.name(), VERSION));
         var elective = StudentSkills.tools("elective-credit", VERSION, StudentSkills.digest("elective-credit", VERSION));
         assertThat(retake).extracting(SkillTool::name).containsExactly("retake-rules", "graduation-credits");
-        assertThat(retake).extracting(SkillTool::query).containsExactly("课程成绩不合格 补考 重修 条件", "毕业要求 未取得学分 补修");
+        assertThat(retake).extracting(SkillTool::query).containsExactly("课程成绩不合格 补考 重修 条件", "毕业要求 毕业资格 总学分 未达到毕业要求 结业");
         assertThat(elective).extracting(SkillTool::name).containsExactly("elective-credits", "graduation-credits");
         assertThat(elective.getFirst().query()).isEqualTo("公共选修课 学分要求 每学期 修读上限");
         assertThat(elective.getLast()).isEqualTo(retake.getLast());
@@ -55,7 +55,7 @@ class StudentSkillToolsTest {
                   query: "外部自定义查询"
                 """));
         var content = pack.load();
-        assertThat(content.tools()).extracting(SkillTool::query).containsExactly("毕业要求 未取得学分 补修");
+        assertThat(content.tools()).extracting(SkillTool::query).containsExactly("毕业要求 毕业资格 总学分 未达到毕业要求 结业");
         assertThat(content.instructions()).doesNotContain("外部自定义查询", "retake-rules", "graduation-credits");
         manifest(allowed);
         assertThatThrownBy(pack::load).isInstanceOf(IllegalArgumentException.class);
@@ -65,7 +65,7 @@ class StudentSkillToolsTest {
     void rejectsWholeManifestForUnknownDuplicateOrMalformedToolLists() throws IOException {
         for (var value : List.of("''", "[retake-rules]", "'retake-rules, retake-rules'", "'retake-rules,'",
                 "'retake-rules,unknown'", "'RETAKE-RULES'", "'retake- rules'", "'../tools/check.md'",
-                "'scripts/run.sh'", "'https://example.org/query'", "'SELECT 1'", "'毕业要求 未取得学分 补修'")) {
+                "'scripts/run.sh'", "'https://example.org/query'", "'SELECT 1'", "'毕业要求 毕业资格 总学分 未达到毕业要求 结业'")) {
             var invalid = manifest("metadata:\n  zhku-tools: " + value + "\n");
             assertThat(StudentSkills.index(invalid)).as(value).isEmpty();
         }

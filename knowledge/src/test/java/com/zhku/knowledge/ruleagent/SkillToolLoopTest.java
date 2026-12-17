@@ -275,4 +275,17 @@ class SkillToolLoopTest {
         assertThat(plans).isEmpty();
         assertThat(searches).hasSize(2);
     }
+
+    @Test
+    void graduationToolKeepsCohortButStripsCourseTypeAndAssessmentStatus() {
+        String absentQuestion = "必修课旷考没拿到学分，对毕业有什么影响？";
+        decisions.addAll(List.of(CREDITS, FINISH));
+        var out = pipeline().run(AgentRunContext.create(absentQuestion), input(absentQuestion, "auto", "2025"));
+        assertThat(out.snapshot().taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+        assertThat(searches).hasSize(2);
+        assertThat(searches.getLast().query())
+                .startsWith("毕业要求")
+                .contains("2025级")
+                .doesNotContain("旷考", "必修课");
+    }
 }

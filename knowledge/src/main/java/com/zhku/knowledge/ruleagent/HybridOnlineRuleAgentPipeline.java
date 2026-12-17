@@ -1705,7 +1705,7 @@ public final class HybridOnlineRuleAgentPipeline {
             turn.loop.skipSearch(available <= 0 ? "DEADLINE_RESERVE" : "CALL_RESERVE");
             return previous;
         }
-        var focused = new RuleRetrievalRequest(buildEffectiveQuery(tool.query(), conditions, true),
+        var focused = new RuleRetrievalRequest(buildEffectiveQuery(tool.query(), toolSearchConditions(tool, conditions), true),
                 request.cohort(), request.docFamilyId(), request.candidateLimit(), request.topK(),
                 request.traceId(), request.deferRerankedConflicts());
         var outcome = retrieveSupplementaryBatch(List.of(focused), Math.min(available, MIN_SUPPLEMENTARY_REMAINING_MS))
@@ -1750,6 +1750,29 @@ public final class HybridOnlineRuleAgentPipeline {
         audit.put("uncovered_subquestions_after", SubquestionRetrievalPlanner.findUncovered(questions, merged)
                 .stream().map(SubquestionSpec::text).toList());
         return new SupplementaryMerge(withEvidence(primary, merged, conflicts), support);
+    }
+
+    // 跨章固定工具查毕业/公选总则时，拼接单门课的“旷考/必修课”状态会拉低重排分数导致有效条文被 0.75 门槛误丢。
+    private static Map<String, String> toolSearchConditions(SkillTool tool, Map<String, String> conditions) {
+        if (conditions == null || conditions.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> filtered = new LinkedHashMap<>();
+        String cohort = conditions.get(HybridSlotGapAnalyzer.AcademicSlot.COHORT.conditionId());
+        if (cohort != null && !cohort.isBlank()) {
+            filtered.put(HybridSlotGapAnalyzer.AcademicSlot.COHORT.conditionId(), cohort);
+        }
+        String level = conditions.get(HybridSlotGapAnalyzer.AcademicSlot.EDUCATION_LEVEL.conditionId());
+        if (level != null && !level.isBlank()) {
+            filtered.put(HybridSlotGapAnalyzer.AcademicSlot.EDUCATION_LEVEL.conditionId(), level);
+        }
+        if ("retake-rules".equals(tool.name())) {
+            String courseType = conditions.get(HybridSlotGapAnalyzer.AcademicSlot.COURSE_TYPE.conditionId());
+            if (courseType != null && !courseType.isBlank()) {
+                filtered.put(HybridSlotGapAnalyzer.AcademicSlot.COURSE_TYPE.conditionId(), courseType);
+            }
+        }
+        return Map.copyOf(filtered);
     }
 
     private static List<RulePassage> mergeUniquePassages(List<RulePassage> primary, List<RulePassage> extra) {

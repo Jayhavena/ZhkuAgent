@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "topic": "slot-negation-tool-query-and-4arm-ablation",
+  "generated_at": "2026-12-17T13:45:00Z",
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281",
+  "sample_size": 11,
+  "prior_commit": "c715a8a5",
+  "corpus": {
+    "handbook_pdf_sha256": "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
+    "total_chunks": 1281,
+    "indexed_leaf_vectors": 1233,
+    "profile_id": "zhku-handbook-2025-1024",
+    "embedding_cache_hits_per_ingest": 1233,
+    "embedding_api_batches_per_ingest": 0
+  },
+  "models": {
+    "chat": "qwen-plus",
+    "embedding": "qwen3.7-text-embedding-flash",
+    "profileId": "zhku-handbook-2025-1024",
+    "rerank": "qwen3.7-text-rerank",
+    "rerankFallback": "qwen3-rerank"
+  },
+  "baseline": {
+    "description": "修前 9 题四组消融（26/36 完成后熔断）+ 2 题示例四组消融（8/8 完成）",
+    "example_run_id": "43db327a207ef316db32f3f7",
+    "example_status": "COMPLETE",
+    "example_calls": 34,
+    "example_total_tokens": 120529,
+    "hard9_before_run_id": "dba5f8a9b28000afecf44d8d",
+    "hard9_before_status": "HALTED",
+    "hard9_before_completed": 26,
+    "hard9_before_calls": 87,
+    "hard9_before_total_tokens": 319921,
+    "skl02_false_clarification_arms": 4,
+    "tool01d_added_checks": 0
+  },
+  "candidates": {
+    "after_slot_and_tool_fixes": {
+      "description": "修复“是不是”误判为否定词与跨章工具查询词/条件隔离后的定向复测",
+      "hard4_after_run_id": "332fa7eaadc0625b113a2a5a",
+      "hard4_after_status": "HALTED",
+      "hard4_after_completed": 5,
+      "hard4_after_calls": 20,
+      "skl02_false_clarification_arms": 0,
+      "tool23_after_run_id": "7e19693388174454d51e810a",
+      "tool23_after_status": "COMPLETE",
+      "tool23_after_completed": 8,
+      "tool23_after_calls": 30,
+      "tool23_after_total_tokens": 119185,
+      "tool03d_added_checks": 2
+    }
+  }
+}
