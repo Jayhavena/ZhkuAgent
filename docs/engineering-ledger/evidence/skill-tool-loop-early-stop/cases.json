@@ -1,0 +1,288 @@
+{
+  "paired_cases": [
+    {
+      "caseId": "DEMO-01.C",
+      "sourceId": "DEMO-01",
+      "variant": "C",
+      "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "goldKeys": [
+        "handbook-2025-article-8",
+        "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+        "8ca9ef3b-637f-4809-a0db-b756ac638f86"
+      ],
+      "baseline": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "elective-credit",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 4,
+        "chatTokens": 6158,
+        "totalTokens": 12884,
+        "latencyMs": 13811,
+        "goldRecallAt8": 1.0,
+        "errors": []
+      },
+      "candidate": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "elective-credit",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 4,
+        "chatTokens": 6203,
+        "totalTokens": 12929,
+        "latencyMs": 15726,
+        "goldRecallAt8": 1.0,
+        "errors": []
+      }
+    },
+    {
+      "caseId": "DEMO-01.D",
+      "sourceId": "DEMO-01",
+      "variant": "D",
+      "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "goldKeys": [
+        "handbook-2025-article-8",
+        "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+        "8ca9ef3b-637f-4809-a0db-b756ac638f86"
+      ],
+      "baseline": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "elective-credit",
+        "planAttempts": 2,
+        "loopStop": "LIMIT",
+        "skillChecks": [
+          {
+            "tool": "elective-credits",
+            "status": "ADDED"
+          },
+          {
+            "tool": "graduation-credits",
+            "status": "ADDED"
+          }
+        ],
+        "calls": 10,
+        "chatTokens": 7546,
+        "totalTokens": 32165,
+        "latencyMs": 13121,
+        "goldRecallAt8": 1.0,
+        "errors": []
+      },
+      "candidate": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "elective-credit",
+        "planAttempts": 1,
+        "loopStop": "EVIDENCE_SUFFICIENT",
+        "skillChecks": [
+          {
+            "tool": "elective-credits",
+            "status": "ADDED"
+          }
+        ],
+        "calls": 7,
+        "chatTokens": 7141,
+        "totalTokens": 23012,
+        "latencyMs": 15335,
+        "goldRecallAt8": 1.0,
+        "errors": []
+      }
+    },
+    {
+      "caseId": "TOOL-03.C",
+      "sourceId": "TOOL-03",
+      "variant": "C",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "goldKeys": [
+        "clause-0285"
+      ],
+      "baseline": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 4,
+        "chatTokens": 7011,
+        "totalTokens": 15846,
+        "latencyMs": 13143,
+        "goldRecallAt8": 1.0,
+        "goldCited": true,
+        "errors": []
+      },
+      "candidate": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 4,
+        "chatTokens": 7015,
+        "totalTokens": 15850,
+        "latencyMs": 13133,
+        "goldRecallAt8": 1.0,
+        "goldCited": true,
+        "errors": []
+      }
+    },
+    {
+      "caseId": "TOOL-03.D",
+      "sourceId": "TOOL-03",
+      "variant": "D",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "goldKeys": [
+        "clause-0285"
+      ],
+      "baseline": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "exam-retake",
+        "planAttempts": 2,
+        "loopStop": "LIMIT",
+        "skillChecks": [
+          {
+            "tool": "retake-rules",
+            "status": "ADDED"
+          },
+          {
+            "tool": "graduation-credits",
+            "status": "ADDED"
+          }
+        ],
+        "calls": 10,
+        "chatTokens": 8752,
+        "totalTokens": 33493,
+        "latencyMs": 16898,
+        "goldRecallAt8": 1.0,
+        "goldCited": true,
+        "errors": []
+      },
+      "candidate": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 4,
+        "chatTokens": 7026,
+        "totalTokens": 15861,
+        "latencyMs": 13217,
+        "goldRecallAt8": 1.0,
+        "goldCited": true,
+        "errors": []
+      }
+    },
+    {
+      "caseId": "DEMO-02.D",
+      "sourceId": "DEMO-02",
+      "variant": "D",
+      "expectedOutcome": "QUALIFIED_ANSWER",
+      "goldKeys": [
+        "handbook-2025-article-8"
+      ],
+      "baseline": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "elective-credit",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 3,
+        "chatTokens": 2099,
+        "totalTokens": 13084,
+        "latencyMs": 3926,
+        "goldRecallAt8": 1.0,
+        "goldCited": true,
+        "errors": []
+      },
+      "candidate": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "skill": "elective-credit",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 3,
+        "chatTokens": 2099,
+        "totalTokens": 13084,
+        "latencyMs": 3912,
+        "goldRecallAt8": 1.0,
+        "goldCited": true,
+        "errors": []
+      }
+    },
+    {
+      "caseId": "TOOL-01.D",
+      "sourceId": "TOOL-01",
+      "variant": "D",
+      "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "goldKeys": [
+        "clause-0181",
+        "clause-0175",
+        "clause-0217"
+      ],
+      "baseline": {
+        "status": "ERROR",
+        "outcome": "",
+        "traceOutcome": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE",
+        "skill": "exam-retake",
+        "planAttempts": 2,
+        "loopStop": "LIMIT",
+        "skillChecks": [
+          {
+            "tool": "graduation-credits",
+            "status": "ADDED"
+          },
+          {
+            "tool": "retake-rules",
+            "status": "NO_NEW_EVIDENCE"
+          }
+        ],
+        "calls": 10,
+        "chatTokens": 8516,
+        "totalTokens": 32998,
+        "latencyMs": 26221,
+        "goldRecallAt8": 0.6667,
+        "goldCited": false,
+        "errors": [
+          "INVALID_MODEL_RESPONSE"
+        ]
+      },
+      "candidate": {
+        "status": "ERROR",
+        "outcome": "",
+        "traceOutcome": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE",
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "loopStop": "EVIDENCE_SUFFICIENT",
+        "skillChecks": [],
+        "calls": 4,
+        "chatTokens": 6913,
+        "totalTokens": 15312,
+        "latencyMs": 23975,
+        "goldRecallAt8": 1.0,
+        "goldCited": false,
+        "errors": [
+          "INVALID_MODEL_RESPONSE"
+        ]
+      }
+    }
+  ]
+}

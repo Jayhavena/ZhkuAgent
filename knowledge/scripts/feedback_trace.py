@@ -11,7 +11,7 @@ SKILLS = {path.parent.name for path in (Path(__file__).resolve().parents[1] / "s
           if re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", path.parent.name)}
 STOPS = {"FINISH", "LIMIT", "DUPLICATE", "CONFLICT", "UNAVAILABLE", "PLAN_TIMEOUT", "PLAN_FAILED",
          "DEADLINE_RESERVE", "CALL_RESERVE", "TOKEN_RESERVE", "PROMPT_LIMIT", "PLAN_BUDGET_EXHAUSTED",
-         "INVALID_DECISION", "NOT_ALLOWED", "INTERRUPTED", "INCOMPLETE"}
+         "INVALID_DECISION", "NOT_ALLOWED", "INTERRUPTED", "INCOMPLETE", "EVIDENCE_SUFFICIENT"}
 FLAGS = ("has_defaults", "follow_up", "skill_applied", "timeout_rejected", "budget_rejected",
          "verifier_passed", "fail_safe_triggered", "rerank_degraded")
 

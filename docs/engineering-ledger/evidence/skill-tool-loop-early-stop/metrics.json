@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "topic": "skill-tool-loop-early-stop",
+  "generated_at": "2026-12-17T14:22:00Z",
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281",
+  "sample_size": 6,
+  "online_api_calls": 67,
+  "prior_commit": "fe25a15",
+  "corpus": {
+    "handbook_pdf_sha256": "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
+    "chunks_export_sha256": "e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c",
+    "total_chunks": 1281,
+    "indexed_leaf_vectors": 1233,
+    "profile_id": "zhku-handbook-2025-1024",
+    "ingest_api_batches": 124,
+    "ingest_cache_misses": 1233,
+    "vector_cache_populated": true,
+    "query_vector_cache_enabled": false
+  },
+  "models": {
+    "chat": "qwen-plus",
+    "embedding": "qwen3.7-text-embedding-flash",
+    "profileId": "zhku-handbook-2025-1024",
+    "rerank": "qwen3.7-text-rerank",
+    "rerankFallback": "qwen3-rerank"
+  },
+  "baseline": {
+    "description": "修改前（fe25a15）同宿同临时 PG16 与无查询缓存实时百炼 API 配对基线（Batch A 5 次 + Batch B TOOL-01.D 1 次）",
+    "batch_main": {
+      "status": "COMPLETE",
+      "completed": 5,
+      "calls": 31,
+      "charged_chat_tokens": 31566
+    },
+    "batch_tool01": {
+      "status": "COMPLETE",
+      "completed": 1,
+      "calls": 10,
+      "charged_chat_tokens": 8516
+    },
+    "target_d_arms_aggregate": {
+      "cases": ["DEMO-01.D", "TOOL-03.D", "TOOL-01.D"],
+      "plan_attempts": 6,
+      "skill_checks": 6,
+      "calls": 30,
+      "total_tokens": 98656,
+      "chat_tokens": 24814,
+      "latency_ms_sum": 56240
+    },
+    "demo01d_outcome": "ANSWER",
+    "tool01d_effective_top8_gold_recall": 0.6667
+  },
+  "candidates": {
+    "after_early_stop_and_visibility": {
+      "description": "修改后（SkillToolLoop 入口前提消歧 + 保守预覆盖剪枝 EVIDENCE_SUFFICIENT + 420/260 码位视窗与出处头 + 克制提示词）同宿同库配对复测",
+      "batch_main": {
+        "status": "COMPLETE",
+        "completed": 5,
+        "calls": 22,
+        "charged_chat_tokens": 29484
+      },
+      "batch_tool01": {
+        "status": "COMPLETE",
+        "completed": 1,
+        "calls": 4,
+        "charged_chat_tokens": 6913
+      },
+      "target_d_arms_aggregate": {
+        "cases": ["DEMO-01.D", "TOOL-03.D", "TOOL-01.D"],
+        "plan_attempts": 1,
+        "skill_checks": 1,
+        "calls": 15,
+        "total_tokens": 54185,
+        "chat_tokens": 21080,
+        "latency_ms_sum": 52527,
+        "plan_attempts_delta_pct": -83.3,
+        "skill_checks_delta_pct": -83.3,
+        "calls_delta_pct": -50.0,
+        "total_tokens_delta_pct": -45.1,
+        "chat_tokens_delta_pct": -15.0
+      },
+      "demo01d_outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "tool03d_calls": 4,
+      "tool03d_total_tokens": 15861,
+      "tool03d_latency_ms": 13217,
+      "tool01d_effective_top8_gold_recall": 1.0
+    }
+  }
+}

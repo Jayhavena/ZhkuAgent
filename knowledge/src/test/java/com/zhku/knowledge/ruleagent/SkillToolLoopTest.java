@@ -288,4 +288,129 @@ class SkillToolLoopTest {
                 .contains("2025级")
                 .doesNotContain("旷考", "必修课");
     }
+
+    @Test
+    void satisfiedGraduationPremiseSkipsLoopWhileRealGraduationQuestionStaysEligible() {
+        String satisfied = "我已经修满毕业规定学分了，还有一门没过的专业选修课能不申请重修直接放弃学分且成绩档案还会保留原记录吗？";
+        assertThat(SkillToolLoop.eligible(config, satisfied, 1)).isFalse();
+        assertThat(SkillToolLoop.eligible(config, "我已经修满毕业学分了，但必修课挂科会影响毕业吗？", 1)).isTrue();
+
+        var out = pipeline().run(AgentRunContext.create(satisfied), input(satisfied, "auto", "2025"));
+        assertThat(out.snapshot().taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+        assertThat(plans).isEmpty();
+        assertThat(searches).hasSize(1);
+    }
+
+    @Test
+    void alreadyCoveredCandidateToolsStopImmediatelyWithEvidenceSufficient() {
+        String retakeClause = "第十六条 缺考或补考不及格者只能重修，不能再参加补考。";
+        String gradClause = "第五十二条 学生修完人才培养方案规定的全部课程，但没有达到毕业要求，按结业处理。";
+        var retakePassage = passage("学籍", retakeClause, "2025");
+        var gradPassage = passage("毕业", gradClause, "2025");
+        String q = "必修课旷考没过对毕业有什么影响？";
+        List<RuleRetrievalRequest> localSearches = new ArrayList<>();
+        RuleRetrievalPort localRetrieval = request -> {
+            localSearches.add(request);
+            calls.acquire("embedding");
+            calls.acquire("rerank");
+            return new TimedRetrievalResult(new RuleRetrievalResult(
+                    List.of(retakePassage, gradPassage), List.of(), true, true, true, false, null), 1, 1);
+        };
+        RuleChatClient localChat = new RuleChatClient() {
+            public String model() { return "test-model"; }
+            public ChatResponse complete(ChatRequest request) {
+                calls.acquire("chat");
+                if (request.systemPrompt().contains("补查调度器")) {
+                    plans.add(request);
+                    return new ChatResponse(FINISH, model(), new TokenUsage(10, 2, 12), 4, "stop");
+                }
+                generations.add(request);
+                String answer = """
+                        {"decision":"ANSWER","claims":[{"statement":"%s","spanIds":["P1-S1"]},{"statement":"%s","spanIds":["P2-S1"]}],"unaddressed_gaps":[]}
+                        """.formatted(retakeClause, gradClause);
+                return new ChatResponse(answer, model(), new TokenUsage(40, 8, 48), 10, "stop");
+            }
+        };
+        var out = new HybridOnlineRuleAgentPipeline(localRetrieval, localChat, config, "embed", "rerank", calls, tokens)
+                .run(AgentRunContext.create(q), input(q, "auto", "2025"));
+        assertThat(out.snapshot().taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+        assertThat(out.auditDetail()).containsEntry("skill_loop_stop", "EVIDENCE_SUFFICIENT");
+        assertThat(plans).isEmpty();
+        assertThat(localSearches).hasSize(1);
+    }
+
+    @Test
+    void partiallyCoveredPrimaryEvidencePrunesCoveredToolAndAvoidsTrailingPlanCall() {
+        String retakeClause = "第十六条 缺考或补考不及格者只能重修，不能再参加补考。";
+        String gradClause = "第五十二条 学生修完人才培养方案规定的全部课程，但没有达到毕业要求，按结业处理。";
+        var retakePassage = passage("学籍", retakeClause, "2025");
+        var gradPassage = passage("毕业", gradClause, "2025");
+        String q = "必修课旷考没拿到学分，对毕业有什么后果？";
+        List<RuleRetrievalRequest> localSearches = new ArrayList<>();
+        RuleRetrievalPort localRetrieval = request -> {
+            localSearches.add(request);
+            calls.acquire("embedding");
+            calls.acquire("rerank");
+            var hits = localSearches.size() == 1 ? List.of(retakePassage) : List.of(gradPassage);
+            return new TimedRetrievalResult(new RuleRetrievalResult(hits, List.of(), true, true, true, false, null), 1, 1);
+        };
+        RuleChatClient localChat = new RuleChatClient() {
+            public String model() { return "test-model"; }
+            public ChatResponse complete(ChatRequest request) {
+                calls.acquire("chat");
+                if (request.systemPrompt().contains("补查调度器")) {
+                    plans.add(request);
+                    return new ChatResponse(CREDITS, model(), new TokenUsage(11, 2, 13), 4, "stop");
+                }
+                generations.add(request);
+                String answer = """
+                        {"decision":"ANSWER","claims":[{"statement":"%s","spanIds":["P1-S1"]},{"statement":"%s","spanIds":["P2-S1"]}],"unaddressed_gaps":[]}
+                        """.formatted(retakeClause, gradClause);
+                return new ChatResponse(answer, model(), new TokenUsage(40, 8, 48), 10, "stop");
+            }
+        };
+        var out = new HybridOnlineRuleAgentPipeline(localRetrieval, localChat, config, "embed", "rerank", calls, tokens)
+                .run(AgentRunContext.create(q), input(q, "auto", "2025"));
+        assertThat(out.snapshot().taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+        assertThat(plans).hasSize(1);
+        assertThat(plans.getFirst().userPrompt()).contains("graduation-credits").doesNotContain("retake-rules");
+        assertThat(localSearches).hasSize(2);
+        assertThat(out.auditDetail()).containsEntry("skill_loop_stop", "EVIDENCE_SUFFICIENT");
+    }
+
+    @Test
+    void plannerPromptRetainsHeaderAndPassagesBeyondOld160CharCutoff() {
+        String longClause = "第二条 " + "规定细节。".repeat(45) + "结尾关键但书：需在开课第二周前往教务处核验学分。";
+        var longPassage = passage("初查", longClause, "ALL");
+        List<RuleRetrievalRequest> localSearches = new ArrayList<>();
+        RuleRetrievalPort localRetrieval = request -> {
+            localSearches.add(request);
+            calls.acquire("embedding");
+            calls.acquire("rerank");
+            return new TimedRetrievalResult(new RuleRetrievalResult(
+                    List.of(longPassage), List.of(), true, true, true, false, null), 1, 1);
+        };
+        RuleChatClient localChat = new RuleChatClient() {
+            public String model() { return "test-model"; }
+            public ChatResponse complete(ChatRequest request) {
+                calls.acquire("chat");
+                if (request.systemPrompt().contains("补查调度器")) {
+                    plans.add(request);
+                    return new ChatResponse(FINISH, model(), new TokenUsage(10, 2, 12), 4, "stop");
+                }
+                generations.add(request);
+                String answer = """
+                        {"decision":"ANSWER","claims":[{"statement":"%s","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                        """.formatted(longClause);
+                return new ChatResponse(answer, model(), new TokenUsage(40, 8, 48), 10, "stop");
+            }
+        };
+        var out = new HybridOnlineRuleAgentPipeline(localRetrieval, localChat, config, "embed", "rerank", calls, tokens)
+                .run(AgentRunContext.create(QUESTION), input(QUESTION, "auto", null));
+        assertThat(out.snapshot().taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+        assertThat(plans).hasSize(1);
+        assertThat(plans.getFirst().userPrompt())
+                .contains("[测试手册 / 教学 / 第二条]")
+                .contains("结尾关键但书：需在开课第二周前往教务处核验学分。");
+    }
 }

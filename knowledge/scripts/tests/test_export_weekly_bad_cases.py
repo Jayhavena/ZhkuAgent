@@ -46,6 +46,7 @@ def _event(trace_id, rating, created_at, **extra):
 class WeeklyBadCaseExportTest(unittest.TestCase):
     def test_trace_is_tied_to_one_snapshot_and_never_exports_raw_payloads(self):
         audit = dict(runId=RUN_ID, snapshotVersion=2, skill_id=PII, timeout_rejected=True,
+                     skill_loop_stop="EVIDENCE_SUFFICIENT",
                      run_steps=[dict(stage="PLAN", ms=11, prompt=PII)],
                      skill_checks=[dict(tool="retake-rules", status="CONFLICT", reason=PII)],
                      grand_total_tokens=1000)
@@ -55,6 +56,7 @@ class WeeklyBadCaseExportTest(unittest.TestCase):
         self.assertNotIn("details", exporter.normalize(event))
         details = exporter.normalize(event, True)["details"]
         self.assertNotIn(PII, json.dumps(details))
+        self.assertEqual(details["runTrace"]["skill_loop_stop"], "EVIDENCE_SUFFICIENT")
         self.assertEqual(details["runTrace"]["run_steps"], [dict(stage="PLAN", ms=11)])
         self.assertEqual(details["runTrace"]["grand_total_tokens"], 42)
         event["tokenUsageJson"] = "{}"
