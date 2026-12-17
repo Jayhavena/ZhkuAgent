@@ -156,8 +156,9 @@ public final class HybridOnlineRuleAgentPipeline {
             严禁外推或代换：仅写“不办理缓考”“不安排重修”或“可申请重修”的规定，不能用来判断能否补考。
             仅适用缺考或补考不及格的规定，不能代入首次考核不及格或取消考核资格。
             未针对题中考核阶段与动作明示许可或禁止的内容，写入 unaddressed_gaps，或用 EVIDENCE_GAP 且 spanIds=[]。
-            其余一般条款规定（如选课分类、学时、学分上限、开课人数、申请时间、系统、审批、跟读年级等）一律使用 PROCESS_GUIDE 且 applicability_condition 填空字符串，保留原文细节及例外。
-            补考、缓考、重修、免修等上述资格动作的明示许可或禁止（如不办理缓考、不安排重修）须按 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 处理并填写引文支撑的 applicability_condition。
+            其余一般条款规定与非上述 14 类动作的限制或处理后果（如选课分类、不得选修、不可重复修读、不得退选、不得参加考核或成绩无效、学时、学分上限、开课人数、申请时间、系统、审批、跟读年级、必要条件、按结业处理、发给结业/肄业证书、应予退学条件等）一律使用 PROCESS_GUIDE 且 applicability_condition 填空字符串，原样保留原文细节及例外，切勿误标为 ELIGIBILITY_DENY。
+            仅写“取得毕业资格的必要条件”“准予毕业”“按结业处理”“发给结业/肄业证书”或“授予学士学位条件”的条款，须使用 PROCESS_GUIDE 原样转述原文要求或结业/肄业处理，严禁在 claims 或 unaddressed_gaps 中自行改写为“不能毕业”“会影响毕业”“不具备毕业资格”或“不授予学位”。
+            补考、缓考、重修、免修等上述资格动作的明示许可或禁止（如不办理缓考、不安排重修）须按 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 处理并填写引文支撑的 applicability_condition。若同句同时包含“不能再参加补考”等明示资格禁则与“只能重修”路径，须标为 ELIGIBILITY_DENY 并填写引文支撑的 applicability_condition（或拆为 ELIGIBILITY_DENY 禁则与 PROCESS_GUIDE 路径），切勿标为 ELIGIBILITY_AFFIRM。
             条文含多个并列子项（如‘（一）…（七）’）时，合并归类为一个或少数几个精炼 claim（通常不超过 5 条）并同时引用总起句和子项的 spanIds，避免逐条拆碎。
             ‘按缺考处理、成绩记0分’等后果及‘只能重修’路径请使用 PROCESS_GUIDE；仅提及‘可申请重修’或仅覆盖其他考核情形的条款，严禁外推否定‘补考’资格，该缺口只能放入 EVIDENCE_GAP（spanIds=[]）或 unaddressed_gaps。
             spanIds 只填正文中的句段 ID，覆盖适用前提和但书。禁止生成引文或虚构数字、部门及条款号。

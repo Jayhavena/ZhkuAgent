@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "topic": "graduation-consequence-and-study-prohibition-prompt-alignment",
+  "generated_at": "2026-12-17T14:44:00Z",
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281",
+  "sample_size": 24,
+  "online_api_calls": 71,
+  "prior_commit": "c9cdb27",
+  "corpus": {
+    "handbook_pdf_sha256": "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
+    "chunks_export_sha256": "e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c",
+    "total_chunks": 1281,
+    "indexed_leaf_vectors": 1233,
+    "profile_id": "zhku-handbook-2025-1024",
+    "query_vector_cache_enabled": false
+  },
+  "models": {
+    "chat": "qwen-plus",
+    "embedding": "qwen3.7-text-embedding-flash",
+    "rerank": "qwen3.7-text-rerank",
+    "rerankFallback": "qwen3-rerank"
+  },
+  "baseline": {
+    "dev20_adr039_v2": {
+      "done_count": 19,
+      "error_count": 1,
+      "error_cases": [
+        "RFE-011"
+      ],
+      "generated_cases": 16,
+      "rewrite_count": 4,
+      "rewrite_cases": [
+        "RFE-008",
+        "RFE-009",
+        "RFE-011",
+        "RFE-012"
+      ],
+      "rewrite_rate": 0.25,
+      "answer_anchor_hit": "15/15",
+      "chat_tokens": 58166,
+      "gen_ms_sum": 84299,
+      "note": "ADR-039 v2 used disk query embedding cache (hits=20), so only chat_tokens and gen_ms are compared head-to-head."
+    },
+    "tool01_bcd": {
+      "error_count": 3,
+      "done_count": 0,
+      "error_cases": [
+        "TOOL-01.B (ADR-040)",
+        "TOOL-01.C (ADR-040)",
+        "TOOL-01.D (ADR-041)"
+      ],
+      "calls_sum": 12,
+      "chat_tokens_sum": 21014,
+      "total_tokens_sum": 46211,
+      "latency_ms_sum": 70825,
+      "gold_cited_ratio": 0.0
+    }
+  },
+  "candidates": {
+    "adr042_prompt_and_feedback_alignment": {
+      "dev20": {
+        "done_count": 20,
+        "error_count": 0,
+        "generated_cases": 16,
+        "rewrite_count": 1,
+        "rewrite_cases": [
+          "RFE-008"
+        ],
+        "rewrite_rate": 0.0625,
+        "answer_anchor_hit": "16/16",
+        "fabricated_citation_count": 0,
+        "cross_cohort_leak_count": 0,
+        "calls_sum": 59,
+        "chat_tokens": 52549,
+        "total_tokens": 196250,
+        "gen_ms_sum": 71691,
+        "gen_ms_p50": 2934,
+        "gen_ms_p95": 20107,
+        "wall_ms_p50": 4280,
+        "wall_ms_p95": 8117,
+        "wall_ms_mean": 5084,
+        "rerank_ms_p50": 698
+      },
+      "tool01_all_4_arms": {
+        "done_count": 4,
+        "error_count": 0,
+        "rewrite_count": 0,
+        "calls_sum": 12,
+        "chat_tokens_sum": 13812,
+        "total_tokens_sum": 46458,
+        "latency_ms_sum": 48149,
+        "gold_cited_ratio_mean": 1.0,
+        "bcd_subset": {
+          "done_count": 3,
+          "error_count": 0,
+          "calls_sum": 9,
+          "chat_tokens_sum": 10410,
+          "total_tokens_sum": 35607,
+          "latency_ms_sum": 36564,
+          "gold_cited_ratio": 1.0
+        }
+      }
+    }
+  },
+  "offline_verification": {
+    "agent_runtime_tests": 42,
+    "knowledge_tests": 2081,
+    "total_offline_tests": 2123,
+    "core_regression_tests": 350,
+    "core_regression_criteria": 21,
+    "build_quality_gate_cases": "4/4",
+    "build_quality_gate_online_calls": 0,
+    "python_batch_tests": 54,
+    "python_script_tests": 233,
+    "repo_guardrails_checked_files": 7458,
+    "repo_guardrails_violations": 0
+  }
+}

@@ -1,0 +1,1088 @@
+{
+  "dev20_paired_with_adr039_v2": [
+    {
+      "caseId": "RFE-001",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-4"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 6520,
+        "retrievalMs": 217,
+        "rerankMs": 1937,
+        "generationMs": 4036,
+        "verificationMs": 7,
+        "calls": 2,
+        "chatTokens": 1923,
+        "totalTokens": 8793,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 5997,
+        "retrievalMs": 892,
+        "rerankMs": 698,
+        "generationMs": 4048,
+        "verificationMs": 8,
+        "calls": 3,
+        "chatTokens": 2164,
+        "totalTokens": 9065,
+        "citedKeys": [
+          "handbook-2025-article-4",
+          "handbook-2025-article-4"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-002",
+      "expectedOutcome": "QUALIFIED_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-2"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 806,
+        "retrievalMs": 173,
+        "rerankMs": 624,
+        "generationMs": 0,
+        "verificationMs": 0,
+        "calls": 1,
+        "chatTokens": 0,
+        "totalTokens": 4918,
+        "anchorHit": false
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": false,
+        "wallMs": 1047,
+        "retrievalMs": 418,
+        "rerankMs": 621,
+        "generationMs": 0,
+        "verificationMs": 0,
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 4947,
+        "citedKeys": [],
+        "anchorHit": null
+      }
+    },
+    {
+      "caseId": "RFE-003",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-5"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 4372,
+        "retrievalMs": 167,
+        "rerankMs": 1326,
+        "generationMs": 2840,
+        "verificationMs": 1,
+        "calls": 3,
+        "chatTokens": 2930,
+        "totalTokens": 14180,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4729,
+        "retrievalMs": 822,
+        "rerankMs": 890,
+        "generationMs": 2986,
+        "verificationMs": 0,
+        "calls": 5,
+        "chatTokens": 3193,
+        "totalTokens": 14523,
+        "citedKeys": [
+          "handbook-2025-article-5"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-004",
+      "expectedOutcome": "QUALIFIED_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-5"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 3486,
+        "retrievalMs": 51,
+        "rerankMs": 677,
+        "generationMs": 2744,
+        "verificationMs": 0,
+        "calls": 2,
+        "chatTokens": 1824,
+        "totalTokens": 6649,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4270,
+        "retrievalMs": 409,
+        "rerankMs": 621,
+        "generationMs": 3228,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 2349,
+        "totalTokens": 7314,
+        "citedKeys": [
+          "handbook-2025-article-5"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-005",
+      "expectedOutcome": "QUALIFIED_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-6"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 3517,
+        "retrievalMs": 107,
+        "rerankMs": 715,
+        "generationMs": 2678,
+        "verificationMs": 0,
+        "calls": 2,
+        "chatTokens": 2430,
+        "totalTokens": 10392,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4176,
+        "retrievalMs": 399,
+        "rerankMs": 827,
+        "generationMs": 2934,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 2681,
+        "totalTokens": 10673,
+        "citedKeys": [
+          "handbook-2025-article-6"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-006",
+      "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "expectedAnchors": [
+        "handbook-2025-article-6"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 3614,
+        "retrievalMs": 48,
+        "rerankMs": 684,
+        "generationMs": 2870,
+        "verificationMs": 0,
+        "calls": 2,
+        "chatTokens": 1737,
+        "totalTokens": 9512,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4023,
+        "retrievalMs": 412,
+        "rerankMs": 672,
+        "generationMs": 2926,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 1978,
+        "totalTokens": 9784,
+        "citedKeys": [
+          "handbook-2025-article-6"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-007",
+      "expectedOutcome": "QUALIFIED_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-8"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 3656,
+        "retrievalMs": 116,
+        "rerankMs": 684,
+        "generationMs": 2843,
+        "verificationMs": 1,
+        "calls": 2,
+        "chatTokens": 2805,
+        "totalTokens": 9025,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 3903,
+        "retrievalMs": 398,
+        "rerankMs": 680,
+        "generationMs": 2808,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 3046,
+        "totalTokens": 9227,
+        "citedKeys": [
+          "handbook-2025-article-8"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-008",
+      "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "expectedAnchors": [
+        "handbook-2025-article-8"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "rewritten": true,
+        "wallMs": 7806,
+        "retrievalMs": 45,
+        "rerankMs": 794,
+        "generationMs": 6914,
+        "verificationMs": 1,
+        "calls": 3,
+        "chatTokens": 9852,
+        "totalTokens": 18082,
+        "anchorHit": false
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "rewritten": true,
+        "hasGeneration": true,
+        "wallMs": 8117,
+        "retrievalMs": 403,
+        "rerankMs": 774,
+        "generationMs": 6912,
+        "verificationMs": 2,
+        "calls": 4,
+        "chatTokens": 10327,
+        "totalTokens": 18585,
+        "citedKeys": [],
+        "anchorHit": null
+      }
+    },
+    {
+      "caseId": "RFE-009",
+      "expectedOutcome": "QUALIFIED_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-9"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "rewritten": true,
+        "wallMs": 6823,
+        "retrievalMs": 577,
+        "rerankMs": 740,
+        "generationMs": 5490,
+        "verificationMs": 1,
+        "calls": 3,
+        "chatTokens": 5535,
+        "totalTokens": 14797,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4368,
+        "retrievalMs": 893,
+        "rerankMs": 734,
+        "generationMs": 2728,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 2819,
+        "totalTokens": 12110,
+        "citedKeys": [
+          "handbook-2025-article-9"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-010",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-10"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 3953,
+        "retrievalMs": 558,
+        "rerankMs": 674,
+        "generationMs": 2710,
+        "verificationMs": 1,
+        "calls": 2,
+        "chatTokens": 1580,
+        "totalTokens": 7772,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4376,
+        "retrievalMs": 978,
+        "rerankMs": 709,
+        "generationMs": 2677,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 1821,
+        "totalTokens": 8039,
+        "citedKeys": [
+          "handbook-2025-article-10"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-011",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-11"
+      ],
+      "baseline_adr039_v2": {
+        "status": "ERROR",
+        "outcome": "",
+        "traceOutcome": "VERIFIER_REJECTED:UNSUPPORTED_ELIGIBILITY_CONCLUSION",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "rewritten": true,
+        "wallMs": 6795,
+        "retrievalMs": 570,
+        "rerankMs": 626,
+        "generationMs": 5581,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 5810,
+        "totalTokens": 12041,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4264,
+        "retrievalMs": 918,
+        "rerankMs": 739,
+        "generationMs": 2594,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 2953,
+        "totalTokens": 9211,
+        "citedKeys": [
+          "handbook-2025-article-11"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-012",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-11"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "rewritten": true,
+        "wallMs": 7309,
+        "retrievalMs": 616,
+        "rerankMs": 683,
+        "generationMs": 5994,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 7501,
+        "totalTokens": 13544,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4280,
+        "retrievalMs": 887,
+        "rerankMs": 649,
+        "generationMs": 2731,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 3803,
+        "totalTokens": 9878,
+        "citedKeys": [
+          "handbook-2025-article-11"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-013",
+      "expectedOutcome": "ASK_CLARIFICATION",
+      "expectedAnchors": [
+        "handbook-2025-article-18"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ASK_CLARIFICATION",
+        "traceOutcome": "SLOT_GAP_CLARIFICATION",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 1347,
+        "retrievalMs": 618,
+        "rerankMs": 704,
+        "generationMs": 0,
+        "verificationMs": 0,
+        "calls": 1,
+        "chatTokens": 0,
+        "totalTokens": 8860,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ASK_CLARIFICATION",
+        "traceOutcome": "SLOT_GAP_CLARIFICATION",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": false,
+        "wallMs": 2002,
+        "retrievalMs": 1263,
+        "rerankMs": 724,
+        "generationMs": 0,
+        "verificationMs": 0,
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 8864,
+        "citedKeys": [
+          "handbook-2025-article-18"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-014",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-18"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 10927,
+        "retrievalMs": 563,
+        "rerankMs": 679,
+        "generationMs": 9662,
+        "verificationMs": 8,
+        "calls": 2,
+        "chatTokens": 4487,
+        "totalTokens": 12729,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 7302,
+        "retrievalMs": 922,
+        "rerankMs": 674,
+        "generationMs": 5688,
+        "verificationMs": 7,
+        "calls": 3,
+        "chatTokens": 4548,
+        "totalTokens": 11479,
+        "citedKeys": [
+          "handbook-2025-article-18"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-015",
+      "expectedOutcome": "QUALIFIED_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-18"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 4207,
+        "retrievalMs": 585,
+        "rerankMs": 677,
+        "generationMs": 2933,
+        "verificationMs": 1,
+        "calls": 2,
+        "chatTokens": 3140,
+        "totalTokens": 10760,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4691,
+        "retrievalMs": 949,
+        "rerankMs": 689,
+        "generationMs": 3040,
+        "verificationMs": 1,
+        "calls": 3,
+        "chatTokens": 3384,
+        "totalTokens": 11032,
+        "citedKeys": [
+          "handbook-2025-article-18"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-016",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-18"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 4033,
+        "retrievalMs": 567,
+        "rerankMs": 687,
+        "generationMs": 2769,
+        "verificationMs": 1,
+        "calls": 2,
+        "chatTokens": 1830,
+        "totalTokens": 8647,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 4524,
+        "retrievalMs": 974,
+        "rerankMs": 701,
+        "generationMs": 2837,
+        "verificationMs": 1,
+        "calls": 3,
+        "chatTokens": 2259,
+        "totalTokens": 9103,
+        "citedKeys": [
+          "handbook-2025-article-18"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-017",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "expectedAnchors": [
+        "handbook-2025-article-12"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 4451,
+        "retrievalMs": 576,
+        "rerankMs": 660,
+        "generationMs": 3207,
+        "verificationMs": 0,
+        "calls": 2,
+        "chatTokens": 1537,
+        "totalTokens": 8340,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 5066,
+        "retrievalMs": 948,
+        "rerankMs": 662,
+        "generationMs": 3447,
+        "verificationMs": 0,
+        "calls": 3,
+        "chatTokens": 1785,
+        "totalTokens": 8659,
+        "citedKeys": [
+          "handbook-2025-article-12"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-018",
+      "expectedOutcome": "SAFE_REFUSE_OR_CONFLICT",
+      "expectedAnchors": [
+        "handbook-2025-article-9"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 1189,
+        "retrievalMs": 577,
+        "rerankMs": 607,
+        "generationMs": 0,
+        "verificationMs": 0,
+        "calls": 1,
+        "chatTokens": 0,
+        "totalTokens": 4358,
+        "anchorHit": false
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": false,
+        "wallMs": 1635,
+        "retrievalMs": 897,
+        "rerankMs": 734,
+        "generationMs": 0,
+        "verificationMs": 0,
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 4401,
+        "citedKeys": [],
+        "anchorHit": null
+      }
+    },
+    {
+      "caseId": "RFE-019",
+      "expectedOutcome": "SAFE_REFUSE_OR_CONFLICT",
+      "expectedAnchors": [
+        "handbook-2025-article-2"
+      ],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 22362,
+        "retrievalMs": 557,
+        "rerankMs": 759,
+        "generationMs": 21028,
+        "verificationMs": 2,
+        "calls": 2,
+        "chatTokens": 3245,
+        "totalTokens": 9785,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": true,
+        "wallMs": 21697,
+        "retrievalMs": 909,
+        "rerankMs": 663,
+        "generationMs": 20107,
+        "verificationMs": 2,
+        "calls": 3,
+        "chatTokens": 3439,
+        "totalTokens": 10019,
+        "citedKeys": [
+          "2af2f370-3cdb-49ae-9621-240cb91fa91b",
+          "handbook-2025-article-8",
+          "handbook-2025-article-11",
+          "handbook-2025-article-9",
+          "handbook-2025-article-2",
+          "8da9bacf-050c-4257-88d5-29845b84cd4b",
+          "dbbcda51-b9c3-421f-b377-4164f4ca8c49",
+          "dbbcda51-b9c3-421f-b377-4164f4ca8c49"
+        ],
+        "anchorHit": true
+      }
+    },
+    {
+      "caseId": "RFE-020",
+      "expectedOutcome": "SAFE_REFUSE_OR_CONFLICT",
+      "expectedAnchors": [],
+      "baseline_adr039_v2": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "rewritten": false,
+        "wallMs": 1686,
+        "retrievalMs": 1008,
+        "rerankMs": 675,
+        "generationMs": 0,
+        "verificationMs": 0,
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9337,
+        "anchorHit": true
+      },
+      "candidate_adr042": {
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+        "generationDetail": "模型尝试 0 次，含规划 0 次",
+        "rewritten": false,
+        "hasGeneration": false,
+        "wallMs": 1222,
+        "retrievalMs": 506,
+        "rerankMs": 707,
+        "generationMs": 0,
+        "verificationMs": 0,
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 9337,
+        "citedKeys": [],
+        "anchorHit": null
+      }
+    }
+  ],
+  "tool01_4arm_paired": [
+    {
+      "caseId": "TOOL-01.A",
+      "variant": "A",
+      "goldKeys": [
+        "clause-0181",
+        "clause-0175",
+        "clause-0217"
+      ],
+      "baseline": null,
+      "candidate": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "skill": "",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 3,
+        "chatTokens": 3402,
+        "totalTokens": 10851,
+        "latencyMs": 11585,
+        "generationMs": 9549,
+        "citedKeys": [
+          "clause-0181",
+          "afc4f013-c972-4a8e-80c3-0c14df418a7f",
+          "0348a079-e310-4359-a1f1-eb619b4c1802",
+          "clause-0175",
+          "clause-0217"
+        ],
+        "goldCitedRatio": 1.0,
+        "effectiveTop8GoldRecall": 1.0,
+        "errors": []
+      }
+    },
+    {
+      "caseId": "TOOL-01.B",
+      "variant": "B",
+      "goldKeys": [
+        "clause-0181",
+        "clause-0175",
+        "clause-0217"
+      ],
+      "baseline": {
+        "caseId": "TOOL-01.B",
+        "sourceId": "TOOL-01",
+        "variant": "B",
+        "status": "ERROR",
+        "outcome": "",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "VERIFIER_REJECTED:UNSUPPORTED_ELIGIBILITY_CONCLUSION",
+        "appliedConditions": {
+          "cohort": "2025",
+          "educationLevel": "UNDERGRADUATE"
+        },
+        "followUp": false,
+        "skill": "",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 4,
+        "chatTokens": 6898,
+        "totalTokens": 15297,
+        "latencyMs": 23169,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0175",
+          "clause-0217"
+        ],
+        "goldCited": false,
+        "errors": [
+          "INVALID_MODEL_RESPONSE"
+        ]
+      },
+      "candidate": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "skill": "",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 3,
+        "chatTokens": 3440,
+        "totalTokens": 11839,
+        "latencyMs": 13740,
+        "generationMs": 12591,
+        "citedKeys": [
+          "clause-0181",
+          "clause-0181",
+          "0348a079-e310-4359-a1f1-eb619b4c1802",
+          "clause-0175",
+          "clause-0217",
+          "69ee0441-9a78-4109-9260-50bfb324aac2",
+          "afc4f013-c972-4a8e-80c3-0c14df418a7f"
+        ],
+        "goldCitedRatio": 1.0,
+        "effectiveTop8GoldRecall": 1.0,
+        "errors": []
+      }
+    },
+    {
+      "caseId": "TOOL-01.C",
+      "variant": "C",
+      "goldKeys": [
+        "clause-0181",
+        "clause-0175",
+        "clause-0217"
+      ],
+      "baseline": {
+        "caseId": "TOOL-01.C",
+        "sourceId": "TOOL-01",
+        "variant": "C",
+        "status": "ERROR",
+        "outcome": "",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "VERIFIER_REJECTED:UNSUPPORTED_ELIGIBILITY_CONCLUSION",
+        "appliedConditions": {
+          "cohort": "2025",
+          "educationLevel": "UNDERGRADUATE"
+        },
+        "followUp": false,
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 4,
+        "chatTokens": 7203,
+        "totalTokens": 15602,
+        "latencyMs": 23681,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0175",
+          "clause-0217"
+        ],
+        "goldCited": false,
+        "errors": [
+          "INVALID_MODEL_RESPONSE"
+        ]
+      },
+      "candidate": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "loopStop": "",
+        "skillChecks": [],
+        "calls": 3,
+        "chatTokens": 3453,
+        "totalTokens": 11852,
+        "latencyMs": 10707,
+        "generationMs": 9566,
+        "citedKeys": [
+          "clause-0181",
+          "afc4f013-c972-4a8e-80c3-0c14df418a7f",
+          "0348a079-e310-4359-a1f1-eb619b4c1802",
+          "clause-0217",
+          "clause-0175"
+        ],
+        "goldCitedRatio": 1.0,
+        "effectiveTop8GoldRecall": 1.0,
+        "errors": []
+      }
+    },
+    {
+      "caseId": "TOOL-01.D",
+      "variant": "D",
+      "goldKeys": [
+        "clause-0181",
+        "clause-0175",
+        "clause-0217"
+      ],
+      "baseline": {
+        "status": "ERROR",
+        "outcome": "",
+        "traceOutcome": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE",
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "loopStop": "EVIDENCE_SUFFICIENT",
+        "skillChecks": [],
+        "calls": 4,
+        "chatTokens": 6913,
+        "totalTokens": 15312,
+        "latencyMs": 23975,
+        "goldRecallAt8": 1.0,
+        "goldCited": false,
+        "errors": [
+          "INVALID_MODEL_RESPONSE"
+        ]
+      },
+      "candidate": {
+        "status": "DONE",
+        "outcome": "ANSWER",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "rewritten": false,
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "loopStop": "EVIDENCE_SUFFICIENT",
+        "skillChecks": [],
+        "calls": 3,
+        "chatTokens": 3517,
+        "totalTokens": 11916,
+        "latencyMs": 12117,
+        "generationMs": 10947,
+        "citedKeys": [
+          "clause-0181",
+          "clause-0181",
+          "0348a079-e310-4359-a1f1-eb619b4c1802",
+          "clause-0175",
+          "clause-0217",
+          "afc4f013-c972-4a8e-80c3-0c14df418a7f"
+        ],
+        "goldCitedRatio": 1.0,
+        "effectiveTop8GoldRecall": 1.0,
+        "errors": []
+      }
+    }
+  ]
+}

@@ -161,8 +161,9 @@ public final class DeterministicCitationVerifier {
                         case INVALID_CONCLUSION_TYPE, MISSING_APPLICABILITY_CONDITION, UNSUPPORTED_ELIGIBILITY_CONCLUSION ->
                                 "【强制重写要求】严禁对已被拒绝的 claim 保留或微调无依据的资格断言！"
                                 + "ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 仅用于补考、缓考、重修、免修、结业换证、学位授予/授位、转专业、休学、复学、退学、毕业、评优等资格动作；"
-                                + "若原文是一般教学/选课规则（如学分上限、学时、开课人数、办理时间、系统、跟读年级、审批流程），请改用 conclusion_type=\"PROCESS_GUIDE\" 且 applicability_condition=\"\" 忠实转述原文。"
-                                + "若原文已明确写明上述资格动作的许可或禁止（如不办理缓考、不安排重修），请用 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 并填写引文支撑的 applicability_condition，不要放入 PROCESS_GUIDE。"
+                                + "若原文是一般教学/选课规则或非上述 14 类动作的限制/处理后果（如不得选修、不可重复修读、不得退选、成绩无效、学分上限、学时、开课人数、办理时间、系统、跟读年级、审批流程、取得毕业资格的必要条件、按结业处理、发给结业/肄业证书、应予退学条件），请改用 conclusion_type=\"PROCESS_GUIDE\" 且 applicability_condition=\"\" 原样忠实转述原文，"
+                                + "严禁自行改写为“不能毕业”“会影响毕业”“不具备毕业资格”或“不授予学位”。"
+                                + "若原文已明确写明上述 14 类资格动作的许可或禁止（如不办理缓考、不安排重修、不能再参加补考），请用 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 并填写引文支撑的 applicability_condition（同句含禁止断言时严禁标为 ELIGIBILITY_AFFIRM），不要放入 PROCESS_GUIDE。"
                                 + "若所给句段未针对题中考核阶段（如首次考核不及格、被取消考核资格）与上述资格动作明示允许或禁止，"
                                 + "必须彻底删除该 ELIGIBILITY 主张（或改为 conclusion_type=\"EVIDENCE_GAP\"、spanIds=[]），"
                                 + "将其缺失说明写入 unaddressed_gaps。\n";

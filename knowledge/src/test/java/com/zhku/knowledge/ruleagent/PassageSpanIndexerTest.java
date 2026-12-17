@@ -812,6 +812,88 @@ class PassageSpanIndexerTest {
         assertThat(retakeMisclassified.toSpanFeedbackMessage()).contains("不安排重修");
     }
 
+    @Test
+    void nonAllowlistStudyProhibitionsUseProcessGuideAndFeedbackGuidesRewrite() {
+        // “重复修读”“选修”不在 ADR-019 14 类资格动作白名单内，须走 PROCESS_GUIDE；同时绝不放宽 ELIGIBILITY_DENY 核验。
+        RulePassage article11 = passage("第十一条",
+                "第十一条 学生不得选修与本专业教学计划相同或相近的课程。已考核合格的课程，不可重复修读。");
+        var passages = Map.of("P1", article11);
+
+        var processGuide = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"已考核合格的课程，不可重复修读；学生不得选修与本专业教学计划相同或相近的课程。",
+                "spanIds":["P1-S1","P1-S2"]}],"unaddressed_gaps":[]}
+                """, null, "已经考核合格的课程，还能重复修读吗？", Map.of());
+        assertThat(processGuide.passed()).as("violations: %s", processGuide.violations()).isTrue();
+
+        var mislabeledDeny = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"已考核合格的课程","statement":"已考核合格的课程，不可重复修读。",
+                "spanIds":["P1-S2"]}],"unaddressed_gaps":[]}
+                """, null, "已经考核合格的课程，还能重复修读吗？", Map.of());
+        assertThat(mislabeledDeny.passed()).isFalse();
+        assertThat(mislabeledDeny.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+        assertThat(mislabeledDeny.toSpanFeedbackMessage())
+                .contains("不可重复修读")
+                .contains("conclusion_type=\"PROCESS_GUIDE\"");
+    }
+
+    @Test
+    void graduationNecessaryConditionAndCompletionConsequencesKeepProcessGuideWithoutParaphrasedDenial() {
+        // TOOL-01 场景：缺考不能补考走 ELIGIBILITY_DENY，而“必要条件/按结业处理/授予学士学位条件”须在 PROCESS_GUIDE 下原样转述，
+        // 严禁改写为“不能毕业/会影响毕业”，同时继续锁死确定性资格与方向拦截。
+        RulePassage article16 = passage("第十六条", "第十六条 缺考或补考不及格者只能重修，不能再参加补考。");
+        RulePassage article10 = passage("第十条", "第十条 总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。");
+        RulePassage article52 = passage("第五十二条", "第五十二条 学生修完人才培养方案规定的全部课程，但没有达到毕业要求，或者学业达到毕业要求，但受留校查看处分尚未解除者，按结业处理。");
+        RulePassage article6 = passage("第六条", "第六条 具备修满本科专业人才培养方案要求的学分等条件者，授予学士学位。");
+        var passages = Map.of("P1", article16, "P2", article10, "P3", article52, "P4", article6);
+        String question = "我有一门必修课旷考没拿到学分，接下来只能重修吗，到毕业前一直未取得这门课学分对毕业有什么后果？";
+        var conditions = Map.of("assessmentStatus", "ABSENT", "courseType", "REQUIRED", "educationLevel", "UNDERGRADUATE");
+
+        var faithful = verified(passages, """
+                {"decision":"ANSWER","claims":[
+                {"conclusion_type":"ELIGIBILITY_DENY","applicability_condition":"缺考",
+                "statement":"缺考者不能再参加补考，只能重修。","spanIds":["P1-S1"]},
+                {"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+                "spanIds":["P2-S1"]},
+                {"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"学生修完人才培养方案规定的全部课程，但没有达到毕业要求，按结业处理；取得毕业资格的必要条件与授予学士学位条件亦要求修满相应学分。",
+                "spanIds":["P2-S1","P3-S1","P4-S1"]}
+                ],"unaddressed_gaps":[]}
+                """, null, question, conditions);
+        assertThat(faithful.passed()).as("violations: %s", faithful.violations()).isTrue();
+
+        var paraphrasedImpact = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"未取得必修课学分会影响毕业，导致不能毕业。",
+                "spanIds":["P2-S1","P3-S1"]}],"unaddressed_gaps":[]}
+                """, null, question, conditions);
+        assertThat(paraphrasedImpact.passed()).isFalse();
+        assertThat(paraphrasedImpact.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+        assertThat(paraphrasedImpact.toSpanFeedbackMessage()).contains("按结业处理").contains("不能毕业");
+
+        var mislabeledCompletionDeny = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"没有达到毕业要求","statement":"没有达到毕业要求按结业处理。",
+                "spanIds":["P3-S1"]}],"unaddressed_gaps":[]}
+                """, null, question, conditions);
+        assertThat(mislabeledCompletionDeny.passed()).isFalse();
+        assertThat(mislabeledCompletionDeny.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+
+        var mixedAffirmDirectionMismatch = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_AFFIRM",
+                "applicability_condition":"缺考","statement":"缺考者只能重修，不能再参加补考。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, question, conditions);
+        assertThat(mixedAffirmDirectionMismatch.passed()).isFalse();
+        assertThat(mixedAffirmDirectionMismatch.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+    }
+
     private static VerificationResult verified(
             Map<String, RulePassage> passages, String json, String cohort, String question,
             Map<String, String> conditions) {
