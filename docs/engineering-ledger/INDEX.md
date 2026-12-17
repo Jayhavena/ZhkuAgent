@@ -44,6 +44,7 @@
 | [ADR-036](adr/ADR-036-student-eval-experiment.md) | 学生查证四组对照 | 评测工作台 | 同批轮换、统一外发预算、按组盲评 | 人工分批切换、四次独立预检 | 2 道合成题共 8 次执行，24 次本机模拟请求，D 组规划 2 次、补查 1 次 | `SYNTHETIC_FIXTURE + REAL_PG16 + MOCK_OR_H2` | [student-eval-experiment](evidence/student-eval-experiment/report.md) |
 | [ADR-037](adr/ADR-037-feedback-trace.md) | 点踩与回归验证 | 查证评测 | 同轮轨迹、冻结金标、双侧验证 | 推断步骤、单侧过关 | 临时 PG16 排除 4 条干扰审计，1 条合成反馈完成模拟盲评闭环 | `REAL_PG16 + SYNTHETIC_FIXTURE + MOCK_OR_H2` | [feedback-trace](evidence/feedback-trace/report.md) |
 | [ADR-038](adr/ADR-038-judge-quality-gates.md) | 自动评审与查证质量门禁 | 评测工作台与 CI | 机器预评、当前构建离线验收、锁定双侧门禁 | 在线模型直接放行、只跑归档 | 4 个离线场景通过，注入 3 项退化后阻断，在线调用 0 次 | `SYNTHETIC_FIXTURE + MOCK_OR_H2` | [judge-quality-gates](evidence/judge-quality-gates/report.md) |
+| [ADR-039](adr/ADR-039-prompt-verifier-allowlist-alignment.md) | 受控提示词与资格核验白名单口径对齐 | 真实基线实测与误杀修复 | 保持 14 类资格核验不变量不变，对齐提示词与重写反馈边界（一般选课规则走 `PROCESS_GUIDE`，“不安排重修”归入 `ELIGIBILITY_DENY`） | 放宽资格核验底线；向资格正则无限扩充非学籍条款 | 真实 PG16（全量 1,281 切片）+ 真实百炼 `qwen-plus`：配对 7 题（`RFE-001`–`007`）报错 `1→0`、重写 `4/6→0/6`、生成耗时 `31,995→18,011 ms`（`-43.7%`）、对话 Token `22,464→13,649`（`-39.2%`）；v1→v2 配对 19 题修复 `RFE-014`/`019`，报错 `2→1`、重写 `6→4`、生成 `-12.5%`、Token `-10.0%`；v2 全量 20/20 完成无熔断（`DONE=19/20`、引文锚点 `15/15`、编造 `0`、墙钟 `P50=4,207ms`/`P95=10,927ms`）；离线门禁 `42+2,073=2,115`、核心 `350/21`、构建质量门禁 `4/4` | `REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281` | [prompt-verifier-allowlist-alignment](evidence/prompt-verifier-allowlist-alignment/report.md) |
 
 ## 2. 验证级别图例（Honesty Legend）
 

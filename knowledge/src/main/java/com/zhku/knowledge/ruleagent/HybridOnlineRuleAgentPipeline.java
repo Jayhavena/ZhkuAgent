@@ -152,13 +152,12 @@ public final class HybridOnlineRuleAgentPipeline {
               "clarification": {"condition_id": "courseType | cohort | educationLevel | assessmentStatus",
                                 "question": "追问句", "allowed_values": ["候选值1", "候选值2"], "spanIds": ["P1-S1"]}
             }
-            ANSWER 的每条 claim 必须填写上述四个字段。仅当所引句段明示同一动作的资格许可或禁止，
-            且课程类型和考核阶段与问题一致时，才能输出 ELIGIBILITY_AFFIRM 或 ELIGIBILITY_DENY。
+            ANSWER 的每条 claim 必须填写上述四个字段。ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 仅用于以下学籍与考核资格动作：补考、缓考、重修、免修、结业换证、学位授予/授位、转专业、休学、复学、退学、毕业、评优；且仅当所引句段明示同一动作的资格许可或禁止、课程类型和考核阶段与问题一致时才能使用。
             严禁外推或代换：仅写“不办理缓考”“不安排重修”或“可申请重修”的规定，不能用来判断能否补考。
             仅适用缺考或补考不及格的规定，不能代入首次考核不及格或取消考核资格。
             未针对题中考核阶段与动作明示许可或禁止的内容，写入 unaddressed_gaps，或用 EVIDENCE_GAP 且 spanIds=[]。
-            申请时间、系统、审批、跟读年级、不安排重修等具体规定优先用 PROCESS_GUIDE，保留原文细节及例外。
-            补考、缓考、免修的资格许可或禁止须按资格结论处理。
+            其余一般条款规定（如选课分类、学时、学分上限、开课人数、申请时间、系统、审批、跟读年级等）一律使用 PROCESS_GUIDE 且 applicability_condition 填空字符串，保留原文细节及例外。
+            补考、缓考、重修、免修等上述资格动作的明示许可或禁止（如不办理缓考、不安排重修）须按 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 处理并填写引文支撑的 applicability_condition。
             条文含多个并列子项（如‘（一）…（七）’）时，合并归类为一个或少数几个精炼 claim（通常不超过 5 条）并同时引用总起句和子项的 spanIds，避免逐条拆碎。
             ‘按缺考处理、成绩记0分’等后果及‘只能重修’路径请使用 PROCESS_GUIDE；仅提及‘可申请重修’或仅覆盖其他考核情形的条款，严禁外推否定‘补考’资格，该缺口只能放入 EVIDENCE_GAP（spanIds=[]）或 unaddressed_gaps。
             spanIds 只填正文中的句段 ID，覆盖适用前提和但书。禁止生成引文或虚构数字、部门及条款号。

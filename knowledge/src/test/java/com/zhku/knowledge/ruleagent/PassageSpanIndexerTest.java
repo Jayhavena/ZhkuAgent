@@ -769,6 +769,49 @@ class PassageSpanIndexerTest {
                 .containsExactly(ViolationCode.UNSUPPORTED_CLARIFICATION);
     }
 
+    @Test
+    void generalElectiveRulesUseProcessGuideWhileExplicitRetakeDenialRequiresEligibilityDeny() {
+        // 核验器资格白名单仅覆蓋 14 类学籍/考核动作，一般选课上限需走 PROCESS_GUIDE，而“不安排重修”属于资格禁则，
+        // 重写反馈必须同时给出两类边界指引，避免模型在两轮内反复错标标签。
+        RulePassage onlineCap = passage("第八条", "第八条 选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。");
+        RulePassage noRetake = passage("第十八条", "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。");
+        var passages = Map.of("P1", onlineCap, "P2", noRetake);
+
+        var capProcessGuide = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "网络公选课学分能不能超过培养方案要求选修课学分的一半？", Map.of());
+        assertThat(capProcessGuide.passed()).as("violations: %s", capProcessGuide.violations()).isTrue();
+
+        var capMisclassified = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"选修网络公选课","statement":"选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, null, "网络公选课学分能不能超过培养方案要求选修课学分的一半？", Map.of());
+        assertThat(capMisclassified.passed()).isFalse();
+        assertThat(capMisclassified.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+        assertThat(capMisclassified.toSpanFeedbackMessage()).contains("conclusion_type=\"PROCESS_GUIDE\"");
+
+        var retakeDenial = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"公共选修课成绩不合格","statement":"公共选修课成绩不合格者不安排重修。",
+                "spanIds":["P2-S1"]}],"unaddressed_gaps":[]}
+                """, null, "如果挂科的是公共选修课，手册怎么说？", Map.of());
+        assertThat(retakeDenial.passed()).as("violations: %s", retakeDenial.violations()).isTrue();
+
+        var retakeMisclassified = verified(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE",
+                "applicability_condition":"","statement":"缺考者不安排重修。",
+                "spanIds":["P2-S1"]}],"unaddressed_gaps":[]}
+                """, null, "缺考能重修吗？", Map.of());
+        assertThat(retakeMisclassified.passed()).isFalse();
+        assertThat(retakeMisclassified.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+        assertThat(retakeMisclassified.toSpanFeedbackMessage()).contains("不安排重修");
+    }
+
     private static VerificationResult verified(
             Map<String, RulePassage> passages, String json, String cohort, String question,
             Map<String, String> conditions) {

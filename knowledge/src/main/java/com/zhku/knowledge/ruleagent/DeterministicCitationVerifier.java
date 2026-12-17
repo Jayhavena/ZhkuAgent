@@ -160,9 +160,12 @@ public final class DeterministicCitationVerifier {
                     sb.append(switch (v.code()) {
                         case INVALID_CONCLUSION_TYPE, MISSING_APPLICABILITY_CONDITION, UNSUPPORTED_ELIGIBILITY_CONCLUSION ->
                                 "【强制重写要求】严禁对已被拒绝的 claim 保留或微调无依据的资格断言！"
-                                + "若所给句段未针对题中考核阶段（如首次考核不及格、被取消考核资格）与动作明示允许或禁止，"
+                                + "ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 仅用于补考、缓考、重修、免修、结业换证、学位授予/授位、转专业、休学、复学、退学、毕业、评优等资格动作；"
+                                + "若原文是一般教学/选课规则（如学分上限、学时、开课人数、办理时间、系统、跟读年级、审批流程），请改用 conclusion_type=\"PROCESS_GUIDE\" 且 applicability_condition=\"\" 忠实转述原文。"
+                                + "若原文已明确写明上述资格动作的许可或禁止（如不办理缓考、不安排重修），请用 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 并填写引文支撑的 applicability_condition，不要放入 PROCESS_GUIDE。"
+                                + "若所给句段未针对题中考核阶段（如首次考核不及格、被取消考核资格）与上述资格动作明示允许或禁止，"
                                 + "必须彻底删除该 ELIGIBILITY 主张（或改为 conclusion_type=\"EVIDENCE_GAP\"、spanIds=[]），"
-                                + "将其缺失说明写入 unaddressed_gaps，并保留有原文句段支撑的 PROCESS_GUIDE（办理时间、系统、跟读年级、审批流程）。\n";
+                                + "将其缺失说明写入 unaddressed_gaps。\n";
                         case INVALID_JSON ->
                                 "请合并同类子项、精简陈述并控制总输出长度，确保输出完整闭合的合法 JSON 对象。\n";
                         case UNSUPPORTED_CLARIFICATION, INVALID_CLARIFICATION ->
