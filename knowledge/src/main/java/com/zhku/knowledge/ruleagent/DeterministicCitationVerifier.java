@@ -169,9 +169,15 @@ public final class DeterministicCitationVerifier {
                                 + "将其缺失说明写入 unaddressed_gaps。\n";
                         case INVALID_JSON ->
                                 "请合并同类子项、精简陈述并控制总输出长度，确保输出完整闭合的合法 JSON 对象。\n";
-                        case UNSUPPORTED_CLARIFICATION, INVALID_CLARIFICATION ->
-                                "不得追问已声明的条件。只有引用直接支撑真实分叉时才追问，"
-                                + "否则直接给出有据的 PROCESS_GUIDE，缺口用 EVIDENCE_GAP 或 unaddressed_gaps 表述，整问无据则 ABSTAIN。\n";
+                        case UNSUPPORTED_CLARIFICATION, INVALID_CLARIFICATION -> {
+                            boolean forbiddenClarify = v.code() == ViolationCode.INVALID_CLARIFICATION
+                                    || v.detail().contains("不支持的澄清条件维度");
+                            yield (forbiddenClarify
+                                    ? "【强制重写要求】本次 NEED_CLARIFICATION 未通过核验，严禁继续输出 decision=\"NEED_CLARIFICATION\" 去追问已声明条件或非受控信息（如所属专业、本专业人才培养方案具体学分/门数、个人已修学分或成绩记录）。"
+                                    : "【强制重写要求】本次 NEED_CLARIFICATION 未通过核验（所引句段不支持受控候选值分叉），请勿重复无效追问。")
+                                    + "请改用 decision=\"ANSWER\"：基于已有片段忠实作答（一般校规/限额用 PROCESS_GUIDE，明示的 14 类资格许可或禁止按 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 填写前提），"
+                                    + "并将未覆盖情形以简短中性句式写入 unaddressed_gaps（如“手册未写明各专业具体总学分与门数，以本专业人才培养方案为准”或“片段未说明首次考核不及格能否补考”，严禁在缺口中出现“一定能”、复述“可申请重修/只能重修/不能补考”或任何资格断言）；仅当整问完全无依据时用 ABSTAIN。\n";
+                        }
                         default -> "";
                     });
                 }

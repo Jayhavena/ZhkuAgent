@@ -551,8 +551,8 @@ class RuleAgentClientHardeningAndTokenBudgetTest {
                     Duration.ofSeconds(2),
                     Duration.ofSeconds(2),
                     0);
-            // ADR-039/ADR-042 扩充系统提示词后第 3 轮预扣约 1851 Token，须留足预算才能实际命中 HTTP 402 验证 QUOTA_COOLDOWN。
-            var tokenBudget = RuleAgentTokenBudget.bounded(2500L);
+            // ADR-039/ADR-042/ADR-046 扩充系统提示词后第 3 轮预扣约 1921+256 Token，须留足预算才能实际命中 HTTP 402 验证 QUOTA_COOLDOWN。
+            var tokenBudget = RuleAgentTokenBudget.bounded(3000L);
             MutableClock clock = new MutableClock(Instant.parse("2026-12-12T01:00:00Z"));
             var chatClient = new DashScopeHttpRuleChatClient(
                     cfg, ENV, RuleAgentProviderCallBudget.unlimited(), tokenBudget, clock, Duration.ofMinutes(5));
@@ -587,9 +587,9 @@ class RuleAgentClientHardeningAndTokenBudgetTest {
             Map<String, Object> tokenBudgetAudit = (Map<String, Object>) outcome.auditDetail().get("token_budget");
             assertThat(tokenBudgetAudit)
                     .containsEntry("bounded", true)
-                    .containsEntry("limit", 2500L)
+                    .containsEntry("limit", 3000L)
                     .containsEntry("consumed", 240L)
-                    .containsEntry("remaining", 2260L)
+                    .containsEntry("remaining", 2760L)
                     .containsEntry("rejected", 0L);
 
             // 直接验证第二套字段 prompt_cache_hit_tokens 解析。

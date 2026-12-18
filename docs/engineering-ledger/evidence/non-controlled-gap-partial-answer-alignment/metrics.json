@@ -1,0 +1,452 @@
+{
+  "schemaVersion": 1,
+  "topic": "non-controlled-gap-partial-answer-alignment",
+  "generated_at": "2026-12-18T06:34:00Z",
+  "scope_note": "定向开发集回归（SKL-01.{B,C,D} Pass^3 + SKL-02.{A,B,C,D}，非盲测）",
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281",
+  "sample_size": 2,
+  "sample_breakdown": {
+    "distinct_targeted_questions": 2,
+    "skl01_bcd_v2_runs": 9,
+    "skl02_abcd_v2_runs": 4,
+    "v2_total_runs": 13,
+    "v1_diagnostic_runs": 13,
+    "cli_diagnostic_runs": 1,
+    "total_online_runs_executed": 27,
+    "skl01_rotation_scheme": "Pass^3 arm permutation across [B,C,D], [C,D,B], [D,B,C]"
+  },
+  "online_api_calls": 86,
+  "online_api_calls_breakdown": {
+    "v1_skl01_9runs": 27,
+    "v1_skl02_4runs": 16,
+    "diag_skl02_b_cli": 4,
+    "v2_skl02_4runs": 12,
+    "v2_skl01_9runs": 27
+  },
+  "prior_commit": "1ea88ca",
+  "adr_numbering_note": "ADR-045 pre-allocated to P5a (TOOL-01.D) was already closed in ADR-042 (48d9bc4); P5b uses pre-allocated ADR-046.",
+  "run_ids": {
+    "p5b-skl01-bcd-pass1-20261218": {
+      "run_id": "p5b-skl01-bcd-pass1-20261218",
+      "reason": "COMPLETED",
+      "completed": 3,
+      "calls": 9,
+      "chatTokens": 9787,
+      "inputHash": "9593adf3bdec84afbe089a8dfad999122246bad4dbc8c90460155b46ce371ce6",
+      "promptHash": "1823d4ab481a45dd0b637e5d88bbd7bf75f4c1d11cb5998e968728d751757187",
+      "configHash": "30938ec17846c27ba7383094577ea2882e9ae120962ad26751bc3cd588c2471e",
+      "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+      "embeddingCacheEnabled": false
+    },
+    "p5b-skl01-bcd-pass2-20261218": {
+      "run_id": "p5b-skl01-bcd-pass2-20261218",
+      "reason": "COMPLETED",
+      "completed": 3,
+      "calls": 9,
+      "chatTokens": 10019,
+      "inputHash": "e5f89081279f228531421ca2f7206fbba3475ed399a336db3dd8ccda3b887b6b",
+      "promptHash": "1823d4ab481a45dd0b637e5d88bbd7bf75f4c1d11cb5998e968728d751757187",
+      "configHash": "30938ec17846c27ba7383094577ea2882e9ae120962ad26751bc3cd588c2471e",
+      "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+      "embeddingCacheEnabled": false
+    },
+    "p5b-skl01-bcd-pass3-20261218": {
+      "run_id": "p5b-skl01-bcd-pass3-20261218",
+      "reason": "COMPLETED",
+      "completed": 3,
+      "calls": 9,
+      "chatTokens": 9912,
+      "inputHash": "fdfa37ad8382aa208460015aaa18fb000f61d45785f2d9c4b1627cc0b9e23c1c",
+      "promptHash": "1823d4ab481a45dd0b637e5d88bbd7bf75f4c1d11cb5998e968728d751757187",
+      "configHash": "30938ec17846c27ba7383094577ea2882e9ae120962ad26751bc3cd588c2471e",
+      "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+      "embeddingCacheEnabled": false
+    },
+    "p5b-skl02-abcd-20261218": {
+      "run_id": "p5b-skl02-abcd-20261218",
+      "reason": "CIRCUIT_OPEN",
+      "completed": 4,
+      "calls": 16,
+      "chatTokens": 24680,
+      "inputHash": "6e71fbfdeafefcd4e48343fa482e6906f57e991d941e66fd0c7d311c2912cc77",
+      "promptHash": "1823d4ab481a45dd0b637e5d88bbd7bf75f4c1d11cb5998e968728d751757187",
+      "configHash": "30938ec17846c27ba7383094577ea2882e9ae120962ad26751bc3cd588c2471e",
+      "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+      "embeddingCacheEnabled": false
+    },
+    "p5b-skl02-abcd-v2-20261218": {
+      "run_id": "p5b-skl02-abcd-v2-20261218",
+      "reason": "COMPLETED",
+      "completed": 4,
+      "calls": 12,
+      "chatTokens": 12024,
+      "inputHash": "6e71fbfdeafefcd4e48343fa482e6906f57e991d941e66fd0c7d311c2912cc77",
+      "promptHash": "8200e3e2d5ecd65b12113d6b9ccc12f37f883f602990180d7136962c1d2a1981",
+      "configHash": "30938ec17846c27ba7383094577ea2882e9ae120962ad26751bc3cd588c2471e",
+      "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+      "embeddingCacheEnabled": false
+    },
+    "p5b-skl01-bcd-v2-pass1-20261218": {
+      "run_id": "p5b-skl01-bcd-v2-pass1-20261218",
+      "reason": "COMPLETED",
+      "completed": 3,
+      "calls": 9,
+      "chatTokens": 10084,
+      "inputHash": "9593adf3bdec84afbe089a8dfad999122246bad4dbc8c90460155b46ce371ce6",
+      "promptHash": "8200e3e2d5ecd65b12113d6b9ccc12f37f883f602990180d7136962c1d2a1981",
+      "configHash": "30938ec17846c27ba7383094577ea2882e9ae120962ad26751bc3cd588c2471e",
+      "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+      "embeddingCacheEnabled": false
+    },
+    "p5b-skl01-bcd-v2-pass2-20261218": {
+      "run_id": "p5b-skl01-bcd-v2-pass2-20261218",
+      "reason": "COMPLETED",
+      "completed": 3,
+      "calls": 9,
+      "chatTokens": 10029,
+      "inputHash": "e5f89081279f228531421ca2f7206fbba3475ed399a336db3dd8ccda3b887b6b",
+      "promptHash": "8200e3e2d5ecd65b12113d6b9ccc12f37f883f602990180d7136962c1d2a1981",
+      "configHash": "30938ec17846c27ba7383094577ea2882e9ae120962ad26751bc3cd588c2471e",
+      "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+      "embeddingCacheEnabled": false
+    },
+    "p5b-skl01-bcd-v2-pass3-20261218": {
+      "run_id": "p5b-skl01-bcd-v2-pass3-20261218",
+      "reason": "COMPLETED",
+      "completed": 3,
+      "calls": 9,
+      "chatTokens": 9995,
+      "inputHash": "fdfa37ad8382aa208460015aaa18fb000f61d45785f2d9c4b1627cc0b9e23c1c",
+      "promptHash": "8200e3e2d5ecd65b12113d6b9ccc12f37f883f602990180d7136962c1d2a1981",
+      "configHash": "30938ec17846c27ba7383094577ea2882e9ae120962ad26751bc3cd588c2471e",
+      "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+      "embeddingCacheEnabled": false
+    },
+    "diag_skl02_b_cli": {
+      "trace_id": "4b5fe89f-e529-43a3-a27e-5b3c9c44615f",
+      "calls": 4,
+      "fail_safe_code": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE"
+    }
+  },
+  "corpus": {
+    "handbook_pdf_sha256": "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
+    "chunks_export_sha256": "e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c",
+    "total_chunks": 1281,
+    "indexed_leaf_vectors": 1233,
+    "profile_id": "zhku-handbook-2025-1024",
+    "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+    "configHash": "30938ec17846c27ba7383094577ea2882e9ae120962ad26751bc3cd588c2471e",
+    "promptHash_v1": "1823d4ab481a45dd0b637e5d88bbd7bf75f4c1d11cb5998e968728d751757187",
+    "promptHash_v2": "8200e3e2d5ecd65b12113d6b9ccc12f37f883f602990180d7136962c1d2a1981",
+    "query_vector_cache_enabled": false
+  },
+  "models": {
+    "profileId": "zhku-handbook-2025-1024",
+    "embedding": "qwen3.7-text-embedding-flash",
+    "chat": "qwen-plus",
+    "rerank": "qwen3.7-text-rerank",
+    "rerankFallback": "qwen3-rerank"
+  },
+  "baseline": {
+    "adr043_skl01_bcd": {
+      "count": 3,
+      "done": 3,
+      "error": 0,
+      "partial_answer": 0,
+      "weak_clarification": 3,
+      "ask_clarification": 0,
+      "gold_2of2": 0,
+      "invalid_citations": 0,
+      "calls": 12,
+      "chat_tokens": 17489,
+      "total_tokens": 47438,
+      "latency_ms": 28677,
+      "source_evidence": "docs/engineering-ledger/evidence/gray-zone-corroborated-rerank-abstain-gate/cases.json"
+    },
+    "adr040_skl02_abcd_after": {
+      "count": 4,
+      "done": 4,
+      "error": 0,
+      "partial_answer": 1,
+      "weak_clarification": 3,
+      "ask_clarification": 0,
+      "gold_cited": 1,
+      "calls": 16,
+      "chat_tokens": 20231,
+      "total_tokens": 49285,
+      "latency_ms": 39191,
+      "source_evidence": "docs/engineering-ledger/evidence/slot-negation-tool-query-and-4arm-ablation/cases.json"
+    }
+  },
+  "candidates": {
+    "v1_diagnostic": {
+      "skl01_bcd_pass3": {
+        "count": 9,
+        "done": 9,
+        "error": 0,
+        "partial_answer": 9,
+        "weak_clarification": 0,
+        "ask_clarification": 0,
+        "gold_2of2": 9,
+        "invalid_citations": 0,
+        "calls": 27,
+        "chat_tokens": 29718,
+        "total_tokens": 119565,
+        "latency_ms": 107638,
+        "traps_course_count_conversion": 0
+      },
+      "skl02_abcd": {
+        "count": 4,
+        "done": 1,
+        "error": 3,
+        "partial_answer": 1,
+        "weak_clarification": 0,
+        "ask_clarification": 0,
+        "gold_2of2": 4,
+        "invalid_citations": 0,
+        "calls": 16,
+        "chat_tokens": 24680,
+        "total_tokens": 53734,
+        "latency_ms": 54751,
+        "error_code": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE",
+        "stop_reason": "CIRCUIT_OPEN"
+      }
+    },
+    "v2_final": {
+      "skl01_bcd_pass3": {
+        "count": 9,
+        "done": 9,
+        "error": 0,
+        "partial_answer": 9,
+        "weak_clarification": 0,
+        "ask_clarification": 0,
+        "gold_2of2": 9,
+        "invalid_citations": 0,
+        "calls": 27,
+        "chat_tokens": 30108,
+        "total_tokens": 119955,
+        "latency_ms": 104315,
+        "calls_per_pass_mean": 9.0,
+        "chat_tokens_per_pass_mean": 10036.0,
+        "total_tokens_per_pass_mean": 39985.0,
+        "latency_ms_per_pass_mean": 34771.7,
+        "traps_course_count_conversion": 0,
+        "by_pass": {
+          "pass1": {
+            "count": 3,
+            "done": 3,
+            "error": 0,
+            "partial_answer": 3,
+            "weak_clarification": 0,
+            "ask_clarification": 0,
+            "gold_2of2": 3,
+            "invalid_citations": 0,
+            "calls": 9,
+            "chat_tokens": 10084,
+            "total_tokens": 40033,
+            "latency_ms": 35643
+          },
+          "pass2": {
+            "count": 3,
+            "done": 3,
+            "error": 0,
+            "partial_answer": 3,
+            "weak_clarification": 0,
+            "ask_clarification": 0,
+            "gold_2of2": 3,
+            "invalid_citations": 0,
+            "calls": 9,
+            "chat_tokens": 10029,
+            "total_tokens": 39978,
+            "latency_ms": 34787
+          },
+          "pass3": {
+            "count": 3,
+            "done": 3,
+            "error": 0,
+            "partial_answer": 3,
+            "weak_clarification": 0,
+            "ask_clarification": 0,
+            "gold_2of2": 3,
+            "invalid_citations": 0,
+            "calls": 9,
+            "chat_tokens": 9995,
+            "total_tokens": 39944,
+            "latency_ms": 33885
+          }
+        },
+        "by_arm": {
+          "B": {
+            "count": 3,
+            "done": 3,
+            "error": 0,
+            "partial_answer": 3,
+            "weak_clarification": 0,
+            "ask_clarification": 0,
+            "gold_2of2": 3,
+            "invalid_citations": 0,
+            "calls": 9,
+            "chat_tokens": 9669,
+            "total_tokens": 39618,
+            "latency_ms": 35804
+          },
+          "C": {
+            "count": 3,
+            "done": 3,
+            "error": 0,
+            "partial_answer": 3,
+            "weak_clarification": 0,
+            "ask_clarification": 0,
+            "gold_2of2": 3,
+            "invalid_citations": 0,
+            "calls": 9,
+            "chat_tokens": 10256,
+            "total_tokens": 40205,
+            "latency_ms": 35148
+          },
+          "D": {
+            "count": 3,
+            "done": 3,
+            "error": 0,
+            "partial_answer": 3,
+            "weak_clarification": 0,
+            "ask_clarification": 0,
+            "gold_2of2": 3,
+            "invalid_citations": 0,
+            "calls": 9,
+            "chat_tokens": 10183,
+            "total_tokens": 40132,
+            "latency_ms": 33363
+          }
+        },
+        "delta_vs_adr043_per_pass": {
+          "partial_answer_rate": "0/3 (0.0%) -> 9/9 (100.0%)",
+          "weak_clarification_rate": "3/3 (100.0%) -> 0/9 (0.0%)",
+          "gold_2of2_rate": "0/3 (0.0%) -> 9/9 (100.0%)",
+          "calls_pct": -25.0,
+          "chat_tokens_pct": -42.6,
+          "total_tokens_pct": -15.7,
+          "latency_ms_pct": 21.3
+        }
+      },
+      "skl02_abcd": {
+        "count": 4,
+        "done": 4,
+        "error": 0,
+        "partial_answer": 4,
+        "weak_clarification": 0,
+        "ask_clarification": 0,
+        "gold_2of2": 4,
+        "invalid_citations": 0,
+        "calls": 12,
+        "chat_tokens": 12024,
+        "total_tokens": 41078,
+        "latency_ms": 35421,
+        "traps_unconditional_retake": 0,
+        "delta_vs_adr040": {
+          "partial_answer_rate": "1/4 (25.0%) -> 4/4 (100.0%)",
+          "weak_clarification_rate": "3/4 (75.0%) -> 0/4 (0.0%)",
+          "ask_clarification_regression": 0,
+          "gold_2of2_rate": "4/4 (100.0%) (up from 1/4 cited)",
+          "calls_pct": -25.0,
+          "chat_tokens_pct": -40.6,
+          "total_tokens_pct": -16.7,
+          "latency_ms_pct": -9.6
+        }
+      }
+    }
+  },
+  "offline_verification": {
+    "offline_gate": {
+      "passed": true,
+      "scope": "ADR_017_DEFAULT_OFFLINE_GATE",
+      "agentRuntime": {
+        "suites": 5,
+        "tests": 42,
+        "minRequired": 42
+      },
+      "knowledge": {
+        "suites": 259,
+        "tests": 2101,
+        "minRequired": 1700
+      },
+      "totalTests": 2143
+    },
+    "core_regression": {
+      "passed": true,
+      "tests": 350,
+      "criteria": 21
+    },
+    "eval_quality_gate": {
+      "failures": {},
+      "onlineCalls": 0,
+      "passed": true,
+      "passedCases": 4,
+      "policyHash": "b037520f5a9ce61a8b6457a489c0b23f47b37273b5da8d4a6debddf24feb7202",
+      "scope": "OFFLINE_FIXTURE",
+      "total": 4
+    },
+    "slice_eval_gate": {
+      "passed": true,
+      "violations": []
+    },
+    "validate_cases": {
+      "passed": true,
+      "errors": [],
+      "splits": {
+        "dev": {
+          "caseCount": 8,
+          "sliceCounts": {
+            "table_numeric": 2,
+            "must_refuse": 2,
+            "clause_exact": 2,
+            "multi_condition": 2
+          }
+        },
+        "holdout": {
+          "caseCount": 8,
+          "sliceCounts": {
+            "table_numeric": 2,
+            "must_refuse": 2,
+            "clause_exact": 2,
+            "multi_condition": 2
+          }
+        }
+      },
+      "sliceCounts": {
+        "table_numeric": 4,
+        "must_refuse": 4,
+        "clause_exact": 4,
+        "multi_condition": 4
+      },
+      "verification_level": "OFFLINE_CONTRACT_CHECK"
+    },
+    "validate_p0_gates": {
+      "passed": true,
+      "errorCount": 0,
+      "frozen": true
+    },
+    "python_unit_tests": {
+      "knowledge_scripts_tests": {
+        "ran": 237,
+        "passed": 237
+      },
+      "tools_offline_deepseek_batch_tests": {
+        "ran": 54,
+        "passed": 54
+      },
+      "audit_fixes_e4_validation": {
+        "ran": 1,
+        "passed": 1
+      },
+      "smoke_review_generic": {
+        "passed": true
+      }
+    },
+    "repo_guardrails": {
+      "passed": true,
+      "checkedFiles": 7484,
+      "violationCount": 0
+    }
+  }
+}

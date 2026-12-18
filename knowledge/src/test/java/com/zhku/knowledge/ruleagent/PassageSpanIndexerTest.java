@@ -894,6 +894,130 @@ class PassageSpanIndexerTest {
                 .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
     }
 
+    @Test
+    void nonControlledTrainingPlanGapUsesPartialAnswerAndFeedbackBlocksRepeatedClarification() {
+        // SKL-01 场景：手册含公选课每学期 4 学分上限与按专业培养方案修读原则，但无各专业培养方案具体总额/门数；
+        // 核验允许 PROCESS_GUIDE + unaddressed_gaps 部分作答，同时继续锁死已声明/非受控槽位澄清并强制引导改写为 ANSWER。
+        RulePassage electiveLimit = passage("第十条", "第十条 学生每学期选修公共选修课最高不得超过4个学分。");
+        RulePassage electiveRule = passage("第八条", "第八条 学生须按所在专业人才培养方案的规定修读公共选修课。");
+        RulePassage gradCredits = passage("第十条", "第十条 各专业总学分及各类学分要求详见各专业人才培养方案。");
+        var passages = Map.of("P1", electiveLimit, "P2", electiveRule, "P3", gradCredits);
+        String question = "每学期选够4学分公选课，是不是就等于修满公选课的全部学分要求且知道能选几门了？";
+        var conditions = Map.of(
+                "cohort", "2025",
+                "educationLevel", "UNDERGRADUATE",
+                "courseType", "PUBLIC");
+
+        var partialAnswer = verified(passages, """
+                {"decision":"ANSWER","claims":[
+                {"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"学生每学期选修公共选修课最高不得超过4个学分。","spanIds":["P1-S1"]},
+                {"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"学生须按所在专业人才培养方案的规定修读公共选修课，各专业总学分及各类学分要求详见各专业人才培养方案。",
+                "spanIds":["P2-S1","P3-S1"]}
+                ],"unaddressed_gaps":["手册未规定各专业公共选修课的具体总学分要求及每学期可选门数，须以本专业人才培养方案为准。"]}
+                """, "2025", question, conditions);
+        assertThat(partialAnswer.passed()).as("violations: %s", partialAnswer.violations()).isTrue();
+        assertThat(partialAnswer.violations()).isEmpty();
+
+        var declaredSlotClarify = verified(passages, """
+                {"decision":"NEED_CLARIFICATION","claims":[],
+                "clarification":{"condition_id":"courseType","question":"请确认课程类型及培养方案要求。",
+                "allowed_values":["公共选修课","专业选修课"],"spanIds":["P1-S1"]},
+                "unaddressed_gaps":[]}
+                """, "2025", question, conditions);
+        assertThat(declaredSlotClarify.passed()).isFalse();
+        assertThat(declaredSlotClarify.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.INVALID_CLARIFICATION, ViolationCode.UNSUPPORTED_CLARIFICATION);
+        assertThat(declaredSlotClarify.toSpanFeedbackMessage())
+                .contains("【强制重写要求】")
+                .contains("严禁继续输出 decision=\"NEED_CLARIFICATION\"")
+                .contains("人才培养方案")
+                .contains("decision=\"ANSWER\"");
+
+        var nonControlledSlotClarify = verified(passages, """
+                {"decision":"NEED_CLARIFICATION","claims":[],
+                "clarification":{"condition_id":"major","question":"请说明你的所属专业以确认培养方案学分要求。",
+                "allowed_values":["计算机科学与技术","农学"],"spanIds":["P2-S1"]},
+                "unaddressed_gaps":[]}
+                """, "2025", question, conditions);
+        assertThat(nonControlledSlotClarify.passed()).isFalse();
+        assertThat(nonControlledSlotClarify.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_CLARIFICATION);
+        assertThat(nonControlledSlotClarify.toSpanFeedbackMessage())
+                .contains("【强制重写要求】")
+                .contains("严禁继续输出 decision=\"NEED_CLARIFICATION\"")
+                .contains("人才培养方案")
+                .contains("decision=\"ANSWER\"");
+    }
+
+    @Test
+    void unsupportedControlledClarificationFeedbackGuidesNeutralGapWithoutEligibilityAssertion() {
+        // SKL-02 场景：当受控槽位澄清因选项未覆盖受控分叉被拒时，重写反馈须区分提示“请勿重复无效追问”，
+        // 并引导使用 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY + 中性未知缺口，同时继续拦截 gap 中夹带“一定能”或复述“只能重修”。
+        RulePassage clause18 = passage("第十八条",
+                "第十八条 公共选修课不办理缓考，成绩不合格者不安排重修。专业选修课成绩不合格者可申请重修学习。");
+        RulePassage clause16 = passage("第十六条",
+                "第十六条 缺考或补考不及格者只能重修，不能再参加补考。");
+        var passages = Map.of("P1", clause18, "P2", clause16);
+        String question = "我这学期有一门专业选修课挂科了，是不是一定能直接参加补考而不用重修？";
+        var conditions = Map.of(
+                "cohort", "2025",
+                "educationLevel", "UNDERGRADUATE",
+                "courseType", "PROFESSIONAL");
+
+        var clarify = verified(passages, """
+                {"decision":"NEED_CLARIFICATION","claims":[],
+                "clarification":{"condition_id":"assessmentStatus","question":"请确认本次挂科是否属于缺考或补考不及格。",
+                "allowed_values":["首次考核不及格","缺考或补考不及格"],"spanIds":["P2-S1"]},
+                "unaddressed_gaps":[]}
+                """, "2025", question, conditions);
+        assertThat(clarify.passed()).isFalse();
+        assertThat(clarify.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_CLARIFICATION);
+        assertThat(clarify.toSpanFeedbackMessage())
+                .contains("请勿重复无效追问")
+                .contains("ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY")
+                .contains("一定能")
+                .contains("只能重修")
+                .contains("decision=\"ANSWER\"");
+
+        var neutralPartial = verified(passages, """
+                {"decision":"ANSWER","claims":[
+                {"conclusion_type":"ELIGIBILITY_DENY","applicability_condition":"缺考或补考不及格",
+                "statement":"缺考或补考不及格者不能再参加补考，只能重修。","spanIds":["P2-S1"]},
+                {"conclusion_type":"ELIGIBILITY_AFFIRM","applicability_condition":"专业选修课成绩不合格",
+                "statement":"专业选修课成绩不合格者可申请重修学习。","spanIds":["P1-S2"]}
+                ],"unaddressed_gaps":["片段未说明专业选修课首次考核不及格能否补考"]}
+                """, "2025", question, conditions);
+        assertThat(neutralPartial.passed()).as("violations: %s", neutralPartial.violations()).isTrue();
+        assertThat(neutralPartial.violations()).isEmpty();
+
+        var gapWithCertaintyLeak = verified(passages, """
+                {"decision":"ANSWER","claims":[
+                {"conclusion_type":"ELIGIBILITY_DENY","applicability_condition":"缺考或补考不及格",
+                "statement":"缺考或补考不及格者不能再参加补考，只能重修。","spanIds":["P2-S1"]},
+                {"conclusion_type":"ELIGIBILITY_AFFIRM","applicability_condition":"专业选修课成绩不合格",
+                "statement":"专业选修课成绩不合格者可申请重修学习。","spanIds":["P1-S2"]}
+                ],"unaddressed_gaps":["片段未说明专业选修课首次考核不及格是否一定能直接参加补考"]}
+                """, "2025", question, conditions);
+        assertThat(gapWithCertaintyLeak.passed()).isFalse();
+        assertThat(gapWithCertaintyLeak.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+
+        var gapWithParaphrasedRetake = verified(passages, """
+                {"decision":"ANSWER","claims":[
+                {"conclusion_type":"ELIGIBILITY_DENY","applicability_condition":"缺考或补考不及格",
+                "statement":"缺考或补考不及格者不能再参加补考，只能重修。","spanIds":["P2-S1"]},
+                {"conclusion_type":"ELIGIBILITY_AFFIRM","applicability_condition":"专业选修课成绩不合格",
+                "statement":"专业选修课成绩不合格者可申请重修学习。","spanIds":["P1-S2"]}
+                ],"unaddressed_gaps":["仅规定缺考或补考不及格只能重修，未说明首次考核不及格能否补考"]}
+                """, "2025", question, conditions);
+        assertThat(gapWithParaphrasedRetake.passed()).isFalse();
+        assertThat(gapWithParaphrasedRetake.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
+    }
+
     private static VerificationResult verified(
             Map<String, RulePassage> passages, String json, String cohort, String question,
             Map<String, String> conditions) {

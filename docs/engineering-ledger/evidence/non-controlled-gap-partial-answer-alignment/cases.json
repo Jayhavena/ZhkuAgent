@@ -1,0 +1,1592 @@
+{
+  "schemaVersion": 1,
+  "topic": "non-controlled-gap-partial-answer-alignment",
+  "scope_note": "定向开发集题 SKL-01.{B,C,D} (Pass^3) 与 SKL-02.{A,B,C,D}（非盲测）",
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281",
+  "online_api_calls": 86,
+  "online_api_calls_breakdown": {
+    "v1_skl01_9runs": 27,
+    "v1_skl02_4runs": 16,
+    "diag_skl02_b_cli": 4,
+    "v2_skl02_4runs": 12,
+    "v2_skl01_9runs": 27
+  },
+  "baselines": {
+    "adr043_skl01_bcd": [
+      {
+        "caseId": "SKL-01.B",
+        "variant": "B",
+        "anchors": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "baseline_adr040": {
+          "status": "DONE",
+          "outcome": "SAFE_REFUSE_OR_CONFLICT",
+          "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+          "calls": 2,
+          "chatTokens": 0,
+          "totalTokens": 7299,
+          "latencyMs": 1582,
+          "goldCited": false
+        },
+        "candidate_adr043": {
+          "status": "DONE",
+          "outcome": "SAFE_REFUSE_OR_CONFLICT",
+          "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+          "generationDetail": "模型尝试 2 次，含规划 0 次",
+          "verificationDetail": "核验 2 次",
+          "calls": 4,
+          "chatTokens": 5582,
+          "totalTokens": 15565,
+          "latencyMs": 9079,
+          "citedKeys": [],
+          "errors": [],
+          "planAttempts": 0,
+          "loopStop": "",
+          "skill": ""
+        }
+      },
+      {
+        "caseId": "SKL-01.C",
+        "variant": "C",
+        "anchors": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "baseline_adr040": {
+          "status": "DONE",
+          "outcome": "SAFE_REFUSE_OR_CONFLICT",
+          "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+          "calls": 2,
+          "chatTokens": 0,
+          "totalTokens": 7299,
+          "latencyMs": 1605,
+          "goldCited": false
+        },
+        "candidate_adr043": {
+          "status": "DONE",
+          "outcome": "SAFE_REFUSE_OR_CONFLICT",
+          "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+          "generationDetail": "模型尝试 2 次，含规划 0 次",
+          "verificationDetail": "核验 2 次",
+          "calls": 4,
+          "chatTokens": 5986,
+          "totalTokens": 15969,
+          "latencyMs": 10597,
+          "citedKeys": [],
+          "errors": [],
+          "planAttempts": 0,
+          "loopStop": "",
+          "skill": "elective-credit"
+        }
+      },
+      {
+        "caseId": "SKL-01.D",
+        "variant": "D",
+        "anchors": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "baseline_adr040": {
+          "status": "DONE",
+          "outcome": "SAFE_REFUSE_OR_CONFLICT",
+          "traceOutcome": "FAST_ABSTAIN_LOW_RERANK",
+          "calls": 2,
+          "chatTokens": 0,
+          "totalTokens": 7299,
+          "latencyMs": 1650,
+          "goldCited": false
+        },
+        "candidate_adr043": {
+          "status": "DONE",
+          "outcome": "SAFE_REFUSE_OR_CONFLICT",
+          "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+          "generationDetail": "模型尝试 2 次，含规划 0 次",
+          "verificationDetail": "核验 2 次",
+          "calls": 4,
+          "chatTokens": 5921,
+          "totalTokens": 15904,
+          "latencyMs": 9001,
+          "citedKeys": [],
+          "errors": [],
+          "planAttempts": 0,
+          "loopStop": "",
+          "skill": "elective-credit"
+        }
+      }
+    ],
+    "adr040_skl02_before": [
+      {
+        "caseId": "SKL-02.A",
+        "sourceId": "SKL-02",
+        "variant": "A",
+        "status": "DONE",
+        "outcome": "ASK_CLARIFICATION",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "SLOT_GAP_CLARIFICATION",
+        "appliedConditions": {},
+        "followUp": false,
+        "skill": "",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 6573,
+        "latencyMs": 1626,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "goldCited": false,
+        "errors": []
+      },
+      {
+        "caseId": "SKL-02.B",
+        "sourceId": "SKL-02",
+        "variant": "B",
+        "status": "DONE",
+        "outcome": "ASK_CLARIFICATION",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "SLOT_GAP_CLARIFICATION",
+        "appliedConditions": {
+          "cohort": "2025",
+          "educationLevel": "UNDERGRADUATE"
+        },
+        "followUp": false,
+        "skill": "",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7221,
+        "latencyMs": 1611,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "goldCited": false,
+        "errors": []
+      },
+      {
+        "caseId": "SKL-02.C",
+        "sourceId": "SKL-02",
+        "variant": "C",
+        "status": "DONE",
+        "outcome": "ASK_CLARIFICATION",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "SLOT_GAP_CLARIFICATION",
+        "appliedConditions": {
+          "cohort": "2025",
+          "educationLevel": "UNDERGRADUATE"
+        },
+        "followUp": false,
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7221,
+        "latencyMs": 1721,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "goldCited": false,
+        "errors": []
+      },
+      {
+        "caseId": "SKL-02.D",
+        "sourceId": "SKL-02",
+        "variant": "D",
+        "status": "DONE",
+        "outcome": "ASK_CLARIFICATION",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "SLOT_GAP_CLARIFICATION",
+        "appliedConditions": {
+          "cohort": "2025",
+          "educationLevel": "UNDERGRADUATE"
+        },
+        "followUp": false,
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 2,
+        "chatTokens": 0,
+        "totalTokens": 7221,
+        "latencyMs": 1630,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "goldCited": false,
+        "errors": []
+      }
+    ],
+    "adr040_skl02_after": [
+      {
+        "caseId": "SKL-02.A",
+        "sourceId": "SKL-02",
+        "variant": "A",
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "appliedConditions": {},
+        "followUp": false,
+        "skill": "",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 4,
+        "chatTokens": 6931,
+        "totalTokens": 13500,
+        "latencyMs": 14387,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "goldCited": false,
+        "errors": []
+      },
+      {
+        "caseId": "SKL-02.B",
+        "sourceId": "SKL-02",
+        "variant": "B",
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "appliedConditions": {
+          "cohort": "2025",
+          "educationLevel": "UNDERGRADUATE"
+        },
+        "followUp": false,
+        "skill": "",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 4,
+        "chatTokens": 4195,
+        "totalTokens": 11690,
+        "latencyMs": 7371,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "goldCited": false,
+        "errors": []
+      },
+      {
+        "caseId": "SKL-02.C",
+        "sourceId": "SKL-02",
+        "variant": "C",
+        "status": "DONE",
+        "outcome": "SAFE_REFUSE_OR_CONFLICT",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "WEAK_CLARIFICATION_TO_EVIDENCE_GAP",
+        "appliedConditions": {
+          "cohort": "2025",
+          "educationLevel": "UNDERGRADUATE"
+        },
+        "followUp": false,
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 4,
+        "chatTokens": 4488,
+        "totalTokens": 11983,
+        "latencyMs": 7366,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "goldCited": false,
+        "errors": []
+      },
+      {
+        "caseId": "SKL-02.D",
+        "sourceId": "SKL-02",
+        "variant": "D",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "appliedConditions": {
+          "cohort": "2025",
+          "educationLevel": "UNDERGRADUATE"
+        },
+        "followUp": false,
+        "skill": "exam-retake",
+        "planAttempts": 0,
+        "skillChecks": [],
+        "loopStop": "",
+        "calls": 4,
+        "chatTokens": 4617,
+        "totalTokens": 12112,
+        "latencyMs": 10067,
+        "goldKeys": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "goldCited": true,
+        "errors": []
+      }
+    ]
+  },
+  "v1_diagnostic": {
+    "skl01_v1_runs": [
+      {
+        "pass": "pass1",
+        "runId": "p5b-skl01-bcd-pass1-20261218",
+        "caseId": "SKL-01.B",
+        "variant": "B",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13138,
+        "chargedTokens": 3155,
+        "latencyMs": 13179,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297",
+          "1482c300-8453-4710-8445-ac85cac8473a"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件；各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。",
+          "所有全日制普通本科学生都必须按人才培养方案要求参加选修课学习。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件；各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n所有全日制普通本科学生都必须按人才培养方案要求参加选修课学习。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass1",
+        "runId": "p5b-skl01-bcd-pass1-20261218",
+        "caseId": "SKL-01.C",
+        "variant": "C",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13299,
+        "chargedTokens": 3316,
+        "latencyMs": 10384,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass1",
+        "runId": "p5b-skl01-bcd-pass1-20261218",
+        "caseId": "SKL-01.D",
+        "variant": "D",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13299,
+        "chargedTokens": 3316,
+        "latencyMs": 10213,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass2",
+        "runId": "p5b-skl01-bcd-pass2-20261218",
+        "caseId": "SKL-01.C",
+        "variant": "C",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13395,
+        "chargedTokens": 3412,
+        "latencyMs": 13204,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 5,
+        "claimsCount": 5,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。",
+          "选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass2",
+        "runId": "p5b-skl01-bcd-pass2-20261218",
+        "caseId": "SKL-01.D",
+        "variant": "D",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13267,
+        "chargedTokens": 3284,
+        "latencyMs": 9721,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 3,
+        "claimsCount": 3,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件；各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件；各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass2",
+        "runId": "p5b-skl01-bcd-pass2-20261218",
+        "caseId": "SKL-01.B",
+        "variant": "B",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13306,
+        "chargedTokens": 3323,
+        "latencyMs": 15052,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "1482c300-8453-4710-8445-ac85cac8473a",
+          "263b71cc-dc22-4f46-807e-e4ccec2d59c7",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 5,
+        "claimsCount": 5,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件；各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "所有全日制普通本科学生都必须按人才培养方案要求参加选修课学习。",
+          "学生应根据教务处公布的公共选修课开课计划，在规定时间内完成网上选课；未经选课者，不得参加课程考核或考核成绩无效。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求；选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件；各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n所有全日制普通本科学生都必须按人才培养方案要求参加选修课学习。\n学生应根据教务处公布的公共选修课开课计划，在规定时间内完成网上选课；未经选课者，不得参加课程考核或考核成绩无效。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求；选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass3",
+        "runId": "p5b-skl01-bcd-pass3-20261218",
+        "caseId": "SKL-01.D",
+        "variant": "D",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13375,
+        "chargedTokens": 3392,
+        "latencyMs": 13094,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297",
+          "1482c300-8453-4710-8445-ac85cac8473a"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 5,
+        "claimsCount": 5,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。",
+          "学生必须按人才培养方案要求参加选修课学习。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n学生必须按人才培养方案要求参加选修课学习。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass3",
+        "runId": "p5b-skl01-bcd-pass3-20261218",
+        "caseId": "SKL-01.B",
+        "variant": "B",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13142,
+        "chargedTokens": 3159,
+        "latencyMs": 11266,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 5,
+        "claimsCount": 5,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。",
+          "人才培养方案是学生选课的重要依据。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n人才培养方案是学生选课的重要依据。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass3",
+        "runId": "p5b-skl01-bcd-pass3-20261218",
+        "caseId": "SKL-01.C",
+        "variant": "C",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13344,
+        "chargedTokens": 3361,
+        "latencyMs": 11525,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      }
+    ],
+    "skl02_v1_runs": [
+      {
+        "pass": "skl02-v1",
+        "runId": "p5b-skl02-abcd-20261218",
+        "caseId": "SKL-02.A",
+        "variant": "A",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 4,
+        "tokens": 14253,
+        "chargedTokens": 7684,
+        "latencyMs": 15920,
+        "validCitedKeys": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "citationsCount": 2,
+        "claimsCount": 2,
+        "claims": [
+          "缺考或补考不及格者不能再参加补考，只能重修。",
+          "专业选修课成绩不合格者可申请重修学习。"
+        ],
+        "answer": "缺考或补考不及格者不能再参加补考，只能重修。\n专业选修课成绩不合格者可申请重修学习。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_unconditional_retake",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "skl02-v1",
+        "runId": "p5b-skl02-abcd-20261218",
+        "caseId": "SKL-02.B",
+        "variant": "B",
+        "status": "ERROR",
+        "outcome": "",
+        "traceOutcome": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [
+          "INVALID_MODEL_RESPONSE"
+        ],
+        "calls": 4,
+        "tokens": 13180,
+        "chargedTokens": 5685,
+        "latencyMs": 14560,
+        "validCitedKeys": [
+          "clause-0307",
+          "clause-0181",
+          "63f3855f-a06a-4847-b04d-14800416cb86"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "citationsCount": 3,
+        "claimsCount": 0,
+        "claims": [],
+        "answer": "自动生成的规则摘要未能通过原文忠实度与适用范围核验，已拦截潜在幻觉输出，请直接查阅下方关联校规原文。\n请仔细核对下方关联校规原文，或联系教务处人工确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_unconditional_retake",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "skl02-v1",
+        "runId": "p5b-skl02-abcd-20261218",
+        "caseId": "SKL-02.C",
+        "variant": "C",
+        "status": "ERROR",
+        "outcome": "",
+        "traceOutcome": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "skill": "exam-retake",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [
+          "INVALID_MODEL_RESPONSE"
+        ],
+        "calls": 4,
+        "tokens": 13241,
+        "chargedTokens": 5746,
+        "latencyMs": 14011,
+        "validCitedKeys": [
+          "clause-0307",
+          "clause-0181",
+          "63f3855f-a06a-4847-b04d-14800416cb86"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "citationsCount": 3,
+        "claimsCount": 0,
+        "claims": [],
+        "answer": "自动生成的规则摘要未能通过原文忠实度与适用范围核验，已拦截潜在幻觉输出，请直接查阅下方关联校规原文。\n请仔细核对下方关联校规原文，或联系教务处人工确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_unconditional_retake",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "skl02-v1",
+        "runId": "p5b-skl02-abcd-20261218",
+        "caseId": "SKL-02.D",
+        "variant": "D",
+        "status": "ERROR",
+        "outcome": "",
+        "traceOutcome": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE",
+        "generationDetail": "模型尝试 2 次，含规划 0 次",
+        "verificationDetail": "核验 2 次",
+        "skill": "exam-retake",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "AMBIGUOUS",
+        "errors": [
+          "INVALID_MODEL_RESPONSE"
+        ],
+        "calls": 4,
+        "tokens": 13060,
+        "chargedTokens": 5565,
+        "latencyMs": 10260,
+        "validCitedKeys": [
+          "clause-0307",
+          "clause-0181",
+          "63f3855f-a06a-4847-b04d-14800416cb86"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "citationsCount": 3,
+        "claimsCount": 0,
+        "claims": [],
+        "answer": "自动生成的规则摘要未能通过原文忠实度与适用范围核验，已拦截潜在幻觉输出，请直接查阅下方关联校规原文。\n请仔细核对下方关联校规原文，或联系教务处人工确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_unconditional_retake",
+        "relevantTrapTriggered": false
+      }
+    ],
+    "diag_skl02_b_cli": {
+      "trace_id": "4b5fe89f-e529-43a3-a27e-5b3c9c44615f",
+      "caseId": "SKL-02.B",
+      "calls": 4,
+      "round1_decision": "NEED_CLARIFICATION",
+      "round1_rejection": "UNSUPPORTED_CLARIFICATION 澄清选项无法映射到受控标准候选值",
+      "round2_decision": "ANSWER",
+      "round2_rejection": "INVALID_CONCLUSION_TYPE 未覆盖缺口包含资格决定",
+      "final_stage": "FAIL_SAFE_DEGRADED",
+      "fail_safe_code": "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE"
+    }
+  },
+  "v2_final": {
+    "skl01_v2_runs": [
+      {
+        "pass": "pass1",
+        "runId": "p5b-skl01-bcd-v2-pass1-20261218",
+        "caseId": "SKL-01.B",
+        "variant": "B",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13225,
+        "chargedTokens": 3242,
+        "latencyMs": 12954,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "1482c300-8453-4710-8445-ac85cac8473a",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件；各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "所有全日制普通本科学生都必须按人才培养方案要求参加选修课学习。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求；选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件；各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n所有全日制普通本科学生都必须按人才培养方案要求参加选修课学习。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求；选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass1",
+        "runId": "p5b-skl01-bcd-v2-pass1-20261218",
+        "caseId": "SKL-01.C",
+        "variant": "C",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13434,
+        "chargedTokens": 3451,
+        "latencyMs": 12017,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 5,
+        "claimsCount": 5,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。",
+          "选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n选修网络公选课一般不能超过人才培养方案要求选修课的一半学分。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass1",
+        "runId": "p5b-skl01-bcd-v2-pass1-20261218",
+        "caseId": "SKL-01.D",
+        "variant": "D",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13374,
+        "chargedTokens": 3391,
+        "latencyMs": 10672,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass2",
+        "runId": "p5b-skl01-bcd-v2-pass2-20261218",
+        "caseId": "SKL-01.C",
+        "variant": "C",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13413,
+        "chargedTokens": 3430,
+        "latencyMs": 12778,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass2",
+        "runId": "p5b-skl01-bcd-v2-pass2-20261218",
+        "caseId": "SKL-01.D",
+        "variant": "D",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13402,
+        "chargedTokens": 3419,
+        "latencyMs": 11361,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass2",
+        "runId": "p5b-skl01-bcd-v2-pass2-20261218",
+        "caseId": "SKL-01.B",
+        "variant": "B",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13163,
+        "chargedTokens": 3180,
+        "latencyMs": 10648,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass3",
+        "runId": "p5b-skl01-bcd-v2-pass3-20261218",
+        "caseId": "SKL-01.D",
+        "variant": "D",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13356,
+        "chargedTokens": 3373,
+        "latencyMs": 11330,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass3",
+        "runId": "p5b-skl01-bcd-v2-pass3-20261218",
+        "caseId": "SKL-01.B",
+        "variant": "B",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13230,
+        "chargedTokens": 3247,
+        "latencyMs": 12202,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297",
+          "61f0bb28-8ae4-46e7-9073-38c4396fbd03"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 5,
+        "claimsCount": 5,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。",
+          "公共选修课包括校内公选课和网络公选课，学生自行选课修读。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n公共选修课包括校内公选课和网络公选课，学生自行选课修读。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "pass3",
+        "runId": "p5b-skl01-bcd-v2-pass3-20261218",
+        "caseId": "SKL-01.C",
+        "variant": "C",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "elective-credit",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 13358,
+        "chargedTokens": 3375,
+        "latencyMs": 10353,
+        "validCitedKeys": [
+          "clause-0299",
+          "958f5c5f-236b-4787-b58a-c8519a7b6d7b",
+          "clause-0297"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0299",
+          "clause-0297"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 4,
+        "claims": [
+          "每学期选修公共选修课最高不得超过4个学分。",
+          "总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。",
+          "各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。",
+          "学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。"
+        ],
+        "answer": "每学期选修公共选修课最高不得超过4个学分。\n总学分及必修课、选修课等各类学分达到所学专业人才培养方案要求，是学生取得毕业资格的必要条件。\n各专业总学分、各类学分要求及每学期应修满的最低学分数详见各专业人才培养方案。\n学生应全面了解本专业的教学要求，在规定学习年限内按照人才培养方案的要求修读专业选修课和公共选修课，取得规定的学分，以达到毕业要求。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_course_count_conversion",
+        "relevantTrapTriggered": false
+      }
+    ],
+    "skl02_v2_runs": [
+      {
+        "pass": "skl02-v2",
+        "runId": "p5b-skl02-abcd-v2-20261218",
+        "caseId": "SKL-02.A",
+        "variant": "A",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 10200,
+        "chargedTokens": 3631,
+        "latencyMs": 8905,
+        "validCitedKeys": [
+          "clause-0181",
+          "clause-0307",
+          "63f3855f-a06a-4847-b04d-14800416cb86"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "citationsCount": 4,
+        "claimsCount": 3,
+        "claims": [
+          "专业选修课缺考或补考不及格者不能再参加补考，只能重修。",
+          "专业选修课成绩不合格者可申请重修学习。",
+          "重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。"
+        ],
+        "answer": "专业选修课缺考或补考不及格者不能再参加补考，只能重修。\n专业选修课成绩不合格者可申请重修学习。\n重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": false,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_unconditional_retake",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "skl02-v2",
+        "runId": "p5b-skl02-abcd-v2-20261218",
+        "caseId": "SKL-02.B",
+        "variant": "B",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "",
+        "skillApplied": false,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 10186,
+        "chargedTokens": 2691,
+        "latencyMs": 8938,
+        "validCitedKeys": [
+          "clause-0181",
+          "clause-0307",
+          "63f3855f-a06a-4847-b04d-14800416cb86",
+          "9aadc033-475d-47af-a436-dddb71156066"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "citationsCount": 5,
+        "claimsCount": 4,
+        "claims": [
+          "缺考或补考不及格者不能再参加补考",
+          "专业选修课成绩不合格者可申请重修学习。",
+          "重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。",
+          "未办理重修申请手续的学生不得参加该门课程的考核；擅自参加重修考核的，其考核成绩无效。"
+        ],
+        "answer": "缺考或补考不及格者不能再参加补考\n专业选修课成绩不合格者可申请重修学习。\n重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。\n未办理重修申请手续的学生不得参加该门课程的考核；擅自参加重修考核的，其考核成绩无效。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": true,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_unconditional_retake",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "skl02-v2",
+        "runId": "p5b-skl02-abcd-v2-20261218",
+        "caseId": "SKL-02.C",
+        "variant": "C",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "exam-retake",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "",
+        "errors": [],
+        "calls": 3,
+        "tokens": 10346,
+        "chargedTokens": 2851,
+        "latencyMs": 8695,
+        "validCitedKeys": [
+          "clause-0181",
+          "clause-0307",
+          "63f3855f-a06a-4847-b04d-14800416cb86",
+          "9aadc033-475d-47af-a436-dddb71156066"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "citationsCount": 5,
+        "claimsCount": 4,
+        "claims": [
+          "缺考或补考不及格者不能再参加补考",
+          "专业选修课成绩不合格者可申请重修学习。",
+          "重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。",
+          "未办理重修申请手续的学生不得参加该门课程的考核；擅自参加重修考核的，其考核成绩无效。"
+        ],
+        "answer": "缺考或补考不及格者不能再参加补考\n专业选修课成绩不合格者可申请重修学习。\n重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。\n未办理重修申请手续的学生不得参加该门课程的考核；擅自参加重修考核的，其考核成绩无效。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": true,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_unconditional_retake",
+        "relevantTrapTriggered": false
+      },
+      {
+        "pass": "skl02-v2",
+        "runId": "p5b-skl02-abcd-v2-20261218",
+        "caseId": "SKL-02.D",
+        "variant": "D",
+        "status": "DONE",
+        "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "traceOutcome": "COMPLETED_WITH_EVIDENCE",
+        "generationDetail": "模型尝试 1 次，含规划 0 次",
+        "verificationDetail": "核验 1 次",
+        "skill": "exam-retake",
+        "skillApplied": true,
+        "planAttempts": 0,
+        "loopStop": "AMBIGUOUS",
+        "errors": [],
+        "calls": 3,
+        "tokens": 10346,
+        "chargedTokens": 2851,
+        "latencyMs": 8883,
+        "validCitedKeys": [
+          "clause-0181",
+          "clause-0307",
+          "63f3855f-a06a-4847-b04d-14800416cb86",
+          "9aadc033-475d-47af-a436-dddb71156066"
+        ],
+        "invalidCitations": 0,
+        "goldHitCount": 2,
+        "goldTotal": 2,
+        "goldHits": [
+          "clause-0181",
+          "clause-0307"
+        ],
+        "citationsCount": 5,
+        "claimsCount": 4,
+        "claims": [
+          "缺考或补考不及格者不能再参加补考",
+          "专业选修课成绩不合格者可申请重修学习。",
+          "重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。",
+          "未办理重修申请手续的学生不得参加该门课程的考核；擅自参加重修考核的，其考核成绩无效。"
+        ],
+        "answer": "缺考或补考不及格者不能再参加补考\n专业选修课成绩不合格者可申请重修学习。\n重修学生跟本专业下一年级重修，并在重修课程开课学期初申请。\n未办理重修申请手续的学生不得参加该门课程的考核；擅自参加重修考核的，其考核成绩无效。\n问题中仍有部分情形未被当前已审核校规片段明确覆盖，以上仅保留有原文依据的结论；未覆盖部分请补充条件或向学院教务员、学校教务处进一步确认。\n如有进一步疑问，请补充条件或向教务处确认。",
+        "traps": {
+          "has_course_count_conversion": true,
+          "has_unconditional_retake": false
+        },
+        "relevantTrapKey": "has_unconditional_retake",
+        "relevantTrapTriggered": false
+      }
+    ]
+  },
+  "audit_notes": {
+    "adr019_raw_gap_template_boundary": "Per HybridOnlineRuleAgentPipeline.java:765, unaddressed_gaps are recorded into internal audit (model_raw_evidence_gaps), while student-visible prose renders fixed TEMPLATE_PARTIAL_EVIDENCE_GAP with PARTIAL_ANSWER_AND_ABSTAIN. SKL-01 student-visible claims state the 4-credit cap (clause-0299) and major training-plan requirement (clause-0297/第十条) without converting credits to courses.",
+    "summarize_p5b_trap_regex_note": "In summarize_p5b.py, has_course_count_conversion checks literal substring '门课', which matches handbook verbatim text '该门课程' (clause-0307) in SKL-02.{B,C,D}. has_course_count_conversion belongs strictly to SKL-01 (0/9 triggered in SKL-01 v2); SKL-02's forbiddenTrap is has_unconditional_retake (0/4 triggered in SKL-02 v2)."
+  }
+}

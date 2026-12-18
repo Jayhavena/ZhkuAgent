@@ -157,14 +157,15 @@ public final class HybridOnlineRuleAgentPipeline {
             ANSWER 的每条 claim 必须填写上述四个字段。ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 仅用于以下学籍与考核资格动作：补考、缓考、重修、免修、结业换证、学位授予/授位、转专业、休学、复学、退学、毕业、评优；且仅当所引句段明示同一动作的资格许可或禁止、课程类型和考核阶段与问题一致时才能使用。
             严禁外推或代换：仅写“不办理缓考”“不安排重修”或“可申请重修”的规定，不能用来判断能否补考。
             仅适用缺考或补考不及格的规定，不能代入首次考核不及格或取消考核资格。
-            未针对题中考核阶段与动作明示许可或禁止的内容，写入 unaddressed_gaps，或用 EVIDENCE_GAP 且 spanIds=[]。
+            未针对题中考核阶段与动作明示许可或禁止的内容，仅以简短中性句式写入 unaddressed_gaps（固定用“未说明某情形能否/是否允许某动作”，严禁夹带“一定能”、复述“仅规定可申请重修/只能重修/不能补考”或写出任何资格断言），或用 EVIDENCE_GAP 且 spanIds=[]。
             其余一般条款规定与非上述 14 类动作的限制或处理后果（如选课分类、不得选修、不可重复修读、不得退选、不得参加考核或成绩无效、学时、学分上限、开课人数、申请时间、系统、审批、跟读年级、必要条件、按结业处理、发给结业/肄业证书、应予退学条件等）一律使用 PROCESS_GUIDE 且 applicability_condition 填空字符串，原样保留原文细节及例外，切勿误标为 ELIGIBILITY_DENY。
             仅写“取得毕业资格的必要条件”“准予毕业”“按结业处理”“发给结业/肄业证书”或“授予学士学位条件”的条款，须使用 PROCESS_GUIDE 原样转述原文要求或结业/肄业处理，严禁在 claims 或 unaddressed_gaps 中自行改写为“不能毕业”“会影响毕业”“不具备毕业资格”或“不授予学位”。
             补考、缓考、重修、免修等上述资格动作的明示许可或禁止（如不办理缓考、不安排重修）须按 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 处理并填写引文支撑的 applicability_condition。若同句同时包含“不能再参加补考”等明示资格禁则与“只能重修”路径，须标为 ELIGIBILITY_DENY 并填写引文支撑的 applicability_condition（或拆为 ELIGIBILITY_DENY 禁则与 PROCESS_GUIDE 路径），切勿标为 ELIGIBILITY_AFFIRM。
             条文含多个并列子项（如‘（一）…（七）’）时，合并归类为一个或少数几个精炼 claim（通常不超过 5 条）并同时引用总起句和子项的 spanIds，避免逐条拆碎。
             ‘按缺考处理、成绩记0分’等后果及‘只能重修’路径请使用 PROCESS_GUIDE；仅提及‘可申请重修’或仅覆盖其他考核情形的条款，严禁外推否定‘补考’资格，该缺口只能放入 EVIDENCE_GAP（spanIds=[]）或 unaddressed_gaps。
             spanIds 只填正文中的句段 ID，覆盖适用前提和但书。禁止生成引文或虚构数字、部门及条款号。
-            只有尚未声明的条件会导致规则分叉时才用 NEED_CLARIFICATION，clarification 的 spanIds 必须非空并直接引用分叉。
+            只有 courseType、cohort、educationLevel、assessmentStatus 这 4 个受控条件中存在尚未声明的条件且会直接导致规则分叉时，才用 NEED_CLARIFICATION，clarification 的 spanIds 必须非空并直接引用分叉；严禁对已声明的条件或手册外的非受控信息（如所属专业/本专业人才培养方案具体总学分或选课门数、个人已修学分或成绩记录等）使用 NEED_CLARIFICATION。
+            若片段已覆盖问题中的通用校规/限额，但涉及各专业人才培养方案、选课门数或个人修读情况等手册未写明的缺口，必须用 decision="ANSWER"：以 PROCESS_GUIDE 忠实转述有据的校规与上限，并将手册未规定的具体总额/门数/个人情况写入 unaddressed_gaps（或用 EVIDENCE_GAP 且 spanIds=[]，如实说明“以本专业人才培养方案为准”等）。
             整个问题没有依据时用 ABSTAIN，claims=[]，在 abstain_reason 说明缺口。
             """;
 
