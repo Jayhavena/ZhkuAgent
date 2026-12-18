@@ -2,8 +2,8 @@
 name: major-transfer-status
 description: 转专业与学籍异动
 metadata:
-  version: "1.0.0"
-  keywords: "转专业,退转,休学,复学,续休,保留学籍,保留入学资格,学籍异动,学籍注销,退学,自动退学,留级,学业预警,学业警示,转学,专插本,辅修专业,降级"
+  version: "1.0.1"
+  keywords: "转专业,退转,休学,复学,续休,保留学籍,保留入学资格,学籍异动,学籍注销,退学,自动退学,留级,学业预警,学业警示,转学,专插本,降级"
   excludes: "延长学习年限,辅修专业证书"
   references: "references/status-checks.md"
 ---

@@ -10,6 +10,7 @@
   {"question":"挂科重修或受过处分，会影响拿学位证吗？","expected":"graduation-degree"},
   {"question":"国家奖学金评选条件是什么？","expected":""},
   {"question":"修满辅修专业学分怎么申请辅修专业证书？","expected":""},
+  {"question":"辅修课程不及格会影响主修毕业资格和学士学位吗，主修未毕业能先领辅修专业证书吗？","expected":"graduation-degree"},
   {"question":"成人教育毕业生授予学士学位的条件有哪些？","expected":""},
   {"question":"公共选修课要修满多少学分，能申请转专业吗？","expected":""}
 ]

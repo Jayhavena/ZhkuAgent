@@ -10,8 +10,8 @@
     "cases": {
       "BASE": {"variant":"A", "skill":"", "appliedConditions":{}},
       "MEMORY": {"variant":"B", "skill":"", "appliedConditions":{"cohort":"2025","educationLevel":"UNDERGRADUATE"}},
-      "SKILL": {"variant":"C", "skill":"exam-retake", "appliedConditions":{}},
-      "OVERRIDE": {"variant":"D", "skill":"exam-retake", "appliedConditions":{"cohort":"2024"}}
+      "SKILL": {"variant":"C", "skill":"attendance-leave-exam", "appliedConditions":{}},
+      "OVERRIDE": {"variant":"D", "skill":"attendance-leave-exam", "appliedConditions":{"cohort":"2024"}}
     }
   }
 }

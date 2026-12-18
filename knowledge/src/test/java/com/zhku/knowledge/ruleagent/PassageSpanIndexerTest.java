@@ -1018,6 +1018,65 @@ class PassageSpanIndexerTest {
                 .containsExactly(ViolationCode.INVALID_CONCLUSION_TYPE);
     }
 
+    @Test
+    void probationTransferDenialAndNonAllowlistRulesUseAlignedEligibilityOrProcessGuide() {
+        RulePassage probation = passage("第十四条",
+                "第十四条 转专业后的学期开学第一个月为试读期，已经学校正式发文公告批准转专业的学生，可于试读期内提交退转申请，经原专业和新专业所在学院审核同意后，可转回原专业就读，且在规定的学习年限内，不得再以各种方式转至其他专业。");
+        RulePassage minorClause = passage("第三条",
+                "（五）在修读辅修专业期间，若主修专业有两门主要课程不及格或有 1门经重修后仍不及格者，由学生所在学院报辅修专业所属学院及教务部，取消其修读辅修专业资格。修读的辅修专业课程有不及格者，可重修，重修仍不及格，取消其修读辅修专业资格。");
+        RulePassage gpaClause = passage("第二十一条",
+                "59 分以下（不及格）及重修补考后及格的课程折合为 0绩点。");
+        var passages = Map.of("P1", probation, "P2", minorClause, "P3", gpaClause);
+
+        var alignedTransferBan = verified(passages, """
+                {"decision":"ANSWER","claims":[
+                {"conclusion_type":"ELIGIBILITY_AFFIRM","applicability_condition":"经原专业和新专业所在学院审核同意",
+                "statement":"已经学校正式发文公告批准转专业的学生，可于试读期内提交退转申请，经原专业和新专业所在学院审核同意后，可转回原专业就读。",
+                "spanIds":["P1-S1"]},
+                {"conclusion_type":"ELIGIBILITY_DENY","applicability_condition":"在规定的学习年限内",
+                "statement":"在规定的学习年限内，不得再以各种方式转至其他专业。",
+                "spanIds":["P1-S1"]}
+                ],"unaddressed_gaps":[]}
+                """, null, "试读期退回原专业后还能再转专业吗？", Map.of());
+        assertThat(alignedTransferBan.passed()).as("violations: %s", alignedTransferBan.violations()).isTrue();
+
+        var paraphrasedTransferBan = verified(passages, """
+                {"decision":"ANSWER","claims":[
+                {"conclusion_type":"ELIGIBILITY_DENY","applicability_condition":"在规定的学习年限内",
+                "statement":"在规定的学习年限内不得再转专业。",
+                "spanIds":["P1-S1"]}
+                ],"unaddressed_gaps":[]}
+                """, null, "退转回原专业后还能再转专业吗？", Map.of());
+        assertThat(paraphrasedTransferBan.passed()).as("violations: %s", paraphrasedTransferBan.violations()).isTrue();
+
+        var splitMinorAndRetake = verified(passages, """
+                {"decision":"ANSWER","claims":[
+                {"conclusion_type":"ELIGIBILITY_DENY","applicability_condition":"主修专业有两门主要课程不及格或有1门经重修后仍不及格",
+                "statement":"在修读辅修专业期间，若主修专业有两门主要课程不及格或有1门经重修后仍不及格者，取消其修读辅修专业资格。",
+                "spanIds":["P2-S1"]},
+                {"conclusion_type":"ELIGIBILITY_AFFIRM","applicability_condition":"修读的辅修专业课程有不及格",
+                "statement":"修读的辅修专业课程有不及格者，可重修。",
+                "spanIds":["P2-S2"]}
+                ],"unaddressed_gaps":[]}
+                """, null, "修读辅修专业期间主修挂科会取消辅修资格吗？", Map.of());
+        assertThat(splitMinorAndRetake.passed()).as("violations: %s", splitMinorAndRetake.violations()).isTrue();
+
+        var mislabeledGpa = verified(passages, """
+                {"decision":"ANSWER","claims":[
+                {"conclusion_type":"ELIGIBILITY_DENY","applicability_condition":"重修补考后及格",
+                "statement":"59 分以下（不及格）及重修补考后及格的课程折合为 0 绩点。",
+                "spanIds":["P3-S1"]}
+                ],"unaddressed_gaps":[]}
+                """, null, "重修后及格怎么算绩点？", Map.of());
+        assertThat(mislabeledGpa.passed()).isFalse();
+        assertThat(mislabeledGpa.violations()).extracting(Violation::code)
+                .containsExactly(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+        assertThat(mislabeledGpa.toSpanFeedbackMessage())
+                .contains("【定向修正】")
+                .contains("绩点折算")
+                .contains("conclusion_type=\"PROCESS_GUIDE\"");
+    }
+
     private static VerificationResult verified(
             Map<String, RulePassage> passages, String json, String cohort, String question,
             Map<String, String> conditions) {

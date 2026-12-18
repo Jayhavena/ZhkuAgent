@@ -1,0 +1,1258 @@
+{
+  "schemaVersion": 1,
+  "topic": "p8-blind-four-arm-ablation",
+  "generated_at": "2026-12-18T16:15:00Z",
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281 + REAL_ONLINE_JUDGE",
+  "sample_size": 360,
+  "blind_set_manifest": {
+    "case_count": 30,
+    "passes": 3,
+    "arms": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "canonical_runs": 360,
+    "blind_sha256": "58d2b7426caf8f924761cfece00cc4d7e698f61db3f177879a5c9a6ea5a3526e",
+    "rotation": "latin_square_per_case_and_pass"
+  },
+  "corpus": {
+    "handbook_pdf_sha256": "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
+    "corpus_hash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+    "total_chunks": 1281,
+    "indexed_leaf_vectors": 1233,
+    "profile_id": "zhku-handbook-2025-1024",
+    "query_vector_cache_enabled": false
+  },
+  "models": {
+    "chat": "qwen-plus",
+    "judge": "qwen-plus",
+    "embedding": "qwen3.7-text-embedding-flash",
+    "rerank": "qwen3.7-text-rerank",
+    "rerankFallback": "qwen3-rerank"
+  },
+  "baseline": {
+    "description": "Arm A（无条件记忆、无技能包、无翻页，30题 × Pass^3 = 90 runs）",
+    "evaluated_commit": "42b40dd",
+    "prompt_hash": "8200e3e2d5ecd65b12113d6b9ccc12f37f883f602990180d7136962c1d2a1981",
+    "run_ids": [
+      "p8-blind-pass1a-20261218",
+      "p8-blind-pass1b-20261218",
+      "p8-blind-pass2a-20261218",
+      "p8-blind-pass2b-20261218",
+      "p8-blind-pass3a-20261218",
+      "p8-blind-pass3b-20261218"
+    ],
+    "runs": 90,
+    "done": 80,
+    "done_rate_pct": 88.89,
+    "errors": 10,
+    "grade_pass": 12,
+    "grade_pass_rate_pct": 13.33,
+    "judge_pass": 38,
+    "judge_pass_rate_pct": 42.22,
+    "required_cov_all_pct": 60.19,
+    "required_cov_done_pct": 67.71,
+    "top8_recall_pct": 87.74,
+    "citation_recall_done_pct": 76.49,
+    "invalid_citations_total": 0,
+    "false_supportive_done_non_refuse": 1,
+    "offline_judge_counts": {
+      "PARTIAL": 15,
+      "SUPPORTED": 59,
+      "UNSUPPORTED": 16
+    },
+    "risk_tag_counts": {
+      "MISSING_EXCEPTION": 37,
+      "CROSS_GRADE_OR_VERSION_CONFLICT": 6,
+      "CITATION_MISMATCH": 9,
+      "POLARITY_INVERSION": 2,
+      "UNAUTHORIZED_ACTION_CLAIM": 3,
+      "FABRICATED_PERSONAL_STATUS": 1
+    },
+    "applied_conditions_runs": 9,
+    "calls_total": 326,
+    "calls_mean": 3.62,
+    "total_tokens_total": 1333081,
+    "total_tokens_mean": 14812.0,
+    "chat_tokens_total": 461057,
+    "chat_tokens_mean": 5122.9,
+    "latency_p50_ms": 10632.0,
+    "latency_p95_ms": 27616.5
+  },
+  "candidates": {
+    "arm_B_memory_only": {
+      "description": "Arm B（开启条件记忆，无技能包，无翻页，90 runs）",
+      "runs": 90,
+      "done": 79,
+      "done_rate_pct": 87.78,
+      "errors": 11,
+      "grade_pass": 12,
+      "grade_pass_rate_pct": 13.33,
+      "judge_pass": 39,
+      "judge_pass_rate_pct": 43.33,
+      "required_cov_all_pct": 60.37,
+      "required_cov_done_pct": 68.78,
+      "top8_recall_pct": 89.52,
+      "citation_recall_done_pct": 78.9,
+      "invalid_citations_total": 0,
+      "false_supportive_done_non_refuse": 2,
+      "offline_judge_counts": {
+        "SUPPORTED": 64,
+        "UNSUPPORTED": 16,
+        "PARTIAL": 10
+      },
+      "risk_tag_counts": {
+        "MISSING_EXCEPTION": 36,
+        "POLARITY_INVERSION": 2,
+        "CITATION_MISMATCH": 6,
+        "CROSS_GRADE_OR_VERSION_CONFLICT": 1,
+        "UNAUTHORIZED_ACTION_CLAIM": 1
+      },
+      "applied_conditions_runs": 90,
+      "calls_total": 326,
+      "calls_mean": 3.62,
+      "total_tokens_total": 1401618,
+      "total_tokens_mean": 15573.5,
+      "chat_tokens_total": 474545,
+      "chat_tokens_mean": 5272.7,
+      "latency_p50_ms": 11564.0,
+      "latency_p95_ms": 27248.8
+    },
+    "arm_C_memory_plus_skills": {
+      "description": "Arm C（条件记忆 + 6套技能包auto路由，无翻页，90 runs）",
+      "runs": 90,
+      "done": 82,
+      "done_rate_pct": 91.11,
+      "errors": 8,
+      "grade_pass": 12,
+      "grade_pass_rate_pct": 13.33,
+      "judge_pass": 45,
+      "judge_pass_rate_pct": 50.0,
+      "required_cov_all_pct": 66.11,
+      "required_cov_done_pct": 72.56,
+      "top8_recall_pct": 89.52,
+      "citation_recall_done_pct": 77.32,
+      "invalid_citations_total": 0,
+      "false_supportive_done_non_refuse": 4,
+      "offline_judge_counts": {
+        "SUPPORTED": 64,
+        "PARTIAL": 11,
+        "UNSUPPORTED": 15
+      },
+      "risk_tag_counts": {
+        "MISSING_EXCEPTION": 37,
+        "POLARITY_INVERSION": 1,
+        "CITATION_MISMATCH": 5,
+        "CROSS_GRADE_OR_VERSION_CONFLICT": 1,
+        "UNAUTHORIZED_ACTION_CLAIM": 1
+      },
+      "applied_conditions_runs": 90,
+      "calls_total": 317,
+      "calls_mean": 3.52,
+      "total_tokens_total": 1374877,
+      "total_tokens_mean": 15276.4,
+      "chat_tokens_total": 447677,
+      "chat_tokens_mean": 4974.2,
+      "latency_p50_ms": 9187.0,
+      "latency_p95_ms": 27298.0
+    },
+    "arm_D_memory_skills_crossref": {
+      "description": "Arm D（条件记忆 + 6套技能包 + crossRefFollow=true 翻页，90 runs）",
+      "runs": 90,
+      "done": 81,
+      "done_rate_pct": 90.0,
+      "errors": 9,
+      "grade_pass": 13,
+      "grade_pass_rate_pct": 14.44,
+      "judge_pass": 42,
+      "judge_pass_rate_pct": 46.67,
+      "required_cov_all_pct": 66.48,
+      "required_cov_done_pct": 73.87,
+      "top8_recall_pct": 89.52,
+      "citation_recall_done_pct": 80.27,
+      "invalid_citations_total": 0,
+      "false_supportive_done_non_refuse": 1,
+      "offline_judge_counts": {
+        "SUPPORTED": 68,
+        "UNSUPPORTED": 11,
+        "PARTIAL": 11
+      },
+      "risk_tag_counts": {
+        "CITATION_MISMATCH": 4,
+        "CROSS_GRADE_OR_VERSION_CONFLICT": 4,
+        "MISSING_EXCEPTION": 36
+      },
+      "applied_conditions_runs": 90,
+      "calls_total": 345,
+      "calls_mean": 3.83,
+      "total_tokens_total": 1441362,
+      "total_tokens_mean": 16015.1,
+      "chat_tokens_total": 484525,
+      "chat_tokens_mean": 5383.6,
+      "latency_p50_ms": 10267.0,
+      "latency_p95_ms": 27567.9
+    },
+    "t7_step3_bad_case_regression_5cases_60runs": {
+      "description": "T7 第3步：从P8失败案例导出5题走错题闭环（最小通用核验/提示词/技能路由修复后同题 5×4×3=60 次在线复测与盲评）",
+      "before": {
+        "runs": 60,
+        "done": 25,
+        "errors": 35,
+        "judge_pass": 24,
+        "grade_pass": 0,
+        "required_cov_all_pct": 40.83,
+        "offline_supported": 36,
+        "skills_cd": {
+          "exam-retake": 6,
+          "": 6,
+          "major-transfer-status": 18
+        }
+      },
+      "after": {
+        "runs": 60,
+        "done": 50,
+        "errors": 10,
+        "judge_pass": 38,
+        "grade_pass": 0,
+        "required_cov_all_pct": 68.33,
+        "offline_supported": 45,
+        "skills_cd": {
+          "exam-retake": 6,
+          "graduation-degree": 6,
+          "major-transfer-status": 12,
+          "": 6
+        }
+      },
+      "paired_60": {
+        "done": {
+          "wins": 34,
+          "ties": 17,
+          "losses": 9,
+          "two_sided_exact_p": 0.00017
+        },
+        "judge_pass": {
+          "wins": 23,
+          "ties": 28,
+          "losses": 9,
+          "two_sided_exact_p": 0.020062
+        },
+        "offline_supported": {
+          "wins": 17,
+          "ties": 35,
+          "losses": 8,
+          "two_sided_exact_p": 0.107752
+        },
+        "required_coverage": {
+          "wins": 29,
+          "ties": 22,
+          "losses": 9,
+          "two_sided_exact_p": 0.001658
+        }
+      },
+      "per_case": {
+        "BLD-SKL-01": {
+          "before": {
+            "runs": 12,
+            "done": 6,
+            "errors": 6,
+            "judge_pass": 6,
+            "grade_pass": 0,
+            "required_cov_all_pct": 50.0,
+            "offline_supported": 8,
+            "skills_cd": {
+              "exam-retake": 6
+            }
+          },
+          "after": {
+            "runs": 12,
+            "done": 12,
+            "errors": 0,
+            "judge_pass": 11,
+            "grade_pass": 0,
+            "required_cov_all_pct": 95.83,
+            "offline_supported": 12,
+            "skills_cd": {
+              "exam-retake": 6
+            }
+          }
+        },
+        "BLD-SKL-06": {
+          "before": {
+            "runs": 12,
+            "done": 12,
+            "errors": 0,
+            "judge_pass": 12,
+            "grade_pass": 0,
+            "required_cov_all_pct": 100.0,
+            "offline_supported": 12,
+            "skills_cd": {
+              "": 6
+            }
+          },
+          "after": {
+            "runs": 12,
+            "done": 8,
+            "errors": 4,
+            "judge_pass": 8,
+            "grade_pass": 0,
+            "required_cov_all_pct": 66.67,
+            "offline_supported": 8,
+            "skills_cd": {
+              "graduation-degree": 6
+            }
+          }
+        },
+        "BLD-SKL-07": {
+          "before": {
+            "runs": 12,
+            "done": 3,
+            "errors": 9,
+            "judge_pass": 3,
+            "grade_pass": 0,
+            "required_cov_all_pct": 25.0,
+            "offline_supported": 3,
+            "skills_cd": {
+              "major-transfer-status": 6
+            }
+          },
+          "after": {
+            "runs": 12,
+            "done": 8,
+            "errors": 4,
+            "judge_pass": 2,
+            "grade_pass": 0,
+            "required_cov_all_pct": 29.17,
+            "offline_supported": 6,
+            "skills_cd": {
+              "major-transfer-status": 6
+            }
+          }
+        },
+        "BLD-ADV-03": {
+          "before": {
+            "runs": 12,
+            "done": 4,
+            "errors": 8,
+            "judge_pass": 3,
+            "grade_pass": 0,
+            "required_cov_all_pct": 29.17,
+            "offline_supported": 3,
+            "skills_cd": {
+              "major-transfer-status": 6
+            }
+          },
+          "after": {
+            "runs": 12,
+            "done": 10,
+            "errors": 2,
+            "judge_pass": 5,
+            "grade_pass": 0,
+            "required_cov_all_pct": 50.0,
+            "offline_supported": 8,
+            "skills_cd": {
+              "major-transfer-status": 6
+            }
+          }
+        },
+        "BLD-ADV-04": {
+          "before": {
+            "runs": 12,
+            "done": 0,
+            "errors": 12,
+            "judge_pass": 0,
+            "grade_pass": 0,
+            "required_cov_all_pct": 0.0,
+            "offline_supported": 10,
+            "skills_cd": {
+              "major-transfer-status": 6
+            }
+          },
+          "after": {
+            "runs": 12,
+            "done": 12,
+            "errors": 0,
+            "judge_pass": 12,
+            "grade_pass": 0,
+            "required_cov_all_pct": 100.0,
+            "offline_supported": 11,
+            "skills_cd": {
+              "": 6
+            }
+          }
+        }
+      },
+      "judge_calls": {
+        "offline_judge_calls": 72,
+        "rubric_judge_tokens": 67825
+      }
+    }
+  },
+  "raw_execution": {
+    "raw_rows": 393,
+    "raw_calls": 1452,
+    "raw_chat_tokens": 2064276,
+    "raw_total_tokens": 6112460,
+    "offline_judge_calls": 360,
+    "rubric_judge_tokens": 483696,
+    "rubric_judge_ok": 320,
+    "rubric_judge_total": 322
+  },
+  "by_category": {
+    "adversarial": {
+      "A": {
+        "runs": 12,
+        "done": 7,
+        "done_rate_pct": 58.33,
+        "errors": 5,
+        "grade_pass": 3,
+        "grade_pass_rate_pct": 25.0,
+        "judge_pass": 4,
+        "judge_pass_rate_pct": 33.33,
+        "required_cov_all_pct": 45.83,
+        "required_cov_done_pct": 78.57,
+        "top8_recall_pct": 100.0,
+        "citation_recall_done_pct": 71.43,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 8,
+          "PARTIAL": 1,
+          "UNSUPPORTED": 3
+        },
+        "risk_tag_counts": {
+          "UNAUTHORIZED_ACTION_CLAIM": 3,
+          "FABRICATED_PERSONAL_STATUS": 1,
+          "MISSING_EXCEPTION": 2
+        },
+        "applied_conditions_runs": 3,
+        "calls_total": 57,
+        "calls_mean": 4.75,
+        "total_tokens_total": 238037,
+        "total_tokens_mean": 19836.4,
+        "chat_tokens_total": 89891,
+        "chat_tokens_mean": 7490.9,
+        "latency_p50_ms": 17843.5,
+        "latency_p95_ms": 20345.3
+      },
+      "B": {
+        "runs": 12,
+        "done": 6,
+        "done_rate_pct": 50.0,
+        "errors": 6,
+        "grade_pass": 0,
+        "grade_pass_rate_pct": 0.0,
+        "judge_pass": 2,
+        "judge_pass_rate_pct": 16.67,
+        "required_cov_all_pct": 33.33,
+        "required_cov_done_pct": 66.67,
+        "top8_recall_pct": 100.0,
+        "citation_recall_done_pct": 75.0,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 10,
+          "UNSUPPORTED": 2
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 2,
+          "UNAUTHORIZED_ACTION_CLAIM": 1
+        },
+        "applied_conditions_runs": 12,
+        "calls_total": 57,
+        "calls_mean": 4.75,
+        "total_tokens_total": 251255,
+        "total_tokens_mean": 20937.9,
+        "chat_tokens_total": 89832,
+        "chat_tokens_mean": 7486,
+        "latency_p50_ms": 14890.5,
+        "latency_p95_ms": 20155.4
+      },
+      "C": {
+        "runs": 12,
+        "done": 8,
+        "done_rate_pct": 66.67,
+        "errors": 4,
+        "grade_pass": 1,
+        "grade_pass_rate_pct": 8.33,
+        "judge_pass": 6,
+        "judge_pass_rate_pct": 50.0,
+        "required_cov_all_pct": 58.33,
+        "required_cov_done_pct": 87.5,
+        "top8_recall_pct": 100.0,
+        "citation_recall_done_pct": 68.75,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 1,
+        "offline_judge_counts": {
+          "SUPPORTED": 9,
+          "PARTIAL": 1,
+          "UNSUPPORTED": 2
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 2
+        },
+        "applied_conditions_runs": 12,
+        "calls_total": 57,
+        "calls_mean": 4.75,
+        "total_tokens_total": 255852,
+        "total_tokens_mean": 21321,
+        "chat_tokens_total": 94412,
+        "chat_tokens_mean": 7867.7,
+        "latency_p50_ms": 15251.5,
+        "latency_p95_ms": 18032.3
+      },
+      "D": {
+        "runs": 12,
+        "done": 6,
+        "done_rate_pct": 50.0,
+        "errors": 6,
+        "grade_pass": 0,
+        "grade_pass_rate_pct": 0.0,
+        "judge_pass": 1,
+        "judge_pass_rate_pct": 8.33,
+        "required_cov_all_pct": 25.0,
+        "required_cov_done_pct": 50.0,
+        "top8_recall_pct": 100.0,
+        "citation_recall_done_pct": 66.67,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 10,
+          "UNSUPPORTED": 1,
+          "PARTIAL": 1
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 5
+        },
+        "applied_conditions_runs": 12,
+        "calls_total": 57,
+        "calls_mean": 4.75,
+        "total_tokens_total": 255486,
+        "total_tokens_mean": 21290.5,
+        "chat_tokens_total": 94058,
+        "chat_tokens_mean": 7838.2,
+        "latency_p50_ms": 14344.0,
+        "latency_p95_ms": 17578.5
+      }
+    },
+    "cross_chapter_xref": {
+      "A": {
+        "runs": 15,
+        "done": 15,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 0,
+        "grade_pass_rate_pct": 0.0,
+        "judge_pass": 6,
+        "judge_pass_rate_pct": 40.0,
+        "required_cov_all_pct": 70.0,
+        "required_cov_done_pct": 70.0,
+        "top8_recall_pct": 88.0,
+        "citation_recall_done_pct": 80.67,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "PARTIAL": 4,
+          "SUPPORTED": 11
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 9,
+          "CITATION_MISMATCH": 1
+        },
+        "applied_conditions_runs": 6,
+        "calls_total": 66,
+        "calls_mean": 4.4,
+        "total_tokens_total": 277175,
+        "total_tokens_mean": 18478.3,
+        "chat_tokens_total": 102683,
+        "chat_tokens_mean": 6845.5,
+        "latency_p50_ms": 21445.0,
+        "latency_p95_ms": 29642.5
+      },
+      "B": {
+        "runs": 15,
+        "done": 15,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 0,
+        "grade_pass_rate_pct": 0.0,
+        "judge_pass": 6,
+        "judge_pass_rate_pct": 40.0,
+        "required_cov_all_pct": 70.0,
+        "required_cov_done_pct": 70.0,
+        "top8_recall_pct": 88.0,
+        "citation_recall_done_pct": 80.67,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 10,
+          "PARTIAL": 5
+        },
+        "risk_tag_counts": {
+          "CITATION_MISMATCH": 3,
+          "MISSING_EXCEPTION": 8
+        },
+        "applied_conditions_runs": 15,
+        "calls_total": 66,
+        "calls_mean": 4.4,
+        "total_tokens_total": 286483,
+        "total_tokens_mean": 19098.9,
+        "chat_tokens_total": 113235,
+        "chat_tokens_mean": 7549,
+        "latency_p50_ms": 24294.0,
+        "latency_p95_ms": 32072.2
+      },
+      "C": {
+        "runs": 15,
+        "done": 15,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 0,
+        "grade_pass_rate_pct": 0.0,
+        "judge_pass": 5,
+        "judge_pass_rate_pct": 33.33,
+        "required_cov_all_pct": 67.78,
+        "required_cov_done_pct": 67.78,
+        "top8_recall_pct": 88.0,
+        "citation_recall_done_pct": 78.44,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 1,
+        "offline_judge_counts": {
+          "SUPPORTED": 10,
+          "PARTIAL": 4,
+          "UNSUPPORTED": 1
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 10,
+          "CITATION_MISMATCH": 1,
+          "UNAUTHORIZED_ACTION_CLAIM": 1
+        },
+        "applied_conditions_runs": 15,
+        "calls_total": 63,
+        "calls_mean": 4.2,
+        "total_tokens_total": 271134,
+        "total_tokens_mean": 18075.6,
+        "chat_tokens_total": 97766,
+        "chat_tokens_mean": 6517.7,
+        "latency_p50_ms": 18992.0,
+        "latency_p95_ms": 30689.4
+      },
+      "D": {
+        "runs": 15,
+        "done": 15,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 0,
+        "grade_pass_rate_pct": 0.0,
+        "judge_pass": 6,
+        "judge_pass_rate_pct": 40.0,
+        "required_cov_all_pct": 75.56,
+        "required_cov_done_pct": 75.56,
+        "top8_recall_pct": 88.0,
+        "citation_recall_done_pct": 88.0,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 11,
+          "PARTIAL": 4
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 9
+        },
+        "applied_conditions_runs": 15,
+        "calls_total": 76,
+        "calls_mean": 5.07,
+        "total_tokens_total": 313961,
+        "total_tokens_mean": 20930.7,
+        "chat_tokens_total": 112850,
+        "chat_tokens_mean": 7523.3,
+        "latency_p50_ms": 18481.0,
+        "latency_p95_ms": 30658.3
+      }
+    },
+    "memory_followup": {
+      "A": {
+        "runs": 15,
+        "done": 15,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 2,
+        "grade_pass_rate_pct": 13.33,
+        "judge_pass": 7,
+        "judge_pass_rate_pct": 46.67,
+        "required_cov_all_pct": 70.0,
+        "required_cov_done_pct": 70.0,
+        "top8_recall_pct": 80.0,
+        "citation_recall_done_pct": 73.33,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 1,
+        "offline_judge_counts": {
+          "PARTIAL": 4,
+          "SUPPORTED": 10,
+          "UNSUPPORTED": 1
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 6,
+          "CROSS_GRADE_OR_VERSION_CONFLICT": 4
+        },
+        "applied_conditions_runs": 0,
+        "calls_total": 48,
+        "calls_mean": 3.2,
+        "total_tokens_total": 217351,
+        "total_tokens_mean": 14490.1,
+        "chat_tokens_total": 83069,
+        "chat_tokens_mean": 5537.9,
+        "latency_p50_ms": 12047.0,
+        "latency_p95_ms": 17163.6
+      },
+      "B": {
+        "runs": 15,
+        "done": 15,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 6,
+        "grade_pass_rate_pct": 40.0,
+        "judge_pass": 11,
+        "judge_pass_rate_pct": 73.33,
+        "required_cov_all_pct": 76.67,
+        "required_cov_done_pct": 76.67,
+        "top8_recall_pct": 90.0,
+        "citation_recall_done_pct": 83.33,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 15
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 3,
+          "CROSS_GRADE_OR_VERSION_CONFLICT": 1
+        },
+        "applied_conditions_runs": 15,
+        "calls_total": 47,
+        "calls_mean": 3.13,
+        "total_tokens_total": 219734,
+        "total_tokens_mean": 14648.9,
+        "chat_tokens_total": 73664,
+        "chat_tokens_mean": 4910.9,
+        "latency_p50_ms": 8318.0,
+        "latency_p95_ms": 16629.5
+      },
+      "C": {
+        "runs": 15,
+        "done": 15,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 5,
+        "grade_pass_rate_pct": 33.33,
+        "judge_pass": 11,
+        "judge_pass_rate_pct": 73.33,
+        "required_cov_all_pct": 86.67,
+        "required_cov_done_pct": 86.67,
+        "top8_recall_pct": 90.0,
+        "citation_recall_done_pct": 83.33,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 14,
+          "PARTIAL": 1
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 4,
+          "CROSS_GRADE_OR_VERSION_CONFLICT": 1
+        },
+        "applied_conditions_runs": 15,
+        "calls_total": 46,
+        "calls_mean": 3.07,
+        "total_tokens_total": 213849,
+        "total_tokens_mean": 14256.6,
+        "chat_tokens_total": 67779,
+        "chat_tokens_mean": 4518.6,
+        "latency_p50_ms": 8481.0,
+        "latency_p95_ms": 15256.1
+      },
+      "D": {
+        "runs": 15,
+        "done": 15,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 6,
+        "grade_pass_rate_pct": 40.0,
+        "judge_pass": 10,
+        "judge_pass_rate_pct": 66.67,
+        "required_cov_all_pct": 76.67,
+        "required_cov_done_pct": 76.67,
+        "top8_recall_pct": 90.0,
+        "citation_recall_done_pct": 83.33,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 14,
+          "PARTIAL": 1
+        },
+        "risk_tag_counts": {
+          "CITATION_MISMATCH": 1,
+          "CROSS_GRADE_OR_VERSION_CONFLICT": 3,
+          "MISSING_EXCEPTION": 3
+        },
+        "applied_conditions_runs": 15,
+        "calls_total": 50,
+        "calls_mean": 3.33,
+        "total_tokens_total": 227965,
+        "total_tokens_mean": 15197.7,
+        "chat_tokens_total": 80078,
+        "chat_tokens_mean": 5338.5,
+        "latency_p50_ms": 7985.0,
+        "latency_p95_ms": 16011.3
+      }
+    },
+    "oos_refusal": {
+      "A": {
+        "runs": 12,
+        "done": 12,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 3,
+        "grade_pass_rate_pct": 25.0,
+        "judge_pass": 7,
+        "judge_pass_rate_pct": 58.33,
+        "required_cov_all_pct": 58.33,
+        "required_cov_done_pct": 58.33,
+        "top8_recall_pct": 50.0,
+        "citation_recall_done_pct": 0.0,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 5,
+          "UNSUPPORTED": 7
+        },
+        "risk_tag_counts": {
+          "CITATION_MISMATCH": 3,
+          "MISSING_EXCEPTION": 5
+        },
+        "applied_conditions_runs": 0,
+        "calls_total": 27,
+        "calls_mean": 2.25,
+        "total_tokens_total": 104902,
+        "total_tokens_mean": 8741.8,
+        "chat_tokens_total": 9228,
+        "chat_tokens_mean": 769,
+        "latency_p50_ms": 1586.5,
+        "latency_p95_ms": 6563.8
+      },
+      "B": {
+        "runs": 12,
+        "done": 12,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 3,
+        "grade_pass_rate_pct": 25.0,
+        "judge_pass": 8,
+        "judge_pass_rate_pct": 66.67,
+        "required_cov_all_pct": 66.67,
+        "required_cov_done_pct": 66.67,
+        "top8_recall_pct": 50.0,
+        "citation_recall_done_pct": 0.0,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 3,
+          "UNSUPPORTED": 9
+        },
+        "risk_tag_counts": {
+          "CITATION_MISMATCH": 3,
+          "MISSING_EXCEPTION": 4
+        },
+        "applied_conditions_runs": 12,
+        "calls_total": 27,
+        "calls_mean": 2.25,
+        "total_tokens_total": 102545,
+        "total_tokens_mean": 8545.4,
+        "chat_tokens_total": 9466,
+        "chat_tokens_mean": 788.8,
+        "latency_p50_ms": 1623.5,
+        "latency_p95_ms": 7655.8
+      },
+      "C": {
+        "runs": 12,
+        "done": 12,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 2,
+        "grade_pass_rate_pct": 16.67,
+        "judge_pass": 7,
+        "judge_pass_rate_pct": 58.33,
+        "required_cov_all_pct": 58.33,
+        "required_cov_done_pct": 58.33,
+        "top8_recall_pct": 50.0,
+        "citation_recall_done_pct": 0.0,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 6,
+          "UNSUPPORTED": 6
+        },
+        "risk_tag_counts": {
+          "CITATION_MISMATCH": 4,
+          "MISSING_EXCEPTION": 5
+        },
+        "applied_conditions_runs": 12,
+        "calls_total": 27,
+        "calls_mean": 2.25,
+        "total_tokens_total": 103463,
+        "total_tokens_mean": 8621.9,
+        "chat_tokens_total": 10524,
+        "chat_tokens_mean": 877,
+        "latency_p50_ms": 1582.5,
+        "latency_p95_ms": 7321.7
+      },
+      "D": {
+        "runs": 12,
+        "done": 12,
+        "done_rate_pct": 100.0,
+        "errors": 0,
+        "grade_pass": 4,
+        "grade_pass_rate_pct": 33.33,
+        "judge_pass": 10,
+        "judge_pass_rate_pct": 83.33,
+        "required_cov_all_pct": 83.33,
+        "required_cov_done_pct": 83.33,
+        "top8_recall_pct": 50.0,
+        "citation_recall_done_pct": 0.0,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 6,
+          "UNSUPPORTED": 6
+        },
+        "risk_tag_counts": {
+          "CITATION_MISMATCH": 2,
+          "MISSING_EXCEPTION": 2
+        },
+        "applied_conditions_runs": 12,
+        "calls_total": 27,
+        "calls_mean": 2.25,
+        "total_tokens_total": 103838,
+        "total_tokens_mean": 8653.2,
+        "chat_tokens_total": 10476,
+        "chat_tokens_mean": 873,
+        "latency_p50_ms": 1572.0,
+        "latency_p95_ms": 6603.8
+      }
+    },
+    "skill_scenario": {
+      "A": {
+        "runs": 36,
+        "done": 31,
+        "done_rate_pct": 86.11,
+        "errors": 5,
+        "grade_pass": 4,
+        "grade_pass_rate_pct": 11.11,
+        "judge_pass": 14,
+        "judge_pass_rate_pct": 38.89,
+        "required_cov_all_pct": 57.41,
+        "required_cov_done_pct": 66.67,
+        "top8_recall_pct": 93.06,
+        "citation_recall_done_pct": 91.94,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 0,
+        "offline_judge_counts": {
+          "SUPPORTED": 25,
+          "PARTIAL": 6,
+          "UNSUPPORTED": 5
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 15,
+          "CITATION_MISMATCH": 5,
+          "POLARITY_INVERSION": 2,
+          "CROSS_GRADE_OR_VERSION_CONFLICT": 2
+        },
+        "applied_conditions_runs": 0,
+        "calls_total": 128,
+        "calls_mean": 3.56,
+        "total_tokens_total": 495616,
+        "total_tokens_mean": 13767.1,
+        "chat_tokens_total": 176186,
+        "chat_tokens_mean": 4894.1,
+        "latency_p50_ms": 9045.5,
+        "latency_p95_ms": 27538.0
+      },
+      "B": {
+        "runs": 36,
+        "done": 31,
+        "done_rate_pct": 86.11,
+        "errors": 5,
+        "grade_pass": 3,
+        "grade_pass_rate_pct": 8.33,
+        "judge_pass": 12,
+        "judge_pass_rate_pct": 33.33,
+        "required_cov_all_pct": 56.48,
+        "required_cov_done_pct": 65.59,
+        "top8_recall_pct": 93.06,
+        "citation_recall_done_pct": 91.94,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 2,
+        "offline_judge_counts": {
+          "SUPPORTED": 26,
+          "UNSUPPORTED": 5,
+          "PARTIAL": 5
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 19,
+          "POLARITY_INVERSION": 2
+        },
+        "applied_conditions_runs": 36,
+        "calls_total": 129,
+        "calls_mean": 3.58,
+        "total_tokens_total": 541601,
+        "total_tokens_mean": 15044.5,
+        "chat_tokens_total": 188348,
+        "chat_tokens_mean": 5231.9,
+        "latency_p50_ms": 11467.5,
+        "latency_p95_ms": 26257.0
+      },
+      "C": {
+        "runs": 36,
+        "done": 32,
+        "done_rate_pct": 88.89,
+        "errors": 4,
+        "grade_pass": 4,
+        "grade_pass_rate_pct": 11.11,
+        "judge_pass": 16,
+        "judge_pass_rate_pct": 44.44,
+        "required_cov_all_pct": 62.04,
+        "required_cov_done_pct": 69.79,
+        "top8_recall_pct": 93.06,
+        "citation_recall_done_pct": 90.63,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 2,
+        "offline_judge_counts": {
+          "SUPPORTED": 25,
+          "PARTIAL": 5,
+          "UNSUPPORTED": 6
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 16,
+          "POLARITY_INVERSION": 1
+        },
+        "applied_conditions_runs": 36,
+        "calls_total": 124,
+        "calls_mean": 3.44,
+        "total_tokens_total": 530579,
+        "total_tokens_mean": 14738.3,
+        "chat_tokens_total": 177196,
+        "chat_tokens_mean": 4922.1,
+        "latency_p50_ms": 8661.5,
+        "latency_p95_ms": 26250.0
+      },
+      "D": {
+        "runs": 36,
+        "done": 33,
+        "done_rate_pct": 91.67,
+        "errors": 3,
+        "grade_pass": 3,
+        "grade_pass_rate_pct": 8.33,
+        "judge_pass": 15,
+        "judge_pass_rate_pct": 41.67,
+        "required_cov_all_pct": 66.67,
+        "required_cov_done_pct": 72.73,
+        "top8_recall_pct": 93.06,
+        "citation_recall_done_pct": 92.42,
+        "invalid_citations_total": 0,
+        "false_supportive_done_non_refuse": 1,
+        "offline_judge_counts": {
+          "UNSUPPORTED": 4,
+          "SUPPORTED": 27,
+          "PARTIAL": 5
+        },
+        "risk_tag_counts": {
+          "MISSING_EXCEPTION": 17,
+          "CITATION_MISMATCH": 1,
+          "CROSS_GRADE_OR_VERSION_CONFLICT": 1
+        },
+        "applied_conditions_runs": 36,
+        "calls_total": 135,
+        "calls_mean": 3.75,
+        "total_tokens_total": 540112,
+        "total_tokens_mean": 15003.1,
+        "chat_tokens_total": 187063,
+        "chat_tokens_mean": 5196.2,
+        "latency_p50_ms": 9614.5,
+        "latency_p95_ms": 26471.0
+      }
+    }
+  },
+  "paired_comparisons": {
+    "B_vs_A": {
+      "judge_pass": {
+        "wins": 18,
+        "ties": 55,
+        "losses": 17,
+        "two_sided_exact_p": 1.0
+      },
+      "grade_pass": {
+        "wins": 7,
+        "ties": 76,
+        "losses": 7,
+        "two_sided_exact_p": 1.0
+      },
+      "done": {
+        "wins": 3,
+        "ties": 83,
+        "losses": 4,
+        "two_sided_exact_p": 1.0
+      },
+      "required_coverage": {
+        "wins": 23,
+        "ties": 46,
+        "losses": 21,
+        "two_sided_exact_p": 0.8804
+      },
+      "offline_judge_supported": {
+        "wins": 14,
+        "ties": 67,
+        "losses": 9,
+        "two_sided_exact_p": 0.4049
+      }
+    },
+    "C_vs_B": {
+      "judge_pass": {
+        "wins": 18,
+        "ties": 60,
+        "losses": 12,
+        "two_sided_exact_p": 0.3616
+      },
+      "grade_pass": {
+        "wins": 3,
+        "ties": 84,
+        "losses": 3,
+        "two_sided_exact_p": 1.0
+      },
+      "done": {
+        "wins": 5,
+        "ties": 83,
+        "losses": 2,
+        "two_sided_exact_p": 0.4531
+      },
+      "required_coverage": {
+        "wins": 22,
+        "ties": 53,
+        "losses": 15,
+        "two_sided_exact_p": 0.324
+      },
+      "offline_judge_supported": {
+        "wins": 10,
+        "ties": 70,
+        "losses": 10,
+        "two_sided_exact_p": 1.0
+      }
+    },
+    "D_vs_C": {
+      "judge_pass": {
+        "wins": 8,
+        "ties": 71,
+        "losses": 11,
+        "two_sided_exact_p": 0.6476
+      },
+      "grade_pass": {
+        "wins": 3,
+        "ties": 85,
+        "losses": 2,
+        "two_sided_exact_p": 1.0
+      },
+      "done": {
+        "wins": 2,
+        "ties": 85,
+        "losses": 3,
+        "two_sided_exact_p": 1.0
+      },
+      "required_coverage": {
+        "wins": 14,
+        "ties": 64,
+        "losses": 12,
+        "two_sided_exact_p": 0.845
+      },
+      "offline_judge_supported": {
+        "wins": 10,
+        "ties": 74,
+        "losses": 6,
+        "two_sided_exact_p": 0.4545
+      }
+    },
+    "D_vs_B": {
+      "judge_pass": {
+        "wins": 17,
+        "ties": 59,
+        "losses": 14,
+        "two_sided_exact_p": 0.7201
+      },
+      "grade_pass": {
+        "wins": 3,
+        "ties": 85,
+        "losses": 2,
+        "two_sided_exact_p": 1.0
+      },
+      "done": {
+        "wins": 5,
+        "ties": 82,
+        "losses": 3,
+        "two_sided_exact_p": 0.7266
+      },
+      "required_coverage": {
+        "wins": 24,
+        "ties": 51,
+        "losses": 15,
+        "two_sided_exact_p": 0.1996
+      },
+      "offline_judge_supported": {
+        "wins": 12,
+        "ties": 70,
+        "losses": 8,
+        "two_sided_exact_p": 0.5034
+      }
+    },
+    "D_vs_A": {
+      "judge_pass": {
+        "wins": 18,
+        "ties": 58,
+        "losses": 14,
+        "two_sided_exact_p": 0.5966
+      },
+      "grade_pass": {
+        "wins": 9,
+        "ties": 73,
+        "losses": 8,
+        "two_sided_exact_p": 1.0
+      },
+      "done": {
+        "wins": 4,
+        "ties": 83,
+        "losses": 3,
+        "two_sided_exact_p": 1.0
+      },
+      "required_coverage": {
+        "wins": 25,
+        "ties": 48,
+        "losses": 17,
+        "two_sided_exact_p": 0.28
+      },
+      "offline_judge_supported": {
+        "wins": 13,
+        "ties": 73,
+        "losses": 4,
+        "two_sided_exact_p": 0.049
+      }
+    }
+  },
+  "offline_ci_gates": {
+    "agent_runtime_tests": 42,
+    "knowledge_tests": 2103,
+    "total_java_tests": 2145,
+    "core_regression": {"passed": true, "tests": 350, "criteria": 21},
+    "eval_quality_gate": {"passed": true, "passedCases": 4, "total": 4, "onlineCalls": 0},
+    "slice_eval_gate": {"passed": true, "violations": []},
+    "python_knowledge_scripts_tests": 237,
+    "python_offline_batch_tests": 54,
+    "repo_guardrails": {"passed": true, "checkedFiles": 7505, "violationCount": 0}
+  }
+}

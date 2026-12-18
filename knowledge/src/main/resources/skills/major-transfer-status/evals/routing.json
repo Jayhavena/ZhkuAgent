@@ -11,5 +11,6 @@
   {"question":"延长学习年限如何申请？","expected":""},
   {"question":"国家助学贷款怎么申请还款？","expected":""},
   {"question":"转专业成功以后公共选修课要修多少学分，高数挂科怎么补考？","expected":""},
-  {"question":"修满辅修专业学分怎么领取辅修专业证书？","expected":""}
+  {"question":"修满辅修专业学分怎么领取辅修专业证书？","expected":""},
+  {"question":"修读辅修专业期间中途终止修读会退还已缴学费吗？","expected":""}
 ]

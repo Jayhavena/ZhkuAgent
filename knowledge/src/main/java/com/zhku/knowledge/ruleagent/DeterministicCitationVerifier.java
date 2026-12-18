@@ -158,15 +158,34 @@ public final class DeterministicCitationVerifier {
                 sb.append(i + 1).append(". [").append(v.code().name()).append("] ").append(v.detail()).append('\n');
                 if (spanMode) {
                     sb.append(switch (v.code()) {
-                        case INVALID_CONCLUSION_TYPE, MISSING_APPLICABILITY_CONDITION, UNSUPPORTED_ELIGIBILITY_CONCLUSION ->
-                                "【强制重写要求】严禁对已被拒绝的 claim 保留或微调无依据的资格断言！"
-                                + "ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 仅用于补考、缓考、重修、免修、结业换证、学位授予/授位、转专业、休学、复学、退学、毕业、评优等资格动作；"
-                                + "若原文是一般教学/选课规则或非上述 14 类动作的限制/处理后果（如不得选修、不可重复修读、不得退选、成绩无效、学分上限、学时、开课人数、办理时间、系统、跟读年级、审批流程、取得毕业资格的必要条件、按结业处理、发给结业/肄业证书、应予退学条件），请改用 conclusion_type=\"PROCESS_GUIDE\" 且 applicability_condition=\"\" 原样忠实转述原文，"
-                                + "严禁自行改写为“不能毕业”“会影响毕业”“不具备毕业资格”或“不授予学位”。"
-                                + "若原文已明确写明上述 14 类资格动作的许可或禁止（如不办理缓考、不安排重修、不能再参加补考），请用 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 并填写引文支撑的 applicability_condition（同句含禁止断言时严禁标为 ELIGIBILITY_AFFIRM），不要放入 PROCESS_GUIDE。"
-                                + "若所给句段未针对题中考核阶段（如首次考核不及格、被取消考核资格）与上述资格动作明示允许或禁止，"
-                                + "必须彻底删除该 ELIGIBILITY 主张（或改为 conclusion_type=\"EVIDENCE_GAP\"、spanIds=[]），"
-                                + "将其缺失说明写入 unaddressed_gaps。\n";
+                        case INVALID_CONCLUSION_TYPE, MISSING_APPLICABILITY_CONDITION, UNSUPPORTED_ELIGIBILITY_CONCLUSION -> {
+                            String targetedPrefix = "";
+                            if (v.code() == ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION
+                                    && v.detail().contains("缺少明确的资格否定")) {
+                                targetedPrefix = "【定向修正】仅该条被拒：正文未包含明示资格动作的明确禁止（绩点折算、不退还费用、不能获得辅修专业合格资格、不影响主修专业毕业和学位、只能转入某类专业、必须参加考核等均不属于资格否定）。"
+                                        + "请仅把该条改为 conclusion_type=\"PROCESS_GUIDE\" 且 applicability_condition=\"\" 原样转述；其余原本合法的 ELIGIBILITY_AFFIRM（如“可重修”“可转回原专业”）与 ELIGIBILITY_DENY（如“取消其修读辅修专业资格”“不得再以各种方式转至其他专业”）保持独立 claim 不要一并改回 PROCESS_GUIDE。";
+                            } else if (v.code() == ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION
+                                    && v.detail().contains("缺少动作、结论方向")) {
+                                targetedPrefix = "【定向修正】请核对资格动作、结论方向与适用前提/例外是否与引文一致（如‘可转回原专业’用 ELIGIBILITY_AFFIRM、‘不得再以各种方式转至其他专业’或‘取消其转专业资格’用 ELIGIBILITY_DENY，各自仅写对应句段的条件词）。";
+                            } else if (v.code() == ViolationCode.INVALID_CONCLUSION_TYPE
+                                    && v.detail().contains("的流程包含")) {
+                                targetedPrefix = "【定向修正】该条在 PROCESS_GUIDE 中触发了资格动作判定（如取消其转专业/修读辅修专业资格、不得再以各种方式转至其他专业、可转回原专业、可重修等）；请将其拆出或改用 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 并直接摘录原文条件词填写 applicability_condition，其余规则（如不能获得辅修专业合格资格、不影响主修毕业和学位、不退还费用、须参加考核）留在 PROCESS_GUIDE。";
+                            } else if (v.code() == ViolationCode.INVALID_CONCLUSION_TYPE
+                                    && v.detail().contains("未覆盖缺口包含资格决定")) {
+                                targetedPrefix = "【定向修正】unaddressed_gaps 中包含了资格断言或未注明来源的条文转述；请改用固定中性问句“未说明……能否/是否……”且不得夹带“一定能/只能重修/不得转专业”等断言，或当已引片段完整作答时置为 []。";
+                            } else if (v.code() == ViolationCode.MISSING_APPLICABILITY_CONDITION) {
+                                targetedPrefix = "【定向修正】请直接复用所引句段中的条件词/分句原词填写 applicability_condition（勿自造概括词），或对非资格动作改用 PROCESS_GUIDE 且 applicability_condition=\"\"。";
+                            }
+                            yield targetedPrefix
+                                    + "【强制重写要求】严禁对已被拒绝的 claim 保留或微调无依据的资格断言！"
+                                    + "ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 仅用于补考、缓考、重修、免修、结业换证、学位授予/授位、转专业/转回原专业、取消修读辅修专业资格、休学、复学、退学、毕业、评优等资格动作；"
+                                    + "若原文是一般教学/选课规则或非上述动作的限制/处理后果（如不得选修、不可重复修读、不得退选、成绩无效、绩点折算、不能获得辅修专业合格资格、不影响主修专业毕业和学位、不退还费用、只能转入特定专业、必须参加考核、学分上限、学时、开课人数、办理时间、系统、跟读年级、审批流程、取得毕业资格的必要条件、按结业处理、发给结业/肄业证书、应予退学条件），请改用 conclusion_type=\"PROCESS_GUIDE\" 且 applicability_condition=\"\" 原样忠实转述原文，"
+                                    + "严禁自行改写为“不能毕业”“会影响毕业”“不具备毕业资格”或“不授予学位”。"
+                                    + "若原文已明确写明上述资格动作的许可或禁止（如不办理缓考、不安排重修、不能再参加补考、取消其转专业/修读辅修专业资格、可转回原专业、不得再以各种方式转至其他专业），请用 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 并填写引文支撑的 applicability_condition（同句含禁止断言时严禁标为 ELIGIBILITY_AFFIRM），不要放入 PROCESS_GUIDE。"
+                                    + "若所给句段未针对题中考核阶段（如首次考核不及格、被取消考核资格）与上述资格动作明示允许或禁止，"
+                                    + "必须彻底删除该 ELIGIBILITY 主张（或改为 conclusion_type=\"EVIDENCE_GAP\"、spanIds=[]），"
+                                    + "将其缺失说明写入 unaddressed_gaps。\n";
+                        }
                         case INVALID_JSON ->
                                 "请合并同类子项、精简陈述并控制总输出长度，确保输出完整闭合的合法 JSON 对象。\n";
                         case UNSUPPORTED_CLARIFICATION, INVALID_CLARIFICATION -> {
@@ -445,14 +464,14 @@ public final class DeterministicCitationVerifier {
     }
 
     private static final String ACTIONS =
-            "补考|缓考|重修|免修|结业换证|学位授予|授予学位|转专业|休学|复学|退学|毕业|授位|评优";
+            "补考|缓考|重修|免修|结业换证|学位授予|授予学位|转回原专业|退转|转专业|转至(?:其他|其它|别的)专业|休学|复学|退学|毕业|授位|评优";
     private static final Pattern ACTION = Pattern.compile(ACTIONS);
     private static final String ELIGIBILITY_MODIFIERS =
-            "(?:再次|再|重新|继续|直接|报名|参加|补办|办理|进行|组织|安排|申请|正常|期初|免费|提前|按规定|自行|该课程的?)*+";
+            "(?:再次|再|重新|继续|直接|报名|参加|补办|办理|进行|组织|安排|申请|正常|期初|免费|提前|按规定|自行|以各种方式|该课程的?)*+";
     // “只能重修”可与后续补考禁则共用考核前提，不能把其中的“能重修”单独识别为资格分支。
     private static final Pattern ELIGIBILITY = Pattern.compile(
-            "取消(?:其|该|的)?[^，。；！？]{0,6}?(?<cancelled>" + ACTIONS + ")资格"
-                    + "|(?<deny>(?<!能)不(?:得|能|可(?:以)?|予|组织|安排|办理|允许|授予)|禁止|取消)"
+            "(?<!不会|未|不)取消(?:其|该|的)?[^，。；！？]{0,8}?(?<cancelled>" + ACTIONS + "|辅修专业)资格"
+                    + "|(?<deny>(?<!能)不(?:得|能|可(?:以)?|予|组织|安排|办理|允许|授予)|禁止|(?<!不会|未|不)取消)"
                     + ELIGIBILITY_MODIFIERS
                     + "(?<denied>" + ACTIONS + "|学位)"
                     + "|(?<affirm>允许|准予|可以|可|能够|(?<!不)能(?!(?<=只能)重修))"
@@ -627,7 +646,16 @@ public final class DeterministicCitationVerifier {
     }
 
     private static String normalizeAction(String action) {
-        return "学位".equals(action) || "授予学位".equals(action) || "授位".equals(action) ? "学位授予" : action;
+        if ("学位".equals(action) || "授予学位".equals(action) || "授位".equals(action)) {
+            return "学位授予";
+        }
+        if ("转至其他专业".equals(action) || "转至其它专业".equals(action) || "转至别的专业".equals(action)) {
+            return "转专业";
+        }
+        if ("退转".equals(action)) {
+            return "转回原专业";
+        }
+        return action;
     }
 
     private static void verifyEvidenceGapLabel(RawClaim claim, String tag, List<Violation> violations) {
@@ -888,16 +916,19 @@ public final class DeterministicCitationVerifier {
             remaining = course.pattern.matcher(remaining).replaceAll(" ");
         }
         remaining = remaining.replaceAll("专业|校内|全日制|普通本科|本科|已确认|学生|情形|情况下|条件|适用|课程|课|考试|考核|的|者|时|且|或|与|和|均", " ");
-        boolean hasConcreteBasis = evidence.contains(condition) || (!stages.isEmpty() && !evStages.isEmpty())
+        String compactEvidence = evidence.replaceAll("[\\s\\u3000\\u00A0]+", "");
+        String compactCondition = condition.replaceAll("[\\s\\u3000\\u00A0]+", "");
+        boolean hasConcreteBasis = evidence.contains(condition) || compactEvidence.contains(compactCondition)
+                || (!stages.isEmpty() && !evStages.isEmpty())
                 || (!courses.isEmpty() && !evCourses.isEmpty());
         for (String term : remaining.split("[\\p{Punct}\\p{IsPunctuation}\\s]+")) {
             if (term.isBlank()) {
                 continue;
             }
-            if (term.chars().anyMatch(Character::isDigit) && !evidence.contains(term)) {
+            if (term.chars().anyMatch(Character::isDigit) && !compactEvidence.contains(term)) {
                 return false;
             }
-            if (!hasConcreteBasis && term.length() >= 2 && evidence.contains(term)) {
+            if (!hasConcreteBasis && term.length() >= 2 && compactEvidence.contains(term)) {
                 hasConcreteBasis = true;
             }
         }
