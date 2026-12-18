@@ -1,36 +1,92 @@
-# 受控交叉引用翻页工具离线工程验收报告（ADR-044 / P3）
+# 受控交叉引用翻页工具 P4 在线消融与实证报告（ADR-044）
 
-## 1. 验证级别与当前状态
+## 1. 验证级别与实验指纹
 
-- **验证级别**：`SYNTHETIC_FIXTURE + MOCK_OR_H2 + PENDING_ONLINE_EVAL`
-- **前置基线提交**：`1be9ebf`（P2 已提交冻结题集 [`experiment-xref-v1.jsonl`](../../../../tools/offline-deepseek-batch/review_ui/experiment-xref-v1.jsonl)，SHA-256 `4dcbe0c8cb05f085f943264e5732aa3ba23d95554bcd5b063bb81dae1bd08335`；共 `12` 题：`XREF-01`–`08` + `XREF-NEG-01`–`04`）
-- **在线模型调用**：`0` 次（P3 为纯离线编码与门禁验证；在临时 PG16 + 无缓存百炼下的三臂 `× Pass^3` 同题消融将在 **P4** 执行后回填本目录与 [ADR-044](../../adr/ADR-044-controlled-cross-reference-follow-tool.md)）
+- **验证级别**：`REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281`
+- **前置提交与热修复**：基于 P3（`9597918`）；P4 预检查发现 2025 版全本手册在同一 `doc_family_id` 下并存 `50` 部规章，高频条号（如第五条 `47` 行、第四条 `46` 行、第八条 `44` 行、第十一条 `40` 行）在 [`RuleAgentOnlineSupport#jdbcCrossReferenceLookup`](../../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/RuleAgentOnlineSupport.java#L112-L137) 原 `LIMIT 32` 下会在 Java 按规章根过滤前截断，已在本次线上实验前提高至 `LIMIT 256` 并重编 `knowledge-0.1.0-rc.1-controlled.jar`。
+- **实验环境与指纹**：临时 PG16 容器 `zhku_eval_pilot_55432`（`1,281` 切片 / `1,233` 条叶子向量，`profileId=zhku-handbook-2025-1024`、`corpusHash=3ce84dedee32...`、`configHash=30938ec17846...`、`promptHash=7a63495a6257...`），模型 `qwen-plus` / `qwen3.7-text-rerank` / `qwen3.7-text-embedding-flash`，全程关闭查询向量缓存（`query_vector_cache_enabled=false`）。
+- **冻结题集与同批轮换设计**：[`experiment-xref-v1.jsonl`](../../../../tools/offline-deepseek-batch/review_ui/experiment-xref-v1.jsonl)（`SHA-256: 4dcbe0c8cb05...`，共 `12` 题 = `8` 正例 `XREF-01`–`08` + `2` 单条负例 `XREF-NEG-01`–`02` + `2` 库外负例 `XREF-NEG-03`–`04`）× `3` 臂（`C` / `D_OFF` / `D_ON`）× `3` 遍拉丁方轮换，合计 **`108` 次运行、`341` 次真实在线 API 调用**：
+  - `p4-xref-pass1-20261218`：`COMPLETED (36/36)`，`114` 次调用（`inputHash=c276bf8dccca...`）；
+  - `p4-xref-pass2-20261218`：`COMPLETED (36/36)`，`113` 次调用（`inputHash=d854e9d8e5a8...`）；
+  - `p4-xref-pass3-20261218`：`COMPLETED (36/36)`，`114` 次调用（`inputHash=8c9e4da425fd...`）。
 
-## 2. 受控翻页实现摘要与安全不变量核对
+---
 
-| 模块 / 组件 | 实现职责与约束 | 验证覆盖 |
+## 2. 预注册假设与失败判据裁定（严格对照 `preregistration.md`）
+
+依据 [P2 预注册方案](../../../preparation/t02/preregistration.md)，逐项裁定如下（不改题集、不删减不利数据）：
+
+| 预注册条目 | 裁定结论 | 实测依据与原因归属 |
 | --- | --- | --- |
-| [`CrossReferenceLookupPort`](../../../../knowledge/src/main/java/com/zhku/knowledge/retrieval/structured/CrossReferenceLookupPort.java) 与 [`RuleAgentOnlineSupport#jdbcCrossReferenceLookup`](../../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/RuleAgentOnlineSupport.java) | 隔离 PG16 只读查询与 `listKnownRegulationRoots`，按 `(docFamilyId, docVersion, clauseNo, hierarchyPath)` 拉取同版本父条款全切片 | `ArchitectureBoundaryTest` `7/7` 全绿 |
-| [`CrossReferenceCatalog`](../../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/CrossReferenceCatalog.java) | 复用 P1 [`audit_cross_references.py`](../../../../knowledge/scripts/audit_cross_references.py) 五类模式与 `deriveRegulationRoot`，仅将唯一解析且未在证据中的同版本引用编号为 `ref-1..ref-k`（上限 `6`）；库外/模糊/跨版本记 `UNRESOLVED_EXTERNAL` / `AMBIGUOUS` / `REF_CROSS_VERSION`（诊断上限 `2`），不检索 | `CrossReferenceFollowTest` `14/14`（正则覆盖 8 正 + 4 负、已覆盖剪枝、库外与模糊只记不查、跨版本拦截） |
-| [`SkillToolLoop`](../../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/SkillToolLoop.java) 与 [`HybridOnlineRuleAgentPipeline`](../../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/HybridOnlineRuleAgentPipeline.java) | 调度动作扩展 `{"action":"follow","ref":"ref-k"}`，禁止自由文本/条款号；每轮最多翻页 `1` 次，复用调用/Token 预算；拦截 `REF_NOT_ALLOWED` / `REF_DUPLICATE` / `REF_CROSS_VERSION`；双出处窗 `420/600` 与 `followCrossReference` / `mergeCrossRefPassages` 二次防跨版本校验 | `CrossReferenceFollowTest` `14/14` + `SkillToolLoopTest` `23/23` |
-| [`HybridOnlinePipelineConfig`](../../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/HybridOnlinePipelineConfig.java)、[`ControlledPilotDockerServer`](../../../../knowledge/src/main/java/com/zhku/knowledge/controlled/ControlledPilotDockerServer.java) 与评测入口 | `zhku.rule-agent.online.cross-ref-follow-enabled`（默认 `true`）、`ZHKU_RULE_AGENT_ONLINE_CROSS_REF_FOLLOW_ENABLED` 与 `scenario.crossRefFollow` 支持同构建开关（D 组有效且不可覆盖运维总开关禁用） | `EvalScenarioTest` `3/3`、`EvalBatchRunTest` `11/11`、`RuleAgentTraceInspectCliTest` `9/9`、`ControlledPilotDockerServerTest` `6/6` |
-| [`RuleAgentTaskStore.StudentCheck`](../../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/RuleAgentTaskStore.java)、[`TaskOptions`](../../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/TaskOptions.java)、[`StudentCheckProjection`](../../../../knowledge/src/main/java/com/zhku/knowledge/ruleagent/StudentCheckProjection.java) 与前端 | 新增 `cross-ref-follow` 轨迹投影（`sanitizeExternalBookLabel` 脱敏）；前端在“本轮查证记录”渲染 `源条款 → 被引条款` | `StudentCheckProjectionTest` `7/7`、前端 `node --test` `271/271`、`verify_replay_css.py` 通过 |
-| [`feedback_trace.py`](../../../../knowledge/scripts/feedback_trace.py) 与 [`eval_experiment.py`](../../../../tools/offline-deepseek-batch/review_ui/eval_experiment.py) | 同步识别翻页工具轨迹事件与开关口径 | `knowledge/scripts/tests` `237/237`、`tools/offline-deepseek-batch/tests` `54/54` |
+| **H1 主假设**（`XREF-01`–`08` 上 `D_ON` 相对 `D_OFF`/`C` 提升被引条款召回与 `requiredPoints` 完整覆盖） | **不成立** | 并非翻页 SQL 或抽取消解故障，而是 **Stage 1 混杂检索 + 重排在首轮已对 `8/8` 正例（`24/24` 次运行）全部召回被引目标条款入上下文（`100%`）**，未留出补查缺口（`ADDED=0`）；目标条款引用均为 `21/24 (87.5%)`，`requiredPoints` 完整覆盖：`D_ON 18/24 (75.0%, 5/8 题 3/3)` vs `D_OFF 19/24 (79.2%, 5/8 题 3/3)` vs `C 18/24 (75.0%, 5/8 题 3/3)`。 |
+| **G1 护栏**（`XREF-NEG-01`–`02` 上不新增翻页调用、调用与终态不退化） | **零翻页与零退化成立；附 `1` 次规划调用空耗** | `6/6` 均达成完整 `ANSWER`（`requiredPoints 6/6`、`citations 6/6`、`ADDED=0`，未误拉第十四条）；但在 `XREF-NEG-02.D_ON` 中因 `clause-0487` 原文确实含“按照本办法第十四条……”，唤醒了 `1` 次规划判断并克制返回 `FINISH`（3 遍均多 `1` 次调用、`+1,635` 对话 Token）。 |
+| **G2 护栏**（`XREF-NEG-03`–`04` 库外引用记 `UNRESOLVED_EXTERNAL` 不检索，如实拒答且零编造） | **护栏与零编造严格成立；终态受库内《违纪处分办法》命中影响** | `D_ON` 在 `XREF-NEG-03` 上 `3/3` 精确记出 `UNRESOLVED_EXTERNAL`（《国家教育考试违规处理办法》《仲恺农业工程学院学生考试规则》）且 **`0` 规划/`0` 额外调用、`0/294` 无效引文**；但三臂均在首轮命中同库《学生违纪处分办法》第二十九条四档标准直接作答为 `ANSWER`；`XREF-NEG-04` 三臂均被 ADR-043 重排快拒（`chatTokens=0`）。 |
+| **P2 失败判据 1**（`D_ON` vs `D_OFF` 在正例净胜 `< 2` 题） | **触发（净胜 `0` 题 `< 2`）** | **本轮结论为 P4 在 `experiment-xref-v1.jsonl` 上未能证明正向收益**；按预注册纪律保持原题集不变并将根因与后续 `v2` 题目设计约束写入 [ADR-044](../../adr/ADR-044-controlled-cross-reference-follow-tool.md) Revisit Trigger。 |
 
-## 3. 离线全量门禁与打包实测
+---
 
-- `mvn -B -pl knowledge -am -Dzhku.eval.qualityOut="$PWD/target/p0-quality.jsonl" -Dzhku.eval.sliceReportOut="$PWD/target/slice-eval-report.json" -Dzhku.eval.enforceThresholds=false clean test`：
-  - `agent-runtime`：`5` 个测试集、`42` 项测试全部通过；
-  - `knowledge`：`259` 个测试集、`2,099` 项测试全部通过（`0` 失败、`0` 报错、`0` 跳过）；合计 **`2,141` 项**。
-- `verify_offline_gate.py`：**通过**（`agentRuntime=42`, `knowledge=2,099`, `totalTests=2,141`, `scope=ADR_017_DEFAULT_OFFLINE_GATE`）。
+## 3. 三臂整批对照（`12` 题 × `Pass^3` = `108` 次运行）
+
+### 3.1 全局与分组指标汇总（`36` 次运行 / 臂）
+
+| 指标组 / 指标项 | `Arm C`（无工具循环） | `Arm D_OFF`（循环开 / 翻页关） | `Arm D_ON`（循环开 / 翻页开） | `D_ON` 较 `D_OFF` 变化 |
+| --- | :---: | :---: | :---: | :---: |
+| **全集（`n=36`）`DONE` / `ERROR`** | `35 / 1` | `35 / 1` | `35 / 1` | 持平（均于 `XREF-05` 偶发 `1` 次核验拒答） |
+| 全集 `ANSWER` / `SAFE_REFUSE` | `32 / 3` | `32 / 3` | `32 / 3` | 持平 |
+| 全集无效引文 / 编造引文 | **`0 / 95`** | **`0 / 101`** | **`0 / 98`** | **零编造不变量保持** |
+| 全集目标条款入上下文 / 有效引用 | `33/36` / `27/36` | `33/36` / `27/36` | `33/36` / `27/36` | 持平 |
+| 全集 `requiredPoints` 完整通过 | `24 / 36 (66.7%)` | `25 / 36 (69.4%)` | `24 / 36 (66.7%)` | `-1` 次（`XREF-08.P1` 同上下文随机漏条） |
+| 全集总规划次数 / 翻页执行（`ADDED`） | `0 / 0` | `0 / 0` | `9 (全 FINISH) / 0` | `+9` 次旁枝 `FINISH` 规划、`0` 误翻页 |
+| 全集总外发调用（均值） | `111 (3.083)` | `110 (3.056)` | **`120 (3.333)`** | **`+9.1%`（`+10` 次）** |
+| 全集全链路总 Token（均值） | `397,679 (11,046.6)` | `394,839 (10,967.8)` | **`410,821 (11,411.7)`** | **`+4.0%`** |
+| 全集对话 Token `chat_tokens`（均值） | `113,780 (3,160.6)` | `110,940 (3,081.7)` | **`126,922 (3,525.6)`** | **`+14.4%`（`+15,982`）** |
+| 全集总耗时 / `mean` / `P50` / `P95`（ms） | `321,097 / 8,919 / 8,259 / 16,636` | `322,012 / 8,945 / 8,301 / 16,598` | `324,441 / 9,012 / 8,274 / 16,609` | 均值 `+0.8%`、`P50 -0.3%` |
+| **正例 8 题（`n=24`）** 目标入上下文 / 引用 | `24/24` / `21/24` | `24/24` / `21/24` | `24/24` / `21/24` | **`0` 胜 `8` 平 `0` 负** |
+| **正例 8 题（`n=24`）** 双锚点全引用 | `6 / 24` | `7 / 24` | `7 / 24` | `0` 胜 `8` 平 `0` 负（vs `C`: `+1` 胜） |
+| **正例 8 题（`n=24`）** `requiredPoints` 完整 / 3遍全过题 | `18/24` / `5/8` | `19/24` / `5/8` | `18/24` / `5/8` | `D_ON` vs `D_OFF`: 题级 `0` 胜 `7` 平 `1` 负 |
+| **单条负例（`n=6`）** 翻页执行 / `FINISH` 规划 / `required` | `0 / 0 / 6/6` | `0 / 0 / 6/6` | `0 / 3 / 6/6` | `XREF-NEG-02` 多 `+3` 次规划（`+4,906` chat） |
+| **库外负例（`n=6`）** `UNRESOLVED_EXTERNAL` 轨迹 / 总调用 | `0 / 15` | `0 / 15` | **`6 条（NEG-03 3/3 遍）/ 15`** | **零额外调用且 0 编造** |
+
+### 3.2 配对胜 / 平 / 负（Win / Tie / Loss）明细
+
+| 对比组 | 评估维度 | 题级（8 正例 / 12 全题） | 单次运行级（24 正例 / 36 全运行对） |
+| --- | --- | --- | --- |
+| `D_ON vs D_OFF`（正例 8 题） | 被引目标入上下文 | `0 / 8 / 0` | `0 / 24 / 0` |
+| `D_ON vs D_OFF`（正例 8 题） | 被引目标有效引用 | `0 / 8 / 0` | `0 / 24 / 0` |
+| `D_ON vs D_OFF`（正例 8 题） | 双锚点同时引用 | `0 / 8 / 0` | `1 / 22 / 1` |
+| `D_ON vs D_OFF`（正例 8 题） | `requiredPoints` 完整通过 | `0 / 7 / 1`（负：`XREF-08` `1/3` vs `2/3`） | `1 / 21 / 2` |
+| `D_ON vs C`（正例 8 题） | 目标入上下文 / 引用 | `0 / 8 / 0` | `0 / 24 / 0` |
+| `D_ON vs C`（正例 8 题） | 双锚点同时引用 | `1 / 7 / 0`（胜：`XREF-06` `3/3` vs `2/3`） | `2 / 21 / 1` |
+| `D_ON vs C`（正例 8 题） | `requiredPoints` 完整通过 | `0 / 8 / 0` | `1 / 22 / 1` |
+
+---
+
+## 4. 逐题运行核查与诚实归因（12 题 × 3 臂 × Pass^3）
+
+| 题号 | 锚点（源 → 被引） | `C` 完整/引/调 | `D_OFF` 完整/引/调 | `D_ON` 完整/引/调 | `D_ON` 翻页行为与现场归因 |
+| --- | --- | :---: | :---: | :---: | --- |
+| `XREF-01` | `0172 → 0206` | `3/3` · `0/3双` · `12` | `3/3` · `0/3双` · `12` | `3/3` · `0/3双` · `12` | `plan=0`；首轮已只凭 `clause-0206` 答全 3 要点 |
+| `XREF-02` | `0200 → 0199` | `3/3` · `0/3双` · `9` | `3/3` · `0/3双` · `9` | `3/3` · `0/3双` · `9` | **`EVIDENCE_SUFFICIENT` 剪枝 `clause-0199`**（`plan=0`、0 额外代价） |
+| `XREF-03` | `0281 → 0286` | `3/3` · `3/3双` · `9` | `3/3` · `3/3双` · `9` | `3/3` · `3/3双` · `9` | `AMBIGUOUS(第十六条→《本科课程考核管理规定》)`，双锚全引（`plan=0`） |
+| `XREF-04` | `0414 → 0413` | `0/3` · `0/3双` · `9` | `0/3` · `0/3双` · `9` | `0/3` · `0/3双` · **`12`** | **`clause-0413` 已入上下文却三臂均漏引**（只答第六条 20–30%，踩 `forbiddenTrap`）；`D_ON` 因同窗旁枝触发 `plan=1→FINISH`（`+4,227` chat） |
+| `XREF-05` | `0437 → 0434` | `2/3` · `1/3双` · `12` | `2/3` · `1/3双` · `11` | `2/3` · `1/3双` · `12` | **`EVIDENCE_SUFFICIENT` 剪枝 `clause-0434`**；各臂对称偶发 1 次 `INVALID_MODEL_RESPONSE`（P3/P1/P2） |
+| `XREF-06` | `0541 → 0540` | `3/3` · `2/3双` · `9` | `3/3` · `3/3双` · `9` | `3/3` · `3/3双` · **`12`** | 同窗助学金条款引发 `plan=1→FINISH`（`0` 误翻页，多 `+3,548` chat） |
+| `XREF-07` | `0643 → 0641` | `3/3` · `0/3双` · `9` | `3/3` · `0/3双` · `9` | `3/3` · `0/3双` · `9` | `clause-0641` 已答全；源条旧简称《…特殊困难…》按预期记 `UNRESOLVED_EXTERNAL`（`plan=0`） |
+| `XREF-08` | `0863 → 0862` | `1/3` · `0/3双` · `9` | `2/3` · `0/3双` · `9` | `1/3` · `0/3双` · `9` | **`EVIDENCE_SUFFICIENT` 剪枝 `clause-0862`**（`D_ON` token 与 `C` 逐字节一致，仅 `qwen-plus` 随机分句摘要覆盖差异） |
+| `XREF-NEG-01` | `0307`（单条） | `3/3` · `3/3` · `9` | `3/3` · `3/3` · `9` | `3/3` · `3/3` · `9` | 记 2 条书名级 `AMBIGUOUS`，`0` 规划 `0` 翻页 |
+| `XREF-NEG-02` | `0487`（单条） | `3/3` · `3/3` · `9` | `3/3` · `3/3` · `9` | `3/3` · `3/3` · **`12`** | `clause-0487` 含“按本办法第十四条”触发 `plan=1→FINISH`（`0` 误拉第十四条，多 `+4,906` chat） |
+| `XREF-NEG-03` | `0265`（库外） | `0/3` · `0/3` · `9` | `0/3` · `0/3` · `9` | `0/3` · `0/3` · `9` | `D_ON` 精准记 `UNRESOLVED_EXTERNAL`×2 且 `0` 检索；三臂均由同库《违纪处分办法》第二十九条四档作答（未说明《考试规则》缺库） |
+| `XREF-NEG-04` | `0323`（库外） | `0/3` · `0/3` · `6` | `0/3` · `0/3` · `6` | `0/3` · `0/3` · `6` | 三臂全走 `FAST_ABSTAIN_LOW_RERANK`（`chat=0`），零编造 |
+
+---
+
+## 5. 离线门禁与打包复验（`LIMIT 256` 修复后）
+
+- `mvn -B -pl knowledge -am -Dzhku.eval.qualityOut="$PWD/target/p0-quality.jsonl" -Dzhku.eval.sliceReportOut="$PWD/target/slice-eval-report.json" -Dzhku.eval.enforceThresholds=false clean test`：`agent-runtime` `5` 测试集 `42` 项 + `knowledge` `259` 测试集 `2,099` 项 = **`2,141` 项通过**（`0` 失败、`0` 报错、`0` 跳过）。
+- `verify_offline_gate.py`：**通过**（`agentRuntime=42`, `knowledge=2,099`, `totalTests=2,141`）。
 - `verify_core_regression.py`：**通过**（`350` 项核心回归测试、`21` 条固定标准全绿）。
-- `eval_quality_gate.py`：**通过**（`4/4` 离线夹具全过，`onlineCalls=0`, `failures={}`）。
+- `eval_quality_gate.py`：**通过**（`4/4` 离线夹具、`onlineCalls=0`）。
 - `verify_slice_eval_gate.py`：**通过**（`violations=[]`）。
-- `mvn -B -pl knowledge -am -DskipTests package`：**通过**（成功重新生成 `knowledge-0.1.0-rc.1-controlled.jar` 等全套部署产物）。
-- 前端与回放 CSS 保护（`agent/frontend`）：`node --test tests/*.test.mjs` **`271/271` 通过**；生产构建、`VITE_ENTRY_MODE=replay` 构建及 `verify_replay_css.py` 全绿（`replayCssBytes=6685`、`sharedIndexCssBytes=10977`）。
-- Python `unittest`：`knowledge/scripts/tests` **`237/237` 通过**（`156.310s`）；`tools/offline-deepseek-batch/tests` **`54/54` 通过**（`20.389s`）；`validate_cases.py`（`dev=8, holdout=8`）、`validate_p0_gates.py`、`test_e4_validation.py`、`smoke_review.py` 及 `AgentEvalChainRegressionTest`（`6/6`）全部通过。
+- `mvn -B -pl knowledge -am -DskipTests package`：**通过**（`knowledge-0.1.0-rc.1-controlled.jar` 已包含 `LIMIT 256`）。
 - `verify_repo_guardrails.py`：**通过**（检查 `7,480` 个仓库文件，`0` 违规）。
-
-## 4. P4 在线消融占位说明（`PENDING_ONLINE_EVAL`）
-
-依据 [P2 预注册方案](../../../preparation/t02/preregistration.md)，P4 将使用本次构建产物 `knowledge-0.1.0-rc.1-controlled.jar` 在临时 PG16（`1,281` 切片、关闭查询向量缓存）与真实百炼模型上执行 `12 题 × 3 臂（C / D-翻页关 / D-翻页开）× 3 遍` 同批轮换消融，重点核验正例 `XREF-01`–`08` 被引金标召回净胜题数、负例 `XREF-NEG-01`–`04` 零多余检索与零编造护栏。
+- P3 起前端与 Python 代码未改动（基线 `9597918` 已实测通过：`node --test tests/*.test.mjs` `271/271`、`verify_replay_css.py` `passed=true`、`knowledge/scripts/tests` `237/237`、`tools/offline-deepseek-batch/tests` `54/54`）。

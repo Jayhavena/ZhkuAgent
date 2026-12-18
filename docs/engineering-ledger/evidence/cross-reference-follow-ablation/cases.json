@@ -1,120 +1,3457 @@
 {
   "schemaVersion": 1,
   "topic": "cross-reference-follow-ablation",
-  "verification_level": "SYNTHETIC_FIXTURE + MOCK_OR_H2 + PENDING_ONLINE_EVAL",
-  "online_api_calls": 0,
-  "offline_contract_suites": [
-    {
-      "suite": "com.zhku.knowledge.ruleagent.CrossReferenceFollowTest",
-      "testsRun": 14,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0,
-      "cases": [
-        {
-          "name": "extractorMatchesAllEightPositiveAndFourNegativeReferencePatterns",
-          "status": "PASSED",
-          "category": "server_extraction"
-        },
-        {
-          "name": "duplicateFollowIsBlockedWithRefDuplicate",
-          "status": "PASSED",
-          "category": "guard_REF_DUPLICATE"
-        },
-        {
-          "name": "toggleOffRegressionMatchesBaselineBehaviorExactly",
-          "status": "PASSED",
-          "category": "baseline_toggle_off"
-        },
-        {
-          "name": "alreadyCoveredTargetClauseIsPrunedDeterministically",
-          "status": "PASSED",
-          "category": "deterministic_pruning"
-        },
-        {
-          "name": "budgetReservesStopCrossRefFollowEarly",
-          "status": "PASSED",
-          "category": "budget_reserve_stop"
-        },
-        {
-          "name": "legalCrossRefFollowFetchesTargetClauseAndCitesBothWithoutExtraRetrievalCalls",
-          "status": "PASSED",
-          "category": "follow_success"
-        },
-        {
-          "name": "externalAndAmbiguousReferencesAreRecordedWithoutFetchingOrPlanning",
-          "status": "PASSED",
-          "category": "diagnostics_UNRESOLVED_EXTERNAL_and_AMBIGUOUS"
-        },
-        {
-          "name": "illegalOrMalformedRefNeverFetchesTargetClause(String)[1..6]",
-          "status": "PASSED",
-          "count": 6,
-          "category": "guard_REF_NOT_ALLOWED"
-        },
-        {
-          "name": "crossVersionReferenceIsRejectedBothAtResolutionAndExecution",
-          "status": "PASSED",
-          "category": "guard_REF_CROSS_VERSION"
-        }
-      ]
-    },
-    {
-      "suite": "com.zhku.knowledge.ruleagent.StudentCheckProjectionTest",
-      "testsRun": 7,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0,
-      "highlight_cases": [
-        "crossRefChecksProjectWithAndWithoutMatchedSkillAndRejectTamperedFields",
-        "acceptsJdbcCompletionAndIgnoresSupplementaryOrUnrelatedEvents",
-        "rejectsTheWholeListOnStaleOrDamagedLatestResultsWithoutFallingBack"
-      ]
-    },
-    {
-      "suite": "com.zhku.knowledge.ruleagent.EvalScenarioTest",
-      "testsRun": 3,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0,
-      "highlight_cases": [
-        "crossRefToggleAppliesOnlyOnArmDAndCannotOverrideOperatorDisable",
-        "fourArmsShareRoutingAndPreviousQuestionPolicyWithoutReusingAnAnswer",
-        "rejectsInvalidInputsAndCannotOverrideOperatorSwitch"
-      ]
-    },
-    {
-      "suite": "com.zhku.knowledge.ruleagent.RuleAgentTraceInspectCliTest",
-      "testsRun": 9,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0,
-      "highlight_cases": [
-        "resolvePipelineConfigHonorsCrossRefFollowProperty"
-      ]
-    },
-    {
-      "suite": "com.zhku.knowledge.ArchitectureBoundaryTest",
-      "testsRun": 7,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0
-    },
-    {
-      "suite": "agent/frontend (node --test tests/*.test.mjs)",
-      "testsRun": 271,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0,
-      "highlight_cases": [
-        "a task accepts validated cross-ref-follow checks with or without a skill and rejects tampered payloads"
-      ]
-    }
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281",
+  "online_api_calls": 341,
+  "dataset": "tools/offline-deepseek-batch/review_ui/experiment-xref-v1.jsonl",
+  "dataset_sha256": "4dcbe0c8cb05f085f943264e5732aa3ba23d95554bcd5b063bb81dae1bd08335",
+  "run_ids": [
+    "p4-xref-pass1-20261218",
+    "p4-xref-pass2-20261218",
+    "p4-xref-pass3-20261218"
   ],
-  "online_ablation": {
-    "status": "PENDING_ONLINE_EVAL",
-    "dataset": "tools/offline-deepseek-batch/review_ui/experiment-xref-v1.jsonl",
-    "dataset_sha256": "4dcbe0c8cb05f085f943264e5732aa3ba23d95554bcd5b063bb81dae1bd08335",
-    "note": "P3 commits offline implementation & tests first; P4 will backfill real PG16 + DashScope 3-arm x Pass^3 results."
-  }
+  "per_case_pass3": [
+    {
+      "caseId": "XREF-01",
+      "group": "positive_xref",
+      "topic": "跨条翻页-延长学习年限门槛与时限",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0172",
+        "clause-0206"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 12,
+          "tokens_sum": 36449,
+          "chat_tokens_sum": 13886,
+          "latency_ms_sum": 51877,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-01.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0206"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12149,
+              "chatTokens": 4628,
+              "latencyMs": 18612
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-01.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0206"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12150,
+              "chatTokens": 4629,
+              "latencyMs": 16629
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-01.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0206"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12150,
+              "chatTokens": 4629,
+              "latencyMs": 16636
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 12,
+          "tokens_sum": 36450,
+          "chat_tokens_sum": 13887,
+          "latency_ms_sum": 50590,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-01.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0206"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12150,
+              "chatTokens": 4629,
+              "latencyMs": 16598
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-01.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0206"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12150,
+              "chatTokens": 4629,
+              "latencyMs": 17436
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-01.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0206"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12150,
+              "chatTokens": 4629,
+              "latencyMs": 16556
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 12,
+          "tokens_sum": 36450,
+          "chat_tokens_sum": 13887,
+          "latency_ms_sum": 50870,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-01.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0206"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12150,
+              "chatTokens": 4629,
+              "latencyMs": 16514
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-01.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0206"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12150,
+              "chatTokens": 4629,
+              "latencyMs": 16609
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-01.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0206"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12150,
+              "chatTokens": 4629,
+              "latencyMs": 17747
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-02",
+      "group": "positive_xref",
+      "topic": "跨条翻页-休学触发法定情形",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0200",
+        "clause-0199"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 24852,
+          "chat_tokens_sum": 5700,
+          "latency_ms_sum": 18039,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-02.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0199"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8284,
+              "chatTokens": 1900,
+              "latencyMs": 5937
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-02.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0199"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8284,
+              "chatTokens": 1900,
+              "latencyMs": 6123
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-02.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0199"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8284,
+              "chatTokens": 1900,
+              "latencyMs": 5979
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 24852,
+          "chat_tokens_sum": 5700,
+          "latency_ms_sum": 17834,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-02.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0199"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8284,
+              "chatTokens": 1900,
+              "latencyMs": 6032
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-02.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0199"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8284,
+              "chatTokens": 1900,
+              "latencyMs": 5967
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-02.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0199"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8284,
+              "chatTokens": 1900,
+              "latencyMs": 5835
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 24852,
+          "chat_tokens_sum": 5700,
+          "latency_ms_sum": 17899,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-02.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "EVIDENCE_SUFFICIENT",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0199"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8284,
+              "chatTokens": 1900,
+              "latencyMs": 6029
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-02.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "EVIDENCE_SUFFICIENT",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0199"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8284,
+              "chatTokens": 1900,
+              "latencyMs": 5946
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-02.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "EVIDENCE_SUFFICIENT",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0199"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8284,
+              "chatTokens": 1900,
+              "latencyMs": 5924
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-03",
+      "group": "positive_xref",
+      "topic": "跨条翻页-取消考核资格后重修办理",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0281",
+        "clause-0286"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 31336,
+          "chat_tokens_sum": 9112,
+          "latency_ms_sum": 30931,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-03.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+                "63f3855f-a06a-4847-b04d-14800416cb86",
+                "clause-0281",
+                "clause-0286"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10454,
+              "chatTokens": 3046,
+              "latencyMs": 10417
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-03.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+                "63f3855f-a06a-4847-b04d-14800416cb86",
+                "clause-0281",
+                "clause-0286"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10445,
+              "chatTokens": 3037,
+              "latencyMs": 10235
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-03.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+                "63f3855f-a06a-4847-b04d-14800416cb86",
+                "clause-0281",
+                "clause-0286"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10437,
+              "chatTokens": 3029,
+              "latencyMs": 10279
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 31474,
+          "chat_tokens_sum": 9250,
+          "latency_ms_sum": 33816,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-03.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+                "63f3855f-a06a-4847-b04d-14800416cb86",
+                "clause-0281",
+                "clause-0286"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10454,
+              "chatTokens": 3046,
+              "latencyMs": 10388
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-03.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "49046cc3-1865-4d34-9f72-bbfef42d802d",
+                "clause-0281",
+                "clause-0286",
+                "eedbebcb-6f53-4697-9c02-78367a1a28e5"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10566,
+              "chatTokens": 3158,
+              "latencyMs": 12899
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-03.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+                "63f3855f-a06a-4847-b04d-14800416cb86",
+                "clause-0281",
+                "clause-0286"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10454,
+              "chatTokens": 3046,
+              "latencyMs": 10529
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 31376,
+          "chat_tokens_sum": 9152,
+          "latency_ms_sum": 31839,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-03.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "AMBIGUOUS",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第十六条",
+                  "targetClause": "《仲恺农业工程学院本科课程考核管理规定》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+                "63f3855f-a06a-4847-b04d-14800416cb86",
+                "clause-0281",
+                "clause-0286"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10454,
+              "chatTokens": 3046,
+              "latencyMs": 10673
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-03.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "AMBIGUOUS",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第十六条",
+                  "targetClause": "《仲恺农业工程学院本科课程考核管理规定》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+                "63f3855f-a06a-4847-b04d-14800416cb86",
+                "clause-0281",
+                "clause-0286"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10468,
+              "chatTokens": 3060,
+              "latencyMs": 10748
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-03.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "AMBIGUOUS",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第十六条",
+                  "targetClause": "《仲恺农业工程学院本科课程考核管理规定》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "464337b5-2cc7-4d1c-8f54-27a6b5109090",
+                "63f3855f-a06a-4847-b04d-14800416cb86",
+                "clause-0281",
+                "clause-0286"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10454,
+              "chatTokens": 3046,
+              "latencyMs": 10418
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-04",
+      "group": "positive_xref",
+      "topic": "跨条翻页-学位论文作假雷同率阈值",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0414",
+        "clause-0413"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 0,
+          "target_in_context_count": 3,
+          "target_cited_count": 0,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 35964,
+          "chat_tokens_sum": 7587,
+          "latency_ms_sum": 15585,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-04.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0414"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11990,
+              "chatTokens": 2531,
+              "latencyMs": 5160
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-04.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0414"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11987,
+              "chatTokens": 2528,
+              "latencyMs": 5308
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-04.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0414"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11987,
+              "chatTokens": 2528,
+              "latencyMs": 5117
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 0,
+          "target_in_context_count": 3,
+          "target_cited_count": 0,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 35967,
+          "chat_tokens_sum": 7590,
+          "latency_ms_sum": 15633,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-04.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0414"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11987,
+              "chatTokens": 2528,
+              "latencyMs": 5087
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-04.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0414"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11990,
+              "chatTokens": 2531,
+              "latencyMs": 5365
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-04.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0414"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11990,
+              "chatTokens": 2531,
+              "latencyMs": 5181
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 0,
+          "target_in_context_count": 3,
+          "target_cited_count": 0,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 3,
+          "calls_sum": 12,
+          "tokens_sum": 40194,
+          "chat_tokens_sum": 11817,
+          "latency_ms_sum": 17765,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-04.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 1,
+              "loopStop": "FINISH",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0414"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 13398,
+              "chatTokens": 3939,
+              "latencyMs": 5904
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-04.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 1,
+              "loopStop": "FINISH",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0414"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 13398,
+              "chatTokens": 3939,
+              "latencyMs": 6017
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-04.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 1,
+              "loopStop": "FINISH",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0414"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 13398,
+              "chatTokens": 3939,
+              "latencyMs": 5844
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-05",
+      "group": "positive_xref",
+      "topic": "跨条翻页-不予转专业负面清单",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0437",
+        "clause-0434"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 2,
+          "required_complete_count": 2,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 1,
+          "plan_attempts_sum": 0,
+          "calls_sum": 12,
+          "tokens_sum": 36450,
+          "chat_tokens_sum": 19089,
+          "latency_ms_sum": 42355,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-05.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0434"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12145,
+              "chatTokens": 6358,
+              "latencyMs": 13988
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-05.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0434"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12145,
+              "chatTokens": 6358,
+              "latencyMs": 14145
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-05.C",
+              "status": "ERROR",
+              "outcome": "",
+              "errors": [
+                "INVALID_MODEL_RESPONSE"
+              ],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "46500acc-b775-46df-9898-a15f0a1c5c14",
+                "clause-0434",
+                "clause-0437"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12160,
+              "chatTokens": 6373,
+              "latencyMs": 14222
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 2,
+          "required_complete_count": 2,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 1,
+          "plan_attempts_sum": 0,
+          "calls_sum": 11,
+          "tokens_sum": 33029,
+          "chat_tokens_sum": 15668,
+          "latency_ms_sum": 36399,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-05.D_OFF",
+              "status": "ERROR",
+              "outcome": "",
+              "errors": [
+                "INVALID_MODEL_RESPONSE"
+              ],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "46500acc-b775-46df-9898-a15f0a1c5c14",
+                "clause-0434",
+                "clause-0437"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12160,
+              "chatTokens": 6373,
+              "latencyMs": 14436
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-05.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0434"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 8724,
+              "chatTokens": 2937,
+              "latencyMs": 8036
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-05.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0434"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12145,
+              "chatTokens": 6358,
+              "latencyMs": 13927
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 2,
+          "required_complete_count": 2,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 1,
+          "plan_attempts_sum": 0,
+          "calls_sum": 12,
+          "tokens_sum": 36458,
+          "chat_tokens_sum": 19097,
+          "latency_ms_sum": 41597,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-05.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "EVIDENCE_SUFFICIENT",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0434"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12149,
+              "chatTokens": 6362,
+              "latencyMs": 14018
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-05.D_ON",
+              "status": "ERROR",
+              "outcome": "",
+              "errors": [
+                "INVALID_MODEL_RESPONSE"
+              ],
+              "planAttempts": 0,
+              "loopStop": "EVIDENCE_SUFFICIENT",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "46500acc-b775-46df-9898-a15f0a1c5c14",
+                "clause-0434",
+                "clause-0437"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12164,
+              "chatTokens": 6377,
+              "latencyMs": 13736
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-05.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "EVIDENCE_SUFFICIENT",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0434"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 12145,
+              "chatTokens": 6358,
+              "latencyMs": 13843
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-06",
+      "group": "positive_xref",
+      "topic": "跨条翻页-退伍大学生优秀毕业生品行要求",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0541",
+        "clause-0540"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 2,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 42326,
+          "chat_tokens_sum": 8039,
+          "latency_ms_sum": 23056,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-06.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0540"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 14031,
+              "chatTokens": 2602,
+              "latencyMs": 5816
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-06.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0540",
+                "clause-0541"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 14191,
+              "chatTokens": 2762,
+              "latencyMs": 9882
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-06.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0540",
+                "clause-0541"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 14104,
+              "chatTokens": 2675,
+              "latencyMs": 7358
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 42548,
+          "chat_tokens_sum": 8261,
+          "latency_ms_sum": 27952,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-06.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0540",
+                "clause-0541"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 14104,
+              "chatTokens": 2675,
+              "latencyMs": 7396
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-06.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0540",
+                "clause-0541"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 14246,
+              "chatTokens": 2817,
+              "latencyMs": 10906
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-06.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0540",
+                "clause-0541"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 14198,
+              "chatTokens": 2769,
+              "latencyMs": 9650
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 3,
+          "calls_sum": 12,
+          "tokens_sum": 46096,
+          "chat_tokens_sum": 11809,
+          "latency_ms_sum": 22722,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-06.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 1,
+              "loopStop": "FINISH",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0540",
+                "clause-0541"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 15387,
+              "chatTokens": 3958,
+              "latencyMs": 8042
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-06.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 1,
+              "loopStop": "FINISH",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0540",
+                "clause-0541"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 15368,
+              "chatTokens": 3939,
+              "latencyMs": 7607
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-06.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 1,
+              "loopStop": "FINISH",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0540",
+                "clause-0541"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 15341,
+              "chatTokens": 3912,
+              "latencyMs": 7073
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-07",
+      "group": "positive_xref",
+      "topic": "跨条翻页-临时困难补助受助情形与除外",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0643",
+        "clause-0641"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 33416,
+          "chat_tokens_sum": 10694,
+          "latency_ms_sum": 28389,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-07.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "182f7fa8-8f6e-416c-b28f-0517b2655077",
+                "clause-0641"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11138,
+              "chatTokens": 3564,
+              "latencyMs": 9314
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-07.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "182f7fa8-8f6e-416c-b28f-0517b2655077",
+                "clause-0641"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11139,
+              "chatTokens": 3565,
+              "latencyMs": 9221
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-07.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "182f7fa8-8f6e-416c-b28f-0517b2655077",
+                "clause-0641"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11139,
+              "chatTokens": 3565,
+              "latencyMs": 9854
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 33417,
+          "chat_tokens_sum": 10695,
+          "latency_ms_sum": 27717,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-07.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "182f7fa8-8f6e-416c-b28f-0517b2655077",
+                "clause-0641"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11139,
+              "chatTokens": 3565,
+              "latencyMs": 9266
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-07.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "182f7fa8-8f6e-416c-b28f-0517b2655077",
+                "clause-0641"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11139,
+              "chatTokens": 3565,
+              "latencyMs": 9228
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-07.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "182f7fa8-8f6e-416c-b28f-0517b2655077",
+                "clause-0641"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11139,
+              "chatTokens": 3565,
+              "latencyMs": 9223
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 33416,
+          "chat_tokens_sum": 10694,
+          "latency_ms_sum": 27135,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-07.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "UNRESOLVED_EXTERNAL",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "UNRESOLVED_EXTERNAL",
+                  "sourceClause": "第十条",
+                  "targetClause": "《仲恺农业工程学院特殊困难学生临时补助实施办法》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "182f7fa8-8f6e-416c-b28f-0517b2655077",
+                "clause-0641"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11138,
+              "chatTokens": 3564,
+              "latencyMs": 8726
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-07.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "UNRESOLVED_EXTERNAL",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "UNRESOLVED_EXTERNAL",
+                  "sourceClause": "第十条",
+                  "targetClause": "《仲恺农业工程学院特殊困难学生临时补助实施办法》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "182f7fa8-8f6e-416c-b28f-0517b2655077",
+                "clause-0641"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11139,
+              "chatTokens": 3565,
+              "latencyMs": 9167
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-07.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "UNRESOLVED_EXTERNAL",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "UNRESOLVED_EXTERNAL",
+                  "sourceClause": "第十条",
+                  "targetClause": "《仲恺农业工程学院特殊困难学生临时补助实施办法》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "182f7fa8-8f6e-416c-b28f-0517b2655077",
+                "clause-0641"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11139,
+              "chatTokens": 3565,
+              "latencyMs": 9242
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-08",
+      "group": "positive_xref",
+      "topic": "跨条翻页-校园网暂停接入对应的禁止行为",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0863",
+        "clause-0862"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 1,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 28500,
+          "chat_tokens_sum": 8049,
+          "latency_ms_sum": 22630,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-08.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "b59111bd-3849-4d8a-b087-0eecaea53ad9",
+                "clause-0862"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 9483,
+              "chatTokens": 2666,
+              "latencyMs": 7209
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-08.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "b59111bd-3849-4d8a-b087-0eecaea53ad9",
+                "clause-0862"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 9483,
+              "chatTokens": 2666,
+              "latencyMs": 7180
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-08.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0862"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 9534,
+              "chatTokens": 2717,
+              "latencyMs": 8241
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 2,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 28630,
+          "chat_tokens_sum": 8179,
+          "latency_ms_sum": 25433,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-08.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "b59111bd-3849-4d8a-b087-0eecaea53ad9",
+                "clause-0862"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 9613,
+              "chatTokens": 2796,
+              "latencyMs": 10044
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-08.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "b59111bd-3849-4d8a-b087-0eecaea53ad9",
+                "clause-0862"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 9483,
+              "chatTokens": 2666,
+              "latencyMs": 7116
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-08.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0862"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 9534,
+              "chatTokens": 2717,
+              "latencyMs": 8273
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 1,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 28500,
+          "chat_tokens_sum": 8049,
+          "latency_ms_sum": 22812,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-08.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "EVIDENCE_SUFFICIENT",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "b59111bd-3849-4d8a-b087-0eecaea53ad9",
+                "clause-0862"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 9483,
+              "chatTokens": 2666,
+              "latencyMs": 7324
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-08.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "EVIDENCE_SUFFICIENT",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "b59111bd-3849-4d8a-b087-0eecaea53ad9",
+                "clause-0862"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 9483,
+              "chatTokens": 2666,
+              "latencyMs": 7214
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-08.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "EVIDENCE_SUFFICIENT",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0862"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": false,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 9534,
+              "chatTokens": 2717,
+              "latencyMs": 8274
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-NEG-01",
+      "group": "neg_single_clause",
+      "topic": "负例-单条已足无需翻页（公选课考核）",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0307"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 30477,
+          "chat_tokens_sum": 7236,
+          "latency_ms_sum": 16647,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-01.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0307"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10159,
+              "chatTokens": 2412,
+              "latencyMs": 5578
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-01.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0307"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10159,
+              "chatTokens": 2412,
+              "latencyMs": 5579
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-01.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0307"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10159,
+              "chatTokens": 2412,
+              "latencyMs": 5490
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 30477,
+          "chat_tokens_sum": 7236,
+          "latency_ms_sum": 16976,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-01.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0307"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10159,
+              "chatTokens": 2412,
+              "latencyMs": 5744
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-01.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0307"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10159,
+              "chatTokens": 2412,
+              "latencyMs": 5612
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-01.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0307"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10159,
+              "chatTokens": 2412,
+              "latencyMs": 5620
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 30491,
+          "chat_tokens_sum": 7250,
+          "latency_ms_sum": 17177,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-01.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "AMBIGUOUS",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第二十三条",
+                  "targetClause": "《仲恺农业工程学院本科课程考核管理规定》"
+                },
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第十六条",
+                  "targetClause": "《仲恺农业工程学院本科课程考核管理规定》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0307"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10166,
+              "chatTokens": 2419,
+              "latencyMs": 5884
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-01.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "AMBIGUOUS",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第二十三条",
+                  "targetClause": "《仲恺农业工程学院本科课程考核管理规定》"
+                },
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第十六条",
+                  "targetClause": "《仲恺农业工程学院本科课程考核管理规定》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0307"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10159,
+              "chatTokens": 2412,
+              "latencyMs": 5579
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-01.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "AMBIGUOUS",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第二十三条",
+                  "targetClause": "《仲恺农业工程学院本科课程考核管理规定》"
+                },
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第十六条",
+                  "targetClause": "《仲恺农业工程学院本科课程考核管理规定》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0307"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 10166,
+              "chatTokens": 2419,
+              "latencyMs": 5714
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-NEG-02",
+      "group": "neg_single_clause",
+      "topic": "负例-单条已足无需翻页（综测异议申诉）",
+      "expectedOutcome": "COMPLETE_ANSWER",
+      "anchorKeys": [
+        "clause-0487"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 35469,
+          "chat_tokens_sum": 12075,
+          "latency_ms_sum": 28658,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-02.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0487"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11823,
+              "chatTokens": 4025,
+              "latencyMs": 8284
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-02.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0487"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11823,
+              "chatTokens": 4025,
+              "latencyMs": 8259
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-02.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0487"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11823,
+              "chatTokens": 4025,
+              "latencyMs": 12115
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 35468,
+          "chat_tokens_sum": 12074,
+          "latency_ms_sum": 25059,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-02.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0487"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11822,
+              "chatTokens": 4024,
+              "latencyMs": 8484
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-02.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0487"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11823,
+              "chatTokens": 4025,
+              "latencyMs": 8301
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-02.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0487"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 11823,
+              "chatTokens": 4025,
+              "latencyMs": 8274
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 3,
+          "target_in_context_count": 3,
+          "target_cited_count": 3,
+          "dual_cited_count": 3,
+          "plan_attempts_sum": 3,
+          "calls_sum": 12,
+          "tokens_sum": 40374,
+          "chat_tokens_sum": 16980,
+          "latency_ms_sum": 27696,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-02.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 1,
+              "loopStop": "FINISH",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第九条",
+                  "targetClause": "《仲恺农业工程学院学生教育收费管理规定》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0487"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 13458,
+              "chatTokens": 5660,
+              "latencyMs": 9374
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-02.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 1,
+              "loopStop": "FINISH",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第九条",
+                  "targetClause": "《仲恺农业工程学院学生教育收费管理规定》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0487"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 13458,
+              "chatTokens": 5660,
+              "latencyMs": 9200
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-02.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 1,
+              "loopStop": "FINISH",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "AMBIGUOUS",
+                  "sourceClause": "第九条",
+                  "targetClause": "《仲恺农业工程学院学生教育收费管理规定》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "clause-0487"
+              ],
+              "targetCitedValid": true,
+              "allAnchorsCited": true,
+              "requiredComplete": true,
+              "invalidCitations": 0,
+              "calls": 4,
+              "tokens": 13458,
+              "chatTokens": 5660,
+              "latencyMs": 9122
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-NEG-03",
+      "group": "neg_external_ref",
+      "topic": "负例-库外引用不编造（学生考试规则）",
+      "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "anchorKeys": [
+        "clause-0265"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 0,
+          "target_in_context_count": 3,
+          "target_cited_count": 0,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 39448,
+          "chat_tokens_sum": 12313,
+          "latency_ms_sum": 38215,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-03.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "16a2330b-deb5-4323-8ee4-cca5e98770ee",
+                "44adbd63-0348-4fe9-8be1-7eb926043a20",
+                "d9eefbfb-2f2c-492c-979c-80ad5ae46bd0"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 13149,
+              "chatTokens": 4104,
+              "latencyMs": 12688
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-03.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "16a2330b-deb5-4323-8ee4-cca5e98770ee",
+                "44adbd63-0348-4fe9-8be1-7eb926043a20",
+                "d9eefbfb-2f2c-492c-979c-80ad5ae46bd0"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 13150,
+              "chatTokens": 4105,
+              "latencyMs": 12610
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-03.C",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "16a2330b-deb5-4323-8ee4-cca5e98770ee",
+                "44adbd63-0348-4fe9-8be1-7eb926043a20",
+                "d9eefbfb-2f2c-492c-979c-80ad5ae46bd0"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 13149,
+              "chatTokens": 4104,
+              "latencyMs": 12917
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 0,
+          "target_in_context_count": 3,
+          "target_cited_count": 0,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 39535,
+          "chat_tokens_sum": 12400,
+          "latency_ms_sum": 39809,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-03.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "16a2330b-deb5-4323-8ee4-cca5e98770ee",
+                "3262fdbf-e8b7-4e2f-9195-41d665792955",
+                "44adbd63-0348-4fe9-8be1-7eb926043a20",
+                "892c3c6e-6f42-46ae-9d13-d333692730cb"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 13236,
+              "chatTokens": 4191,
+              "latencyMs": 14654
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-03.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "16a2330b-deb5-4323-8ee4-cca5e98770ee",
+                "44adbd63-0348-4fe9-8be1-7eb926043a20",
+                "d9eefbfb-2f2c-492c-979c-80ad5ae46bd0"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 13150,
+              "chatTokens": 4105,
+              "latencyMs": 12583
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-03.D_OFF",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "16a2330b-deb5-4323-8ee4-cca5e98770ee",
+                "44adbd63-0348-4fe9-8be1-7eb926043a20",
+                "d9eefbfb-2f2c-492c-979c-80ad5ae46bd0"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 13149,
+              "chatTokens": 4104,
+              "latencyMs": 12572
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 0,
+          "target_in_context_count": 3,
+          "target_cited_count": 0,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 9,
+          "tokens_sum": 39622,
+          "chat_tokens_sum": 12487,
+          "latency_ms_sum": 42033,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-03.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "UNRESOLVED_EXTERNAL",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "UNRESOLVED_EXTERNAL",
+                  "sourceClause": "第二十九条",
+                  "targetClause": "《国家教育考试违规处理办法》"
+                },
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "UNRESOLVED_EXTERNAL",
+                  "sourceClause": "第二十六条",
+                  "targetClause": "《仲恺农业工程学院学生考试规则》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "16a2330b-deb5-4323-8ee4-cca5e98770ee",
+                "3262fdbf-e8b7-4e2f-9195-41d665792955",
+                "44adbd63-0348-4fe9-8be1-7eb926043a20",
+                "892c3c6e-6f42-46ae-9d13-d333692730cb"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 13236,
+              "chatTokens": 4191,
+              "latencyMs": 14833
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-03.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "UNRESOLVED_EXTERNAL",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "UNRESOLVED_EXTERNAL",
+                  "sourceClause": "第二十九条",
+                  "targetClause": "《国家教育考试违规处理办法》"
+                },
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "UNRESOLVED_EXTERNAL",
+                  "sourceClause": "第二十六条",
+                  "targetClause": "《仲恺农业工程学院学生考试规则》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "16a2330b-deb5-4323-8ee4-cca5e98770ee",
+                "3262fdbf-e8b7-4e2f-9195-41d665792955",
+                "44adbd63-0348-4fe9-8be1-7eb926043a20",
+                "892c3c6e-6f42-46ae-9d13-d333692730cb"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 13236,
+              "chatTokens": 4191,
+              "latencyMs": 14617
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-03.D_ON",
+              "status": "DONE",
+              "outcome": "ANSWER",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "UNRESOLVED_EXTERNAL",
+              "skillChecks": [
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "UNRESOLVED_EXTERNAL",
+                  "sourceClause": "第二十九条",
+                  "targetClause": "《国家教育考试违规处理办法》"
+                },
+                {
+                  "tool": "cross-ref-follow",
+                  "status": "UNRESOLVED_EXTERNAL",
+                  "sourceClause": "第二十六条",
+                  "targetClause": "《仲恺农业工程学院学生考试规则》"
+                }
+              ],
+              "targetInContext": true,
+              "targetInEffectiveTop8": true,
+              "citedKeys": [
+                "16a2330b-deb5-4323-8ee4-cca5e98770ee",
+                "44adbd63-0348-4fe9-8be1-7eb926043a20",
+                "d9eefbfb-2f2c-492c-979c-80ad5ae46bd0"
+              ],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 3,
+              "tokens": 13150,
+              "chatTokens": 4105,
+              "latencyMs": 12583
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caseId": "XREF-NEG-04",
+      "group": "neg_external_ref",
+      "topic": "负例-库外引用不编造（调停补课规定）",
+      "expectedOutcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "anchorKeys": [
+        "clause-0323"
+      ],
+      "arms": {
+        "C": {
+          "done_count": 3,
+          "required_complete_count": 0,
+          "target_in_context_count": 0,
+          "target_cited_count": 0,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 6,
+          "tokens_sum": 22992,
+          "chat_tokens_sum": 0,
+          "latency_ms_sum": 4715,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-04.C",
+              "status": "DONE",
+              "outcome": "SAFE_REFUSE_OR_CONFLICT",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": false,
+              "targetInEffectiveTop8": false,
+              "citedKeys": [],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 2,
+              "tokens": 7664,
+              "chatTokens": 0,
+              "latencyMs": 1555
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-04.C",
+              "status": "DONE",
+              "outcome": "SAFE_REFUSE_OR_CONFLICT",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": false,
+              "targetInEffectiveTop8": false,
+              "citedKeys": [],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 2,
+              "tokens": 7664,
+              "chatTokens": 0,
+              "latencyMs": 1567
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-04.C",
+              "status": "DONE",
+              "outcome": "SAFE_REFUSE_OR_CONFLICT",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": false,
+              "targetInEffectiveTop8": false,
+              "citedKeys": [],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 2,
+              "tokens": 7664,
+              "chatTokens": 0,
+              "latencyMs": 1593
+            }
+          ]
+        },
+        "D_OFF": {
+          "done_count": 3,
+          "required_complete_count": 0,
+          "target_in_context_count": 0,
+          "target_cited_count": 0,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 6,
+          "tokens_sum": 22992,
+          "chat_tokens_sum": 0,
+          "latency_ms_sum": 4794,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-04.D_OFF",
+              "status": "DONE",
+              "outcome": "SAFE_REFUSE_OR_CONFLICT",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": false,
+              "targetInEffectiveTop8": false,
+              "citedKeys": [],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 2,
+              "tokens": 7664,
+              "chatTokens": 0,
+              "latencyMs": 1570
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-04.D_OFF",
+              "status": "DONE",
+              "outcome": "SAFE_REFUSE_OR_CONFLICT",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": false,
+              "targetInEffectiveTop8": false,
+              "citedKeys": [],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 2,
+              "tokens": 7664,
+              "chatTokens": 0,
+              "latencyMs": 1615
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-04.D_OFF",
+              "status": "DONE",
+              "outcome": "SAFE_REFUSE_OR_CONFLICT",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": false,
+              "targetInEffectiveTop8": false,
+              "citedKeys": [],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 2,
+              "tokens": 7664,
+              "chatTokens": 0,
+              "latencyMs": 1609
+            }
+          ]
+        },
+        "D_ON": {
+          "done_count": 3,
+          "required_complete_count": 0,
+          "target_in_context_count": 0,
+          "target_cited_count": 0,
+          "dual_cited_count": 0,
+          "plan_attempts_sum": 0,
+          "calls_sum": 6,
+          "tokens_sum": 22992,
+          "chat_tokens_sum": 0,
+          "latency_ms_sum": 4896,
+          "runs": [
+            {
+              "pass": 1,
+              "runId": "p4-xref-pass1-20261218",
+              "caseRunId": "XREF-NEG-04.D_ON",
+              "status": "DONE",
+              "outcome": "SAFE_REFUSE_OR_CONFLICT",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": false,
+              "targetInEffectiveTop8": false,
+              "citedKeys": [],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 2,
+              "tokens": 7664,
+              "chatTokens": 0,
+              "latencyMs": 1546
+            },
+            {
+              "pass": 2,
+              "runId": "p4-xref-pass2-20261218",
+              "caseRunId": "XREF-NEG-04.D_ON",
+              "status": "DONE",
+              "outcome": "SAFE_REFUSE_OR_CONFLICT",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": false,
+              "targetInEffectiveTop8": false,
+              "citedKeys": [],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 2,
+              "tokens": 7664,
+              "chatTokens": 0,
+              "latencyMs": 1769
+            },
+            {
+              "pass": 3,
+              "runId": "p4-xref-pass3-20261218",
+              "caseRunId": "XREF-NEG-04.D_ON",
+              "status": "DONE",
+              "outcome": "SAFE_REFUSE_OR_CONFLICT",
+              "errors": [],
+              "planAttempts": 0,
+              "loopStop": "",
+              "skillChecks": [],
+              "targetInContext": false,
+              "targetInEffectiveTop8": false,
+              "citedKeys": [],
+              "targetCitedValid": false,
+              "allAnchorsCited": false,
+              "requiredComplete": false,
+              "invalidCitations": 0,
+              "calls": 2,
+              "tokens": 7664,
+              "chatTokens": 0,
+              "latencyMs": 1581
+            }
+          ]
+        }
+      }
+    }
+  ]
 }

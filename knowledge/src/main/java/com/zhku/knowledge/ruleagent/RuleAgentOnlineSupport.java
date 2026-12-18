@@ -109,7 +109,8 @@ public final class RuleAgentOnlineSupport {
         return new CrossReferenceLookupPort() {
             @Override
             public List<ClauseTarget> resolveTargets(ClauseLookupRequest request) {
-                // 不在 SQL 中写死 docVersion，让调用方能够区分“同版缺失”和“仅有跨版本条款”。
+                // 不在 SQL 中写死 docVersion，让调用方能够区分“同版缺失”和“仅有跨版本条款”；
+                // 同时同一手册 doc_family_id 下并存 50 部规章（单版本高频条号可达 47 行），LIMIT 32 会在 Java 按规章根过滤前截断。
                 return jdbc.query(
                         """
                         SELECT chunk.id AS chunk_id,
@@ -134,7 +135,7 @@ public final class RuleAgentOnlineSupport {
                                 OR chunk.applicable_cohorts @> ARRAY[CAST(? AS VARCHAR)]::text[]
                               )
                         ORDER BY chunk.doc_version DESC, chunk.chunk_index ASC, chunk.id ASC
-                        LIMIT 32
+                        LIMIT 256
                         """,
                         (rs, rowNum) -> new ClauseTarget(
                                 rs.getObject("chunk_id", UUID.class),
