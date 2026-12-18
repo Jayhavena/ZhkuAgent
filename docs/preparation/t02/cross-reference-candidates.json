@@ -1,0 +1,347 @@
+[
+  {
+    "sourceChunkId": "clause-0107",
+    "sourceClauseNo": "第十一条",
+    "refText": "按照第十条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第十条",
+    "targetChunkIds": [
+      "clause-0106"
+    ],
+    "category": "A",
+    "sourceDocTitle": "普通高等学校学生管理规定",
+    "targetDocTitle": "普通高等学校学生管理规定",
+    "targetHierarchyPath": "普通高等学校学生管理规定 > 第三章 学籍管理 > 第一节 入学与注册 > 第十条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "novel_bigram_ratio=0.78"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0110",
+    "sourceClauseNo": "第十四条",
+    "refText": "以本规定第四条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第四条",
+    "targetChunkIds": [
+      "clause-0100"
+    ],
+    "category": "A",
+    "sourceDocTitle": "普通高等学校学生管理规定",
+    "targetDocTitle": "普通高等学校学生管理规定",
+    "targetHierarchyPath": "普通高等学校学生管理规定 > 第一章 总 则 > 第四条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "novel_bigram_ratio=0.96"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0172",
+    "sourceClauseNo": "第七条",
+    "refText": "参见本规定第四十一条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第四十一条",
+    "targetChunkIds": [
+      "clause-0206"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院学分制学籍管理规定",
+    "targetDocTitle": "仲恺农业工程学院学分制学籍管理规定",
+    "targetHierarchyPath": "仲恺农业工程学院学分制学籍管理规定 > 第十章 学业预警、延长学习年限与退学 > 第四十一条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_enumerated_conditions",
+      "new_thresholds_or_deadlines",
+      "new_rule_actions_or_constraints",
+      "novel_bigram_ratio=0.82"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0200",
+    "sourceClauseNo": "第三十五条",
+    "refText": "属于第三十四条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第三十四条",
+    "targetChunkIds": [
+      "clause-0199"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院学分制学籍管理规定",
+    "targetDocTitle": "仲恺农业工程学院学分制学籍管理规定",
+    "targetHierarchyPath": "仲恺农业工程学院学分制学籍管理规定 > 第九章 休学与复学 > 第三十四条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_enumerated_conditions",
+      "novel_bigram_ratio=0.88"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0281",
+    "sourceClauseNo": "第四十二条",
+    "refText": "按本《规定》第四十七条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第四十七条",
+    "targetChunkIds": [
+      "clause-0286"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院本科课程考核管理规定（修订）",
+    "targetDocTitle": "仲恺农业工程学院本科课程考核管理规定（修订）",
+    "targetHierarchyPath": "仲恺农业工程学院本科课程考核管理规定（修订） > 第十章 重修管理 > 第四十七条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_enumerated_conditions",
+      "new_thresholds_or_deadlines",
+      "new_rule_actions_or_constraints",
+      "novel_bigram_ratio=0.93"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0392",
+    "sourceClauseNo": "第二十条",
+    "refText": "达到第十九条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第十九条",
+    "targetChunkIds": [
+      "clause-0391"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订）",
+    "targetDocTitle": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订）",
+    "targetHierarchyPath": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订） > 第六章 课程与学籍管理 > 第十九条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "novel_bigram_ratio=0.69"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0393",
+    "sourceClauseNo": "第二十一条",
+    "refText": "按第二十条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第二十条",
+    "targetChunkIds": [
+      "clause-0392"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订）",
+    "targetDocTitle": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订）",
+    "targetHierarchyPath": "仲恺农业工程学院学生国（境）外交流学习管理规定（修订） > 第六章 课程与学籍管理 > 第二十条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "novel_bigram_ratio=0.86"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0413",
+    "sourceClauseNo": "第五条",
+    "refText": "视为第四条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第四条",
+    "targetChunkIds": [
+      "clause-0412"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订）",
+    "targetDocTitle": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订）",
+    "targetHierarchyPath": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订） > 第三章 学位论文作假行为的认定及处理 > 第四条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "novel_bigram_ratio=0.68"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0414",
+    "sourceClauseNo": "第六条",
+    "refText": "出现第五条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第五条",
+    "targetChunkIds": [
+      "clause-0413"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订）",
+    "targetDocTitle": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订）",
+    "targetHierarchyPath": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订） > 第三章 学位论文作假行为的认定及处理 > 第五条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "novel_bigram_ratio=0.79"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0415",
+    "sourceClauseNo": "第七条",
+    "refText": "出现本办法第四条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第四条",
+    "targetChunkIds": [
+      "clause-0412"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订）",
+    "targetDocTitle": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订）",
+    "targetHierarchyPath": "仲恺农业工程学院学位论文作假行为处理办法（2024 年修订） > 第三章 学位论文作假行为的认定及处理 > 第四条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_enumerated_conditions",
+      "novel_bigram_ratio=0.78"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0437",
+    "sourceClauseNo": "第十一条",
+    "refText": "存在本办法第八条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第八条",
+    "targetChunkIds": [
+      "clause-0434"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院普通本科学生转专业实施细则（2024 年修订）",
+    "targetDocTitle": "仲恺农业工程学院普通本科学生转专业实施细则（2024 年修订）",
+    "targetHierarchyPath": "仲恺农业工程学院普通本科学生转专业实施细则（2024 年修订） > 第二章 转专业的条件 > 第八条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_rule_actions_or_constraints",
+      "novel_bigram_ratio=0.84"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0487",
+    "sourceClauseNo": "第十三条",
+    "refText": "按照本办法第十四条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第十四条",
+    "targetChunkIds": [
+      "clause-0488",
+      "clause-0488-child-01",
+      "clause-0488-child-02"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院学生综合测评管理办法",
+    "targetDocTitle": "仲恺农业工程学院学生综合测评管理办法",
+    "targetHierarchyPath": "仲恺农业工程学院学生综合测评管理办法 > 第四章 奖学金的评定 > 第十四条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_enumerated_conditions",
+      "new_thresholds_or_deadlines",
+      "novel_bigram_ratio=0.80"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0498",
+    "sourceClauseNo": "第六条",
+    "refText": "具备第五条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第五条",
+    "targetChunkIds": [
+      "clause-0497"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院全日制本科生国家奖助学金实施办法",
+    "targetDocTitle": "仲恺农业工程学院全日制本科生国家奖助学金实施办法",
+    "targetHierarchyPath": "仲恺农业工程学院全日制本科生国家奖助学金实施办法 > 第二章 国家奖助学金奖励标准和申请条件 > 第五条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_enumerated_conditions",
+      "novel_bigram_ratio=0.69"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0499",
+    "sourceClauseNo": "第七条",
+    "refText": "具备第五条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第五条",
+    "targetChunkIds": [
+      "clause-0497"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院全日制本科生国家奖助学金实施办法",
+    "targetDocTitle": "仲恺农业工程学院全日制本科生国家奖助学金实施办法",
+    "targetHierarchyPath": "仲恺农业工程学院全日制本科生国家奖助学金实施办法 > 第二章 国家奖助学金奖励标准和申请条件 > 第五条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_enumerated_conditions",
+      "novel_bigram_ratio=0.77"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0541",
+    "sourceClauseNo": "第五条",
+    "refText": "符合第四条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第四条",
+    "targetChunkIds": [
+      "clause-0540",
+      "clause-0540-child-01",
+      "clause-0540-child-02"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院优秀本科毕业生评选办法",
+    "targetDocTitle": "仲恺农业工程学院优秀本科毕业生评选办法",
+    "targetHierarchyPath": "仲恺农业工程学院优秀本科毕业生评选办法 > 第二章 评选对象、条件和名额 > 第四条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_enumerated_conditions",
+      "new_thresholds_or_deadlines",
+      "new_rule_actions_or_constraints",
+      "novel_bigram_ratio=0.94"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0643",
+    "sourceClauseNo": "第七条",
+    "refText": "上述第五条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第五条",
+    "targetChunkIds": [
+      "clause-0641"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院本科特殊困难学生临时补助实施办法",
+    "targetDocTitle": "仲恺农业工程学院本科特殊困难学生临时补助实施办法",
+    "targetHierarchyPath": "仲恺农业工程学院本科特殊困难学生临时补助实施办法 > 第五条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "novel_bigram_ratio=0.84"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0643",
+    "sourceClauseNo": "第七条",
+    "refText": "出现第五条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第五条",
+    "targetChunkIds": [
+      "clause-0641"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院本科特殊困难学生临时补助实施办法",
+    "targetDocTitle": "仲恺农业工程学院本科特殊困难学生临时补助实施办法",
+    "targetHierarchyPath": "仲恺农业工程学院本科特殊困难学生临时补助实施办法 > 第五条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "novel_bigram_ratio=0.84"
+    ]
+  },
+  {
+    "sourceChunkId": "clause-0863",
+    "sourceClauseNo": "第十二条",
+    "refText": "存在第十一条",
+    "targetDocFamilyId": "zhku_student_handbook_2025",
+    "targetClauseNo": "第十一条",
+    "targetChunkIds": [
+      "clause-0862"
+    ],
+    "category": "A",
+    "sourceDocTitle": "仲恺农业工程学院校园网管理办法（暂行）",
+    "targetDocTitle": "仲恺农业工程学院校园网管理办法（暂行）",
+    "targetHierarchyPath": "仲恺农业工程学院校园网管理办法（暂行） > 第三章 校园网用户管理 > 第十一条",
+    "substantiveIncrement": true,
+    "incrementReasons": [
+      "new_enumerated_conditions",
+      "novel_bigram_ratio=0.97"
+    ]
+  }
+]
