@@ -1,0 +1,52 @@
+# 简历与面试可追溯口径账本（Claims Ledger · 基线 `010114a`）
+
+> 适用阶段：**立即可投递基线（覆盖 ADR-039～ADR-043 真实 PG16 + 真实百炼 API 实证）**。
+> 编写纪律：所有数字均来自仓内真实实证报告与 `INDEX.md`，**必须同时给出分母/样本量、比较对象、文件来源行号与已知短板**；禁止使用不带分母的模糊程度词；尚未完成的 30 题四组独立盲测（P7/P8）标为待补，绝不提前外推。
+
+---
+
+## 一、可追溯指标总表
+
+| 说法 | 准确数字 | 分母 / 样本量 | 比较对象 | 来源文件与行号 | 已知短板与诚实口径 |
+| --- | --- | --- | --- | --- | --- |
+| **账号记忆与追问（`MEM-01～03`）** | B 组 **`3/3`** 全胜；`MEM-01` 对话 Token `5,873 → 2,587`（**`-55.9%`**）、耗时 `10,860 → 6,013 ms`（**`-44.6%`**）、调用 `4 → 3` | **3 题**（`MEM-01/02/03`，定向题，单批次，非盲测） | B 组（+账号记忆/显式追问）对比 A 组（无记忆基线） | [`evidence/slot-negation-tool-query-and-4arm-ablation/report.md`](../../engineering-ledger/evidence/slot-negation-tool-query-and-4arm-ablation/report.md#L16-L22)、[`INDEX.md`](../../engineering-ledger/INDEX.md#L48) | 仅 3 道定向记忆题验证，尚缺 30 题盲测集的 B vs A 整体统计 |
+| **记忆防前提丢失与画像精准匹配（`MEM-02/03`）** | `MEM-02` 继承 `courseType=PUBLIC`，消除“误答可办缓考”错误并使耗时 `12,303 → 5,895 ms`（**`-52.1%`**）；`MEM-03` 继承 `educationLevel=UPGRADE` 精准答 `2.0 学分`，耗时 `16,666 → 11,484 ms`（**`-31.1%`**） | **2 题**（`MEM-02`、`MEM-03`，定向题，非盲测） | B 组（带记忆条件）对比 A 组（无记忆条件） | [`evidence/slot-negation-tool-query-and-4arm-ablation/report.md`](../../engineering-ledger/evidence/slot-negation-tool-query-and-4arm-ablation/report.md#L21-L22) | 同上，属单轮同批定向对照 |
+| **Skills 技能指引纠偏（`DEMO-01`）** | 同为 `4` 次调用，将终态由过自信 `ANSWER` 纠偏为 **`PARTIAL_ANSWER_AND_ABSTAIN`**，补齐“未达毕业要求按结业处理” | **1 题**典型正向样本（`DEMO-01`，定向示例，非盲测） | C 组（启用 `elective-credit` 技能）对比 A/B 组（未开技能） | [`evidence/slot-negation-tool-query-and-4arm-ablation/report.md`](../../engineering-ledger/evidence/slot-negation-tool-query-and-4arm-ablation/report.md#L26)、[`INDEX.md`](../../engineering-ledger/INDEX.md#L48) | 仓内目前仅 `2` 个技能包（`elective-credit`、`exam-retake`），其余可比题 `SKL-03` / `TOOL-01` / `TOOL-02` / `TOOL-03` 中 B/C 持平，缺多技能包下的 C > B 大样本胜率 |
+| **槽位否定词消歧与工具跨章补全（`SKL-02` / `TOOL-03.D`）** | `SKL-02`（“是不是”）误触发 `SLOT_GAP_CLARIFICATION` 追问 **`4/4 → 0/4`**；`TOOL-03.D` 工具补查由 `NO_NEW_EVIDENCE` 变为 `retake-rules` / `graduation-credits` 双 **`ADDED`**（捞回 `clause-0217`） | `SKL-02` **4 臂**（A/B/C/D）；`TOOL-03.D` **1 题**单臂对比（定向题，非盲测） | ADR-040 修复后复测对比修前基线 | [`evidence/slot-negation-tool-query-and-4arm-ablation/report.md`](../../engineering-ledger/evidence/slot-negation-tool-query-and-4arm-ablation/report.md#L31-L32)、[`INDEX.md`](../../engineering-ledger/INDEX.md#L48) | 修后 `TOOL-03.D` 虽工具成功返回 `ADDED`，但在 ADR-040 中暴露了过度规划导致成本暴涨（总 Token `+116%`） |
+| **D 组技能补查早停（ADR-041）** | 3 题合计：全链路总 Token `98,656 → 54,185`（**`-45.1%`**）、对话 Token `24,814 → 21,080`（**`-15.0%`**）、规划调用 `6 → 1`（**`-83.3%`**）、工具补查 `6 → 1`（**`-83.3%`**）、总调用 `30 → 15`（**`-50.0%`**）、总耗时 `56,240 → 52,527 ms`（**`-6.6%`**） | **3 题**目标 D 组用例（`DEMO-01.D` + `TOOL-03.D` + `TOOL-01.D`，定向题，非盲测） | **修复 D 组自身过度规划**（ADR-040 中 D 组较 C 组总 Token 多 `+116%`，`15,644 → 33,790`），而非 D 相对 C 更优 | [`evidence/skill-tool-loop-early-stop/report.md`](../../engineering-ledger/evidence/skill-tool-loop-early-stop/report.md#L16-L23)、[`evidence/slot-negation-tool-query-and-4arm-ablation/report.md`](../../engineering-ledger/evidence/slot-negation-tool-query-and-4arm-ablation/report.md#L33)、[`INDEX.md`](../../engineering-ledger/INDEX.md#L48-L49) | **当前没有 D > C 的正向多救题证据**：修复后 `TOOL-03.D`（`15,861`）与 `TOOL-03.C`（`15,850`）基本持平；原因在于 `SkillTool` 仅 3 个固定词工具，首轮混合检索已覆盖 `TOOL-01`–`TOOL-03`（`3/3` 跨章题） |
+| **D 组质量与证据可视窗口收益（ADR-041）** | `DEMO-01.D` 由 `ANSWER` 恢复 **`PARTIAL_ANSWER_AND_ABSTAIN`**（总 Token `32,165 → 23,012`）；`TOOL-01.D` `effectiveTop8` 金标召回 **`2/3 → 3/3`**（保住 `clause-0175`，总 Token `32,998 → 15,312`）；`TOOL-03.D` `15,861` ≈ `TOOL-03.C` `15,850` | 同上 **3 题**目标 D 组 + `DEMO-02.D` / `DEMO-01.C` / `TOOL-03.C` 对照（定向题，非盲测） | 同库无缓存 `fe25a15` 基线对比 `c9cdb27`（ADR-041） | [`evidence/skill-tool-loop-early-stop/report.md`](../../engineering-ledger/evidence/skill-tool-loop-early-stop/report.md#L29-L33) | ADR-041 结束时 `TOOL-01.D` 仍报 `VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE`（该报错随后已在 ADR-042 清零） |
+| **提示词与资格核验白名单对齐第一期（ADR-039）** | 配对 7 题（`RFE-001`–`007`）：`ERROR` `1 → 0`、2 轮重写 `4/6 → 0/6`、纯生成耗时 `31,995 → 18,011 ms`（**`-43.7%`**）、对话 Token `22,464 → 13,649`（**`-39.2%`**）；v1→v2 配对 19 题 `ERROR 2 → 1`、重写 `6/16 → 4/16` | **7 题**核心配对 + **20 题**开发集（`v2` 全量完成，`DONE=19/20`，`15/15` 锚点命中，`0` 编造） | 基线 `f7b84a16` 对比 `v1` / `v2`（同 PG16 1,281 切片；生成指标去除向量缓存干扰） | [`evidence/prompt-verifier-allowlist-alignment/report.md`](../../engineering-ledger/evidence/prompt-verifier-allowlist-alignment/report.md#L20-L35,L40-L41)、[`INDEX.md`](../../engineering-ledger/INDEX.md#L47) | `v2` 尚余 `RFE-011` 报错与 4 题触发重写（已交由 ADR-042 收口） |
+| **提示词与结业后果口径对齐第二期（ADR-042）** | `dev20` 完成数 **`19 → 20`**（`ERROR 1 → 0`）；`RFE-011` 对话 Token **`-49.2%`**、耗时 **`-37.2%`**；重写率 `4/16 (25.0%) → 1/16 (6.25%)`（`-75.0%`）；`chat_tokens` `58,166 → 52,549`（**`-9.7%`**）、`gen_ms` `84,299 → 71,691 ms`（**`-15.0%`**）、锚点 `16/16`、`0` 编造；**`TOOL-01.{B,C,D}` 由 `ERROR 3/3`（含 `TOOL-01.D` 的 `INVALID_CONCLUSION_TYPE`）全部恢复 `DONE 3/3`**（对话 Token `21,014 → 10,410` **`-50.5%`**、耗时 `70,825 → 36,564 ms` **`-48.4%`**、金标 **`3/3`**） | **20 题**开发集 + **`TOOL-01` 全 4 臂**（`B/C/D` 3 臂配对比较，共 24 条批测，定向开发集，非盲测） | `dev20` 对比 ADR-039 `v2`；`TOOL-01.{B,C,D}` 对比 ADR-040（B/C）及 ADR-041（D） | [`evidence/graduation-consequence-and-study-prohibition-prompt-alignment/report.md`](../../engineering-ledger/evidence/graduation-consequence-and-study-prohibition-prompt-alignment/report.md#L20-L38,L40)、[`INDEX.md`](../../engineering-ledger/INDEX.md#L50) | `TOOL-01` 输出 `outcome` 为 `ANSWER` 而非题集期望标签 `PARTIAL_ANSWER_AND_ABSTAIN`（未捏造个人毕业结论，属一般条款答全后是否强制附带个人缺口提示的交互口径问题） |
+| **双条款灰区重排快拒校准（ADR-043）** | 目标正例（`RFE-002`/`TOOL-02.C`/`SKL-01.C`）**`0/3 → 3/3`** 越过快拒；`TOOL-02.{B,C,D}` 由 `3/3` 快拒恢复为 **`3/3 DONE · PARTIAL_ANSWER_AND_ABSTAIN`**，金标 **`0/3 → 3/3`**（`TOOL-02.D` `planAttempts=0`、`loopStop=EVIDENCE_SUFFICIENT`）；历史 9 题 OOS 负例保持 **`9/9 (100%) FAST_ABSTAIN_LOW_RERANK`**（`0` 对话 Token），较直降标量 `0.65` 的 **`6/9 (66.7%)`** 多拦截 `3` 题（`Q10/Q12/Q13`）；15 题整批较 `0.65` 方案：调用 `44 → 37`（**`-15.9%`**）、对话 Token `29,445 → 21,165`（**`-28.1%`**）、总 Token `160,266 → 135,837`（**`-15.2%`**）、总耗时 `78,621 → 63,192 ms`（**`-19.6%`**）；历史 9 负例耗时 `26,376 → 10,102 ms`（**`-61.7%`**） | **15 题**三臂对照（3 目标正例 + 9 历史负例 + 3 留出对抗负例）+ `TOOL-02.{B,C,D}`（3 条）+ `SKL-01.{B,C,D}`（3 条），共 21 场景 `203` 次在线调用（专项校准集，非 30 题四组盲测） | `arm2-grayzone-full`（`0.75/0.65/0.60`）对比 `arm0-075`（`0.75` 基线）与 `arm1-065`（直降标量 `0.65`）；`TOOL-02.{B,C,D}` 对比 ADR-040 基线 | [`evidence/gray-zone-corroborated-rerank-abstain-gate/report.md`](../../engineering-ledger/evidence/gray-zone-corroborated-rerank-abstain-gate/report.md#L20-L34,L42-L59,L63-L70)、[`INDEX.md`](../../engineering-ledger/INDEX.md#L51) | ① `SKL-01.{B,C,D}` 越过快拒后因“各专业人才培养方案”不在 4 个受控槽位中，在 `5/6` 批测落入 `WEAK_CLARIFICATION_TO_EVIDENCE_GAP`（首轮 `arm2` 曾报 `INVALID_CONCLUSION_TYPE` 致 `5/15 CIRCUIT_OPEN`）；② 对抗负例 `OOS-ADV-01`（`0.7171/0.7051` 高于正例 `SKL-01.C`）在 `arm2-grayzone-full` 复读“120 学分”前提并外推“教务系统不自动实时刷新” |
+| **工程质量与离线回归护栏（`010114a`）** | Java 离线单测 `42 + 2,082 = 2,124` 项通过；核心回归 `350` 项/`21` 标准通过；构建质量门禁 `4/4` 通过（`onlineCalls=0`）；Python 单测 `54 + 233 = 287` 项通过；仓库护栏 `7,462` 文件 `0` 违规 | 全仓离线测试与工程护栏全集 | `010114a` 本地构建实测 | [`evidence/gray-zone-corroborated-rerank-abstain-gate/report.md`](../../engineering-ledger/evidence/gray-zone-corroborated-rerank-abstain-gate/report.md#L74-L79)、[`INDEX.md`](../../engineering-ledger/INDEX.md#L51) | 仅验证确定性代码契约、SQL 与回放护栏，**不可替代在线模型端到端质量评估** |
+
+---
+
+## 二、当前已知短板与口径纠偏（基线 `010114a` 实时核实）
+
+> **前置任务包前提纠偏**：原任务包将“ADR-041 中 `TOOL-01.D` 触发 `VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE`”列为 P5a 待修问题；经核对 [`ADR-042` 报告](../../engineering-ledger/evidence/graduation-consequence-and-study-prohibition-prompt-alignment/report.md#L31-L38)（提交 `48d9bc4`），该报错已通过非白名单禁令及结业后果提示词口径对齐彻底解决——`TOOL-01.{A,B,C,D}` 全 4 臂均首轮直过、`B/C/D` 金标 `3/3`、对话 Token `-50.5%`。
+
+当前仍真实存在、面试时须坦诚说明的 **4 项已知短板**：
+
+1. **尚缺“D 组 > C 组”的正向多救题实证**：ADR-041 治好了 D 组自身过度规划（3 题总 Token `-45.1%`），但 `SkillTool` 仅有 3 个写死检索词的无参工具，首轮混合检索已覆盖现有的 `TOOL-01`–`TOOL-03`（`3/3` 跨章题），目前没有 C 组检索不到而靠 D 组工具补查救回来的真实正向证据（待 P1–P4 交叉引用按条款号翻页工具实证补齐）。
+2. **Skills 技能包覆盖偏窄且 C > B 样本薄**：目前仅有 `elective-credit`、`exam-retake` 2 个技能包，仅 `DEMO-01`（`1` 题）展示出 C 组纠偏优势，尚缺扩展技能包与 30 题盲测集下的 C vs B 统计对比（待 P6–P8 补齐）。
+3. **`SKL-01` 下游非受控槽位追问卡壳（待 P5b 修复）**：ADR-043 解除 `0.75` 重排误杀后，`SKL-01.{B,C,D}` 在 `5/6` 批测中因“各专业人才培养方案”不在 4 个受控追问槽位（`courseType | cohort | educationLevel | assessmentStatus`）内而落入 `WEAK_CLARIFICATION_TO_EVIDENCE_GAP`（首轮 `arm2` 批测曾报 `VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE` 并触发 `5/15 CIRCUIT_OPEN`）。
+4. **对抗例 `OOS-ADV-01` 过度转述与尚缺独立盲测**：`OOS-ADV-01`（`0.7171/0.7051`）因含高频毕业词汇得分高于正例 `SKL-01.C` 穿过灰区后，虽保留了缺口声明和 3 条真实引文，但仍出现复读用户“120 学分”及外推“教务系统不自动实时刷新”的过度转述；同时，目前全部真实在线实验均在 20 题开发集与定向题集完成，**30 题四组独立盲测（P7/P8）尚未执行**。
+
+---
+
+## 三、可直接口述的面试讲稿
+
+### 1. 30 秒电梯版本（简历自述 / 自我介绍项目亮点）
+
+> “我负责了一个基于 Spring Boot + pgvector + 百炼的高校校规问答 Agent，核心目标是‘受控检索、确定性核验、零编造’。在全量 1,281 条 2025 版手册和真实百炼模型上，我做了三轮基于对照实验的迭代：一是在提示词与确定性核验对齐上，20 题开发集零报错全过（19→20）、重写率从 25.0% 降到 6.25%；二是针对工具规划过度触发导致总 Token 多花 116% 的问题，加了预覆盖确定性早停，使 3 题目标样本总 Token 降了 45.1%、规划调用降了 83.3%；三是用‘0.75 主线 + 0.65/0.60 独立双条款灰区’替代单阈值，救回 `TOOL-02` 三臂（0/3→3/3 金标）同时守住 9/9 历史库外负例秒拒，比直降 0.65 省了 28.1% 对话 Token。当前遗留主要有 `SKL-01` 专业培养方案槽位澄清卡壳、以及多步工具相对单轮混合检索的正向救题闭环，我已规划成后续任务继续推进。”
+
+### 2. 2 分钟结构化版本（深挖追问 / 技术复盘）
+
+> “我分享一下在这个高校校规 RAG Agent 项目里，我是怎么用数据驱动把系统从‘只跑了原型和假桩’迭代到‘真实全库稳定上线’，以及中间踩过哪些坑。
+>
+> 首先是**底座防幻觉与真实基线对齐**：系统底层走 PG16 混合检索（pgvector + 词法 RRF + `qwen3.7-text-rerank`），生成结果强制过确定性句段核验器 `DeterministicCitationVerifier`，只允许模型在有限 14 类资格动作上打标并回填原文 UTF-16 `spanIds`。接上全量 1,281 切片后，我们在 20 题开发集上发现模型总把‘不可重复修读、按结业处理’改写成‘不能毕业’触发核验拒绝。我没有放宽核验安全底线，而是两轮对齐提示词与重写反馈口径，最终让 20 题报错清零（19→20）、重写率从 4/16 降到 1/16、纯生成耗时降了 15.0%，同时把跨章硬题 `TOOL-01` 的 3 个未过变体全部拉到首轮直过、`3/3` 金标命中，对话 Token 降了 50.5%。
+>
+> 其次是**记忆、技能和工具循环的真实消融收益与止损**：在记忆模块（B vs A 组）上，`MEM-01～03` 3 道定向记忆题三战三胜——例如上文聊公选课下轮问缓考，有记忆直接继承 `courseType=PUBLIC` 纠偏答出‘公选课不办缓考’，避免误导性错答，`MEM-01` 对话 Token 省了 55.9%。但在开启 D 组工具补查循环后，我们诚实测出模型会在首轮已够用时打满 2 轮规划，把总 Token 拉高 +116%。于是我在程序侧加入按工具保守预覆盖剪枝，让目标 3 题总 Token 从 98,656 降到 54,185（-45.1%），并把 `TOOL-01.D` Top-8 金标召回从 2/3 保到 3/3。我也实话实说：因为现在 3 个工具还是固定词检索、单轮混合召回本身覆盖高，目前还没有‘D 组比 C 组多救回题目’的硬证据，下一步会做按条款号翻页补查来打实这块的增益。
+>
+> 最后是**重排拒答门槛的双条款灰区校准**：ADR-013 定的 0.75 快拒线误杀了 3 道正题（`RFE-002`、`TOOL-02`、`SKL-01`），但单方面降到 0.65 会放进 3/9 历史库外负例（`Q10/12/13`）。我们观察到误杀正题都有第二条独立高分条款佐证，于是做成‘0.75 主线 + 0.65 灰区要求独立第二条款 ≥ 0.60（严格按校验和与同规章条款号去重防切片自证）’。三臂对照实测，历史 9 题负例依然 9/9 秒拒、0 对话 Token，比粗暴降到 0.65 少花 28.1% 对话 Token，并把 `TOOL-02.{B,C,D}` 金标从 0/3 救到 3/3。当然我们也测出两条待修边界：`SKL-01` 因为‘培养方案’不在 4 个受控追问槽位导致 5/6 批测收敛为证据缺口，另外对抗题 `OOS-ADV-01` 出现复读用户 120 学分前提的过度转述，后续会作为独立回归项收口，并补跑 30 题四组独立盲测。”
