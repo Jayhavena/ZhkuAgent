@@ -1,0 +1,15 @@
+[
+  {"question":"一学期内缺课达到多少学时会被取消课程考核资格？","expected":"attendance-leave-exam"},
+  {"question":"迟交或缺交作业达到总次数多少会被取消考核资格？","expected":"attendance-leave-exam"},
+  {"question":"病假需要提供什么证明，请假超过六周或八周怎么处理？","expected":"attendance-leave-exam"},
+  {"question":"无故迟到和早退几次计为旷课一学时？","expected":"attendance-leave-exam"},
+  {"question":"期末因急病无法参加考试，缓考应该提前多久申请？","expected":"attendance-leave-exam"},
+  {"question":"缓考申请未获批准就不去考试会按什么处理？","expected":"attendance-leave-exam"},
+  {"question":"实验或实习课未经请假缺席按每天多少学时计算旷课？","expected":"attendance-leave-exam"},
+  {"question":"缺考和旷考有什么区别？","expected":"attendance-leave-exam"},
+  {"question":"必修课旷考没拿到学分，对毕业有什么影响？","expected":"exam-retake"},
+  {"question":"法定节假日调休期间怎么请假回家？","expected":""},
+  {"question":"校园网账号密码忘记了去哪里重置？","expected":""},
+  {"question":"请假流程怎么走，公选课每学期最多选几分？","expected":""},
+  {"question":"请假被旷课又受警告处分还能转专业吗？","expected":""}
+]

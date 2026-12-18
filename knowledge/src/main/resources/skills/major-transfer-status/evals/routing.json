@@ -1,0 +1,15 @@
+[
+  {"question":"普通本科生申请转专业需要满足哪些基本条件？","expected":"major-transfer-status"},
+  {"question":"哪些情形不允许转专业或会被取消转专业资格？","expected":"major-transfer-status"},
+  {"question":"转专业后试读期内申请退转回原专业，以后还能再转专业吗？","expected":"major-transfer-status"},
+  {"question":"创业休学一次最长可以休几年，累计休学不得超过几年？","expected":"major-transfer-status"},
+  {"question":"休学期满最迟什么时候申请复学，逾期不办续休会怎样？","expected":"major-transfer-status"},
+  {"question":"大学生应征入伍学校保留学籍到退役后几年？","expected":"major-transfer-status"},
+  {"question":"未获得应修学分累计达到多少学分会被学业警示或应予退学？","expected":"major-transfer-status"},
+  {"question":"一学期请假超过总学时三分之一必须休学吗？","expected":"major-transfer-status"},
+  {"question":"受过警告处分还能申请转专业吗？","expected":"major-transfer-status"},
+  {"question":"延长学习年限如何申请？","expected":""},
+  {"question":"国家助学贷款怎么申请还款？","expected":""},
+  {"question":"转专业成功以后公共选修课要修多少学分，高数挂科怎么补考？","expected":""},
+  {"question":"修满辅修专业学分怎么领取辅修专业证书？","expected":""}
+]

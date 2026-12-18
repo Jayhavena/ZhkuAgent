@@ -1,0 +1,17 @@
+[
+  {"question":"学校违纪处分有哪些种类，各自的处分期限是多久？","expected":"discipline-sanction"},
+  {"question":"受过警告或严重警告处分会影响评奖学金和担任学生干部吗？","expected":"discipline-sanction"},
+  {"question":"留校察看处分到期后如何申请解除，解除后还影响评优吗？","expected":"discipline-sanction"},
+  {"question":"对学校的违纪处分决定不服，几天内可以提出书面申诉？","expected":"discipline-sanction"},
+  {"question":"学校作出开除学籍处理决定前，学生在几个工作日内可以要求听证？","expected":"discipline-sanction"},
+  {"question":"对学校申诉处理委员会的复查决定仍不服，还可以向哪级部门申诉？","expected":"discipline-sanction"},
+  {"question":"考试作弊和严重作弊分别会受到什么处分？","expected":"discipline-sanction"},
+  {"question":"无故旷课累计达到20学时会受到什么纪律处分？","expected":"discipline-sanction"},
+  {"question":"对学校作出的退学处理决定不服怎么申诉？","expected":"discipline-sanction"},
+  {"question":"毕业论文查重存在学位论文作假行为怎么处理？","expected":"graduation-degree"},
+  {"question":"宿舍水电费怎么充值缴纳？","expected":""},
+  {"question":"受到记过处分怎么申诉，公共选修课每学期最多选几分？","expected":""},
+  {"question":"党团组织作出的处分决定，学生申诉处理委员会受理吗？","expected":"discipline-sanction"},
+  {"question":"体育测试申请免测需要什么证明？","expected":""},
+  {"question":"公选课学分不够、又被记过处分，还能转专业吗？","expected":""}
+]

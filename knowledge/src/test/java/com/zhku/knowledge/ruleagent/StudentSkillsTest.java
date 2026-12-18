@@ -33,6 +33,53 @@ class StudentSkillsTest {
     }
 
     @Test
+    void discoversAllSixCampusSkillPacksAndResolvesCoupledDualIntentsWithCombinationCap() {
+        assertThat(StudentSkills.catalogue()).extracting(StudentSkills.Info::name).containsExactly(
+                "attendance-leave-exam", "discipline-sanction", "elective-credit",
+                "exam-retake", "graduation-degree", "major-transfer-status");
+        for (var info : StudentSkills.catalogue()) {
+            String digest = StudentSkills.digest(info.name(), info.version());
+            assertThat(digest).as(info.name()).matches("[0-9a-f]{64}");
+            assertThat(StudentSkills.instructions(info.name(), info.version(), digest)).as(info.name()).isNotBlank();
+        }
+
+        // 双技能耦合按优先级选定主技能并关联备查工具。
+        var degreeSanction = StudentSkills.route("处分未解除影响拿学位吗？");
+        assertThat(degreeSanction.ambiguous()).isFalse();
+        assertThat(degreeSanction.match().orElseThrow().name()).isEqualTo("graduation-degree");
+        var degreeInfo = degreeSanction.match().orElseThrow();
+        assertThat(StudentSkills.tools(degreeInfo.name(), degreeInfo.version(),
+                StudentSkills.digest(degreeInfo.name(), degreeInfo.version())))
+                .extracting(SkillTool::name).containsExactly("graduation-credits");
+
+        assertThat(StudentSkills.resolve("auto", "受过警告处分还能申请转专业吗？").orElseThrow().name())
+                .isEqualTo("major-transfer-status");
+        assertThat(StudentSkills.resolve("auto", "对退学处理决定不服怎么申诉？").orElseThrow().name())
+                .isEqualTo("discipline-sanction");
+        assertThat(StudentSkills.resolve("auto", "无故旷课累计达到20学时会受到什么纪律处分？").orElseThrow().name())
+                .isEqualTo("discipline-sanction");
+        assertThat(StudentSkills.resolve("auto", "一学期请假超过总学时三分之一必须休学吗？").orElseThrow().name())
+                .isEqualTo("major-transfer-status");
+        assertThat(StudentSkills.resolve("auto", "缺课超过三分之一取消考核资格后还能重修吗？").orElseThrow().name())
+                .isEqualTo("exam-retake");
+        assertThat(StudentSkills.resolve("auto", "期末生病来不及考，缓考怎么申请？").orElseThrow().name())
+                .isEqualTo("attendance-leave-exam");
+        assertThat(StudentSkills.resolve("auto", "考试作弊受记过处分解除前还能重修吗？").orElseThrow().name())
+                .isEqualTo("exam-retake");
+
+        // 无关联双问与超出 2 个技能组合上限时安全回退。
+        for (String fallback : List.of(
+                "公选课要修多少学分，受到记过处分怎么申诉？",
+                "高数挂科怎么补考，休学怎么办理？",
+                "请假旷课被处分还能转专业或拿学位吗？",
+                "公选课学分不够、又被记过处分，还能转专业吗？")) {
+            var route = StudentSkills.route(fallback);
+            assertThat(route.ambiguous()).as(fallback).isTrue();
+            assertThat(route.match()).as(fallback).isEmpty();
+        }
+    }
+
+    @Test
     void onlyTheFrozenPackAndItsOwnReferencesCanReachThePrompt() {
         var info = StudentSkills.resolve("auto", "公选课要修多少学分？").orElseThrow();
         String digest = StudentSkills.digest(info.name(), info.version());

@@ -152,6 +152,13 @@ class StudentCheckProjectionTest {
                         new StudentCheck("retake-rules", "ADDED"),
                         new StudentCheck("cross-ref-follow", "ADDED", "第四十二条", "第四十七条"));
 
+        var noToolsSkillRow = completed(skill("discipline-sanction", "受到记过处分怎么申诉？"));
+        String crossRefOnly = """
+                [{"tool":"cross-ref-follow","status":"ADDED","sourceClause":"第七条","targetClause":"第四十一条"}]""";
+        assertThat(StudentCheckProjection.read(noToolsSkillRow, NOW,
+                id -> List.of(completion(id, detail(noToolsSkillRow, crossRefOnly)))))
+                .containsExactly(new StudentCheck("cross-ref-follow", "ADDED", "第七条", "第四十一条"));
+
         for (String tampered : List.of(
                 """
                 [{"tool":"cross-ref-follow","status":"ADDED"}]""",
@@ -173,8 +180,12 @@ class StudentCheckProjectionTest {
     }
 
     private static Map<String, String> skill(String name) {
+        return skill(name, "如何补考？");
+    }
+
+    private static Map<String, String> skill(String name, String question) {
         var stored = new HashMap<String, String>();
-        new TaskOptions(null, null, name).freeze("如何补考？", stored);
+        new TaskOptions(null, null, name).freeze(question, stored);
         return stored;
     }
 

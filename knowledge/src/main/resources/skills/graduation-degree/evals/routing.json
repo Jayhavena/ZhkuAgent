@@ -1,0 +1,15 @@
+[
+  {"question":"申请学士学位需要满足哪些条件？","expected":"graduation-degree"},
+  {"question":"学业达到毕业要求但留校察看处分尚未解除能拿毕业证吗？","expected":"graduation-degree"},
+  {"question":"结业后多少年内可以回校重修换发毕业证书？","expected":"graduation-degree"},
+  {"question":"对不授予学士学位的决定不服，几天内可以申请复核？","expected":"graduation-degree"},
+  {"question":"毕业论文查重文字雷同率达到多少会被延期答辩或取消学位申请资格？","expected":"graduation-degree"},
+  {"question":"没有修完培养方案课程但拿到两门课学分能拿肄业证吗？","expected":"graduation-degree"},
+  {"question":"提前毕业需要提前多久提出申请？","expected":"graduation-degree"},
+  {"question":"处分未解除影响拿学位吗？","expected":"graduation-degree"},
+  {"question":"挂科重修或受过处分，会影响拿学位证吗？","expected":"graduation-degree"},
+  {"question":"国家奖学金评选条件是什么？","expected":""},
+  {"question":"修满辅修专业学分怎么申请辅修专业证书？","expected":""},
+  {"question":"成人教育毕业生授予学士学位的条件有哪些？","expected":""},
+  {"question":"公共选修课要修满多少学分，能申请转专业吗？","expected":""}
+]

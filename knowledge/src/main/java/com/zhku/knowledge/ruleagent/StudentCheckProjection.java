@@ -47,10 +47,14 @@ final class StudentCheckProjection {
         List<SkillTool> tools = List.of();
         boolean allowCrossRef = false;
         if (stored.containsKey("@skill")) {
-            tools = StudentSkills.tools(stored.get("@skill"), stored.get("@version"), stored.get("@digest"));
-            if (tools.isEmpty()) {
+            String skill = stored.get("@skill");
+            String version = stored.get("@version");
+            String digest = stored.get("@digest");
+            String expectedDigest = StudentSkills.digest(skill, version);
+            if (digest == null || digest.isBlank() || expectedDigest.isEmpty() || !expectedDigest.equals(digest)) {
                 return List.of();
             }
+            tools = StudentSkills.tools(skill, version, digest);
             allowCrossRef = true;
         } else if ("true".equals(stored.get("@crossRefFollow"))) {
             allowCrossRef = true;

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "topic": "four-campus-skills-and-conflict-routing",
+  "generated_at": "2026-12-18T08:46:00Z",
+  "verification_level": ["SYNTHETIC_FIXTURE", "MOCK_OR_H2", "PENDING_ONLINE_EVAL"],
+  "sample_size": 80,
+  "online_api_calls": 0,
+  "prior_commit": "5f01e8f",
+  "corpus_snapshot": {
+    "path": "artifacts/deepseek-batch-20261204/inputs/chunks_2025.jsonl",
+    "sha256": "e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c",
+    "chunks": 1281
+  },
+  "baseline": {
+    "commit": "5f01e8f",
+    "skill_packs": 2,
+    "conflict_strategy": "ambiguous_drop_all_multi_match",
+    "routing_correct": 35,
+    "routing_total": 80,
+    "routing_accuracy": 0.4375,
+    "positive_skill_correct": 15,
+    "positive_skill_total": 56,
+    "negative_fallback_correct": 24,
+    "negative_fallback_total": 24
+  },
+  "candidates": {
+    "no_conflict_6pack": {
+      "skill_packs": 6,
+      "conflict_strategy": "ambiguous_drop_all_multi_match",
+      "routing_correct": 65,
+      "routing_total": 80,
+      "routing_accuracy": 0.8125,
+      "positive_skill_correct": 41,
+      "positive_skill_total": 56,
+      "coupled_dual_skill_dropped": 15
+    },
+    "p6_6pack_coupled_priority": {
+      "skill_packs": 6,
+      "conflict_strategy": "coupled_pair_priority_and_cap_2",
+      "routing_correct": 80,
+      "routing_total": 80,
+      "routing_accuracy": 1.0,
+      "positive_skill_correct": 56,
+      "positive_skill_total": 56,
+      "negative_fallback_correct": 24,
+      "negative_fallback_total": 24,
+      "false_triggers": 0,
+      "coupled_dual_skill_rescued": 15,
+      "multi_match_safe_fallbacks": 8,
+      "targeted_skill_pipeline_tests_passed": 94,
+      "offline_maven_gate_passed": {"agent_runtime": 42, "knowledge": 2102, "total": 2144},
+      "repo_guardrails_checked_files": 7485,
+      "repo_guardrails_violations": 0
+    }
+  }
+}
