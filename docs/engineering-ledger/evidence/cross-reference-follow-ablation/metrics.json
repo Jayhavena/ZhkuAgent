@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "topic": "cross-reference-follow-ablation",
+  "generated_at": "2026-12-18T04:24:00Z",
+  "verification_level": "SYNTHETIC_FIXTURE + MOCK_OR_H2 + PENDING_ONLINE_EVAL",
+  "sample_size": 14,
+  "sample_breakdown": {
+    "cross_reference_follow_unit_tests": 14,
+    "cross_reference_follow_test_methods": 9,
+    "planned_online_ablation_cases": 12
+  },
+  "online_api_calls": 0,
+  "prior_commit": "1be9ebf",
+  "preregistration": {
+    "doc": "docs/preparation/t02/preregistration.md",
+    "dataset": "tools/offline-deepseek-batch/review_ui/experiment-xref-v1.jsonl",
+    "dataset_sha256": "4dcbe0c8cb05f085f943264e5732aa3ba23d95554bcd5b063bb81dae1bd08335",
+    "audit_doc": "docs/preparation/t02/cross-reference-audit.md",
+    "audit_go_distinct_substantive_targets": 15
+  },
+  "baseline": {
+    "adr043_prior_offline_gate": {
+      "prior_commit": "48d9bc4",
+      "agent_runtime_tests": 42,
+      "knowledge_tests": 2082,
+      "total_offline_tests": 2124,
+      "python_batch_tests": 54,
+      "python_script_tests": 233
+    },
+    "cross_ref_follow_disabled_regression": {
+      "property": "zhku.rule-agent.online.cross-ref-follow-enabled=false",
+      "behavior": "Matches 010114a baseline with 0 follow executions and 0 available_refs exposure",
+      "verified_tests": [
+        "CrossReferenceFollowTest#toggleOffRegressionMatchesBaselineBehaviorExactly",
+        "EvalScenarioTest#crossRefToggleAppliesOnlyOnArmDAndCannotOverrideOperatorDisable",
+        "RuleAgentTraceInspectCliTest#resolvePipelineConfigHonorsCrossRefFollowProperty"
+      ],
+      "online_api_calls": 0
+    }
+  },
+  "candidates": {
+    "cross_ref_follow_enabled_offline": {
+      "property": "zhku.rule-agent.online.cross-ref-follow-enabled=true",
+      "max_candidates": 6,
+      "max_diagnostics": 2,
+      "max_follow_per_turn": 1,
+      "targeted_unit_suites": {
+        "CrossReferenceFollowTest": {
+          "tests": 14,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "SkillToolLoopTest": {
+          "tests": 23,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "StudentCheckProjectionTest": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "EvalScenarioTest": {
+          "tests": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "EvalBatchRunTest": {
+          "tests": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "RuleAgentTraceInspectCliTest": {
+          "tests": 9,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "ControlledPilotDockerServerTest": {
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "ArchitectureBoundaryTest": {
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      },
+      "p4_online_ablation": {
+        "status": "PENDING_ONLINE_EVAL",
+        "planned_arms": [
+          "C",
+          "D-follow-off",
+          "D-follow-on"
+        ],
+        "planned_cases": 12,
+        "planned_passes": 3
+      }
+    }
+  },
+  "offline_verification": {
+    "status": "PASSED",
+    "agent_runtime_suites": 5,
+    "agent_runtime_tests": 42,
+    "knowledge_suites": 259,
+    "knowledge_tests": 2099,
+    "total_offline_tests": 2141,
+    "core_regression_tests": 350,
+    "core_regression_criteria": 21,
+    "build_quality_gate_cases": "4/4",
+    "build_quality_gate_online_calls": 0,
+    "build_quality_gate_policy_hash": "b037520f5a9ce61a8b6457a489c0b23f47b37273b5da8d4a6debddf24feb7202",
+    "slice_eval_gate_passed": true,
+    "slice_eval_gate_violations": 0,
+    "python_script_tests": 237,
+    "python_batch_tests": 54,
+    "frontend_tests_passed": 271,
+    "frontend_tests_failed": 0,
+    "frontend_tests_skipped": 0,
+    "verify_replay_css": {
+      "passed": true,
+      "replayCssBytes": 6685,
+      "replayCssSha256": "49bc675b49d3c7bb1cb178558f02f5c10e57da92531392ee859b2c7044d7127f",
+      "sharedIndexCssBytes": 10977,
+      "sharedIndexCssSha256": "83e5d2a3af689135663c6ceb3949853c7463ca66ebd77b40c7420ea00e7d23ed"
+    },
+    "repo_guardrails_checked_files": 7480,
+    "repo_guardrails_violations": 0
+  }
+}

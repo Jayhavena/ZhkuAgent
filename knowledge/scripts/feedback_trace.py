@@ -5,19 +5,41 @@ import re
 
 STAGES = {"CONTEXT": "解析条件", "RETRIEVE": "主检索", "PLAN": "技能规划", "TOOL": "技能补查",
           "GENERATE": "生成", "REWRITE": "重写", "VERIFY": "引用核验"}
-CHECKS = {"ADDED": "新增证据", "NO_NEW_EVIDENCE": "无新增证据", "CONFLICT": "证据冲突", "UNAVAILABLE": "工具不可用"}
-TOOLS = {"elective-credits", "retake-rules", "graduation-credits"}
+CHECKS = {"ADDED": "新增证据", "NO_NEW_EVIDENCE": "无新增证据", "CONFLICT": "证据冲突", "UNAVAILABLE": "工具不可用",
+          "UNRESOLVED_EXTERNAL": "库外引用未收录", "AMBIGUOUS": "关联引用不唯一", "REF_CROSS_VERSION": "跨版本未跟查"}
+TOOLS = {"elective-credits", "retake-rules", "graduation-credits", "cross-ref-follow"}
 SKILLS = {path.parent.name for path in (Path(__file__).resolve().parents[1] / "src/main/resources/skills").glob("*/SKILL.md")
           if re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", path.parent.name)}
 STOPS = {"FINISH", "LIMIT", "DUPLICATE", "CONFLICT", "UNAVAILABLE", "PLAN_TIMEOUT", "PLAN_FAILED",
          "DEADLINE_RESERVE", "CALL_RESERVE", "TOKEN_RESERVE", "PROMPT_LIMIT", "PLAN_BUDGET_EXHAUSTED",
-         "INVALID_DECISION", "NOT_ALLOWED", "INTERRUPTED", "INCOMPLETE", "EVIDENCE_SUFFICIENT"}
+         "INVALID_DECISION", "NOT_ALLOWED", "INTERRUPTED", "INCOMPLETE", "EVIDENCE_SUFFICIENT",
+         "REF_NOT_ALLOWED", "REF_DUPLICATE", "REF_CROSS_VERSION", "UNRESOLVED_EXTERNAL", "AMBIGUOUS"}
 FLAGS = ("has_defaults", "follow_up", "skill_applied", "timeout_rejected", "budget_rejected",
          "verifier_passed", "fail_safe_triggered", "rerank_degraded")
+_SOURCE_CLAUSE_RE = re.compile(r"^(?:第[一二三四五六七八九十百零〇\d]{1,8}条|正文片段)$")
+_TARGET_CLAUSE_RE = re.compile(r"^(?:第[一二三四五六七八九十百零〇\d]{1,8}[章节条]|第[\d、,，]{1,16}条|《[\u4e00-\u9fffA-Za-z0-9（）()、，·—-]{2,48}》)$")
 
 
 def _number(value):
     return type(value) is int and 0 <= value <= 2**53 - 1
+
+
+def _project_check(check):
+    if not isinstance(check, dict):
+        return None
+    tool = check.get("tool")
+    status = check.get("status")
+    if not isinstance(tool, str) or tool not in TOOLS or not isinstance(status, str) or status not in CHECKS:
+        return None
+    entry = {"tool": tool, "status": status}
+    if tool == "cross-ref-follow":
+        src = check.get("sourceClause")
+        tgt = check.get("targetClause")
+        if isinstance(src, str) and _SOURCE_CLAUSE_RE.fullmatch(src):
+            entry["sourceClause"] = src
+        if isinstance(tgt, str) and _TARGET_CLAUSE_RE.fullmatch(tgt):
+            entry["targetClause"] = tgt
+    return entry
 
 
 def project(detail, run_id):
@@ -40,9 +62,8 @@ def project(detail, run_id):
         result["run_steps"] = [dict(stage=s["stage"], ms=s["ms"]) for s in steps]
     checks = detail.get("skill_checks")
     if isinstance(checks, list) and len(checks) <= 16:
-        result["skill_checks"] = [dict(tool=c["tool"], status=c["status"]) for c in checks
-                                  if isinstance(c, dict) and isinstance(c.get("tool"), str) and c["tool"] in TOOLS
-                                  and isinstance(c.get("status"), str) and c["status"] in CHECKS]
+        projected = [_project_check(c) for c in checks]
+        result["skill_checks"] = [item for item in projected if item is not None]
     return result
 
 
@@ -55,9 +76,9 @@ def diagnose(trace, reason):
     if t.get("budget_rejected") or stop == "PLAN_BUDGET_EXHAUSTED":
         return "调用预算", "审计记录了预算拒绝"
     for check in t.get("skill_checks", []):
-        if check["status"] in ("CONFLICT", "UNAVAILABLE"):
+        if check["status"] in ("CONFLICT", "UNAVAILABLE", "REF_CROSS_VERSION"):
             return "技能补查", check["tool"] + " · " + CHECKS[check["status"]]
-    if stop in ("INVALID_DECISION", "NOT_ALLOWED", "PLAN_FAILED"):
+    if stop in ("INVALID_DECISION", "NOT_ALLOWED", "REF_NOT_ALLOWED", "PLAN_FAILED"):
         return "技能规划", "规划停止原因 · " + stop
     if t.get("verifier_attempts", 0) and t.get("verifier_passed") is False:
         return "引用核验", "执行过核验且最终未通过"
@@ -72,13 +93,17 @@ def timeline(trace):
     if not trace:
         return []
     rows = []
-    checks = iter(trace.get("skill_checks", []))
+    checks = iter(c for c in trace.get("skill_checks", [])
+                  if c["status"] in ("ADDED", "NO_NEW_EVIDENCE", "CONFLICT", "UNAVAILABLE", "REF_CROSS_VERSION"))
     for step in trace.get("run_steps", []):
         detail = ""
         if step["stage"] == "TOOL":
             check = next(checks, None)
             if check:
-                detail = check["tool"] + " · " + CHECKS[check["status"]]
+                label = check["tool"]
+                if "sourceClause" in check and "targetClause" in check:
+                    label = f"{label} ({check['sourceClause']} → {check['targetClause']})"
+                detail = label + " · " + CHECKS[check["status"]]
         rows.append(dict(stage=STAGES[step["stage"]], ms=step["ms"], detail=detail))
     info = [trace[k] for k in ("skill_id", "skill_loop_stop") if k in trace]
     if "verifier_attempts" in trace:

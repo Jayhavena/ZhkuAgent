@@ -43,12 +43,16 @@ public record TaskOptions(String cohort, String educationLevel, String skill,
         if (selected.isEmpty() && "auto".equals(skill) && !previous.topic().isBlank()) {
             selected = StudentSkills.resolve("auto", question + " " + previous.topic());
         }
-        selected.ifPresent(info -> {
+        selected.ifPresentOrElse(info -> {
             var digest = StudentSkills.digest(info.name(), info.version());
             if (!digest.isEmpty()) {
                 stored.put("@skill", info.name());
                 stored.put("@version", info.version());
                 stored.put("@digest", digest);
+            }
+        }, () -> {
+            if (!"off".equals(skill)) {
+                stored.put("@crossRefFollow", "true");
             }
         });
     }

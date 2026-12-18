@@ -129,7 +129,8 @@ public final class RuleAgentEvalBatchCli {
                         new DashScopeHttpRulePassageReranker(settings.rerank(), budget));
                 var chat = new DashScopeHttpRuleChatClient(settings.chat(), budget, tokens);
                 var evaluator = new EvalBatchCase(settings, corpus, retriever::retrieveWithTelemetry, chat,
-                        RuleAgentOnlineSupport.jdbcEvidenceRevalidator(source), budget, tokens);
+                        RuleAgentOnlineSupport.jdbcEvidenceRevalidator(source), budget, tokens,
+                        RuleAgentOnlineSupport.jdbcCrossReferenceLookup(source));
                 return EvalBatchRun.run(options, cases, budget, cache, (item, context) -> {
                     int before = embedding.cumulativeTotalTokens();
                     var row = evaluator.evaluate(item, context);

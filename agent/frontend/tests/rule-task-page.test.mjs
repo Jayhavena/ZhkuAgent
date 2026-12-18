@@ -219,7 +219,20 @@ test('task context describes checks in Chinese without implying adoption or expo
     { tool: 'elective-credits', status: 'UNAVAILABLE' }, { tool: 'graduation-credits', status: 'CONFLICT' }
   ] })
   assert.match(elective, /暂时无法补查公选课学分要求。.*补查了毕业学分要求，条文版本有冲突。/)
-  assert.doesNotMatch(exam + elective, /retake-rules|graduation-credits|elective-credits|ADDED|NO_NEW_EVIDENCE|UNAVAILABLE|CONFLICT|已采纳|已查全/)
+  const xref = await renderToString(createSSRApp(TaskContext, {
+    context: {
+      suggestions: {},
+      checks: [
+        { tool: 'cross-ref-follow', status: 'ADDED', sourceClause: '第七条', targetClause: '第四十一条' },
+        { tool: 'cross-ref-follow', status: 'UNRESOLVED_EXTERNAL', sourceClause: '第二十六条', targetClause: '《仲恺农业工程学院学生考试规则》' }
+      ]
+    },
+    skills
+  }))
+  assert.match(xref, /aria-label="本轮补查"/)
+  assert.match(xref, /跟查了关联条款（第七条 → 第四十一条），找到新的候选条文。.*未检索库外引用（第二十六条 → 《仲恺农业工程学院学生考试规则》），当前已审核库未收录。/)
+  assert.doesNotMatch(exam + elective + xref,
+    /retake-rules|graduation-credits|elective-credits|cross-ref-follow|ADDED|NO_NEW_EVIDENCE|UNAVAILABLE|CONFLICT|UNRESOLVED_EXTERNAL|AMBIGUOUS|REF_CROSS_VERSION|已采纳|已查全/)
 })
 
 test('follow-up is explicit and its composer explains what will be carried over', async () => {

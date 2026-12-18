@@ -96,6 +96,34 @@ test('a task can report at most two distinct checks with known tools and statuse
   await assert.rejects(api.context(id), { code: 'BAD_RESPONSE' })
 })
 
+test('a task accepts validated cross-ref-follow checks with or without a skill and rejects tampered payloads', async () => {
+  const follow = { tool: 'cross-ref-follow', status: 'ADDED', sourceClause: '第七条', targetClause: '第四十一条' }
+  const ext = {
+    tool: 'cross-ref-follow',
+    status: 'UNRESOLVED_EXTERNAL',
+    sourceClause: '第二十六条',
+    targetClause: '《仲恺农业工程学院学生考试规则》'
+  }
+  let reply
+  const api = createRuleTaskClient({ session: createControlledSession(), fetchImpl: async () => Response.json(reply) })
+  for (reply of [
+    { suggestions: {}, checks: [follow] },
+    { suggestions: {}, checks: [follow, ext] },
+    { skill: 'exam-retake', version: '2.0.0', suggestions: {}, checks: [{ tool: 'retake-rules', status: 'ADDED' }, follow] }
+  ]) {
+    assert.deepEqual(await api.context(id), reply)
+  }
+  for (const checks of [
+    [{ tool: 'cross-ref-follow', status: 'ADDED' }],
+    [{ ...follow, targetClause: '第三章' }],
+    [follow, { ...follow, sourceClause: '第十二条', targetClause: '第十一条' }],
+    [follow, { ...follow, reason: 'secret' }]
+  ]) {
+    reply = { suggestions: {}, checks }
+    await assert.rejects(api.context(id), { code: 'BAD_RESPONSE' })
+  }
+})
+
 test('task labels use only the short Chinese description of the exact matched skill release', () => {
   const context = { skill: 'exam-retake', version: '2.0.0' }
   const item = { name: 'exam-retake', version: '2.0.0', description: '补考与重修' }

@@ -128,6 +128,45 @@ class StudentCheckProjectionTest {
         }
     }
 
+    @Test
+    void crossRefChecksProjectWithAndWithoutMatchedSkillAndRejectTamperedFields() throws Exception {
+        String crossRef = """
+                [{"tool":"cross-ref-follow","status":"ADDED","sourceClause":"第七条","targetClause":"第四十一条"},
+                 {"tool":"cross-ref-follow","status":"UNRESOLVED_EXTERNAL","sourceClause":"第二十六条","targetClause":"《仲恺农业工程学院学生考试规则》"}]""";
+        var autoStored = new HashMap<String, String>();
+        new TaskOptions(null, null, "auto").freeze("延长学习年限如何申请？", autoStored);
+        assertThat(autoStored).containsEntry("@crossRefFollow", "true");
+        var noSkillRow = completed(autoStored);
+        var noSkillEvents = List.of(completion(noSkillRow.taskId(), detail(noSkillRow, crossRef)));
+        assertThat(StudentCheckProjection.read(noSkillRow, NOW, id -> noSkillEvents))
+                .containsExactly(
+                        new StudentCheck("cross-ref-follow", "ADDED", "第七条", "第四十一条"),
+                        new StudentCheck("cross-ref-follow", "UNRESOLVED_EXTERNAL", "第二十六条", "《仲恺农业工程学院学生考试规则》"));
+
+        var skillRow = completed(skill("exam-retake"));
+        String combined = """
+                [{"tool":"retake-rules","status":"ADDED"},
+                 {"tool":"cross-ref-follow","status":"ADDED","sourceClause":"第四十二条","targetClause":"第四十七条"}]""";
+        assertThat(StudentCheckProjection.read(skillRow, NOW, id -> List.of(completion(id, detail(skillRow, combined)))))
+                .containsExactly(
+                        new StudentCheck("retake-rules", "ADDED"),
+                        new StudentCheck("cross-ref-follow", "ADDED", "第四十二条", "第四十七条"));
+
+        for (String tampered : List.of(
+                """
+                [{"tool":"cross-ref-follow","status":"ADDED"}]""",
+                """
+                [{"tool":"cross-ref-follow","status":"ADDED","sourceClause":"第七条","targetClause":"第三章"}]""",
+                """
+                [{"tool":"cross-ref-follow","status":"ADDED","sourceClause":"第七条","targetClause":"第四十一条"},
+                 {"tool":"cross-ref-follow","status":"ADDED","sourceClause":"第十二条","targetClause":"第十一条"}]""",
+                """
+                [{"tool":"cross-ref-follow","status":"ADDED","sourceClause":"第七条","targetClause":"第四十一条","raw":"secret"}]""")) {
+            assertThat(StudentCheckProjection.read(noSkillRow, NOW, id -> List.of(completion(id, detail(noSkillRow, tampered)))))
+                    .as(tampered).isEmpty();
+        }
+    }
+
     private RuleAgentTaskStore store(Instant now) {
         return new RuleAgentTaskStore(Runnable::run, (o, id) -> { throw new AssertionError(); },
                 Clock.fixed(now, ZoneOffset.UTC), DEFAULT_LIMITS, repository, ReliabilityConfig.defaults());

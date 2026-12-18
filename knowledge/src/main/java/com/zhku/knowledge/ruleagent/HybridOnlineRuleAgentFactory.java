@@ -1,6 +1,7 @@
 package com.zhku.knowledge.ruleagent;
 
 import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalPort;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Evidence;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
@@ -66,10 +67,26 @@ public final class HybridOnlineRuleAgentFactory implements RuleAgentTaskStore.Fa
             RuleAgentProviderCallBudget callBudget,
             RuleAgentTokenBudget tokenBudget
     ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName, evidenceRevalidator,
+                callBudget, tokenBudget, CrossReferenceLookupPort.NOOP);
+    }
+
+    public HybridOnlineRuleAgentFactory(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            Predicate<Evidence> evidenceRevalidator,
+            RuleAgentProviderCallBudget callBudget,
+            RuleAgentTokenBudget tokenBudget,
+            CrossReferenceLookupPort crossReferenceLookup
+    ) {
         this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.tokenBudget = Objects.requireNonNull(tokenBudget, "tokenBudget 不能为空");
         this.pipeline = new HybridOnlineRuleAgentPipeline(
-                retriever, chatClient, config, embeddingModelName, rerankModelName, callBudget, tokenBudget);
+                retriever, chatClient, config, embeddingModelName, rerankModelName,
+                callBudget, tokenBudget, crossReferenceLookup);
         this.evidenceRevalidator = Objects.requireNonNull(evidenceRevalidator, "evidenceRevalidator 不能为空");
     }
 

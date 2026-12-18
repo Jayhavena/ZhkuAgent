@@ -230,6 +230,8 @@ public final class ControlledPilotDockerServer {
         appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_ABSTAIN_GRAY_ZONE_MIN_TOP1", "zhku.rule-agent.online.abstain-gray-zone-min-top1");
         appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_ABSTAIN_GRAY_ZONE_MIN_TOP2", "zhku.rule-agent.online.abstain-gray-zone-min-top2");
         appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_MIN_PASSAGE_SCORE", "zhku.rule-agent.online.min-passage-rerank-score");
+        appendOptional(options, environment, "ZHKU_RULE_AGENT_ONLINE_CROSS_REF_FOLLOW_ENABLED",
+                "zhku.rule-agent.online.cross-ref-follow-enabled");
 
         return options.toArray(String[]::new);
     }

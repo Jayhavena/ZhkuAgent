@@ -6,6 +6,8 @@ import com.zhku.agent.agent.runtime.AgentRunState;
 import com.zhku.agent.agent.runtime.AgentStopReason;
 import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
 import com.zhku.knowledge.retrieval.structured.AcademicLexicalTokenizer;
+import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
+import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort.ClauseFetchRequest;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.CandidateScore;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.RetrievalTelemetry;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.TimedRetrievalResult;
@@ -173,6 +175,7 @@ public final class HybridOnlineRuleAgentPipeline {
     private final String rerankModelName;
     private final RuleAgentProviderCallBudget callBudget;
     private final RuleAgentTokenBudget tokenBudget;
+    private final CrossReferenceLookupPort crossReferenceLookup;
 
     public HybridOnlineRuleAgentPipeline(
             RuleRetrievalPort retriever,
@@ -207,6 +210,20 @@ public final class HybridOnlineRuleAgentPipeline {
             RuleAgentProviderCallBudget callBudget,
             RuleAgentTokenBudget tokenBudget
     ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName,
+                callBudget, tokenBudget, CrossReferenceLookupPort.NOOP);
+    }
+
+    public HybridOnlineRuleAgentPipeline(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            RuleAgentProviderCallBudget callBudget,
+            RuleAgentTokenBudget tokenBudget,
+            CrossReferenceLookupPort crossReferenceLookup
+    ) {
         this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.tokenBudget = Objects.requireNonNull(tokenBudget, "tokenBudget 不能为空");
         this.retriever = Objects.requireNonNull(retriever, "retriever 不能为空");
@@ -214,6 +231,7 @@ public final class HybridOnlineRuleAgentPipeline {
         this.config = Objects.requireNonNull(config, "config 不能为空");
         this.embeddingModelName = Objects.requireNonNull(embeddingModelName, "embeddingModelName 不能为空");
         this.rerankModelName = Objects.requireNonNull(rerankModelName, "rerankModelName 不能为空");
+        this.crossReferenceLookup = crossReferenceLookup == null ? CrossReferenceLookupPort.NOOP : crossReferenceLookup;
         if (this.chatClient.maxOutputTokens() > 0
                 && this.config.reservedOutputTokens() < this.chatClient.maxOutputTokens()) {
             throw new IllegalArgumentException(
@@ -533,20 +551,49 @@ public final class HybridOnlineRuleAgentPipeline {
                 prompt = buildUserPrompt(input, mergedConditions, labeledPassages, packed.spans(), "");
                 if (prompt.ledger().overBudgetAfterEviction()) break;
                 if (turn.loop == null) {
-                    if ((trace != null && trace.retrievalOnly()) || input.options().skill().isEmpty()
-                            || !SkillToolLoop.eligible(config, contextualQuestion, subquestions.size())
+                    if ((trace != null && trace.retrievalOnly())
                             || Boolean.TRUE.equals(auditDetail.get("supplementary_degraded"))) break;
+                    boolean skillEligible = !input.options().skill().isEmpty()
+                            && SkillToolLoop.eligible(config, contextualQuestion, subquestions.size());
                     var selected = input.options();
-                    var tools = StudentSkills.tools(selected.skill(), selected.version(), selected.digest());
-                    if (tools.isEmpty()) break;
-                    turn.loop = new SkillToolLoop(tools, config, automaticQueries, input.version());
+                    var tools = skillEligible
+                            ? StudentSkills.tools(selected.skill(), selected.version(), selected.digest())
+                            : List.<SkillTool>of();
+                    boolean crossRefActive = config.skillLoopEnabled() && config.crossRefFollowEnabled()
+                            && crossReferenceLookup != CrossReferenceLookupPort.NOOP && config.topK() > 1;
+                    CrossReferenceCatalog.Resolution initialRefs = crossRefActive
+                            ? CrossReferenceCatalog.resolve(passages, declaredCohort, crossReferenceLookup)
+                            : CrossReferenceCatalog.Resolution.EMPTY;
+                    if (tools.isEmpty()) {
+                        if (!crossRefActive
+                                || (initialRefs.candidates().isEmpty()
+                                && initialRefs.diagnostics().isEmpty()
+                                && initialRefs.prunedCount() == 0)) {
+                            break;
+                        }
+                        turn.loop = new SkillToolLoop(List.of(), config, automaticQueries, input.version(),
+                                true, crossReferenceLookup, declaredCohort, initialRefs);
+                        if (initialRefs.candidates().isEmpty()) {
+                            turn.loop.finishWithoutPlanning();
+                            break;
+                        }
+                    } else {
+                        turn.loop = new SkillToolLoop(tools, config, automaticQueries, input.version(),
+                                crossRefActive, crossReferenceLookup, declaredCohort, initialRefs);
+                    }
                 }
                 var next = turn.loop.next(context, contextualQuestion, passages, traceId,
                         config, chatClient, callBudget, tokenBudget, turn::recordChatCall, turn.steps);
                 if (next.isEmpty()) break;
                 try (var step = turn.steps.start(RuleRunTrace.Stage.TOOL)) {
-                    supplements = searchSkillTool(next.get(), retrievalRequest, supplements, mergedConditions,
-                            subquestions, automaticQueries, turn, auditDetail);
+                    supplements = switch (next.get()) {
+                        case SkillToolLoop.SearchAction search -> searchSkillTool(
+                                search.tool(), retrievalRequest, supplements, mergedConditions,
+                                subquestions, automaticQueries, turn, auditDetail);
+                        case SkillToolLoop.FollowAction follow -> followCrossReference(
+                                follow.candidate(), retrievalRequest, supplements, declaredCohort,
+                                subquestions, turn, auditDetail);
+                    };
                 }
             }
 
@@ -1754,6 +1801,122 @@ public final class HybridOnlineRuleAgentPipeline {
         audit.put("uncovered_subquestions_after", SubquestionRetrievalPlanner.findUncovered(questions, merged)
                 .stream().map(SubquestionSpec::text).toList());
         return new SupplementaryMerge(withEvidence(primary, merged, conflicts), support);
+    }
+
+    private SupplementaryMerge followCrossReference(
+            CrossReferenceCatalog.Candidate candidate,
+            RuleRetrievalRequest request,
+            SupplementaryMerge previous,
+            String declaredCohort,
+            List<SubquestionSpec> questions,
+            TurnTelemetry turn,
+            Map<String, Object> audit
+    ) {
+        RuleAgentRunDeadline.checkActive();
+        long available = RuleAgentRunDeadline.remainingMillis() - RuleAgentContract.DEFAULT_BUDGET.maxModelMillis();
+        if (available <= 0) {
+            turn.loop.skipSearch("DEADLINE_RESERVE");
+            return previous;
+        }
+        List<RulePassage> fetched;
+        try {
+            fetched = crossReferenceLookup.fetchClause(new ClauseFetchRequest(
+                    candidate.targetDocFamilyId(),
+                    candidate.expectedDocVersion(),
+                    candidate.targetClauseNo(),
+                    candidate.targetHierarchyPath(),
+                    declaredCohort));
+        } catch (CancellationException stopped) {
+            throw stopped;
+        } catch (RuntimeException unavailable) {
+            turn.loop.observeFollow(candidate, SkillToolLoop.Status.UNAVAILABLE);
+            return previous;
+        }
+        if (fetched == null || fetched.isEmpty()) {
+            turn.loop.observeFollow(candidate, SkillToolLoop.Status.NO_NEW_EVIDENCE);
+            return previous;
+        }
+        // 纵深防御：即使底层 Lookup 实现未在 SQL 层严格按 docVersion/docFamilyId 过滤，也严禁合入跨版本条款。
+        boolean versionMismatch = fetched.stream().anyMatch(p ->
+                !candidate.targetDocFamilyId().equals(p.docFamilyId())
+                        || !candidate.expectedDocVersion().equals(p.docVersion()));
+        if (versionMismatch) {
+            turn.loop.observeFollow(candidate, SkillToolLoop.Status.REF_CROSS_VERSION);
+            return previous;
+        }
+
+        var primary = previous.result();
+        Set<UUID> existingIds = new LinkedHashSet<>();
+        primary.passages().forEach(p -> existingIds.add(p.chunkId()));
+        List<RulePassage> added = fetched.stream()
+                .filter(p -> existingIds.add(p.chunkId()))
+                .toList();
+        if (added.isEmpty()) {
+            turn.loop.observeFollow(candidate, SkillToolLoop.Status.NO_NEW_EVIDENCE);
+            return previous;
+        }
+
+        List<RulePassage> merged = mergeCrossRefPassages(
+                primary.passages(), added, candidate.sourceChunkId(), config.topK());
+        boolean actuallyAdded = merged.stream()
+                .anyMatch(p -> primary.passages().stream().noneMatch(old -> old.chunkId().equals(p.chunkId())));
+        long start = System.nanoTime();
+        var support = mergeUniquePassages(merged, previous.conflictSupport());
+        var detected = RuleVersionConflictDetector.detect(request, support);
+        var conflicts = mergeSupplementaryConflicts(primary.versionConflicts(), detected, support);
+        audit.computeIfPresent("conflict_detect_ms", (k, ms) -> ((Number) ms).longValue() + toElapsedMs(System.nanoTime() - start));
+        boolean conflict = request.cohort() == null && !conflicts.isEmpty();
+        turn.loop.observeFollow(candidate, conflict ? SkillToolLoop.Status.CONFLICT
+                : actuallyAdded ? SkillToolLoop.Status.ADDED : SkillToolLoop.Status.NO_NEW_EVIDENCE);
+        if (!actuallyAdded && !conflict) {
+            return previous;
+        }
+        audit.put("uncovered_subquestions_after", SubquestionRetrievalPlanner.findUncovered(questions, merged)
+                .stream().map(SubquestionSpec::text).toList());
+        return new SupplementaryMerge(withEvidence(primary, merged, conflicts), support);
+    }
+
+    private static List<RulePassage> mergeCrossRefPassages(
+            List<RulePassage> primary,
+            List<RulePassage> added,
+            UUID sourceChunkId,
+            int topK
+    ) {
+        int limit = Math.min(8, topK);
+        if (limit <= 0) {
+            return List.of();
+        }
+        int maxExtra = Math.max(1, limit - 2);
+        List<RulePassage> selectedExtra = added.subList(0, Math.min(added.size(), maxExtra));
+        int primaryBudget = Math.max(0, limit - selectedExtra.size());
+
+        Set<UUID> keepPrimary = new LinkedHashSet<>();
+        if (!primary.isEmpty() && keepPrimary.size() < primaryBudget) {
+            keepPrimary.add(primary.getFirst().chunkId());
+        }
+        if (sourceChunkId != null && keepPrimary.size() < primaryBudget) {
+            for (RulePassage p : primary) {
+                if (sourceChunkId.equals(p.chunkId())) {
+                    keepPrimary.add(p.chunkId());
+                    break;
+                }
+            }
+        }
+        for (RulePassage p : primary) {
+            if (keepPrimary.size() >= primaryBudget) {
+                break;
+            }
+            keepPrimary.add(p.chunkId());
+        }
+
+        List<RulePassage> ordered = new ArrayList<>(limit);
+        for (RulePassage p : primary) {
+            if (keepPrimary.contains(p.chunkId())) {
+                ordered.add(p);
+            }
+        }
+        ordered.addAll(selectedExtra);
+        return List.copyOf(ordered);
     }
 
     // 跨章固定工具查毕业/公选总则时，拼接单门课的“旷考/必修课”状态会拉低重排分数导致有效条文被 0.75 门槛误丢。

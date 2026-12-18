@@ -43,4 +43,22 @@ class EvalScenarioTest {
         assertThatThrownBy(() -> d.pipeline(HybridOnlinePipelineConfig.defaults().withSkillLoop(false)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void crossRefToggleAppliesOnlyOnArmDAndCannotOverrideOperatorDisable() throws Exception {
+        var config = HybridOnlinePipelineConfig.defaults();
+        assertThat(scenario("C", "{}").pipeline(config).crossRefFollowEnabled()).isFalse();
+        assertThat(scenario("B", "{}").pipeline(config).crossRefFollowEnabled()).isFalse();
+        assertThat(scenario("A", "{}").pipeline(config).crossRefFollowEnabled()).isFalse();
+        assertThat(scenario("D", "{\"crossRefFollow\":false}").pipeline(config).crossRefFollowEnabled()).isFalse();
+        assertThat(scenario("D", "{\"crossRefFollow\":true}").pipeline(config).crossRefFollowEnabled()).isTrue();
+        assertThat(scenario("D", "{}").pipeline(config.withCrossRefFollow(false)).crossRefFollowEnabled()).isFalse();
+        assertThatThrownBy(() -> scenario("D", "{\"crossRefFollow\":true}").pipeline(config.withCrossRefFollow(false)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("EVAL_CROSS_REF_DISABLED");
+        assertThatThrownBy(() -> scenario("C", "{\"crossRefFollow\":true}"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> scenario("D", "{\"crossRefFollow\":\"yes\"}"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

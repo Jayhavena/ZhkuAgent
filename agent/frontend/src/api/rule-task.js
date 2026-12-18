@@ -23,7 +23,8 @@ function validateContext(value) {
   if (!value || Object.keys(value).some(key => !fields.includes(key))
     || (value.skill != null || value.version != null) && !validSkill(value.skill, value.version)
     || value.parentTaskId != null && !uuid(value.parentTaskId)
-    || Object.hasOwn(value, 'checks') && (!validSkillChecks(value.checks) || value.checks.length > 0 && !value.skill)
+    || Object.hasOwn(value, 'checks') && (!validSkillChecks(value.checks)
+      || value.checks.some(item => item.tool !== 'cross-ref-follow') && !value.skill)
     || !validSuggestions(value.suggestions)) throw new RuleCheckError('BAD_RESPONSE')
   return value
 }

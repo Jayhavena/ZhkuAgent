@@ -1,6 +1,15 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
+import com.zhku.knowledge.retrieval.structured.StructuredRuleDocument;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Evidence;
+import java.sql.Array;
+import java.sql.SQLException;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Predicate;
 import javax.sql.DataSource;
 import org.springframework.core.env.Environment;
@@ -63,7 +72,9 @@ public final class RuleAgentOnlineSupport {
                 env.getProperty(HybridOnlinePipelineConfig.ABSTAIN_GRAY_ZONE_MIN_TOP1_PROPERTY,
                         Double.class, HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP1),
                 env.getProperty(HybridOnlinePipelineConfig.ABSTAIN_GRAY_ZONE_MIN_TOP2_PROPERTY,
-                        Double.class, HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP2));
+                        Double.class, HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP2),
+                env.getProperty(HybridOnlinePipelineConfig.CROSS_REF_FOLLOW_ENABLED_PROPERTY,
+                        Boolean.class, HybridOnlinePipelineConfig.DEFAULT_CROSS_REF_FOLLOW_ENABLED));
     }
 
     public static Predicate<Evidence> jdbcEvidenceRevalidator(DataSource source) {
@@ -90,5 +101,153 @@ public final class RuleAgentOnlineSupport {
                     evidence.chunkId(), evidence.sourceId(), evidence.checksum());
             return validCount != null && validCount == 1;
         };
+    }
+
+    public static CrossReferenceLookupPort jdbcCrossReferenceLookup(DataSource source) {
+        var jdbc = new JdbcTemplate(source);
+        jdbc.setQueryTimeout(5);
+        return new CrossReferenceLookupPort() {
+            @Override
+            public List<ClauseTarget> resolveTargets(ClauseLookupRequest request) {
+                // 不在 SQL 中写死 docVersion，让调用方能够区分“同版缺失”和“仅有跨版本条款”。
+                return jdbc.query(
+                        """
+                        SELECT chunk.id AS chunk_id,
+                               source.title AS source_title,
+                               chunk.doc_family_id,
+                               chunk.doc_version,
+                               chunk.clause_no,
+                               chunk.hierarchy_path
+                        FROM knowledge_chunk chunk
+                        JOIN knowledge_source source ON source.id = chunk.source_id
+                        WHERE source.publication_status = 'PUBLISHED'
+                          AND source.visibility_scope = 'STUDENT_VISIBLE'
+                          AND source.sharing_rights_confirmed = TRUE
+                          AND source.effective_status = 'ACTIVE'
+                          AND chunk.effective_status = 'ACTIVE'
+                          AND chunk.parent_chunk_id IS NULL
+                          AND chunk.doc_family_id = ?
+                          AND chunk.clause_no = ?
+                          AND (
+                                CAST(? AS VARCHAR) IS NULL
+                                OR chunk.applicable_cohorts @> ARRAY['ALL']::text[]
+                                OR chunk.applicable_cohorts @> ARRAY[CAST(? AS VARCHAR)]::text[]
+                              )
+                        ORDER BY chunk.doc_version DESC, chunk.chunk_index ASC, chunk.id ASC
+                        LIMIT 32
+                        """,
+                        (rs, rowNum) -> new ClauseTarget(
+                                rs.getObject("chunk_id", UUID.class),
+                                rs.getString("source_title"),
+                                rs.getString("doc_family_id"),
+                                rs.getString("doc_version"),
+                                rs.getString("clause_no"),
+                                rs.getString("hierarchy_path")),
+                        request.docFamilyId(), request.clauseNo(), request.cohort(), request.cohort());
+            }
+
+            @Override
+            public List<RulePassage> fetchClause(ClauseFetchRequest request) {
+                return jdbc.query(
+                        """
+                        SELECT chunk.id AS chunk_id,
+                               source.id AS source_id,
+                               source.title AS source_title,
+                               chunk.doc_family_id,
+                               chunk.doc_version,
+                               chunk.applicable_cohorts,
+                               chunk.clause_no,
+                               chunk.hierarchy_path,
+                               chunk.source_locator,
+                               chunk.page_number,
+                               COALESCE(chunk.generation_content, chunk.content) AS body,
+                               COALESCE(chunk.retrieval_text, chunk.content) AS snippet,
+                               chunk.content_checksum
+                        FROM knowledge_chunk chunk
+                        JOIN knowledge_source source ON source.id = chunk.source_id
+                        WHERE source.publication_status = 'PUBLISHED'
+                          AND source.visibility_scope = 'STUDENT_VISIBLE'
+                          AND source.sharing_rights_confirmed = TRUE
+                          AND source.effective_status = 'ACTIVE'
+                          AND chunk.effective_status = 'ACTIVE'
+                          AND chunk.parent_chunk_id IS NULL
+                          AND chunk.doc_family_id = ?
+                          AND chunk.doc_version = ?
+                          AND chunk.clause_no = ?
+                          AND chunk.hierarchy_path = ?
+                          AND (
+                                CAST(? AS VARCHAR) IS NULL
+                                OR chunk.applicable_cohorts @> ARRAY['ALL']::text[]
+                                OR chunk.applicable_cohorts @> ARRAY[CAST(? AS VARCHAR)]::text[]
+                              )
+                        ORDER BY chunk.chunk_index ASC, chunk.id ASC
+                        LIMIT 16
+                        """,
+                        (rs, rowNum) -> {
+                            UUID chunkId = rs.getObject("chunk_id", UUID.class);
+                            return new RulePassage(
+                                    chunkId,
+                                    chunkId,
+                                    rs.getObject("source_id", UUID.class),
+                                    rs.getString("source_title"),
+                                    rs.getString("doc_family_id"),
+                                    rs.getString("doc_version"),
+                                    extractCohorts(rs.getArray("applicable_cohorts")),
+                                    rs.getString("clause_no"),
+                                    rs.getString("hierarchy_path"),
+                                    rs.getString("source_locator"),
+                                    (Integer) rs.getObject("page_number"),
+                                    rs.getString("body"),
+                                    rs.getString("snippet"),
+                                    rs.getString("content_checksum"),
+                                    0.0,
+                                    null,
+                                    null,
+                                    null);
+                        },
+                        request.docFamilyId(), request.docVersion(), request.clauseNo(),
+                        request.hierarchyPath(), request.cohort(), request.cohort());
+            }
+
+            @Override
+            public Set<String> listKnownRegulationRoots(String docFamilyId) {
+                if (docFamilyId == null || docFamilyId.isBlank()) {
+                    return Set.of();
+                }
+                List<String> roots = jdbc.query(
+                        """
+                        SELECT DISTINCT split_part(chunk.hierarchy_path, ' > ', 1) AS root_part,
+                               source.title AS source_title
+                        FROM knowledge_chunk chunk
+                        JOIN knowledge_source source ON source.id = chunk.source_id
+                        WHERE source.publication_status = 'PUBLISHED'
+                          AND source.visibility_scope = 'STUDENT_VISIBLE'
+                          AND source.sharing_rights_confirmed = TRUE
+                          AND source.effective_status = 'ACTIVE'
+                          AND chunk.effective_status = 'ACTIVE'
+                          AND chunk.parent_chunk_id IS NULL
+                          AND chunk.doc_family_id = ?
+                        """,
+                        (rs, rowNum) -> CrossReferenceCatalog.deriveRegulationRoot(
+                                rs.getString("root_part"), rs.getString("source_title"), docFamilyId),
+                        docFamilyId);
+                return Set.copyOf(new LinkedHashSet<>(roots));
+            }
+        };
+    }
+
+    private static List<String> extractCohorts(Array array) throws SQLException {
+        if (array == null) {
+            return List.of("ALL");
+        }
+        try {
+            Object raw = array.getArray();
+            if (raw instanceof String[] strings) {
+                return StructuredRuleDocument.normalizeCohorts(List.of(strings));
+            }
+            return List.of("ALL");
+        } finally {
+            array.free();
+        }
     }
 }

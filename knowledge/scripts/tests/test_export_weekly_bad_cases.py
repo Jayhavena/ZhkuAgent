@@ -61,6 +61,20 @@ class WeeklyBadCaseExportTest(unittest.TestCase):
         self.assertEqual(details["runTrace"]["grand_total_tokens"], 42)
         event["tokenUsageJson"] = "{}"
         self.assertNotIn("grand_total_tokens", exporter.normalize(event, True)["details"]["runTrace"])
+        xref_audit = dict(
+            runId=RUN_ID,
+            snapshotVersion=2,
+            skill_loop_stop="REF_CROSS_VERSION",
+            run_steps=[dict(stage="PLAN", ms=5), dict(stage="TOOL", ms=2)],
+            skill_checks=[dict(tool="cross-ref-follow", status="REF_CROSS_VERSION",
+                               sourceClause="第七条", targetClause="第四十一条", reason=PII)],
+        )
+        xref_details = exporter.normalize(dict(event, auditDetailJson=xref_audit), True)["details"]
+        self.assertNotIn(PII, json.dumps(xref_details))
+        self.assertEqual(xref_details["runTrace"]["skill_loop_stop"], "REF_CROSS_VERSION")
+        self.assertEqual(xref_details["runTrace"]["skill_checks"], [
+            dict(tool="cross-ref-follow", status="REF_CROSS_VERSION", sourceClause="第七条", targetClause="第四十一条")
+        ])
         for field, value in (("snapshotVersion", 1), ("runId", TASK_ID), ("traceId", "trace-99999")):
             with self.assertRaisesRegex(exporter.ExportError, "MISMATCHED_RUN"):
                 exporter.normalize(dict(event, auditDetailJson={**audit, field:value}), True)

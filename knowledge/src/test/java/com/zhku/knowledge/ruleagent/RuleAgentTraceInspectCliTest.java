@@ -248,6 +248,15 @@ class RuleAgentTraceInspectCliTest {
         assertThat(Options.parse(new String[]{"--query", QUESTION, "--output", "trace.txt"}).output()).hasFileName("trace.txt");
     }
 
+    @Test
+    void resolvePipelineConfigHonorsCrossRefFollowProperty() {
+        var defaults = new org.springframework.mock.env.MockEnvironment();
+        assertThat(RuleAgentTraceInspectCli.resolvePipelineConfig(defaults).crossRefFollowEnabled()).isTrue();
+        var disabled = new org.springframework.mock.env.MockEnvironment()
+                .withProperty(HybridOnlinePipelineConfig.CROSS_REF_FOLLOW_ENABLED_PROPERTY, "false");
+        assertThat(RuleAgentTraceInspectCli.resolvePipelineConfig(disabled).crossRefFollowEnabled()).isFalse();
+    }
+
     private static RulePassage passage(Double score) {
         return new RulePassage(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "本科学生手册",
                 "test-family", "2025.9.2", List.of("ALL"), "第二十三条", "教务/考核", "p.20", 20,

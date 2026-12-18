@@ -11,6 +11,6 @@ defineProps(['context', 'skills'])
   </span>
   <ul v-if="context.checks?.length" class="flex basis-full flex-wrap gap-x-4 gap-y-1 list-none text-xs text-ink-secondary"
     aria-label="本轮补查" data-testid="task-checks">
-    <li v-for="check in context.checks" :key="check.tool">{{ skillCheckLabel(check) }}</li>
+    <li v-for="check in context.checks" :key="check.sourceClause ? `${check.tool}:${check.sourceClause}:${check.targetClause}` : check.tool">{{ skillCheckLabel(check) }}</li>
   </ul>
 </template>

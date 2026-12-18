@@ -40,17 +40,56 @@ const checkMessages = {
   UNAVAILABLE: topic => `暂时无法补查${topic}。`,
   CONFLICT: topic => `补查了${topic}，条文版本有冲突。`
 }
+const crossRefMessages = {
+  ADDED: (sourceClause, targetClause) => `跟查了关联条款（${sourceClause} → ${targetClause}），找到新的候选条文。`,
+  NO_NEW_EVIDENCE: (sourceClause, targetClause) => `跟查了关联条款（${sourceClause} → ${targetClause}），未新增候选条文。`,
+  UNAVAILABLE: (sourceClause, targetClause) => `暂时无法跟查关联条款（${sourceClause} → ${targetClause}）。`,
+  CONFLICT: (sourceClause, targetClause) => `跟查了关联条款（${sourceClause} → ${targetClause}），条文版本有冲突。`,
+  REF_CROSS_VERSION: (sourceClause, targetClause) => `未跟查关联条款（${sourceClause} → ${targetClause}），对应版本不一致。`,
+  UNRESOLVED_EXTERNAL: (sourceClause, targetClause) => `未检索库外引用（${sourceClause} → ${targetClause}），当前已审核库未收录。`,
+  AMBIGUOUS: (sourceClause, targetClause) => `未跟查关联引用（${sourceClause} → ${targetClause}），目标条款不唯一。`
+}
+const CROSS_REF_TOOL = 'cross-ref-follow'
+const SOURCE_CLAUSE_RE = /^(?:第[一二三四五六七八九十百零〇\d]{1,8}条|正文片段)$/
+const TARGET_CLAUSE_RE = /^第[一二三四五六七八九十百零〇\d]{1,8}条$/
+const DIAGNOSTIC_TARGET_RE = /^(?:第[一二三四五六七八九十百零〇\d]{1,8}[章节条]|第[\d、,，]{1,16}条|《[\u4e00-\u9fffA-Za-z0-9（）()、，·—-]{2,48}》)$/
 
 export function validSkillChecks(checks) {
-  return Array.isArray(checks) && checks.length <= 2
-    && checks.every(item => item !== null && typeof item === 'object' && !Array.isArray(item)
-      && Object.keys(item).length === 2
-      && typeof item.tool === 'string' && Object.hasOwn(checkTopics, item.tool)
-      && typeof item.status === 'string' && Object.hasOwn(checkMessages, item.status))
-    && new Set(checks.map(item => item.tool)).size === checks.length
+  if (!Array.isArray(checks) || checks.length > 4) return false
+  const seenSkillTools = new Set()
+  const seenCrossRefs = new Set()
+  let crossRefCount = 0
+  let executedFollowCount = 0
+  for (const item of checks) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) return false
+    if (item.tool === CROSS_REF_TOOL) {
+      if (Object.keys(item).length !== 4) return false
+      if (typeof item.status !== 'string' || !Object.hasOwn(crossRefMessages, item.status)) return false
+      if (typeof item.sourceClause !== 'string' || !SOURCE_CLAUSE_RE.test(item.sourceClause)) return false
+      const diagnostic = !Object.hasOwn(checkMessages, item.status) && item.status !== 'REF_CROSS_VERSION'
+      const targetPattern = diagnostic ? DIAGNOSTIC_TARGET_RE : TARGET_CLAUSE_RE
+      if (typeof item.targetClause !== 'string' || !targetPattern.test(item.targetClause)) return false
+      const pair = `${item.sourceClause}|${item.targetClause}`
+      if (seenCrossRefs.has(pair)) return false
+      seenCrossRefs.add(pair)
+      if (++crossRefCount > 2) return false
+      if (Object.hasOwn(checkMessages, item.status) && ++executedFollowCount > 1) return false
+    } else {
+      if (Object.keys(item).length !== 2) return false
+      if (typeof item.tool !== 'string' || !Object.hasOwn(checkTopics, item.tool)) return false
+      if (typeof item.status !== 'string' || !Object.hasOwn(checkMessages, item.status)) return false
+      if (seenSkillTools.has(item.tool)) return false
+      seenSkillTools.add(item.tool)
+      if (seenSkillTools.size > 2) return false
+    }
+  }
+  return true
 }
 
-export function skillCheckLabel({ tool, status }) {
+export function skillCheckLabel({ tool, status, sourceClause, targetClause }) {
+  if (tool === CROSS_REF_TOOL) {
+    return crossRefMessages[status](sourceClause, targetClause)
+  }
   return checkMessages[status](checkTopics[tool])
 }
 

@@ -3,9 +3,11 @@ package com.zhku.knowledge.ruleagent;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.ABSTAIN_GRAY_ZONE_MIN_TOP1_PROPERTY;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.ABSTAIN_GRAY_ZONE_MIN_TOP2_PROPERTY;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.ABSTAIN_THRESHOLD_PROPERTY;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.CROSS_REF_FOLLOW_ENABLED_PROPERTY;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP1;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_GRAY_ZONE_MIN_TOP2;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_ABSTAIN_RERANK_THRESHOLD;
+import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_CROSS_REF_FOLLOW_ENABLED;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_MAX_TOTAL_PROMPT_TOKENS;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_MIN_PASSAGE_RERANK_SCORE;
 import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.DEFAULT_RERANK_RELATIVE_DROP_RATIO;
@@ -22,6 +24,7 @@ import static com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig.RRF_FALLBA
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
 import com.zhku.knowledge.retrieval.structured.DashScopeEmbeddingConfig;
 import com.zhku.knowledge.retrieval.structured.DashScopeHttpEmbeddingClient;
 import com.zhku.knowledge.retrieval.structured.DashScopeHttpRulePassageReranker;
@@ -97,7 +100,8 @@ public final class RuleAgentTraceInspectCli {
                     dataSource, settings.profileId(), new DashScopeHttpEmbeddingClient(settings.embedding()),
                     new DashScopeHttpRulePassageReranker(settings.rerank()));
             String report = inspect(options, settings, retriever::retrieveWithTelemetry,
-                    new DashScopeHttpRuleChatClient(settings.chat()));
+                    new DashScopeHttpRuleChatClient(settings.chat()),
+                    RuleAgentOnlineSupport.jdbcCrossReferenceLookup(dataSource));
             if (options.output() == null) {
                 writeUtf8(System.out, report);
             } else {
@@ -134,10 +138,20 @@ public final class RuleAgentTraceInspectCli {
             Settings settings,
             BiFunction<RuleRetrievalRequest, Consumer<RecallInspection>, TimedRetrievalResult> retriever,
             RuleChatClient chatClient) {
+        return inspect(options, settings, retriever, chatClient, CrossReferenceLookupPort.NOOP);
+    }
+
+    static String inspect(
+            Options options,
+            Settings settings,
+            BiFunction<RuleRetrievalRequest, Consumer<RecallInspection>, TimedRetrievalResult> retriever,
+            RuleChatClient chatClient,
+            CrossReferenceLookupPort crossRefLookup) {
         RuleAgentTraceInspection trace = new RuleAgentTraceInspection(options.retrievalOnly());
         HybridOnlineRuleAgentPipeline pipeline = new HybridOnlineRuleAgentPipeline(
                 request -> retriever.apply(request, trace::recalled), chatClient, settings.pipeline(),
-                settings.embedding().model(), settings.rerank().model());
+                settings.embedding().model(), settings.rerank().model(),
+                RuleAgentProviderCallBudget.unlimited(), RuleAgentTokenBudget.unlimited(), crossRefLookup);
         // 模拟首问或首次澄清恢复的版本语义。直接运行管线，避免创建 TaskStore、审计仓储或启动 Flyway。
         Input input = new Input(new Owner(UUID.randomUUID(), UUID.randomUUID()), UUID.randomUUID(),
                 options.conditions().isEmpty() ? 2 : 4, options.query(),
@@ -160,7 +174,9 @@ public final class RuleAgentTraceInspectCli {
                         env.getProperty(RRF_FALLBACK_MAX_PASSAGES_PROPERTY, Integer.class, DEFAULT_RRF_FALLBACK_MAX_PASSAGES))
                 .withPromptTokenBudget(
                         env.getProperty(MAX_TOTAL_PROMPT_TOKENS_PROPERTY, Integer.class, DEFAULT_MAX_TOTAL_PROMPT_TOKENS),
-                        env.getProperty(RESERVED_OUTPUT_TOKENS_PROPERTY, Integer.class, DEFAULT_RESERVED_OUTPUT_TOKENS));
+                        env.getProperty(RESERVED_OUTPUT_TOKENS_PROPERTY, Integer.class, DEFAULT_RESERVED_OUTPUT_TOKENS))
+                .withCrossRefFollow(env.getProperty(
+                        CROSS_REF_FOLLOW_ENABLED_PROPERTY, Boolean.class, DEFAULT_CROSS_REF_FOLLOW_ENABLED));
     }
 
     private static String envOrDefault(String name, String fallback) {

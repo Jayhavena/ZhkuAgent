@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
+
 import com.zhku.knowledge.retrieval.structured.DashScopeEmbeddingConfig;
 import com.zhku.knowledge.retrieval.structured.DashScopeHttpEmbeddingClient;
 import com.zhku.knowledge.retrieval.structured.DashScopeHttpRulePassageReranker;
@@ -170,8 +172,12 @@ public class RuleAgentOnlineHttpConfiguration {
             Predicate<Evidence> revalidator = dataSource == null
                     ? evidence -> true
                     : RuleAgentOnlineSupport.jdbcEvidenceRevalidator(dataSource);
+            CrossReferenceLookupPort crossRefLookup = dataSource == null
+                    ? CrossReferenceLookupPort.NOOP
+                    : RuleAgentOnlineSupport.jdbcCrossReferenceLookup(dataSource);
             return new HybridOnlineRuleAgentFactory(
-                    retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator, callBudget, tokenBudget);
+                    retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator,
+                    callBudget, tokenBudget, crossRefLookup);
         }
 
         @Bean

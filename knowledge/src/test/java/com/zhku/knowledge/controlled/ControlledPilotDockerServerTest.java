@@ -73,6 +73,7 @@ class ControlledPilotDockerServerTest {
         env.put("ZHKU_RULE_AGENT_ONLINE_CANDIDATE_LIMIT", "40");
         env.put("ZHKU_RULE_AGENT_ONLINE_ABSTAIN_GRAY_ZONE_MIN_TOP1", "0.66");
         env.put("ZHKU_RULE_AGENT_ONLINE_ABSTAIN_GRAY_ZONE_MIN_TOP2", "0.61");
+        env.put("ZHKU_RULE_AGENT_ONLINE_CROSS_REF_FOLLOW_ENABLED", "false");
         env.put("ZHKU_MIN_PASSWORD_LENGTH", "8");
         env.put("ZHKU_REGISTER_INVITE_CODE", "synthetic-pilot-invite");
 
@@ -95,6 +96,7 @@ class ControlledPilotDockerServerTest {
                 "--zhku.rule-agent.online.candidate-limit=40",
                 "--zhku.rule-agent.online.abstain-gray-zone-min-top1=0.66",
                 "--zhku.rule-agent.online.abstain-gray-zone-min-top2=0.61",
+                "--zhku.rule-agent.online.cross-ref-follow-enabled=false",
                 "--zhku.rule-agent.quota.daily-provider-calls=500");
         assertThat(opts).noneMatch(s -> s.contains("synthetic-rule-pass")
                 || s.contains("synthetic-id-pass")

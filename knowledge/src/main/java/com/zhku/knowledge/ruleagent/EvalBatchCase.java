@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.RecallInspection;
 import com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever.TimedRetrievalResult;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalRequest;
@@ -28,7 +29,14 @@ import java.util.function.Predicate;
 record EvalBatchCase(Settings settings, EvalCorpus corpus,
                      BiFunction<RuleRetrievalRequest, Consumer<RecallInspection>, TimedRetrievalResult> retriever,
                      RuleChatClient chat, Predicate<Evidence> revalidate, RuleAgentProviderCallBudget budget,
-                     RuleAgentTokenBudget tokens) {
+                     RuleAgentTokenBudget tokens, CrossReferenceLookupPort crossRefLookup) {
+
+    EvalBatchCase(Settings settings, EvalCorpus corpus,
+                  BiFunction<RuleRetrievalRequest, Consumer<RecallInspection>, TimedRetrievalResult> retriever,
+                  RuleChatClient chat, Predicate<Evidence> revalidate, RuleAgentProviderCallBudget budget,
+                  RuleAgentTokenBudget tokens) {
+        this(settings, corpus, retriever, chat, revalidate, budget, tokens, CrossReferenceLookupPort.NOOP);
+    }
 
     ObjectNode evaluate(JsonNode item, AgentRunContext context) {
         String question = item.get("question").asText();
@@ -40,7 +48,8 @@ record EvalBatchCase(Settings settings, EvalCorpus corpus,
             var response = retriever.apply(request, recall -> retrieved.addAll(recall.fusedParents()));
             reranked.addAll(response.result().passages());
             return response;
-        }, chat, scenario.pipeline(settings.pipeline()), settings.embedding().model(), settings.rerank().model(), budget, tokens);
+        }, chat, scenario.pipeline(settings.pipeline()), settings.embedding().model(), settings.rerank().model(),
+                budget, tokens, crossRefLookup);
         // 金标、预期结论和参考答案都不得传给模型。
         var input = scenario.input(question);
         var outcome = pipeline.inspect(context, input, trace).orElseThrow();

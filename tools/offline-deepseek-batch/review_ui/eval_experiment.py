@@ -116,7 +116,7 @@ def measure(rows):
     for label, expected, observed in (
         ("conditions", "expectedConditions", lambda r:r.get("appliedConditions")),
         ("routing", "expectedSkill", lambda r:r.get("skill")),
-        ("tools", "expectedTools", lambda r:sorted(t["tool"] for t in r.get("skillChecks", []))),
+        ("tools", "expectedTools", lambda r:sorted(t["tool"] for t in r.get("skillChecks", []) if t.get("tool") in TOOLS)),
     ):
         result[label] = _score([observed(r) == (sorted(r[expected]) if label == "tools" else r[expected])
                                 for r in done if expected in r])

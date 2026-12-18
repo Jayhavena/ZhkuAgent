@@ -626,7 +626,15 @@ public final class RuleAgentTaskStore implements AutoCloseable {
         return accepted;
     }
 
-    public record StudentCheck(String tool, String status) {}
+    public record StudentCheck(
+            String tool,
+            String status,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String sourceClause,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String targetClause) {
+        public StudentCheck(String tool, String status) {
+            this(tool, status, null, null);
+        }
+    }
 
     public record StudentContext(String skill, String version, UUID parentTaskId, Map<String, String> suggestions,
                                  @JsonInclude(JsonInclude.Include.NON_EMPTY) List<StudentCheck> checks) {}

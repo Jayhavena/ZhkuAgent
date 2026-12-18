@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "topic": "cross-reference-follow-ablation",
+  "verification_level": "SYNTHETIC_FIXTURE + MOCK_OR_H2 + PENDING_ONLINE_EVAL",
+  "online_api_calls": 0,
+  "offline_contract_suites": [
+    {
+      "suite": "com.zhku.knowledge.ruleagent.CrossReferenceFollowTest",
+      "testsRun": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "name": "extractorMatchesAllEightPositiveAndFourNegativeReferencePatterns",
+          "status": "PASSED",
+          "category": "server_extraction"
+        },
+        {
+          "name": "duplicateFollowIsBlockedWithRefDuplicate",
+          "status": "PASSED",
+          "category": "guard_REF_DUPLICATE"
+        },
+        {
+          "name": "toggleOffRegressionMatchesBaselineBehaviorExactly",
+          "status": "PASSED",
+          "category": "baseline_toggle_off"
+        },
+        {
+          "name": "alreadyCoveredTargetClauseIsPrunedDeterministically",
+          "status": "PASSED",
+          "category": "deterministic_pruning"
+        },
+        {
+          "name": "budgetReservesStopCrossRefFollowEarly",
+          "status": "PASSED",
+          "category": "budget_reserve_stop"
+        },
+        {
+          "name": "legalCrossRefFollowFetchesTargetClauseAndCitesBothWithoutExtraRetrievalCalls",
+          "status": "PASSED",
+          "category": "follow_success"
+        },
+        {
+          "name": "externalAndAmbiguousReferencesAreRecordedWithoutFetchingOrPlanning",
+          "status": "PASSED",
+          "category": "diagnostics_UNRESOLVED_EXTERNAL_and_AMBIGUOUS"
+        },
+        {
+          "name": "illegalOrMalformedRefNeverFetchesTargetClause(String)[1..6]",
+          "status": "PASSED",
+          "count": 6,
+          "category": "guard_REF_NOT_ALLOWED"
+        },
+        {
+          "name": "crossVersionReferenceIsRejectedBothAtResolutionAndExecution",
+          "status": "PASSED",
+          "category": "guard_REF_CROSS_VERSION"
+        }
+      ]
+    },
+    {
+      "suite": "com.zhku.knowledge.ruleagent.StudentCheckProjectionTest",
+      "testsRun": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "highlight_cases": [
+        "crossRefChecksProjectWithAndWithoutMatchedSkillAndRejectTamperedFields",
+        "acceptsJdbcCompletionAndIgnoresSupplementaryOrUnrelatedEvents",
+        "rejectsTheWholeListOnStaleOrDamagedLatestResultsWithoutFallingBack"
+      ]
+    },
+    {
+      "suite": "com.zhku.knowledge.ruleagent.EvalScenarioTest",
+      "testsRun": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "highlight_cases": [
+        "crossRefToggleAppliesOnlyOnArmDAndCannotOverrideOperatorDisable",
+        "fourArmsShareRoutingAndPreviousQuestionPolicyWithoutReusingAnAnswer",
+        "rejectsInvalidInputsAndCannotOverrideOperatorSwitch"
+      ]
+    },
+    {
+      "suite": "com.zhku.knowledge.ruleagent.RuleAgentTraceInspectCliTest",
+      "testsRun": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "highlight_cases": [
+        "resolvePipelineConfigHonorsCrossRefFollowProperty"
+      ]
+    },
+    {
+      "suite": "com.zhku.knowledge.ArchitectureBoundaryTest",
+      "testsRun": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "agent/frontend (node --test tests/*.test.mjs)",
+      "testsRun": 271,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "highlight_cases": [
+        "a task accepts validated cross-ref-follow checks with or without a skill and rejects tampered payloads"
+      ]
+    }
+  ],
+  "online_ablation": {
+    "status": "PENDING_ONLINE_EVAL",
+    "dataset": "tools/offline-deepseek-batch/review_ui/experiment-xref-v1.jsonl",
+    "dataset_sha256": "4dcbe0c8cb05f085f943264e5732aa3ba23d95554bcd5b063bb81dae1bd08335",
+    "note": "P3 commits offline implementation & tests first; P4 will backfill real PG16 + DashScope 3-arm x Pass^3 results."
+  }
+}
