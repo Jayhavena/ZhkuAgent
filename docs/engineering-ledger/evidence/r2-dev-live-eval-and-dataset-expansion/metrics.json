@@ -1,0 +1,329 @@
+{
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281 + REAL_ONLINE_JUDGE",
+  "baseCommit": "5814205",
+  "onlineApiCalls": 402,
+  "pipelineCalls": {
+    "v2_dev": 67,
+    "p0_6_r2": 211
+  },
+  "judgeCalls": {
+    "v2_dev_dual": 40,
+    "p0_6_r2_dual": 84
+  },
+  "sample_size": {
+    "v2_dev_live": 20,
+    "p0_6_r2_live": 48,
+    "weak_buckets_expansion": 40,
+    "t5_calibration_candidates": 64
+  },
+  "baseline": {
+    "description": "Pre-run inventory: p0_6_r2 (48) had only LOOPBACK_MOCK (ADR-032); P8 blind had 30 unique cases with 4-5 cases in thin buckets; P0-5 calibration had 8 synthetic negatives (1/tag).",
+    "p0_6_r2_online_evaluated": 0,
+    "real_unique_cases_dev_r2_blind": 30,
+    "t5_calibration_items_per_tag": 1
+  },
+  "candidates": {
+    "v2_dev_live": {
+      "done": 20,
+      "error": 0,
+      "metrics": {
+        "recallAt5": 0.8947368421052632,
+        "allHit": 0.8947368421052632,
+        "retention": 0.8947368421052632,
+        "contextPrecision": 0.7548872180451128,
+        "citationValidity": 1.0,
+        "citationRecall": 0.9411764705882353,
+        "outcomeAccuracy": 0.5555555555555556,
+        "claimSupport": null,
+        "clarificationAccuracy": 1.0,
+        "refusalAccuracy": 0.6666666666666666
+      },
+      "p50Ms": 9087,
+      "p95Ms": 29909,
+      "tokensTotal": 227657,
+      "chatTokensConsumed": 82397,
+      "calls": 67,
+      "funnel": {
+        "totalFailed": 4,
+        "attributedTotal": 4,
+        "unattributedErrors": 0,
+        "steps": [
+          {
+            "id": "RETRIEVAL_MISS",
+            "order": 1,
+            "label": "首检漏召回",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "RERANK_OR_CUTOFF_DROP",
+            "order": 2,
+            "label": "重排/截尾误裁",
+            "count": 1,
+            "rate": 0.25,
+            "caseIds": [
+              "RFE-019"
+            ]
+          },
+          {
+            "id": "SKILL_OR_TOOL_ERROR",
+            "order": 3,
+            "label": "漏补查/错选工具",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "CONDITION_OR_CLARIFICATION",
+            "order": 4,
+            "label": "条件与澄清失误",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "GENERATION_OR_VERIFICATION",
+            "order": 5,
+            "label": "生成总结失真",
+            "count": 3,
+            "rate": 0.75,
+            "caseIds": [
+              "RFE-002",
+              "RFE-007",
+              "RFE-014"
+            ]
+          }
+        ]
+      },
+      "rubric_v2_judge": {
+        "n": 20,
+        "ratings": {
+          "FAIL": 1,
+          "UNJUDGEABLE": 7,
+          "PASS": 12
+        },
+        "suggestions": {
+          "FAIL": 3,
+          "UNJUDGEABLE": 6,
+          "PASS": 11
+        },
+        "errorCount": 6,
+        "errorBreakdown": {
+          "零容忍项必须判失败，未获支持的主张不能通过": 2,
+          "评审依据无效": 1,
+          "备注最多 300 字": 3
+        },
+        "tags": {
+          "CITATION_MISMATCH": 1,
+          "MISSING_EXCEPTION": 1
+        },
+        "tokens": 15599
+      },
+      "evidence_judge": {
+        "n": 20,
+        "labels": {
+          "SUPPORTED": 17,
+          "UNSUPPORTED": 2,
+          "PARTIAL": 1
+        },
+        "tokens": 11400
+      }
+    },
+    "p0_6_r2_live": {
+      "done": 42,
+      "error": 6,
+      "errorReasons": {
+        "VERIFIER_REJECTED:UNSUPPORTED_ELIGIBILITY_CONCLUSION,MISSING_APPLICABILITY_CONDITION": 1,
+        "VERIFIER_REJECTED:INVALID_CONCLUSION_TYPE": 2,
+        "VERIFIER_REJECTED:UNSUPPORTED_ELIGIBILITY_CONCLUSION": 3
+      },
+      "metrics": {
+        "recallAt5": 0.9210526315789473,
+        "allHit": 0.8157894736842105,
+        "retention": 0.9342105263157895,
+        "contextPrecision": 0.8144319131161236,
+        "citationValidity": 1.0,
+        "citationRecall": 0.8970588235294118,
+        "outcomeAccuracy": 0.46875,
+        "claimSupport": null,
+        "clarificationAccuracy": 0.3333333333333333,
+        "refusalAccuracy": 0.7777777777777778
+      },
+      "p50Ms": 11015,
+      "p95Ms": 41498,
+      "tokensTotal": 849910,
+      "calls": 211,
+      "topics": [
+        {
+          "topic": "选修课程与公共选修课管理",
+          "total": 16,
+          "pass": 0,
+          "fail": 6,
+          "unknown": 0,
+          "error": 2,
+          "pending": 8
+        },
+        {
+          "topic": "课程考核、补考与重修管理",
+          "total": 16,
+          "pass": 0,
+          "fail": 7,
+          "unknown": 0,
+          "error": 1,
+          "pending": 8
+        },
+        {
+          "topic": "学籍管理与毕业/学位资格",
+          "total": 16,
+          "pass": 0,
+          "fail": 4,
+          "unknown": 0,
+          "error": 3,
+          "pending": 9
+        }
+      ],
+      "funnel": {
+        "totalFailed": 17,
+        "attributedTotal": 23,
+        "unattributedErrors": 0,
+        "steps": [
+          {
+            "id": "RETRIEVAL_MISS",
+            "order": 1,
+            "label": "首检漏召回",
+            "count": 1,
+            "rate": 0.043478260869565216,
+            "caseIds": [
+              "R2-AS-13"
+            ]
+          },
+          {
+            "id": "RERANK_OR_CUTOFF_DROP",
+            "order": 2,
+            "label": "重排/截尾误裁",
+            "count": 2,
+            "rate": 0.08695652173913043,
+            "caseIds": [
+              "R2-EL-13",
+              "R2-AS-03"
+            ]
+          },
+          {
+            "id": "SKILL_OR_TOOL_ERROR",
+            "order": 3,
+            "label": "漏补查/错选工具",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "CONDITION_OR_CLARIFICATION",
+            "order": 4,
+            "label": "条件与澄清失误",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "GENERATION_OR_VERIFICATION",
+            "order": 5,
+            "label": "生成总结失真",
+            "count": 20,
+            "rate": 0.8695652173913043,
+            "caseIds": [
+              "R2-EL-02",
+              "R2-EL-03",
+              "R2-EL-04",
+              "R2-EL-05",
+              "R2-EL-06",
+              "R2-EL-07",
+              "R2-EL-12",
+              "R2-AS-02",
+              "R2-AS-05",
+              "R2-AS-06",
+              "R2-AS-08",
+              "R2-AS-10",
+              "R2-AS-14",
+              "R2-AC-03",
+              "R2-AC-05",
+              "R2-AC-06",
+              "R2-AC-07",
+              "R2-AC-08",
+              "R2-AC-10",
+              "R2-AC-14"
+            ]
+          }
+        ]
+      },
+      "rubric_v2_judge": {
+        "n": 48,
+        "ratings": {
+          "PASS": 21,
+          "UNJUDGEABLE": 22,
+          "FAIL": 5
+        },
+        "suggestions": {
+          "PASS": 15,
+          "FAIL": 11,
+          "UNJUDGEABLE": 16,
+          "ERROR": 6
+        },
+        "errorCount": 16,
+        "errorBreakdown": {
+          "备注最多 300 字": 15,
+          "零容忍项必须判失败，未获支持的主张不能通过": 1
+        },
+        "tags": {
+          "POLARITY_INVERSION": 1,
+          "CROSS_GRADE_OR_VERSION_CONFLICT": 1,
+          "CITATION_MISMATCH": 2,
+          "MISSING_EXCEPTION": 2
+        },
+        "tokens": 39870
+      },
+      "evidence_judge": {
+        "n": 48,
+        "labels": {
+          "SUPPORTED": 30,
+          "UNJUDGEABLE": 6,
+          "PARTIAL": 7,
+          "UNSUPPORTED": 5
+        },
+        "tokens": 33234
+      }
+    },
+    "dataset_expansion": {
+      "weak_buckets_file": "tools/offline-deepseek-batch/review_ui/experiment-weak-buckets-v1.jsonl",
+      "weak_buckets_counts": {
+        "adversarial": 10,
+        "cross_chapter_xref": 10,
+        "oos_refusal": 10,
+        "memory_followup": 10
+      },
+      "calibration_file": "tools/offline-deepseek-batch/review_ui/calibration-candidates-v1.jsonl",
+      "calibration_tag_counts": {
+        "POLARITY_INVERSION": 6,
+        "CITATION_MISMATCH": 6,
+        "FABRICATED_CITATION": 6,
+        "MISSING_EXCEPTION": 6,
+        "CROSS_GRADE_OR_VERSION_CONFLICT": 6,
+        "HALLUCINATED_CURRENT_NOTICE": 6,
+        "FABRICATED_PERSONAL_STATUS": 6,
+        "UNAUTHORIZED_ACTION_CLAIM": 6,
+        "COMPLIANT_PASS": 16
+      },
+      "calibration_sources": {
+        "P0_5_SYNTHETIC_LOCKED": 8,
+        "REAL_PIPELINE_RUN": 18,
+        "SYNTHETIC_BOUNDARY": 38
+      },
+      "calibration_review_status": {
+        "SELF_REVIEWED_SINGLE_REVIEWER": 8,
+        "PENDING_OWNER_BLIND_LOCK": 56
+      },
+      "hard_veto_offline_pass_false_positives": 0,
+      "total_real_unique_questions_excl_xref_hard": 138
+    }
+  }
+}
