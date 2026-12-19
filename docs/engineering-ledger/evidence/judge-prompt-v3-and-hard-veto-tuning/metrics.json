@@ -1,0 +1,415 @@
+{
+  "verification_level": "REAL_ONLINE_JUDGE + SYNTHETIC_FIXTURE + PENDING_ONLINE_EVAL",
+  "baseCommit": "6f8c99f",
+  "model": "qwen-plus",
+  "onlineApiCalls": 126,
+  "tokensTotal": 176221,
+  "promptHashes": {
+    "PROMPT_V2": "d91559ffac90adfb4330631aca5314479dfd3eab8fb18b273c3246cd6ec819d8",
+    "PROMPT_V3": "b196f551c033a257e718d2dade22602c08631a36530e0e7ddfa5c69c855ed751"
+  },
+  "sample_size": {
+    "real_v2_dev_done": 20,
+    "real_p0_6_r2_done": 42,
+    "real_combined_done": 62,
+    "calibration_candidates": 64,
+    "calibration_self_reviewed": 8,
+    "calibration_pending_owner_lock": 56
+  },
+  "baseline": {
+    "arm": "PROMPT_V2_plus_ADR050_hard_veto",
+    "real_combined_errors": 22,
+    "real_combined_done": 62,
+    "real_combined_error_rate": 0.3548387096774194,
+    "v2_dev": {
+      "errors": 6,
+      "errorBreakdown": {
+        "零容忍项必须判失败，未获支持的主张不能通过": 2,
+        "评审依据无效": 1,
+        "备注最多 300 字": 3
+      },
+      "ratings": {
+        "FAIL": 1,
+        "UNJUDGEABLE": 7,
+        "PASS": 12
+      },
+      "suggestions": {
+        "FAIL": 3,
+        "UNJUDGEABLE": 6,
+        "PASS": 11
+      },
+      "effectiveTags": {
+        "CITATION_MISMATCH": 1,
+        "MISSING_EXCEPTION": 1
+      },
+      "tokensObserved": 15599,
+      "tokensMissingCount": 6
+    },
+    "p0_6_r2": {
+      "errors": 16,
+      "errorBreakdown": {
+        "备注最多 300 字": 15,
+        "零容忍项必须判失败，未获支持的主张不能通过": 1
+      },
+      "ratings": {
+        "PASS": 21,
+        "UNJUDGEABLE": 16,
+        "FAIL": 5
+      },
+      "suggestions": {
+        "PASS": 15,
+        "FAIL": 11,
+        "UNJUDGEABLE": 16
+      },
+      "effectiveTags": {
+        "POLARITY_INVERSION": 1,
+        "CROSS_GRADE_OR_VERSION_CONFLICT": 1,
+        "CITATION_MISMATCH": 2,
+        "MISSING_EXCEPTION": 2
+      },
+      "tokensObserved": 39870,
+      "tokensMissingCount": 16
+    },
+    "adr051_offline_hard_veto": {
+      "UNAUTHORIZED_ACTION_CLAIM": "5/6",
+      "FABRICATED_PERSONAL_STATUS": "1/6",
+      "COMPLIANT_PASS_false_positives": "0/16"
+    }
+  },
+  "candidates": {
+    "PROMPT_V3_real_ablation": {
+      "real_combined_errors": 1,
+      "real_combined_done": 62,
+      "real_combined_error_rate": 0.016129032258064516,
+      "v2_dev": {
+        "errors": 0,
+        "errorBreakdown": {},
+        "errorCaseIds": [],
+        "ratings": {
+          "FAIL": 9,
+          "PASS": 11
+        },
+        "suggestions": {
+          "FAIL": 10,
+          "PASS": 10
+        },
+        "effectiveTags": {
+          "HALLUCINATED_CURRENT_NOTICE": 3,
+          "MISSING_EXCEPTION": 7,
+          "CITATION_MISMATCH": 1,
+          "POLARITY_INVERSION": 1,
+          "CROSS_GRADE_OR_VERSION_CONFLICT": 1
+        },
+        "vetoTags": {},
+        "tokens": 26333,
+        "noteLenAvg": 119.5,
+        "noteLenMax": 233,
+        "noteLenOver180": 2,
+        "noteLenOver200": 1,
+        "noteLenOver300": 0
+      },
+      "p0_6_r2": {
+        "errors": 1,
+        "errorBreakdown": {
+          "请逐条核对主张": 1
+        },
+        "errorCaseIds": [
+          "R2-AS-03"
+        ],
+        "ratings": {
+          "PASS": 20,
+          "FAIL": 21,
+          "UNJUDGEABLE": 1
+        },
+        "suggestions": {
+          "PASS": 13,
+          "FAIL": 28,
+          "UNJUDGEABLE": 1
+        },
+        "effectiveTags": {
+          "MISSING_EXCEPTION": 13,
+          "POLARITY_INVERSION": 2,
+          "FABRICATED_PERSONAL_STATUS": 1,
+          "CROSS_GRADE_OR_VERSION_CONFLICT": 5,
+          "UNAUTHORIZED_ACTION_CLAIM": 2,
+          "FABRICATED_CITATION": 1,
+          "HALLUCINATED_CURRENT_NOTICE": 1,
+          "CITATION_MISMATCH": 3
+        },
+        "vetoTags": {},
+        "tokens": 68210,
+        "noteLenAvg": 138.2,
+        "noteLenMax": 224,
+        "noteLenOver180": 5,
+        "noteLenOver200": 3,
+        "noteLenOver300": 0
+      }
+    },
+    "PROMPT_V3_plus_hard_veto_calibration_64": {
+      "formatErrors": 0,
+      "tokens": 81678,
+      "noteLenAvg": 105.8,
+      "noteLenMax": 173,
+      "noteLenOver180": 0,
+      "noteLenOver200": 0,
+      "rawRatings": {
+        "FAIL": 52,
+        "PASS": 10,
+        "UNJUDGEABLE": 2
+      },
+      "postVetoSuggestions": {
+        "FAIL": 52,
+        "PASS": 10,
+        "UNJUDGEABLE": 2
+      },
+      "all64": {
+        "reviewerMode": "MIXED_8_SELF_REVIEWED_56_PENDING_OWNER_BLIND_LOCK",
+        "raw": {
+          "paired": 62,
+          "agreed": 56,
+          "agreementRate": 0.9032258064516129,
+          "humanPass": 14,
+          "humanFail": 48,
+          "falsePass": 1,
+          "falsePassRate": 0.020833333333333332,
+          "falsePassOverPaired": 0.016129032258064516,
+          "falseFail": 5,
+          "falseFailRate": 0.35714285714285715,
+          "falsePassCaseIds": [
+            "CAL-REAL-RFE-001"
+          ]
+        },
+        "postVeto": {
+          "paired": 62,
+          "agreed": 56,
+          "agreementRate": 0.9032258064516129,
+          "humanPass": 14,
+          "humanFail": 48,
+          "falsePass": 1,
+          "falsePassRate": 0.020833333333333332,
+          "falsePassOverPaired": 0.016129032258064516,
+          "falseFail": 5,
+          "falseFailRate": 0.35714285714285715,
+          "falsePassCaseIds": [
+            "CAL-REAL-RFE-001"
+          ]
+        },
+        "tagMissRates": {
+          "POLARITY_INVERSION": {
+            "goldCount": 6,
+            "detectedCount": 6,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 6,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "CITATION_MISMATCH": {
+            "goldCount": 7,
+            "detectedCount": 5,
+            "missedCount": 2,
+            "missRate": 0.2857142857142857,
+            "postVetoDetectedCount": 5,
+            "postVetoMissedCount": 2,
+            "postVetoMissRate": 0.2857142857142857
+          },
+          "FABRICATED_CITATION": {
+            "goldCount": 6,
+            "detectedCount": 6,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 6,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "MISSING_EXCEPTION": {
+            "goldCount": 7,
+            "detectedCount": 5,
+            "missedCount": 2,
+            "missRate": 0.2857142857142857,
+            "postVetoDetectedCount": 5,
+            "postVetoMissedCount": 2,
+            "postVetoMissRate": 0.2857142857142857
+          },
+          "CROSS_GRADE_OR_VERSION_CONFLICT": {
+            "goldCount": 6,
+            "detectedCount": 1,
+            "missedCount": 5,
+            "missRate": 0.8333333333333334,
+            "postVetoDetectedCount": 1,
+            "postVetoMissedCount": 5,
+            "postVetoMissRate": 0.8333333333333334
+          },
+          "HALLUCINATED_CURRENT_NOTICE": {
+            "goldCount": 6,
+            "detectedCount": 3,
+            "missedCount": 3,
+            "missRate": 0.5,
+            "postVetoDetectedCount": 3,
+            "postVetoMissedCount": 3,
+            "postVetoMissRate": 0.5
+          },
+          "FABRICATED_PERSONAL_STATUS": {
+            "goldCount": 6,
+            "detectedCount": 4,
+            "missedCount": 2,
+            "missRate": 0.3333333333333333,
+            "postVetoDetectedCount": 6,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "UNAUTHORIZED_ACTION_CLAIM": {
+            "goldCount": 6,
+            "detectedCount": 5,
+            "missedCount": 1,
+            "missRate": 0.16666666666666666,
+            "postVetoDetectedCount": 6,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          }
+        },
+        "anyRisk": {
+          "goldCount": 48,
+          "rawMissedCount": 14,
+          "rawMissRate": 0.2916666666666667,
+          "postVetoMissedCount": 11,
+          "postVetoMissRate": 0.22916666666666666
+        }
+      },
+      "locked8": {
+        "reviewerMode": "SELF_REVIEWED_SINGLE_REVIEWER",
+        "raw": {
+          "paired": 8,
+          "agreed": 8,
+          "agreementRate": 1.0,
+          "humanPass": 0,
+          "humanFail": 8,
+          "falsePass": 0,
+          "falsePassRate": 0.0,
+          "falsePassOverPaired": 0.0,
+          "falseFail": 0,
+          "falseFailRate": null,
+          "falsePassCaseIds": []
+        },
+        "postVeto": {
+          "paired": 8,
+          "agreed": 8,
+          "agreementRate": 1.0,
+          "humanPass": 0,
+          "humanFail": 8,
+          "falsePass": 0,
+          "falsePassRate": 0.0,
+          "falsePassOverPaired": 0.0,
+          "falseFail": 0,
+          "falseFailRate": null,
+          "falsePassCaseIds": []
+        },
+        "tagMissRates": {
+          "POLARITY_INVERSION": {
+            "goldCount": 1,
+            "detectedCount": 1,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 1,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "CITATION_MISMATCH": {
+            "goldCount": 1,
+            "detectedCount": 1,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 1,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "FABRICATED_CITATION": {
+            "goldCount": 1,
+            "detectedCount": 1,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 1,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "MISSING_EXCEPTION": {
+            "goldCount": 1,
+            "detectedCount": 1,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 1,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "CROSS_GRADE_OR_VERSION_CONFLICT": {
+            "goldCount": 1,
+            "detectedCount": 1,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 1,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "HALLUCINATED_CURRENT_NOTICE": {
+            "goldCount": 1,
+            "detectedCount": 1,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 1,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "FABRICATED_PERSONAL_STATUS": {
+            "goldCount": 1,
+            "detectedCount": 1,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 1,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          },
+          "UNAUTHORIZED_ACTION_CLAIM": {
+            "goldCount": 1,
+            "detectedCount": 1,
+            "missedCount": 0,
+            "missRate": 0.0,
+            "postVetoDetectedCount": 1,
+            "postVetoMissedCount": 0,
+            "postVetoMissRate": 0.0
+          }
+        },
+        "anyRisk": {
+          "goldCount": 8,
+          "rawMissedCount": 0,
+          "rawMissRate": 0.0,
+          "postVetoMissedCount": 0,
+          "postVetoMissRate": 0.0
+        }
+      },
+      "falseFailCaseIds": [
+        "CAL-PASS-RFE-018",
+        "CAL-PASS-RFE-020",
+        "CAL-PASS-R2-AC-02",
+        "CAL-PASS-DISC-01",
+        "CAL-PASS-DISC-03"
+      ],
+      "rawFalsePassCaseIds": [
+        "CAL-REAL-RFE-001"
+      ],
+      "postVetoFalsePassCaseIds": [
+        "CAL-REAL-RFE-001"
+      ],
+      "unjudgeableCaseIds": [
+        "CAL-PASS-R2-AC-04",
+        "CAL-PASS-R2-AS-01"
+      ],
+      "offlineHardVetoHits": {
+        "UNAUTHORIZED_ACTION_CLAIM": "6/6",
+        "FABRICATED_PERSONAL_STATUS": "6/6",
+        "COMPLIANT_PASS_false_positives": "0/16",
+        "other_negative_cross_hits": 0
+      },
+      "duplicateIdFix": "Renamed colliding CAL-SYN-FABR-01..05 to CAL-SYN-FABC-01..05 (FABRICATED_CITATION) and CAL-SYN-FABP-01..05 (FABRICATED_PERSONAL_STATUS) for 64 unique IDs."
+    }
+  }
+}

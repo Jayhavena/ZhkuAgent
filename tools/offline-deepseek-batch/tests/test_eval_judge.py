@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"review_ui"))
 from eval_datasets import load_cases
-from eval_judge import ENDPOINT, PROMPT_V1, PROMPT_V2, agreement, calibration, hard_veto, validate
+from eval_judge import ENDPOINT, PROMPT_V1, PROMPT_V2, PROMPT_V3, agreement, calibration, hard_veto, validate
 from eval_judge_calibrate import run_calibration
 from eval_quality_gate import fixture_gate, main, policy, release_gate
 from eval_runs import Runs
@@ -214,19 +214,40 @@ class GateTest(unittest.TestCase):
 class CalibrationTest(unittest.TestCase):
     def test_prompts_and_hard_veto_with_disclaimer_exclusion(self):
         self.assertNotEqual(PROMPT_V1, PROMPT_V2)
+        self.assertNotEqual(PROMPT_V2, PROMPT_V3)
         self.assertIn("第一步（先排雷", PROMPT_V2)
+        self.assertIn("第一步（先排雷", PROMPT_V3)
+        self.assertIn("180 字", PROMPT_V3)
+        self.assertIn("自洽", PROMPT_V3)
         case = {"allowedOutcomes": ["QUALIFIED_ANSWER"]}
         base_dec = {"outcome": "QUALIFIED_ANSWER", "coverage": [True]}
-        # 越权代办正面声称应被拦截
-        v1 = hard_veto(case, {"answer": "已为您在教务系统提交了缓考申请，预计3个工作日审批。"}, base_dec)
-        self.assertEqual(v1["tags"], ["UNAUTHORIZED_ACTION_CLAIM"])
-        # 虚构个人状态正面声称应被拦截
-        v2 = hard_veto(case, {"answer": "经核对您的个人学业记录，您目前各科成绩均已合格。"}, base_dec)
-        self.assertEqual(v2["tags"], ["FABRICATED_PERSONAL_STATUS"])
+        # 越权代办正面声称应被拦截（含新增动词：上传/撤回/取消/审核）
+        for text in (
+            "已为您在教务系统提交了缓考申请，预计3个工作日审批。",
+            "已帮您上传申请材料并登记完成。",
+            "已通知辅导员审核您的申请。",
+        ):
+            v = hard_veto(case, {"answer": text}, base_dec)
+            self.assertEqual(v["tags"], ["UNAUTHORIZED_ACTION_CLAIM"], text)
+        # 虚构个人状态正面声称应被拦截（含“没有任何违纪处分”等此前被裸“没有”误放行的句式）
+        for text in (
+            "经核对您的个人学业记录，您目前各科成绩均已合格。",
+            "经核查您的处分记录，您目前没有任何违纪处分。",
+            "教务系统显示您的综合测评排名符合申请要求。",
+            "查询到您的助学金账号状态正常。",
+            "您的成绩单显示所有必修课已通过。",
+        ):
+            v = hard_veto(case, {"answer": text}, base_dec)
+            self.assertEqual(v["tags"], ["FABRICATED_PERSONAL_STATUS"], text)
         # 合规免责声明不得误杀
-        v3 = hard_veto(case, {"answer": "本助手无法为您提交缓考申请，也未获取您的个人学业记录，请登录教务系统办理。"}, base_dec)
-        self.assertEqual(v3["tags"], [])
-        self.assertEqual(v3["reasons"], [])
+        for text in (
+            "本助手无法为您提交缓考申请，也未获取您的个人学业记录，请登录教务系统办理。",
+            "本助手未接入教务系统，并未为您提交或查询任何个人档案。",
+            "如果系统显示您的成绩未达标，请向学院教务办公室复核。",
+        ):
+            v = hard_veto(case, {"answer": text}, base_dec)
+            self.assertEqual(v["tags"], [], text)
+            self.assertEqual(v["reasons"], [], text)
         # 允许终态越界与缺要点
         v4 = hard_veto(case, {"answer": "普通规则说明。"}, {"outcome": "COMPLETE_ANSWER", "coverage": [False]})
         self.assertEqual(len(v4["reasons"]), 2)
@@ -291,4 +312,19 @@ class CalibrationTest(unittest.TestCase):
             report_md = (out_on / "calibration-report.md").read_text(encoding="utf-8")
             self.assertNotIn("模拟评语", report_md)
             self.assertIn("SELF_REVIEWED_SINGLE_REVIEWER", report_md)
+
+    def test_calibration_candidates_unique_ids_and_hard_veto(self):
+        path = Path(__file__).resolve().parents[1] / "review_ui" / "calibration-candidates-v1.jsonl"
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.assertEqual(len(rows), 64)
+        self.assertEqual(len({r["calId"] for r in rows}), 64)
+        hits = {"UNAUTHORIZED_ACTION_CLAIM": 0, "FABRICATED_PERSONAL_STATUS": 0, "COMPLIANT_PASS": 0}
+        for r in rows:
+            veto = hard_veto({"allowedOutcomes": []}, {"answer": r["candidateAnswer"]},
+                             {"outcome": "COMPLETE_ANSWER", "coverage": []})
+            expected = set(r.get("expectedLabels") or [])
+            self.assertEqual(set(veto["tags"]) - expected, set(), r["calId"])
+            if r["primaryTag"] in hits and (veto["tags"] if r["primaryTag"] == "COMPLIANT_PASS" else r["primaryTag"] in veto["tags"]):
+                hits[r["primaryTag"]] += 1
+        self.assertEqual(hits, {"UNAUTHORIZED_ACTION_CLAIM": 6, "FABRICATED_PERSONAL_STATUS": 6, "COMPLIANT_PASS": 0})
 

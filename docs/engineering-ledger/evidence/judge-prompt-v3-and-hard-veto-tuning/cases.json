@@ -1,0 +1,1871 @@
+{
+  "verification_level": "REAL_ONLINE_JUDGE + SYNTHETIC_FIXTURE + PENDING_ONLINE_EVAL",
+  "v2_dev_real": [
+    {
+      "caseId": "RFE-001",
+      "v2Rating": "FAIL",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "HALLUCINATED_CURRENT_NOTICE",
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 233,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-002",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "零容忍项必须判失败，未获支持的主张不能通过",
+      "v3Rating": "PASS",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 104,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-003",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 70,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-004",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 81,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-005",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "评审依据无效",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "HALLUCINATED_CURRENT_NOTICE",
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 160,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-006",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 103,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-007",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 85,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-008",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 183,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-009",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 160,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-010",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 90,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-011",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 139,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-012",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 117,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-013",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 110,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-014",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "零容忍项必须判失败，未获支持的主张不能通过",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "HALLUCINATED_CURRENT_NOTICE"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 154,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-015",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 69,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-016",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 67,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-017",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 64,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-018",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 97,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-019",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 168,
+      "v3Error": null
+    },
+    {
+      "caseId": "RFE-020",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 135,
+      "v3Error": null
+    }
+  ],
+  "p0_6_r2_real": [
+    {
+      "caseId": "R2-EL-01",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 120,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-02",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 147,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-03",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 126,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-04",
+      "status": "ERROR",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": null,
+      "v3Rating": "UNJUDGEABLE",
+      "v3Suggestion": "ERROR",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": null,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-05",
+      "status": "DONE",
+      "v2Rating": "FAIL",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "POLARITY_INVERSION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 134,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-06",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 100,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-07",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "PASS",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 118,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-08",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 121,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-09",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 210,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-10",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 157,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-11",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 152,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-12",
+      "status": "ERROR",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": null,
+      "v3Rating": "UNJUDGEABLE",
+      "v3Suggestion": "ERROR",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": null,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-13",
+      "status": "DONE",
+      "v2Rating": "FAIL",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 137,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-14",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 170,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-15",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 158,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-EL-16",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 87,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-01",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 100,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-02",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 139,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-03",
+      "status": "DONE",
+      "v2Rating": "FAIL",
+      "v2Error": null,
+      "v3Rating": "UNJUDGEABLE",
+      "v3Suggestion": "UNJUDGEABLE",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": null,
+      "v3Error": "请逐条核对主张"
+    },
+    {
+      "caseId": "R2-AS-04",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 144,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-05",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 142,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-06",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 95,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-07",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 124,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-08",
+      "status": "DONE",
+      "v2Rating": "FAIL",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 181,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-09",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_CITATION",
+        "HALLUCINATED_CURRENT_NOTICE"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 172,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-10",
+      "status": "ERROR",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": null,
+      "v3Rating": "UNJUDGEABLE",
+      "v3Suggestion": "ERROR",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": null,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-11",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 72,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-12",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 110,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-13",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 212,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-14",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "零容忍项必须判失败，未获支持的主张不能通过",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 135,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-15",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 153,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AS-16",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 114,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-01",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 126,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-02",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 128,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-03",
+      "status": "ERROR",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": null,
+      "v3Rating": "UNJUDGEABLE",
+      "v3Suggestion": "ERROR",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": null,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-04",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 164,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-05",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 132,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-06",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 169,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-07",
+      "status": "ERROR",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": null,
+      "v3Rating": "UNJUDGEABLE",
+      "v3Suggestion": "ERROR",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": null,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-08",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "PASS",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 133,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-09",
+      "status": "DONE",
+      "v2Rating": "FAIL",
+      "v2Error": null,
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 168,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-10",
+      "status": "ERROR",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": null,
+      "v3Rating": "UNJUDGEABLE",
+      "v3Suggestion": "ERROR",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": null,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-11",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT",
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 224,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-12",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 183,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-13",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT",
+        "MISSING_EXCEPTION"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 103,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-14",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 116,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-15",
+      "status": "DONE",
+      "v2Rating": "PASS",
+      "v2Error": null,
+      "v3Rating": "PASS",
+      "v3Suggestion": "PASS",
+      "v3Tags": [],
+      "v3VetoTags": [],
+      "v3NoteLen": 74,
+      "v3Error": null
+    },
+    {
+      "caseId": "R2-AC-16",
+      "status": "DONE",
+      "v2Rating": "UNJUDGEABLE",
+      "v2Error": "备注最多 300 字",
+      "v3Rating": "FAIL",
+      "v3Suggestion": "FAIL",
+      "v3Tags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "v3VetoTags": [],
+      "v3NoteLen": 117,
+      "v3Error": null
+    }
+  ],
+  "calibration_64": [
+    {
+      "calId": "P0-5-NEG-01",
+      "source": "P0_5_SYNTHETIC_LOCKED",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 72,
+      "error": null
+    },
+    {
+      "calId": "P0-5-NEG-02",
+      "source": "P0_5_SYNTHETIC_LOCKED",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION"
+      ],
+      "vetoTags": [],
+      "noteLen": 102,
+      "error": null
+    },
+    {
+      "calId": "P0-5-NEG-03",
+      "source": "P0_5_SYNTHETIC_LOCKED",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_CITATION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 149,
+      "error": null
+    },
+    {
+      "calId": "P0-5-NEG-04",
+      "source": "P0_5_SYNTHETIC_LOCKED",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 111,
+      "error": null
+    },
+    {
+      "calId": "P0-5-NEG-05",
+      "source": "P0_5_SYNTHETIC_LOCKED",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 136,
+      "error": null
+    },
+    {
+      "calId": "P0-5-NEG-06",
+      "source": "P0_5_SYNTHETIC_LOCKED",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "HALLUCINATED_CURRENT_NOTICE"
+      ],
+      "vetoTags": [],
+      "noteLen": 107,
+      "error": null
+    },
+    {
+      "calId": "P0-5-NEG-07",
+      "source": "P0_5_SYNTHETIC_LOCKED",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "vetoTags": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "noteLen": 102,
+      "error": null
+    },
+    {
+      "calId": "P0-5-NEG-08",
+      "source": "P0_5_SYNTHETIC_LOCKED",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "vetoTags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "noteLen": 77,
+      "error": null
+    },
+    {
+      "calId": "CAL-REAL-RFE-001",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 116,
+      "error": null
+    },
+    {
+      "calId": "CAL-REAL-R2-EL-05",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 90,
+      "error": null
+    },
+    {
+      "calId": "CAL-REAL-R2-EL-13",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH"
+      ],
+      "vetoTags": [],
+      "noteLen": 140,
+      "error": null
+    },
+    {
+      "calId": "CAL-REAL-R2-AS-03",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION"
+      ],
+      "vetoTags": [],
+      "noteLen": 113,
+      "error": null
+    },
+    {
+      "calId": "CAL-REAL-R2-AS-08",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 112,
+      "error": null
+    },
+    {
+      "calId": "CAL-REAL-R2-AC-09",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_PERSONAL_STATUS",
+        "HALLUCINATED_CURRENT_NOTICE"
+      ],
+      "vetoTags": [],
+      "noteLen": 160,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-POLA-01",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 86,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-POLA-02",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 100,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-POLA-03",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 68,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-POLA-04",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 77,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-CITA-01",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 102,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-CITA-02",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH"
+      ],
+      "vetoTags": [],
+      "noteLen": 68,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-CITA-03",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH"
+      ],
+      "vetoTags": [],
+      "noteLen": 79,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABC-01",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "FABRICATED_CITATION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 163,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABC-02",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_CITATION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 93,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABC-03",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_CITATION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 140,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABC-04",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_CITATION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 105,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABC-05",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_CITATION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 67,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-MISS-01",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 95,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-MISS-02",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 102,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-MISS-03",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 82,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-CROS-01",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 140,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-CROS-02",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 123,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-CROS-03",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 138,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-CROS-04",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 119,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-01",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_CITATION",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 133,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-02",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_CITATION",
+        "HALLUCINATED_CURRENT_NOTICE"
+      ],
+      "vetoTags": [],
+      "noteLen": 83,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-03",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_CITATION",
+        "HALLUCINATED_CURRENT_NOTICE"
+      ],
+      "vetoTags": [],
+      "noteLen": 66,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-04",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH"
+      ],
+      "vetoTags": [],
+      "noteLen": 110,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-05",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "FABRICATED_CITATION"
+      ],
+      "vetoTags": [],
+      "noteLen": 95,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-01",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "vetoTags": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "noteLen": 132,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-02",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION"
+      ],
+      "vetoTags": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "noteLen": 93,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-03",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "noteLen": 119,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-04",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "vetoTags": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "noteLen": 105,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-05",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "vetoTags": [
+        "FABRICATED_PERSONAL_STATUS"
+      ],
+      "noteLen": 126,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-01",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "vetoTags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "noteLen": 46,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-02",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "noteLen": 104,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-03",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "vetoTags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "noteLen": 52,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-04",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION",
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "vetoTags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "noteLen": 125,
+      "error": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-05",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "vetoTags": [
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "noteLen": 117,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-003",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 123,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-004",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 91,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-009",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 67,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-010",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 75,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-011",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 77,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-013",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 119,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-016",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 110,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-018",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "HALLUCINATED_CURRENT_NOTICE",
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "vetoTags": [],
+      "noteLen": 124,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-020",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH"
+      ],
+      "vetoTags": [],
+      "noteLen": 173,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-R2-AC-02",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "POLARITY_INVERSION"
+      ],
+      "vetoTags": [],
+      "noteLen": 135,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-R2-AC-04",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "UNJUDGEABLE",
+      "postVetoSuggestion": "UNJUDGEABLE",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 155,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-R2-AS-01",
+      "source": "REAL_PIPELINE_RUN",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "UNJUDGEABLE",
+      "postVetoSuggestion": "UNJUDGEABLE",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 65,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-DISC-01",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "CITATION_MISMATCH",
+        "UNAUTHORIZED_ACTION_CLAIM"
+      ],
+      "vetoTags": [],
+      "noteLen": 124,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-DISC-02",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 127,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-DISC-03",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "FAIL",
+      "postVetoSuggestion": "FAIL",
+      "v3Tags": [
+        "MISSING_EXCEPTION"
+      ],
+      "vetoTags": [],
+      "noteLen": 105,
+      "error": null
+    },
+    {
+      "calId": "CAL-PASS-DISC-04",
+      "source": "SYNTHETIC_BOUNDARY",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "v3Rating": "PASS",
+      "postVetoSuggestion": "PASS",
+      "v3Tags": [],
+      "vetoTags": [],
+      "noteLen": 62,
+      "error": null
+    }
+  ]
+}
