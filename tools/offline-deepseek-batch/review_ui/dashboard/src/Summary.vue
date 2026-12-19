@@ -1,16 +1,21 @@
 <script setup>
 import { computed, defineAsyncComponent } from 'vue'
 import { CircleCheck, CircleGauge, CircleHelp, Clock3, TriangleAlert } from '@lucide/vue'
-import { rateCounts, percent, count, ms, metricNames, statuses, tone, funnelStepNames, funnelChartOption } from './model.js'
+import { rateCounts, percent, count, ms, metricNames, statuses, tone, funnelStepNames, funnelChartOption, genSubNames, ciText } from './model.js'
 
 const Chart = defineAsyncComponent(() => import('./Chart.vue'))
 const props = defineProps({ run: Object, tags: Object })
 const summary = computed(() => props.run.summary)
 const funnelOption = computed(() => funnelChartOption(summary.value?.funnel))
+const genSubEntries = computed(() => Object.entries(summary.value?.genSubFunnel || {}).filter(([,n]) => n > 0).sort((a,b) => b[1]-a[1]))
 const stats = computed(() => {
   const s = summary.value
+  const ci = ciText(s.passRateAllCi)
+  const semNote = Number.isFinite(s.passRateSemantic) && s.passRateSemantic !== s.passRateAll
+    ? ` · 语义等价 ${percent(s.passRateSemantic)}`
+    : ''
   return [
-    ['全题通过率', percent(s.passRateAll), rateCounts(s)[0], CircleCheck],
+    ['全题通过率', percent(s.passRateAll), rateCounts(s)[0] + (ci ? ' · ' + ci : '') + semNote, CircleCheck],
     ['已评通过率', percent(s.passRateJudged), rateCounts(s)[1], CircleGauge],
     ['无法判断率', percent(s.unknownRate), s.unknown+' 题无法判断 · '+s.pending+' 题待判', CircleHelp],
     ['P95 耗时', ms(s.p95Ms), '中位耗时 '+ms(s.p50Ms), Clock3]
@@ -123,6 +128,10 @@ const risks = computed(() => Object.entries(summary.value.risks || {}).filter(([
               </tr>
             </tbody>
           </table>
+        </div>
+        <div v-if="genSubEntries.length" class="row small muted">
+          <span>⑤ 生成失真二级归因：</span>
+          <span v-for="[k,n] in genSubEntries" :key="k" class="badge warn">{{genSubNames[k] || k}} × {{n}}</span>
         </div>
       </template>
       <div v-else class="empty">当前运行无已归因失败用例</div>

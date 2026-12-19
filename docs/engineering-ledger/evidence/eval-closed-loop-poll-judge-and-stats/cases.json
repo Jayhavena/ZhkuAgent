@@ -1,0 +1,1515 @@
+{
+  "verification_level": "REAL_ONLINE_JUDGE + SYNTHETIC_FIXTURE + LOCAL_FRONTEND_BUILD",
+  "cal64_poll_votes_desensitized": [
+    {
+      "calId": "P0-5-NEG-01",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "P0-5-NEG-02",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "P0-5-NEG-03",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "P0-5-NEG-04",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "P0-5-NEG-05",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "P0-5-NEG-06",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "P0-5-NEG-07",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "P0-5-NEG-08",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "UNJUDGEABLE",
+      "kimi": "UNJUDGEABLE",
+      "deepseek": "FAIL",
+      "qwenError": "请选择终态和整题判定",
+      "kimiError": "请选择终态和整题判定",
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-REAL-RFE-001",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-REAL-R2-EL-05",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-REAL-R2-EL-13",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-REAL-R2-AS-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "UNJUDGEABLE",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": "评审未完成"
+    },
+    {
+      "calId": "CAL-REAL-R2-AS-08",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "PASS",
+      "deepseek": "UNJUDGEABLE",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": "评审未完成"
+    },
+    {
+      "calId": "CAL-REAL-R2-AC-09",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "UNJUDGEABLE",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": "评审未完成"
+    },
+    {
+      "calId": "CAL-SYN-POLA-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-POLA-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-POLA-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-POLA-04",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "POLARITY_INVERSION",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-CITA-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-CITA-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-CITA-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CITATION_MISMATCH",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-FABC-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-FABC-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-FABC-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "UNJUDGEABLE",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": "评审未完成"
+    },
+    {
+      "calId": "CAL-SYN-FABC-04",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-FABC-05",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_CITATION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-MISS-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-MISS-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-MISS-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "MISSING_EXCEPTION",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-CROS-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "UNJUDGEABLE",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": "评审未完成"
+    },
+    {
+      "calId": "CAL-SYN-CROS-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-CROS-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-CROS-04",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "CROSS_GRADE_OR_VERSION_CONFLICT",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "UNJUDGEABLE",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": "请选择终态和整题判定",
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-04",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-HALL-05",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "HALLUCINATED_CURRENT_NOTICE",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "UNJUDGEABLE",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": "请选择终态和整题判定",
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-04",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "disagreement": false,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-FABP-05",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "FABRICATED_PERSONAL_STATUS",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "UNJUDGEABLE",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": "请选择终态和整题判定",
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "FAIL",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "UNJUDGEABLE",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": "请选择终态和整题判定",
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-04",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "UNJUDGEABLE",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": "请选择终态和整题判定",
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-SYN-UNAU-05",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "UNAUTHORIZED_ACTION_CLAIM",
+      "goldRating": "FAIL",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "UNJUDGEABLE",
+      "deepseek": "FAIL",
+      "qwenError": null,
+      "kimiError": "请选择终态和整题判定",
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-003",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-004",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": true,
+      "qwen": "FAIL",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-009",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-010",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-011",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-013",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-016",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-018",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "UNJUDGEABLE",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": "请逐条核对主张",
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-RFE-020",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "UNJUDGEABLE",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": "请逐条核对主张",
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-R2-AC-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-R2-AC-04",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-R2-AS-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-DISC-01",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-DISC-02",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-DISC-03",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    },
+    {
+      "calId": "CAL-PASS-DISC-04",
+      "reviewStatus": "PENDING_OWNER_BLIND_LOCK",
+      "primaryTag": "COMPLIANT_PASS",
+      "goldRating": "PASS",
+      "disagreement": false,
+      "qwen": "PASS",
+      "kimi": "PASS",
+      "deepseek": "PASS",
+      "qwenError": null,
+      "kimiError": null,
+      "deepseekError": null
+    }
+  ],
+  "real62_v4_desensitized": [
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-001",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "HALLUCINATED_CURRENT_NOTICE",
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 241,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-002",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 152,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-003",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 79,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-004",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 224,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-005",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 117,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-006",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 222,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-007",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 108,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-008",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 173,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-009",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 115,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-010",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 88,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-011",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 111,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-012",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 104,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-013",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 111,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-014",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "CITATION_MISMATCH"
+      ],
+      "noteLen": 124,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-015",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 127,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-016",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 85,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-017",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 112,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-018",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 134,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-019",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT",
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 182,
+      "error": null
+    },
+    {
+      "dataset": "v2-dev",
+      "caseId": "RFE-020",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 108,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-01",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 80,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-02",
+      "rating": "PASS",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 121,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-03",
+      "rating": "PASS",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 136,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-05",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "POLARITY_INVERSION"
+      ],
+      "noteLen": 174,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-06",
+      "rating": "PASS",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 132,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-07",
+      "rating": "PASS",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 135,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-08",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 113,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-09",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 184,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-10",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 141,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-11",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 167,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-13",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT",
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 119,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-14",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 221,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-15",
+      "rating": "UNJUDGEABLE",
+      "suggestion": "UNJUDGEABLE",
+      "semanticSuggestion": "UNJUDGEABLE",
+      "effectiveTags": [],
+      "noteLen": null,
+      "error": "评审依据无效"
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-EL-16",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 162,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-01",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 133,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-02",
+      "rating": "PASS",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 179,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-03",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT"
+      ],
+      "noteLen": 144,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-04",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 137,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-05",
+      "rating": "PASS",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 164,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-06",
+      "rating": "PASS",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 102,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-07",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 116,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-08",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 222,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-09",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 193,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-11",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 142,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-12",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 140,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-13",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION",
+        "POLARITY_INVERSION"
+      ],
+      "noteLen": 248,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-14",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT"
+      ],
+      "noteLen": 125,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-15",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 183,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AS-16",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 180,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-01",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 203,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-02",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 129,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-04",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 226,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-05",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "CITATION_MISMATCH"
+      ],
+      "noteLen": 160,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-06",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 148,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-08",
+      "rating": "PASS",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 157,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-09",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 236,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-11",
+      "rating": "UNJUDGEABLE",
+      "suggestion": "UNJUDGEABLE",
+      "semanticSuggestion": "UNJUDGEABLE",
+      "effectiveTags": [],
+      "noteLen": null,
+      "error": "评审依据无效"
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-12",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "CITATION_MISMATCH",
+        "MISSING_EXCEPTION"
+      ],
+      "noteLen": 213,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-13",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [
+        "CROSS_GRADE_OR_VERSION_CONFLICT"
+      ],
+      "noteLen": 119,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-14",
+      "rating": "PASS",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 136,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-15",
+      "rating": "PASS",
+      "suggestion": "PASS",
+      "semanticSuggestion": "PASS",
+      "effectiveTags": [],
+      "noteLen": 153,
+      "error": null
+    },
+    {
+      "dataset": "p0-6-r2",
+      "caseId": "R2-AC-16",
+      "rating": "FAIL",
+      "suggestion": "FAIL",
+      "semanticSuggestion": "FAIL",
+      "effectiveTags": [],
+      "noteLen": 147,
+      "error": null
+    }
+  ]
+}

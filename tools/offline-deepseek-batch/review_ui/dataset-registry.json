@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-19",
+  "datasets": [
+    {
+      "id": "v2_dev",
+      "path": "knowledge/src/test/resources/agent-effect-eval/rule-fact-check-effect-v2-dev.json",
+      "format": "json_cases",
+      "layer": "DEV",
+      "reviewStatus": "VERSIONED_DEV_SET",
+      "expectedCount": 20,
+      "globalUniqueId": true,
+      "checkDuplicateQuestion": true
+    },
+    {
+      "id": "p0_6_r2_frozen",
+      "path": "tools/offline-deepseek-batch/p0/p0_6_r2_report_set_frozen.jsonl",
+      "format": "jsonl",
+      "layer": "HELDOUT_V1_FROZEN",
+      "reviewStatus": "FROZEN_REPORT_SET",
+      "expectedCount": 48,
+      "globalUniqueId": true,
+      "checkDuplicateQuestion": true
+    },
+    {
+      "id": "experiment_ablation_hard_v1",
+      "path": "tools/offline-deepseek-batch/review_ui/experiment-ablation-hard-v1.jsonl",
+      "format": "jsonl",
+      "layer": "REGRESSION",
+      "reviewStatus": "CURATED_DEV_ABLATION",
+      "expectedCount": 9,
+      "globalUniqueId": true,
+      "checkDuplicateQuestion": true
+    },
+    {
+      "id": "experiment_xref_v1",
+      "path": "tools/offline-deepseek-batch/review_ui/experiment-xref-v1.jsonl",
+      "format": "jsonl",
+      "layer": "DEV_SPECIALIZED",
+      "reviewStatus": "CURATED_DEV_ABLATION",
+      "expectedCount": 12,
+      "globalUniqueId": true,
+      "checkDuplicateQuestion": true
+    },
+    {
+      "id": "experiment_weak_buckets_v1",
+      "path": "tools/offline-deepseek-batch/review_ui/experiment-weak-buckets-v1.jsonl",
+      "format": "jsonl",
+      "layer": "CAPABILITY_WEAK_BUCKETS",
+      "reviewStatus": "ANCHOR_VERIFIED_LIVE_EVALUATED",
+      "expectedCount": 40,
+      "globalUniqueId": true,
+      "checkDuplicateQuestion": true
+    },
+    {
+      "id": "experiment_expanded_v2_candidates",
+      "path": "tools/offline-deepseek-batch/review_ui/experiment-expanded-v2-candidates.jsonl",
+      "format": "jsonl",
+      "layer": "EXPANDED_V2_CANDIDATE_POOL",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "expectedCount": 151,
+      "globalUniqueId": true,
+      "checkDuplicateQuestion": true
+    },
+    {
+      "id": "calibration_candidates_v1",
+      "path": "tools/offline-deepseek-batch/review_ui/calibration-candidates-v1.jsonl",
+      "format": "jsonl",
+      "idField": "calId",
+      "layer": "JUDGE_CALIBRATION",
+      "reviewStatus": "MIXED_8_SELF_REVIEWED_56_PENDING_OWNER_BLIND_LOCK",
+      "expectedCount": 64,
+      "globalUniqueId": true,
+      "checkDuplicateQuestion": false
+    }
+  ],
+  "disjointAnchorPairs": [
+    ["p0_6_r2_frozen", "experiment_weak_buckets_v1"],
+    ["p0_6_r2_frozen", "experiment_expanded_v2_candidates"],
+    ["experiment_weak_buckets_v1", "experiment_expanded_v2_candidates"],
+    ["experiment_xref_v1", "experiment_expanded_v2_candidates"],
+    ["experiment_ablation_hard_v1", "experiment_expanded_v2_candidates"]
+  ]
+}

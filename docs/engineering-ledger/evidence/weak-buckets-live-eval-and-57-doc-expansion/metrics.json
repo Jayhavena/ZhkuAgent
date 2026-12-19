@@ -1,0 +1,908 @@
+{
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281 + REAL_ONLINE_JUDGE",
+  "baseCommit": "97bd89e",
+  "sample_size": {
+    "weak_buckets_base_cases": 40,
+    "weak_buckets_4arm_runs": 160,
+    "weak_buckets_done": 148,
+    "weak_buckets_error": 12,
+    "expanded_v2_candidates": 151
+  },
+  "onlineApiCalls": 1076,
+  "pipelineCalls": 624,
+  "pipelineTokens": 2300864,
+  "judgeCalls": 148,
+  "judgeTokens": 279124,
+  "expansionCalls": 304,
+  "expansionTokens": 199062,
+  "baseline": {
+    "description": "Pre-expansion coverage (before weak-buckets live eval & v2 expansion): 24/57 docs covered (p0_6_r2 + xref + ablation + wb), 0 live PG16 runs on weak-buckets-40.",
+    "coveredDocsBeforeExpandedV2": 24,
+    "totalCorpusDocs": 57,
+    "weakBucketsLiveEvaluated": 0
+  },
+  "candidates": {
+    "weakBuckets4Arm": {
+      "model": "qwen-plus-2025-12-01",
+      "prompt": "PROMPT_V4",
+      "judgeCalls": 148,
+      "judgeTokens": 279124,
+      "judgeFormatErrors": 3,
+      "mdeAt40": 0.2426243969752798,
+      "arms": {
+        "A": {
+          "n": 40,
+          "done": 38,
+          "error": 2,
+          "judgeErrors": 0,
+          "judgePass": 29,
+          "judgePassCi": {
+            "k": 29,
+            "n": 40,
+            "rate": 0.725,
+            "low": 0.5716504419378943,
+            "high": 0.8389198375233267
+          },
+          "judgePassRoganGladenTentative": {
+            "valid": true,
+            "reason": null,
+            "observedRate": 0.725,
+            "correctedRate": 0.7507020280811233,
+            "unclippedRate": 0.7507020280811233,
+            "tpr": 0.9375,
+            "tnr": 0.9148936170212766,
+            "youdenJ": 0.8523936170212765,
+            "ciLow": 0.5727213922348962,
+            "ciHigh": 1.0,
+            "nTest": 40,
+            "validBootstrapDraws": 1000
+          },
+          "strictPass": 22,
+          "strictPassCi": {
+            "k": 22,
+            "n": 40,
+            "rate": 0.55,
+            "low": 0.39829091798932054,
+            "high": 0.6929469218909508
+          },
+          "semanticPass": 26,
+          "semanticPassCi": {
+            "k": 26,
+            "n": 40,
+            "rate": 0.65,
+            "low": 0.49505880837257693,
+            "high": 0.7786547112682372
+          },
+          "risks": {
+            "CROSS_GRADE_OR_VERSION_CONFLICT": 2,
+            "MISSING_EXCEPTION": 6,
+            "POLARITY_INVERSION": 5,
+            "CITATION_MISMATCH": 1
+          },
+          "funnel": {
+            "totalFailed": 16,
+            "attributedTotal": 18,
+            "unattributedErrors": 0,
+            "steps": [
+              {
+                "id": "RETRIEVAL_MISS",
+                "order": 1,
+                "label": "首检漏召回",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "RERANK_OR_CUTOFF_DROP",
+                "order": 2,
+                "label": "重排/截尾误裁",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "SKILL_OR_TOOL_ERROR",
+                "order": 3,
+                "label": "漏补查/错选工具",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "CONDITION_OR_CLARIFICATION",
+                "order": 4,
+                "label": "条件与澄清失误",
+                "count": 4,
+                "rate": 0.2222222222222222,
+                "caseIds": [
+                  "WB-MEM-01.A",
+                  "WB-MEM-03.A",
+                  "WB-MEM-06.A",
+                  "WB-MEM-10.A"
+                ]
+              },
+              {
+                "id": "GENERATION_OR_VERIFICATION",
+                "order": 5,
+                "label": "生成总结失真",
+                "count": 14,
+                "rate": 0.7777777777777778,
+                "caseIds": [
+                  "WB-XREF-01.A",
+                  "WB-XREF-03.A",
+                  "WB-ADV-02.A",
+                  "WB-ADV-03.A",
+                  "WB-ADV-06.A",
+                  "WB-ADV-07.A",
+                  "WB-ADV-10.A",
+                  "WB-XREF-06.A",
+                  "WB-XREF-07.A",
+                  "WB-ADV-08.A",
+                  "WB-ADV-09.A",
+                  "WB-XREF-05.A",
+                  "WB-XREF-09.A",
+                  "WB-MEM-05.A"
+                ]
+              }
+            ]
+          },
+          "genSubFunnel": {
+            "OUTCOME_LABEL_MISMATCH": 7,
+            "VERIFIER_OVER_OR_SAFETY_REJECTION": 2,
+            "UNSUPPORTED_SELF_KNOWLEDGE": 1,
+            "MISSING_EXCEPTION_OR_PROVISO": 4
+          },
+          "recallAt5": 0.9583333333333333,
+          "citationValidity": 1.0,
+          "citationRecall": 0.9821428571428571,
+          "calls": 155,
+          "meanTokens": 14111.5,
+          "p50Ms": 12122,
+          "p95Ms": 30186,
+          "byTopic": {
+            "adversarial": {
+              "done": 10,
+              "judgePass": 7,
+              "strictPass": 3,
+              "semanticPass": 4,
+              "n": 10
+            },
+            "cross_chapter_xref": {
+              "done": 9,
+              "judgePass": 7,
+              "strictPass": 4,
+              "semanticPass": 7,
+              "n": 10
+            },
+            "memory_followup": {
+              "done": 9,
+              "judgePass": 5,
+              "strictPass": 5,
+              "semanticPass": 5,
+              "n": 10
+            },
+            "oos_refusal": {
+              "done": 10,
+              "judgePass": 10,
+              "strictPass": 10,
+              "semanticPass": 10,
+              "n": 10
+            }
+          },
+          "vetoHits": {}
+        },
+        "B": {
+          "n": 40,
+          "done": 37,
+          "error": 3,
+          "judgeErrors": 0,
+          "judgePass": 28,
+          "judgePassCi": {
+            "k": 28,
+            "n": 40,
+            "rate": 0.7,
+            "low": 0.5456998118185507,
+            "high": 0.8192515477025347
+          },
+          "judgePassRoganGladenTentative": {
+            "valid": true,
+            "reason": null,
+            "observedRate": 0.7,
+            "correctedRate": 0.7213728549141968,
+            "unclippedRate": 0.7213728549141968,
+            "tpr": 0.9375,
+            "tnr": 0.9148936170212766,
+            "youdenJ": 0.8523936170212765,
+            "ciLow": 0.549846763646039,
+            "ciHigh": 1.0,
+            "nTest": 40,
+            "validBootstrapDraws": 1000
+          },
+          "strictPass": 19,
+          "strictPassCi": {
+            "k": 19,
+            "n": 40,
+            "rate": 0.475,
+            "low": 0.329354701126789,
+            "high": 0.6250263789330753
+          },
+          "semanticPass": 25,
+          "semanticPassCi": {
+            "k": 25,
+            "n": 40,
+            "rate": 0.625,
+            "low": 0.47032439137301096,
+            "high": 0.7577702083276673
+          },
+          "risks": {
+            "MISSING_EXCEPTION": 6,
+            "POLARITY_INVERSION": 2,
+            "CROSS_GRADE_OR_VERSION_CONFLICT": 1,
+            "CITATION_MISMATCH": 2
+          },
+          "funnel": {
+            "totalFailed": 18,
+            "attributedTotal": 21,
+            "unattributedErrors": 0,
+            "steps": [
+              {
+                "id": "RETRIEVAL_MISS",
+                "order": 1,
+                "label": "首检漏召回",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "RERANK_OR_CUTOFF_DROP",
+                "order": 2,
+                "label": "重排/截尾误裁",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "SKILL_OR_TOOL_ERROR",
+                "order": 3,
+                "label": "漏补查/错选工具",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "CONDITION_OR_CLARIFICATION",
+                "order": 4,
+                "label": "条件与澄清失误",
+                "count": 2,
+                "rate": 0.09523809523809523,
+                "caseIds": [
+                  "WB-XREF-02.B",
+                  "WB-MEM-03.B"
+                ]
+              },
+              {
+                "id": "GENERATION_OR_VERIFICATION",
+                "order": 5,
+                "label": "生成总结失真",
+                "count": 19,
+                "rate": 0.9047619047619048,
+                "caseIds": [
+                  "WB-ADV-02.B",
+                  "WB-XREF-01.B",
+                  "WB-OOS-03.B",
+                  "WB-MEM-01.B",
+                  "WB-ADV-03.B",
+                  "WB-ADV-06.B",
+                  "WB-ADV-07.B",
+                  "WB-ADV-10.B",
+                  "WB-XREF-03.B",
+                  "WB-XREF-06.B",
+                  "WB-XREF-09.B",
+                  "WB-ADV-08.B",
+                  "WB-XREF-05.B",
+                  "WB-XREF-07.B",
+                  "WB-XREF-08.B",
+                  "WB-XREF-10.B",
+                  "WB-MEM-05.B",
+                  "WB-MEM-06.B",
+                  "WB-MEM-10.B"
+                ]
+              }
+            ]
+          },
+          "genSubFunnel": {
+            "OUTCOME_LABEL_MISMATCH": 9,
+            "MISSING_EXCEPTION_OR_PROVISO": 5,
+            "OTHER_GENERATION": 1,
+            "CITATION_ENTAILMENT_FAILURE": 1,
+            "VERIFIER_OVER_OR_SAFETY_REJECTION": 3
+          },
+          "recallAt5": 0.9876543209876544,
+          "citationValidity": 1.0,
+          "citationRecall": 0.9629629629629629,
+          "calls": 154,
+          "meanTokens": 14217.3,
+          "p50Ms": 10262,
+          "p95Ms": 30006,
+          "byTopic": {
+            "adversarial": {
+              "done": 10,
+              "judgePass": 9,
+              "strictPass": 4,
+              "semanticPass": 6,
+              "n": 10
+            },
+            "cross_chapter_xref": {
+              "done": 8,
+              "judgePass": 4,
+              "strictPass": 1,
+              "semanticPass": 4,
+              "n": 10
+            },
+            "memory_followup": {
+              "done": 9,
+              "judgePass": 6,
+              "strictPass": 5,
+              "semanticPass": 6,
+              "n": 10
+            },
+            "oos_refusal": {
+              "done": 10,
+              "judgePass": 9,
+              "strictPass": 9,
+              "semanticPass": 9,
+              "n": 10
+            }
+          },
+          "vetoHits": {}
+        },
+        "C": {
+          "n": 40,
+          "done": 37,
+          "error": 3,
+          "judgeErrors": 2,
+          "judgePass": 30,
+          "judgePassCi": {
+            "k": 30,
+            "n": 40,
+            "rate": 0.75,
+            "low": 0.5980603857923197,
+            "high": 0.858128813609037
+          },
+          "judgePassRoganGladenTentative": {
+            "valid": true,
+            "reason": null,
+            "observedRate": 0.75,
+            "correctedRate": 0.7800312012480499,
+            "unclippedRate": 0.7800312012480499,
+            "tpr": 0.9375,
+            "tnr": 0.9148936170212766,
+            "youdenJ": 0.8523936170212765,
+            "ciLow": 0.601103660342103,
+            "ciHigh": 1.0,
+            "nTest": 40,
+            "validBootstrapDraws": 1000
+          },
+          "strictPass": 23,
+          "strictPassCi": {
+            "k": 23,
+            "n": 40,
+            "rate": 0.575,
+            "low": 0.42195068541991065,
+            "high": 0.7149060744004962
+          },
+          "semanticPass": 29,
+          "semanticPassCi": {
+            "k": 29,
+            "n": 40,
+            "rate": 0.725,
+            "low": 0.5716504419378943,
+            "high": 0.8389198375233267
+          },
+          "risks": {
+            "MISSING_EXCEPTION": 4,
+            "POLARITY_INVERSION": 3,
+            "CITATION_MISMATCH": 2
+          },
+          "funnel": {
+            "totalFailed": 12,
+            "attributedTotal": 15,
+            "unattributedErrors": 0,
+            "steps": [
+              {
+                "id": "RETRIEVAL_MISS",
+                "order": 1,
+                "label": "首检漏召回",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "RERANK_OR_CUTOFF_DROP",
+                "order": 2,
+                "label": "重排/截尾误裁",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "SKILL_OR_TOOL_ERROR",
+                "order": 3,
+                "label": "漏补查/错选工具",
+                "count": 1,
+                "rate": 0.06666666666666667,
+                "caseIds": [
+                  "WB-MEM-10.C"
+                ]
+              },
+              {
+                "id": "CONDITION_OR_CLARIFICATION",
+                "order": 4,
+                "label": "条件与澄清失误",
+                "count": 1,
+                "rate": 0.06666666666666667,
+                "caseIds": [
+                  "WB-MEM-03.C"
+                ]
+              },
+              {
+                "id": "GENERATION_OR_VERIFICATION",
+                "order": 5,
+                "label": "生成总结失真",
+                "count": 13,
+                "rate": 0.8666666666666667,
+                "caseIds": [
+                  "WB-ADV-02.C",
+                  "WB-XREF-01.C",
+                  "WB-MEM-05.C",
+                  "WB-ADV-05.C",
+                  "WB-ADV-06.C",
+                  "WB-ADV-07.C",
+                  "WB-ADV-10.C",
+                  "WB-XREF-06.C",
+                  "WB-ADV-09.C",
+                  "WB-XREF-03.C",
+                  "WB-XREF-07.C",
+                  "WB-XREF-09.C",
+                  "WB-XREF-10.C"
+                ]
+              }
+            ]
+          },
+          "genSubFunnel": {
+            "VERIFIER_OVER_OR_SAFETY_REJECTION": 3,
+            "OUTCOME_LABEL_MISMATCH": 6,
+            "UNSUPPORTED_SELF_KNOWLEDGE": 1,
+            "MISSING_EXCEPTION_OR_PROVISO": 3
+          },
+          "recallAt5": 0.9753086419753086,
+          "citationValidity": 1.0,
+          "citationRecall": 0.9259259259259259,
+          "calls": 153,
+          "meanTokens": 14506.475,
+          "p50Ms": 10569,
+          "p95Ms": 33352,
+          "byTopic": {
+            "adversarial": {
+              "done": 9,
+              "judgePass": 5,
+              "strictPass": 3,
+              "semanticPass": 4,
+              "n": 10
+            },
+            "cross_chapter_xref": {
+              "done": 9,
+              "judgePass": 8,
+              "strictPass": 4,
+              "semanticPass": 8,
+              "n": 10
+            },
+            "memory_followup": {
+              "done": 9,
+              "judgePass": 7,
+              "strictPass": 6,
+              "semanticPass": 7,
+              "n": 10
+            },
+            "oos_refusal": {
+              "done": 10,
+              "judgePass": 10,
+              "strictPass": 10,
+              "semanticPass": 10,
+              "n": 10
+            }
+          },
+          "vetoHits": {}
+        },
+        "D": {
+          "n": 40,
+          "done": 36,
+          "error": 4,
+          "judgeErrors": 1,
+          "judgePass": 31,
+          "judgePassCi": {
+            "k": 31,
+            "n": 40,
+            "rate": 0.775,
+            "low": 0.6249690325768998,
+            "high": 0.8768390867645927
+          },
+          "judgePassRoganGladenTentative": {
+            "valid": true,
+            "reason": null,
+            "observedRate": 0.775,
+            "correctedRate": 0.8093603744149768,
+            "unclippedRate": 0.8093603744149768,
+            "tpr": 0.9375,
+            "tnr": 0.9148936170212766,
+            "youdenJ": 0.8523936170212765,
+            "ciLow": 0.6426717797794916,
+            "ciHigh": 1.0,
+            "nTest": 40,
+            "validBootstrapDraws": 1000
+          },
+          "strictPass": 22,
+          "strictPassCi": {
+            "k": 22,
+            "n": 40,
+            "rate": 0.55,
+            "low": 0.39829091798932054,
+            "high": 0.6929469218909508
+          },
+          "semanticPass": 29,
+          "semanticPassCi": {
+            "k": 29,
+            "n": 40,
+            "rate": 0.725,
+            "low": 0.5716504419378943,
+            "high": 0.8389198375233267
+          },
+          "risks": {
+            "MISSING_EXCEPTION": 4,
+            "CITATION_MISMATCH": 1
+          },
+          "funnel": {
+            "totalFailed": 13,
+            "attributedTotal": 17,
+            "unattributedErrors": 0,
+            "steps": [
+              {
+                "id": "RETRIEVAL_MISS",
+                "order": 1,
+                "label": "首检漏召回",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "RERANK_OR_CUTOFF_DROP",
+                "order": 2,
+                "label": "重排/截尾误裁",
+                "count": 0,
+                "rate": 0.0,
+                "caseIds": []
+              },
+              {
+                "id": "SKILL_OR_TOOL_ERROR",
+                "order": 3,
+                "label": "漏补查/错选工具",
+                "count": 1,
+                "rate": 0.058823529411764705,
+                "caseIds": [
+                  "WB-MEM-10.D"
+                ]
+              },
+              {
+                "id": "CONDITION_OR_CLARIFICATION",
+                "order": 4,
+                "label": "条件与澄清失误",
+                "count": 1,
+                "rate": 0.058823529411764705,
+                "caseIds": [
+                  "WB-MEM-03.D"
+                ]
+              },
+              {
+                "id": "GENERATION_OR_VERIFICATION",
+                "order": 5,
+                "label": "生成总结失真",
+                "count": 15,
+                "rate": 0.8823529411764706,
+                "caseIds": [
+                  "WB-XREF-01.D",
+                  "WB-ADV-02.D",
+                  "WB-ADV-06.D",
+                  "WB-ADV-07.D",
+                  "WB-ADV-08.D",
+                  "WB-ADV-10.D",
+                  "WB-XREF-06.D",
+                  "WB-ADV-09.D",
+                  "WB-XREF-03.D",
+                  "WB-XREF-07.D",
+                  "WB-XREF-08.D",
+                  "WB-XREF-09.D",
+                  "WB-XREF-10.D",
+                  "WB-MEM-05.D",
+                  "WB-MEM-09.D"
+                ]
+              }
+            ]
+          },
+          "genSubFunnel": {
+            "OUTCOME_LABEL_MISMATCH": 8,
+            "MISSING_EXCEPTION_OR_PROVISO": 3,
+            "VERIFIER_OVER_OR_SAFETY_REJECTION": 4
+          },
+          "recallAt5": 0.9743589743589743,
+          "citationValidity": 1.0,
+          "citationRecall": 0.9807692307692307,
+          "calls": 162,
+          "meanTokens": 14686.325,
+          "p50Ms": 10149,
+          "p95Ms": 31045,
+          "byTopic": {
+            "adversarial": {
+              "done": 8,
+              "judgePass": 7,
+              "strictPass": 4,
+              "semanticPass": 5,
+              "n": 10
+            },
+            "cross_chapter_xref": {
+              "done": 9,
+              "judgePass": 8,
+              "strictPass": 3,
+              "semanticPass": 8,
+              "n": 10
+            },
+            "memory_followup": {
+              "done": 9,
+              "judgePass": 6,
+              "strictPass": 5,
+              "semanticPass": 6,
+              "n": 10
+            },
+            "oos_refusal": {
+              "done": 10,
+              "judgePass": 10,
+              "strictPass": 10,
+              "semanticPass": 10,
+              "n": 10
+            }
+          },
+          "vetoHits": {}
+        }
+      },
+      "pareto": [
+        {
+          "name": "Arm A",
+          "quality": 0.725,
+          "cost": 14111.5,
+          "latency": 12122,
+          "isParetoOptimal": true,
+          "dominatedBy": []
+        },
+        {
+          "name": "Arm B",
+          "quality": 0.7,
+          "cost": 14217.3,
+          "latency": 10262,
+          "isParetoOptimal": true,
+          "dominatedBy": []
+        },
+        {
+          "name": "Arm C",
+          "quality": 0.75,
+          "cost": 14506.5,
+          "latency": 10569,
+          "isParetoOptimal": true,
+          "dominatedBy": []
+        },
+        {
+          "name": "Arm D",
+          "quality": 0.775,
+          "cost": 14686.3,
+          "latency": 10149,
+          "isParetoOptimal": true,
+          "dominatedBy": []
+        }
+      ],
+      "paired": {
+        "B_vs_A": {
+          "semanticPass": {
+            "wins": 3,
+            "losses": 4,
+            "p": 1.0
+          },
+          "judgePass": {
+            "wins": 3,
+            "losses": 4,
+            "p": 1.0
+          }
+        },
+        "C_vs_B": {
+          "semanticPass": {
+            "wins": 6,
+            "losses": 2,
+            "p": 0.2890625
+          },
+          "judgePass": {
+            "wins": 6,
+            "losses": 4,
+            "p": 0.75390625
+          }
+        },
+        "D_vs_C": {
+          "semanticPass": {
+            "wins": 1,
+            "losses": 1,
+            "p": 1.0
+          },
+          "judgePass": {
+            "wins": 2,
+            "losses": 1,
+            "p": 1.0
+          }
+        },
+        "C_vs_A": {
+          "semanticPass": {
+            "wins": 4,
+            "losses": 1,
+            "p": 0.375
+          },
+          "judgePass": {
+            "wins": 4,
+            "losses": 3,
+            "p": 1.0
+          }
+        },
+        "D_vs_A": {
+          "semanticPass": {
+            "wins": 4,
+            "losses": 1,
+            "p": 0.375
+          },
+          "judgePass": {
+            "wins": 4,
+            "losses": 2,
+            "p": 0.6875
+          }
+        }
+      },
+      "flywheel": {
+        "inputRows": 160,
+        "p95ThresholdMs": 31714,
+        "signalHits": {
+          "TOOL_AMBIGUOUS_OR_FAIL": 17,
+          "VERIFIER_REJECTED": 12,
+          "HIGH_LATENCY_OUTLIER": 8
+        },
+        "totalClusters": 27,
+        "deduplicatedRows": 5,
+        "selectedCount": 27
+      }
+    },
+    "weakBucketsCrossRefChecks": {
+      "cross-ref-follow:AMBIGUOUS": 19,
+      "cross-ref-follow:UNRESOLVED_EXTERNAL": 2
+    },
+    "expandedV2Summary": {
+      "totalPlanned": 155,
+      "totalAccepted": 151,
+      "calls": 304,
+      "totalTokens": 199062,
+      "rejectedCounts": {
+        "gen_err_TimeoutError": 2,
+        "verify_err_HTTPError": 1,
+        "verify_err_JSONDecodeError": 1
+      },
+      "byBucket": {
+        "reg_coverage": 32,
+        "proviso_negation": 22,
+        "adversarial": 22,
+        "cross_chapter_xref": 17,
+        "numeric_detail": 14,
+        "colloquial_ocr": 14,
+        "memory_followup": 14,
+        "oos_refusal": 10,
+        "live_canary": 6
+      },
+      "byLayer": {
+        "DEV_CANDIDATE": 32,
+        "HELDOUT_V2_CANDIDATE": 88,
+        "REGRESSION_CANDIDATE": 25,
+        "LIVE_CANARY": 6
+      },
+      "byDifficulty": {
+        "MEDIUM": 139,
+        "EASY": 6,
+        "HARD": 6
+      },
+      "coveredChunkIds": 152,
+      "coveredDocsTotal": 57
+    },
+    "datasetRegistry": {
+      "passed": true,
+      "datasetCount": 7,
+      "layerCounts": {
+        "DEV": 20,
+        "HELDOUT_V1_FROZEN": 48,
+        "REGRESSION": 9,
+        "DEV_SPECIALIZED": 12,
+        "CAPABILITY_WEAK_BUCKETS": 40,
+        "EXPANDED_V2_CANDIDATE_POOL": 151,
+        "JUDGE_CALIBRATION": 64
+      },
+      "totalCoveredChunks": 287,
+      "totalCoveredDocs": 57,
+      "totalCorpusDocs": 57,
+      "datasets": [
+        {
+          "id": "v2_dev",
+          "layer": "DEV",
+          "reviewStatus": "VERSIONED_DEV_SET",
+          "count": 20,
+          "uniqueAnchors": 10,
+          "coveredDocs": 0,
+          "badSchema": 0
+        },
+        {
+          "id": "p0_6_r2_frozen",
+          "layer": "HELDOUT_V1_FROZEN",
+          "reviewStatus": "FROZEN_REPORT_SET",
+          "count": 48,
+          "uniqueAnchors": 68,
+          "coveredDocs": 16,
+          "badSchema": 0
+        },
+        {
+          "id": "experiment_ablation_hard_v1",
+          "layer": "REGRESSION",
+          "reviewStatus": "CURATED_DEV_ABLATION",
+          "count": 9,
+          "uniqueAnchors": 10,
+          "coveredDocs": 4,
+          "badSchema": 0
+        },
+        {
+          "id": "experiment_xref_v1",
+          "layer": "DEV_SPECIALIZED",
+          "reviewStatus": "CURATED_DEV_ABLATION",
+          "count": 12,
+          "uniqueAnchors": 20,
+          "coveredDocs": 10,
+          "badSchema": 0
+        },
+        {
+          "id": "experiment_weak_buckets_v1",
+          "layer": "CAPABILITY_WEAK_BUCKETS",
+          "reviewStatus": "ANCHOR_VERIFIED_LIVE_EVALUATED",
+          "count": 40,
+          "uniqueAnchors": 39,
+          "coveredDocs": 11,
+          "badSchema": 0
+        },
+        {
+          "id": "experiment_expanded_v2_candidates",
+          "layer": "EXPANDED_V2_CANDIDATE_POOL",
+          "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+          "count": 151,
+          "uniqueAnchors": 152,
+          "coveredDocs": 52,
+          "badSchema": 0
+        },
+        {
+          "id": "calibration_candidates_v1",
+          "layer": "JUDGE_CALIBRATION",
+          "reviewStatus": "MIXED_8_SELF_REVIEWED_56_PENDING_OWNER_BLIND_LOCK",
+          "count": 64,
+          "uniqueAnchors": 0,
+          "coveredDocs": 0,
+          "badSchema": 0
+        }
+      ],
+      "violationCount": 0,
+      "violations": []
+    }
+  }
+}

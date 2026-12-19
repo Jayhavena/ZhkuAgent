@@ -70,3 +70,68 @@ export const rateCounts = s => [
 ]
 export const budgetBody = (maxCalls, seconds, tokens) =>
   ({maxCalls, seconds, maxTokens:tokens==='' ? null : tokens})
+
+export const genSubNames = {
+  VERIFIER_OVER_OR_SAFETY_REJECTION: '核验拦截/安全降级',
+  MISSING_EXCEPTION_OR_PROVISO: '漏例外/但书',
+  VERSION_OR_COHORT_MISMATCH: '年级/版本错配',
+  UNSUPPORTED_SELF_KNOWLEDGE: '无依据自知识/越权',
+  CITATION_ENTAILMENT_FAILURE: '引文语义不支撑',
+  CONTEXT_NOISE_SENSITIVITY: '噪声切片干扰',
+  OUTCOME_LABEL_MISMATCH: '仅终态字面差异',
+  OTHER_GENERATION: '其他生成失真'
+}
+
+export const ciText = ci => (ci && Number.isFinite(ci.low) && Number.isFinite(ci.high))
+  ? `95% CI [${percent(ci.low)}, ${percent(ci.high)}]`
+  : ''
+
+export function paretoPoints(stats) {
+  const pts = Object.entries(stats || {}).map(([name, s]) => {
+    const quality = s?.total ? (s.passed / s.total) : null
+    const cost = Number.isFinite(s?.meanTokens) ? s.meanTokens : null
+    const latency = Number.isFinite(s?.p95Ms) ? s.p95Ms : null
+    return { name, quality, cost, latency }
+  })
+  return pts.map((p, i) => {
+    const dominatedBy = []
+    if (p.quality !== null && p.cost !== null) {
+      pts.forEach((o, j) => {
+        if (i === j || o.quality === null || o.cost === null) return
+        if (o.quality >= p.quality && o.cost <= p.cost && (o.quality > p.quality || o.cost < p.cost)) {
+          dominatedBy.push(o.name)
+        }
+      })
+    }
+    return { ...p, isParetoOptimal: p.quality !== null && p.cost !== null ? dominatedBy.length === 0 : null, dominatedBy }
+  })
+}
+
+export function paretoChartOption(points) {
+  const valid = (points || []).filter(p => p.quality !== null && p.cost !== null)
+  const frontier = valid.filter(p => p.isParetoOptimal).sort((a, b) => a.cost - b.cost)
+  return {
+    grid: { top: 20, bottom: 38, left: 46, right: 26, containLabel: true },
+    xAxis: { type: 'value', name: '平均 Token', nameLocation: 'middle', nameGap: 24, splitLine: { lineStyle: { color: '#e8eee9', type: 'dashed' } } },
+    yAxis: { type: 'value', name: '通过率', min: 0, max: 1, axisLabel: { formatter: v => Math.round(v * 100) + '%' }, splitLine: { lineStyle: { color: '#e8eee9', type: 'dashed' } } },
+    series: [
+      {
+        name: 'Pareto 最优',
+        type: 'line',
+        symbolSize: 14,
+        itemStyle: { color: '#14796d' },
+        lineStyle: { color: '#14796d', width: 2, type: 'dashed' },
+        label: { show: true, position: 'top', formatter: p => p.data.name, color: '#14796d', fontWeight: 600 },
+        data: frontier.map(p => ({ name: p.name, value: [Math.round(p.cost), +p.quality.toFixed(4)] }))
+      },
+      {
+        name: '被支配',
+        type: 'scatter',
+        symbolSize: 11,
+        itemStyle: { color: '#d0604e' },
+        label: { show: true, position: 'bottom', formatter: p => p.data.name, color: '#6b7772' },
+        data: valid.filter(p => !p.isParetoOptimal).map(p => ({ name: p.name, value: [Math.round(p.cost), +p.quality.toFixed(4)] }))
+      }
+    ]
+  }
+}

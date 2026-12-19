@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {initialPair,filterRows,percent,rateCounts,budgetBody,funnelStepNames,funnelChartOption} from '../src/model.js'
+import {initialPair,filterRows,percent,rateCounts,budgetBody,funnelStepNames,funnelChartOption,genSubNames,ciText,paretoPoints,paretoChartOption} from '../src/model.js'
 
 test('默认配对跳过跨题集、未完成和工程回放',()=>{
   const runs=['new','other','old','replay','running'].map(id=>({
@@ -51,4 +51,22 @@ test('五步归因漏斗图配置与明细筛选',()=>{
   ]
   assert.deepEqual(filterRows(rows, '', 'FAIL', '', 'RETRIEVAL_MISS'), [rows[0]])
   assert.deepEqual(filterRows(rows, '漏召回', '', ''), [rows[0]])
+})
+
+test('Pareto 前沿、Wilson CI 文本与二级归因标签',()=>{
+  assert.equal(ciText({low:0.399,high:0.601}), '95% CI [39.9%, 60.1%]')
+  assert.equal(ciText(null), '')
+  assert.ok(genSubNames.MISSING_EXCEPTION_OR_PROVISO)
+  const pts = paretoPoints({
+    A:{total:10,passed:4,meanTokens:5100},
+    C:{total:10,passed:5,meanTokens:4900},
+    D:{total:10,passed:4,meanTokens:5400}
+  })
+  const byName = Object.fromEntries(pts.map(p=>[p.name,p]))
+  assert.equal(byName.C.isParetoOptimal, true)
+  assert.equal(byName.D.isParetoOptimal, false)
+  assert.deepEqual(byName.D.dominatedBy, ['A', 'C'])
+  const opt = paretoChartOption(pts)
+  assert.equal(opt.series[0].data.length, 1)
+  assert.equal(opt.series[1].data.length, 2)
 })

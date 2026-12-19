@@ -100,6 +100,7 @@ jobs:
           python3 -B -m unittest discover -s tools/offline-deepseek-batch/audit_fixes -p "test_e4_validation.py" -v
           python3 -B tools/offline-deepseek-batch/review_ui/smoke_review.py --mode generic --input tools/offline-deepseek-batch/p0/p0_5_synthetic_negatives.jsonl
           python3 -B tools/offline-deepseek-batch/p0/validate_p0_gates.py --summary target/p0-gates-summary.json
+          python3 -B tools/offline-deepseek-batch/review_ui/eval_registry.py --summary target/dataset-registry-summary.json
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

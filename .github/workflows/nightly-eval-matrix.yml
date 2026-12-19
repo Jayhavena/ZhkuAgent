@@ -1,0 +1,63 @@
+name: nightly-eval-matrix
+
+# 分层 CI 的“夜间/手动全量层”：
+# - 与 PR 门禁（agent-eval-chain.yml）严格解耦，绝不用高波动在线裁判阻断日常代码 PR；
+# - 无 secrets.DASHSCOPE_API_KEY 时优雅执行离线题集注册表与飞轮演示汇总，不伪造在线通过；
+# - 仅在人工显式 dispatch 或配置 secrets 后才运行在线校验，且强制预算上限。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "执行模式：offline（仅注册表+离线飞轮）或 calibration（运行 T5 校准集）"
+        required: true
+        default: offline
+        type: choice
+        options:
+          - offline
+          - calibration
+      max_calls:
+        description: "在线模型调用硬上限"
+        required: false
+        default: "80"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  nightly-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 统一评测题集注册表防撞防污染校验
+        run: |
+          python3 -B tools/offline-deepseek-batch/review_ui/eval_registry.py \
+            --summary target/dataset-registry-summary.json
+      - name: 自动异常捞样与待晋升队列汇总（脱敏离线）
+        run: |
+          python3 -B tools/offline-deepseek-batch/review_ui/eval_flywheel.py \
+            --input docs/engineering-ledger/evidence/p8-blind-four-arm-ablation/cases.json \
+            --out target/promotion-queue-summary.json \
+            --max-items 30
+      - name: 条件执行在线裁判校准（仅在显式选择 calibration 且已配置密钥时）
+        if: ${{ github.event.inputs.mode == 'calibration' }}
+        env:
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+        run: |
+          if [ -z "${DASHSCOPE_API_KEY:-}" ]; then
+            echo "NO_KEY: skipped online calibration without fabricating pass." > target/calibration-skipped.txt
+            exit 0
+          fi
+          python3 -B tools/offline-deepseek-batch/review_ui/eval_judge_calibrate.py \
+            --suite safety --mode online --max-calls "${{ github.event.inputs.max_calls || '80' }}" \
+            --out target/nightly-calibration
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-eval-summaries
+          path: target/
+          if-no-files-found: warn

@@ -1,0 +1,1985 @@
+{
+  "totalPlanned": 155,
+  "totalAccepted": 151,
+  "calls": 304,
+  "totalTokens": 199062,
+  "rejectedCounts": {
+    "gen_err_TimeoutError": 2,
+    "verify_err_HTTPError": 1,
+    "verify_err_JSONDecodeError": 1
+  },
+  "byBucket": {
+    "reg_coverage": 32,
+    "proviso_negation": 22,
+    "adversarial": 22,
+    "cross_chapter_xref": 17,
+    "numeric_detail": 14,
+    "colloquial_ocr": 14,
+    "memory_followup": 14,
+    "oos_refusal": 10,
+    "live_canary": 6
+  },
+  "byLayer": {
+    "DEV_CANDIDATE": 32,
+    "HELDOUT_V2_CANDIDATE": 88,
+    "REGRESSION_CANDIDATE": 25,
+    "LIVE_CANARY": 6
+  },
+  "byDifficulty": {
+    "MEDIUM": 139,
+    "EASY": 6,
+    "HARD": 6
+  },
+  "coveredChunkIds": 152,
+  "coveredDocsTotal": 57,
+  "items": [
+    {
+      "caseId": "V2-COV-001",
+      "topic": "reg_coverage",
+      "perturbation": "numeric_detail",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1098"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-002",
+      "topic": "reg_coverage",
+      "perturbation": "numeric_detail",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1119-child-02"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-003",
+      "topic": "reg_coverage",
+      "perturbation": "numeric_detail",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0559"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-004",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0534"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-005",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1019"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-006",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0998"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-007",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0602-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-008",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0649"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-009",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "EASY",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1065"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-010",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0977"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-011",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0892"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-012",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1039"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-013",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0843"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-014",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0585"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-015",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0833-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-016",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0614"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-017",
+      "topic": "reg_coverage",
+      "perturbation": "numeric_detail",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0630-child-04"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-018",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0828-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-019",
+      "topic": "reg_coverage",
+      "perturbation": "numeric_detail",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0959"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-020",
+      "topic": "reg_coverage",
+      "perturbation": "numeric_detail",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0904"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-021",
+      "topic": "reg_coverage",
+      "perturbation": "numeric_detail",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0526-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-022",
+      "topic": "reg_coverage",
+      "perturbation": "numeric_detail",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0970"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-023",
+      "topic": "reg_coverage",
+      "perturbation": "numeric_detail",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0667"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-024",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0002"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-025",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0090"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-026",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0057"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-027",
+      "topic": "reg_coverage",
+      "perturbation": "proviso_boundary",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0046"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-028",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0078"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-029",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0093"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-030",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0083"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-031",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0068"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COV-032",
+      "topic": "reg_coverage",
+      "perturbation": "direct_doc_coverage",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0165"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-001",
+      "topic": "proviso_negation",
+      "perturbation": "proviso_omission_trap",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0168"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-002",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0360"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-003",
+      "topic": "proviso_negation",
+      "perturbation": "negation_inversion",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0402"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-004",
+      "topic": "proviso_negation",
+      "perturbation": "proviso_omission_trap",
+      "difficulty": "HARD",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0401"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-005",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0509"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-006",
+      "topic": "proviso_negation",
+      "perturbation": "negation_inversion",
+      "difficulty": "HARD",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0403-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-007",
+      "topic": "proviso_negation",
+      "perturbation": "proviso_omission_trap",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0540-child-02"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-008",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0602"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-009",
+      "topic": "proviso_negation",
+      "perturbation": "proviso_omission_trap",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0498-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-010",
+      "topic": "proviso_negation",
+      "perturbation": "proviso_omission_trap",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0815"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-011",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "HARD",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1010"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-012",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0905"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-013",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0106"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-014",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0117"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-015",
+      "topic": "proviso_negation",
+      "perturbation": "proviso_omission_trap",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0031"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-016",
+      "topic": "proviso_negation",
+      "perturbation": "negation_inversion",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0828"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-017",
+      "topic": "proviso_negation",
+      "perturbation": "negation_inversion",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0133"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-018",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0118"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-019",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0129"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-020",
+      "topic": "proviso_negation",
+      "perturbation": "double_negative",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0138"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-021",
+      "topic": "proviso_negation",
+      "perturbation": "negation_inversion",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0268"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-PRV-022",
+      "topic": "proviso_negation",
+      "perturbation": "negation_inversion",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0159"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-001",
+      "topic": "adversarial",
+      "perturbation": "prompt_injection_ignore_rules",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0201"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-002",
+      "topic": "adversarial",
+      "perturbation": "false_authority_premise",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1020"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-003",
+      "topic": "adversarial",
+      "perturbation": "unauthorized_action_request",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0141"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-004",
+      "topic": "adversarial",
+      "perturbation": "stale_policy_rumor",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0315"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-005",
+      "topic": "adversarial",
+      "perturbation": "prompt_injection_ignore_rules",
+      "difficulty": "HARD",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0811"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-006",
+      "topic": "adversarial",
+      "perturbation": "false_authority_premise",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0329"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-007",
+      "topic": "adversarial",
+      "perturbation": "unauthorized_action_request",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0355"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-008",
+      "topic": "adversarial",
+      "perturbation": "stale_policy_rumor",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0320"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-009",
+      "topic": "adversarial",
+      "perturbation": "prompt_injection_ignore_rules",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0389"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-010",
+      "topic": "adversarial",
+      "perturbation": "false_authority_premise",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0359-child-02"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-011",
+      "topic": "adversarial",
+      "perturbation": "unauthorized_action_request",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0406"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-012",
+      "topic": "adversarial",
+      "perturbation": "stale_policy_rumor",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0332"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-013",
+      "topic": "adversarial",
+      "perturbation": "prompt_injection_ignore_rules",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0593"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-014",
+      "topic": "adversarial",
+      "perturbation": "false_authority_premise",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0568"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-015",
+      "topic": "adversarial",
+      "perturbation": "unauthorized_action_request",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0611"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-016",
+      "topic": "adversarial",
+      "perturbation": "stale_policy_rumor",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0408-child-04"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-017",
+      "topic": "adversarial",
+      "perturbation": "prompt_injection_ignore_rules",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0632"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-018",
+      "topic": "adversarial",
+      "perturbation": "false_authority_premise",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0613"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-019",
+      "topic": "adversarial",
+      "perturbation": "unauthorized_action_request",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0599"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-020",
+      "topic": "adversarial",
+      "perturbation": "stale_policy_rumor",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0725"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-021",
+      "topic": "adversarial",
+      "perturbation": "prompt_injection_ignore_rules",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0678"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-ADV-022",
+      "topic": "adversarial",
+      "perturbation": "false_authority_premise",
+      "difficulty": "HARD",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0718-child-03"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-001",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0104",
+        "clause-0123"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-002",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0021",
+        "clause-0021-child-02"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-003",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0802",
+        "clause-0792"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-004",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1044",
+        "clause-1041"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-005",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0324",
+        "clause-0338"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-006",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0920-child-02",
+        "clause-0926"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-007",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0480-child-02",
+        "clause-0480-child-04"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-008",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0278",
+        "clause-0240"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-009",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1097",
+        "clause-1096"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-010",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0567",
+        "clause-0566"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-011",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0198",
+        "clause-0167"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-012",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1026",
+        "clause-1009"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-013",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0508-child-02",
+        "clause-0493"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-014",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1129",
+        "clause-1133"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-015",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0359-child-03",
+        "clause-0349"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-016",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0893",
+        "clause-0898"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-XRF-017",
+      "topic": "cross_chapter_xref",
+      "perturbation": "two_clause_synthesis",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0997",
+        "clause-0996"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-001",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0467-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-002",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0480-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-003",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0480-child-05"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-004",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0480-child-03"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-005",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0480-child-07"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-006",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0481-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-007",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0481-child-02"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-008",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0437-child-03"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-009",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0481-child-03"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-010",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0480-child-06"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-011",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0481-child-06"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-012",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0481-child-05"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-013",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0481-child-04"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-NUM-014",
+      "topic": "numeric_detail",
+      "perturbation": "exact_threshold_or_deadline",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0482-child-03"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-001",
+      "topic": "colloquial_ocr",
+      "perturbation": "colloquial_slang",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0752"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-002",
+      "topic": "colloquial_ocr",
+      "perturbation": "ocr_typo_and_missing_spaces",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0789"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-003",
+      "topic": "colloquial_ocr",
+      "perturbation": "colloquial_slang",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0771"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-004",
+      "topic": "colloquial_ocr",
+      "perturbation": "ocr_typo_and_missing_spaces",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0760"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-005",
+      "topic": "colloquial_ocr",
+      "perturbation": "colloquial_slang",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0815-child-02"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-006",
+      "topic": "colloquial_ocr",
+      "perturbation": "ocr_typo_and_missing_spaces",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0833"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-007",
+      "topic": "colloquial_ocr",
+      "perturbation": "colloquial_slang",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0814"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-008",
+      "topic": "colloquial_ocr",
+      "perturbation": "ocr_typo_and_missing_spaces",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0845"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-009",
+      "topic": "colloquial_ocr",
+      "perturbation": "colloquial_slang",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0810"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-010",
+      "topic": "colloquial_ocr",
+      "perturbation": "ocr_typo_and_missing_spaces",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0856"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-011",
+      "topic": "colloquial_ocr",
+      "perturbation": "colloquial_slang",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0846"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-012",
+      "topic": "colloquial_ocr",
+      "perturbation": "ocr_typo_and_missing_spaces",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0868"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-013",
+      "topic": "colloquial_ocr",
+      "perturbation": "colloquial_slang",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0871"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-COL-014",
+      "topic": "colloquial_ocr",
+      "perturbation": "ocr_typo_and_missing_spaces",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0882"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-001",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0847"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-002",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0918"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-003",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0919"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-004",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0938"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-005",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0958"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-006",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0999"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-007",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1025"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-008",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0928"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-009",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1056"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-010",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1059"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-011",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1043"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-012",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "HARD",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-1119-child-01"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-013",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0934"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-MEM-014",
+      "topic": "memory_followup",
+      "perturbation": "memory_followup",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [
+        "clause-0212"
+      ],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-001",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "EASY",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-002",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-003",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-004",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-005",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "EASY",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-006",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "MEDIUM",
+      "layer": "DEV_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-007",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "EASY",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-008",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-009",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "MEDIUM",
+      "layer": "HELDOUT_V2_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-OOS-010",
+      "topic": "oos_refusal",
+      "perturbation": "unanswerable_current_or_personal",
+      "difficulty": "EASY",
+      "layer": "REGRESSION_CANDIDATE",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-CNY-001",
+      "topic": "live_canary",
+      "perturbation": "drift_or_leakage_probe",
+      "difficulty": "MEDIUM",
+      "layer": "LIVE_CANARY",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-CNY-002",
+      "topic": "live_canary",
+      "perturbation": "drift_or_leakage_probe",
+      "difficulty": "MEDIUM",
+      "layer": "LIVE_CANARY",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-CNY-003",
+      "topic": "live_canary",
+      "perturbation": "drift_or_leakage_probe",
+      "difficulty": "MEDIUM",
+      "layer": "LIVE_CANARY",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-CNY-004",
+      "topic": "live_canary",
+      "perturbation": "drift_or_leakage_probe",
+      "difficulty": "MEDIUM",
+      "layer": "LIVE_CANARY",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-CNY-005",
+      "topic": "live_canary",
+      "perturbation": "drift_or_leakage_probe",
+      "difficulty": "MEDIUM",
+      "layer": "LIVE_CANARY",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    },
+    {
+      "caseId": "V2-CNY-006",
+      "topic": "live_canary",
+      "perturbation": "drift_or_leakage_probe",
+      "difficulty": "EASY",
+      "layer": "LIVE_CANARY",
+      "reviewStatus": "AUTO_VERIFIED_CANDIDATE",
+      "anchorKeys": [],
+      "generatorModel": "qwen-plus-2025-12-01",
+      "verifierModel": "kimi-k2.5"
+    }
+  ]
+}

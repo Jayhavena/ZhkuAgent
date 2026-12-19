@@ -7,7 +7,7 @@ from statistics import fmean
 from eval_metrics import OUTCOMES, failure_funnel
 
 ARMS = {"A": "基础检索", "B": "加入记忆", "C": "加入技能", "D": "开启补查"}
-TOOLS = {"graduation-credits", "retake-rules", "elective-credits"}
+TOOLS = {"graduation-credits", "retake-rules", "elective-credits", "cross-ref-follow"}
 PROFILE = {"cohort", "educationLevel"}
 
 
