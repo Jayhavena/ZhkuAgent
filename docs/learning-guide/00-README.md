@@ -1,6 +1,7 @@
 # ZhkuAgent 学习指南：从这里开始
 
-> 对齐基线：`main`（源码 `2fc19737`），已对齐 `23eef008`（ADR-017 测试分层与默认离线门禁）、`1393d202`（ADR-016 真实在线闭环）、`2fbbd37e`（`CampusCreditAgentService` 重构）与 `2fc19737`（CI 离线全门禁及回放 CSS 校验）。本目录只放学习文档，不改任何业务代码、配置、SQL、测试、Prompt 或阈值。
+> 对齐基线：`main@1febd7e`（已覆盖 `ADR-001`～`048`，共 **47 份有效 ADR**，跳过预分配未使用的 `ADR-045`；Flyway 主迁移 `V1`–`V35` 共 `31` 个 SQL，另 `rulecheck-identity-migration` `V1`–`V3` 共 `3` 个；**6 个技能包**，`82/82` 路由用例；默认离线门禁 `agent-runtime 42 + knowledge 2,103 = 2,145` 项）。本目录只放学习文档，不改任何业务代码、配置、SQL、测试、Prompt 或阈值。
+> 配套交付：[双版简历与 4 个现场演示剧本](../preparation/t08/resumes-and-demo-scripts.md) · [可追溯口径账本](../preparation/t08/claims-ledger.md) · [ADR 与实证总账](../engineering-ledger/INDEX.md)。
 
 ---
 
@@ -34,7 +35,7 @@
 
 ### 读法 C：面试前突击
 
-直接读 [05-interview-tradeoffs-and-deep-dive.md](./05-interview-tradeoffs-and-deep-dive.md)。遇到不懂的词，回本页查“术语小词典”。
+直接读 [05-interview-tradeoffs-and-deep-dive.md](./05-interview-tradeoffs-and-deep-dive.md) 与 [双版简历及 4 个现场演示剧本](../preparation/t08/resumes-and-demo-scripts.md)。遇到不懂的词，回本页查“术语小词典”；查量化数字回 [口径账本](../preparation/t08/claims-ledger.md)。
 
 | 文档 | 一句话说明 | 建议时间 |
 |---|---|---|
@@ -42,7 +43,9 @@
 | [02 任务状态机](./02-task-state-machine-and-reliability.md) | 一个提问怎么“下单 → 抢单 → 交卷”；断电和取消怎么不出错 | 45 分钟 |
 | [03 混合检索](./03-hybrid-retrieval-and-rerank.md) | 系统怎么找对条文；分数太低怎么拒答；年级打架怎么追问 | 45 分钟 |
 | [04 生成与核验](./04-generation-verification-and-frontend.md) | 怎么不让 AI 编；前端怎么不误导学生 | 45 分钟 |
-| [05 面试手册](./05-interview-tradeoffs-and-deep-dive.md) | 项目介绍稿、选型代价总表、5 组综合追问 | 45 分钟 |
+| [05 面试手册](./05-interview-tradeoffs-and-deep-dive.md) | 项目介绍稿、选型代价总表、`ADR-018`～`048` 盲测复盘与追问剧本 | 45 分钟 |
+| [双版简历与演示剧本](../preparation/t08/resumes-and-demo-scripts.md) | AI Agent / Java 后端双版 STAR 简历、数字溯源表与 4 个 3 分钟现场演示剧本 | 25 分钟 |
+| [可追溯口径账本](../preparation/t08/claims-ledger.md) | 所有对外量化数字的分母、比较对象、来源行号与诚实短板 | 随查随用 |
 
 > 每讲的结构都一样：**30 秒速览 → 故事线 → 线上惨案 → 选型对比 → 面试追问（答案默认折叠）→ 总结与源码清单 → 闭卷自测**。读累了随时停在“选型对比”之前，前半部分已经够你理解系统。
 
@@ -141,21 +144,21 @@ flowchart TD
 | 2 | `knowledge/rag` vs `knowledge/ruleagent` | `rag` 是普通问答；`ruleagent` 才是带工单、核验、严格合同的查证主线 |
 | 3 | `TaskStatus`（5 态）vs `AgentRunState`（7 态） | 前者是“整张工单的结果”，后者是“这一次干活的结果” |
 | 4 | `version` vs `snapshot_version` | 前者是数据库内部暗号；后者是给学生看的版本号 |
-| 5 | `0.75 / 0.30` vs `0.90 / 0.75 / 0.20` | 前者是“进门分数线”；后者是“判断年级规定是否打架的尺子” |
-| 6 | `0.18`、`0.45` vs `0.75 / 0.30` | `0.18`、`0.45` 都是历史数字，当前默认是 `0.75 / 0.30` |
+| 5 | `0.75 / [0.65,0.75)+>=0.60` vs `0.90 / 0.75 / 0.20` | 前者是“重排进门与灰区佐证分数线”（另含 `0.30` 绝对下限与 `0.39` 动态相对截尾）；后者是“判断年级规定是否打架的尺子” |
+| 6 | `0.18`、`0.45`、纯 `0.75 / 0.30` | `0.18`、`0.45` 是早期历史值；纯单标量 `0.75 / 0.30` 已被 `ADR-027`（`0.39` 动态相对截尾）与 `ADR-043`（灰区双条款佐证）演进升级 |
 | 7 | `/v2/tasks` vs `/rule-check` | 前者是当前主接口，后者是第一代老接口 |
 
 ---
 
 ## 六、数字速查卡
 
-把散落在各讲里的数字集中在这里。**这些数字都来自当前源码默认值。**
+把散落在各讲里的数字集中在这里。**这些数字都来自当前源码默认值或 `1febd7e` 离线实测。**
 
 | 数字 | 含义 | 源码位置 |
 |---|---|---|
 | `8` / `16` | 同时干活 8 个，排队 16 个，合计 24 个名额 | `BoundedVirtualTaskExecutor` |
-| `120s` | 抢单后的租约时长 | `RuleAgentHttpConfiguration`、`RuleAgentTaskStateRepository.ReliabilityConfig` |
-| `15s` / `32` / `2` | 回收器每 15 秒扫一次，每批最多 32 条，最多重试 2 次 | 同上 |
+| `120s` | 抢单后的租约时长 | `RuleAgentHttpConfiguration` |
+| `15s` / `32` / `2` | 回收器每 15 秒扫一次，每批最多 32 条，最多重试 2 次 | `RuleAgentHttpConfiguration` / `ReliabilityConfig` |
 | `110s` | 每一轮（run）的总时限 | `RuleAgentRunDeadline`、`DEFAULT_BUDGET.maxRunMillis` |
 | `800ms` / `15min` | 前端轮询间隔 / 轮询最长时间 | `rule-task-workflow.js` |
 | `450` | 一条校规超过 450 字才切成子块 | `StructuredRuleChunker.DEFAULT_MAX_CHILD_CHARS` |
@@ -163,8 +166,12 @@ flowchart TD
 | `60` | RRF 公式里的常数 k | `PgHybridRuleRetriever.DEFAULT_RRF_K` |
 | `0.25` | 词法相似度门槛 | `PgHybridRuleRetriever` |
 | `5min` | 主重排模型出 403/404 后的冷却时间 | `DashScopeHttpRulePassageReranker.PRIMARY_COOLDOWN` |
-| `0.75` / `0.30` | 第 1 名低于 0.75 整轮拒答；单条低于 0.30 剔除 | `HybridOnlinePipelineConfig` |
-| `0.90` / `0.75` / `0.20` | 年级冲突检测的三把尺子 | `RuleVersionConflictDetector.DetectionPolicy.DEFAULT` |
+| `0.75` / `0.65` / `0.60` | `>=0.75` 直接放行；`[0.65, 0.75)` 灰区须存在独立第二条款 `>=0.60` 佐证才放行 | `HybridOnlinePipelineConfig`（`ADR-043`） |
+| `0.30` / `0.39` / `0.50` | 单条绝对下限 `0.30`；动态相对截尾系数 `0.39`；RRF 退回地板 `0.50`（上限 `8`） | `HybridOnlinePipelineConfig`（`ADR-027`） |
+| `12,000` / `1,500` | `PromptTokenBudget` 总提示词上限 `12,000` / 预留输出 `1,500` | `HybridOnlinePipelineConfig` / `PromptTokenBudget` |
+| `0.90` / `0.75` / `0.20` / `0.35` | 年级冲突检测的领跑比、双强门槛与主题重合度 | `RuleVersionConflictDetector.DetectionPolicy.DEFAULT` |
+| `LIMIT 256` | PG16 受控交叉引用同版本父条款拉取上限（防 50 部规章截断） | `RuleAgentOnlineSupport`（`ADR-044`） |
+| `6` / `82` | 6 个校园技能包，收尾后路由单测 `82/82` | `knowledge/src/main/resources/skills/`（`ADR-047/048`） |
 | `8` / `4096` | 一段引文最少 8 个非空白字符、最多 4096 字符 | `DeterministicCitationVerifier` |
 | `1` | 核验不过最多重写 1 次 | `HybridOnlinePipelineConfig` |
 | `3` / `12` / `2` | 一张工单最多 3 次运行、12 次模型调用、2 轮追问 | `RuleAgentContract.DEFAULT_BUDGET` |
@@ -178,32 +185,55 @@ flowchart TD
 
 | 红线 | 当前值 | 乱改的后果 |
 |---|---|---|
-| 重排门控 | `0.75 / 0.30`（只有 `0.30` 可以设成 `0` 关闭） | `0.30` 调高会误删有用条文（Q24 有一条只得 `0.3234`）；`0.75` 调低会放垃圾问题进 AI |
+| 重排门控与动态截尾 | `0.75` 主线 + `[0.65, 0.75)` 灰区需独立第二条款 `>=0.60`；单条下限 `0.30`；动态相对截尾 `0.39`；RRF 地板 `0.50` / 上限 `8`（`ADR-027/043`） | 随意放宽会放进库外负例（`ADR-043` 中直降 `0.65` 漏放 `Q10/12/13`）；调高 `0.30` 会误删低分但书与重修流程条文 |
 | 年级冲突策略 | 窗口 5、领跑前 2 名、`0.90 / 0.75 / 0.20`、主题重合度 `≥ 0.35` | 放宽会动不动追问年级；收紧会漏掉真冲突 |
 | 前后端合同 | `schemaVersion = 3`，前端逐字段校验 | 后端多一个或少一个字段，前端整包拒收 |
-| 预算上限 | 见上方数字速查卡 | 前端也校验其中几项，只改一边会出错 |
-| Prompt 与引用协议 | 三态 JSON + `spanIds`，`temperature = 0.0` | 未经真实在线验证，不能往生产 Prompt 加实验指令 |
-| 切片规则 | 按“条”切，超过 450 字才拆，但书必须粘住 | 改成定长切分，实测但书完整率变成 `0.0000` |
+| 预算上限 | 见上方数字速查卡（含 `PromptTokenBudget 12,000 / 1,500`） | 前端也校验其中几项，只改一边会出错 |
+| Prompt 与引用协议 | 三态 JSON + `spanIds` + XML 数据围栏，`temperature = 0.0` | 未经真实在线验证，不能往生产 Prompt 加实验指令 |
+| 切片规则 | 按“条”切，超过 450 字才拆，但书必须粘住；表格走 `V32` 双视图 | 改成定长切分，实测但书完整率变成 `0.0000` |
 | 开机自检 | 必须显式写 `SIMULATED` 或 `ONLINE`，只连本机专用库，禁用端口 `54329` | 静默回退会把模拟数据当真实答案给学生 |
 | 慢操作不进事务 | 向量、重排、AI 调用都不能在数据库事务里做 | 只有约 10 个数据库连接，几秒就会被占光 |
-| 全量测试 | `ADR-017` 默认离线门禁：`mvn -B -pl knowledge -am test` 由 Maven Profile（`!test` 激活）配置 Surefire 自动排除 5 类外部依赖标签（`tempdb / online / external-asset / manual-host / windows-only`），当前基线跑 `agent-runtime` `42` + `knowledge` `1,712` = `1,754` 项离线测试（0 失败 / 0 错误 / 0 跳过） | 用 `-Dtest=...` 或 `-Ptest-all` 绕过默认排除，把需要临时库、在线模型或人工宿主的用例当成门禁，得到的“全绿”不可信 |
+| 全量测试 | `ADR-017` 默认离线门禁：`mvn -B -pl knowledge -am clean test` 由 Maven Profile（`!test` 激活）排除 5 类外部依赖标签，当前 `1febd7e` 实测 `agent-runtime 42 + knowledge 2,103 = 2,145` 项离线测试（`0` 失败 / `0` 错误 / `0` 跳过） | 用 `-Dtest=...` 或 `-Ptest-all` 绕过默认排除，把需要临时库、在线模型或人工宿主的用例当成门禁，得到的“全绿”不可信 |
 
-CI（`.github/workflows/agent-eval-chain.yml`）的 `trial-contracts` 任务就是跑这条默认离线门禁，并串联三道离线校验：
+CI（`.github/workflows/agent-eval-chain.yml`）的 `trial-contracts` 任务跑这条默认离线门禁，并串联离线校验（括号内为 `1febd7e` 实测值）：
 
-- `verify_core_regression.py`：25 个核心类 / 346 项测试 / 21 条固定要求，防止只挑少数类跑出的假绿。
-- `verify_offline_gate.py`：执行量下限 `agent-runtime` `42` / `knowledge` `1,700`，报告缺失或数量不足都阻断。
-- `verify_replay_css.py`：学生包与回放包双入口隔离，回放 CSS 固定 `6,685` 字节。
+- `verify_core_regression.py`：`350` 项核心回归测试、`21` 条固定标准（`ADR-017` 初始为 `346/21`）。
+- `verify_offline_gate.py`：执行量下限脚本参数为 `agent-runtime 42 / knowledge 1,700`；`1febd7e` 实测为 `42 + 2,103 = 2,145`。
+- `eval_quality_gate.py`：`4/4` 离线夹具通过（`failures={}`、`onlineCalls=0`）。
+- `verify_slice_eval_gate.py` & `validate_cases.py`：`violations=[]`。
+- Python 单测：`knowledge/scripts/tests` `237/237` + `tools/offline-deepseek-batch/tests` `54/54`。
+- `verify_repo_guardrails.py`：检查 `7,505` 个文件，`0` 违规。
+- `verify_replay_css.py`：学生包与回放包双入口隔离，回放 CSS 固定 `6,685` 字节（P3 起未改前端，基线 `9597918` 实测前端 `271/271`）。
 
-CI 刻意不配置数据库、模型或浏览器凭证，只验证离线契约与构建产物。另需注意：`-Dtest=...` 会让测试选择完全落到显式选择器上，`-Ptest-all` 也会覆盖默认排除列表，所以没有外部环境时不要拿未分层的 `-Ptest-all` 当回归门禁；真实 PG16（`-Ptest-tempdb`）、在线、外置资产、人工宿主与 `windows-only` 单层须在各自显式 Profile 和隔离环境（一次性库、环境变量密钥、已审核原件、真实宿主）下运行，而叠加多项外部依赖的 `SubmissionNginxHttpTest` 与 `SubmissionBrowserSupplementTest` 刻意排除在单层 Profile 之外，须备齐前置条件后用显式 `-Dtest=...` 运行。
+CI 刻意不配置数据库、模型或浏览器凭证，只验证离线契约与构建产物。真实 PG16（`-Ptest-tempdb`）、在线、外置资产、人工宿主与 `windows-only` 单层须在各自显式 Profile 和隔离环境下运行。
 
 ---
 
-## 八、和早期指南不一样的地方
+## 八、新增架构主线索引（`ADR-018`～`048`）
 
-如果你手里有基于 `feat/multi-instance-lease-and-cancel` 写的旧笔记，以下几点以当前 `main` 为准：
+`01`～`04` 讲重点拆解了早期底座（`ADR-001`～`017`）；`ADR-018`～`048`（跳过 `ADR-045`）新增的架构主线索引如下，完整实证数字见 [INDEX.md](../engineering-ledger/INDEX.md) 与 [口径账本](../preparation/t08/claims-ledger.md)：
 
-1. **AI 不再自己抄原文，并已完成真实在线对照**。旧版让 AI 输出 `citations[{passage_id, clause_no, quote}]`；现在 AI 只输出 `spanIds`，原文由服务端回填（`ADR-016`）。该 ADR 已于 `1393d202` 用真实 DashScope + 一次性 PG16.15 成对评测关闭：阶段一 `spanIds` 回填在线通过（Q14 三次配对首次通过 `1/3 → 3/3`、重写 `2 → 0`、五对总 Token `21,800 → 13,949`、生成 `84,708 → 27,259 ms`）；阶段二的适用性 Prompt 约束在 9 对 Q15/Q24 上判定 **`NO-GO`**，只保留为诊断实验，生产仍用阶段一方案。
-2. **ADR 编号**：`ADR-014` 是 110 秒时限，`ADR-015` 是多实例租约与取消，`ADR-016` 是句子编号回填（含上述真实在线对照），`ADR-017`（`23eef008`）确立了测试分层与默认离线门禁（当时实测 `42 + 1,711`）；随 `1393d202` 新增 1 项离线测试后当前为 `42 + 1,712 = 1,754`，`2fc19737` 再把离线门禁与回放 CSS 的 `6,685` 字节边界接入 CI。
-3. **新增 110 秒时限**：`RuleAgentRunDeadline` 管住整轮总时长，连 HTTP 响应体的读取时间也算在内。
-4. **数据库连接池统一**：三个受控配置统一用 `HikariDataSource`，主池 `8 + 2` 个连接。
-5. **超时撞上取消**：超时和学生取消同时发生时，以“取消”为准，最终是 `STOPPED / CANCELLED`。
+| 演进主线 | ADR 范围 | 关键迁移 / 核心类 | 一句话亮点与诚实状态 |
+| --- | --- | --- | --- |
+| **孤儿补捞、资格约束与原子名额锁** | `ADR-018`～`020` | `V28`、`V29` `rule_agent_capacity_lock`、`atomicCapacityLockEnabled` | 普通 `QUEUED` 孤儿补捞；14 类资格发布约束与弱澄清降级；`V29` 顺序行锁把全局/主体超发 `8/8 → 0/8`（`p50=15ms`） |
+| **外调额度、证据打包与 SSE 反脏写** | `ADR-021`～`023` | `RuleAgentProviderCallBudget`、`ConversationRunGuard` | 429 消融 `72 → 6` HTTP；跨章补检索 `0/5 → 5/5`；SSE 心跳与线程级反脏写栅栏 `dirty_db_writes=0` |
+| **增量向量翻牌、学术词法与并发检索** | `ADR-024`～`026` | `V30` `INDEXING`、`EmbeddingTextFormatter`、`AcademicLexicalTokenizer`、`V31` `ttft_ms` | 未变语料重跑 `embed()=0`、3 改 1 仅算 1；保护小数/条款号词元；虚拟线程双路并行检索与 TTFT 审计 |
+| **动态截尾、预算账本、XML 围栏与表格双视图** | `ADR-027`～`028` | `PromptTokenBudget`、`V32` `TABLE` 双视图 | 动态相对截尾 `0.39`、`12,000`/`1,500` 预算、`51,891 → 39,287` 字符；表格保留表头/脚注与按行 UTF-16 引文 |
+| **分层评测、反馈表、防呆加固与工作台** | `ADR-029`～`032` | `V33` `answer_feedback_events`、`V34` 配额表、ArchUnit | `402` 5m 冷却（`5 → 1` HTTP）、Token 预扣、ArchUnit `7/7`、本机评测工作台（`1,281` 条语料预检通过） |
+| **跨轮记忆、6 技能包、受控补查与四层评测** | `ADR-033`～`038` | `V35` `student_memory`、`StudentSkills`、`SkillToolLoop`、`RuleAgentEvalBatchCli` | 显式设置记忆、直接上题声明、技能按需加载、同批拉丁方四组对照与双侧盲评框架（注：T5 裁判人工校准与 T6 五步漏斗 UI **尚未上线**） |
+| **真实百炼提示词对齐与灰区重排门控** | `ADR-039`～`043` | `evaluateLowRerankGate`、`HybridOnlinePipelineConfig` | `dev20` 报错 `1 → 0`、`TOOL-01` `3/3` 恢复、`SKL-02` 误追问 `4/4 → 0/4`、早停降 Token `45.1%`；`0.75/[0.65,0.75)+>=0.60` 灰区救回 `TOOL-02` 且 `9/9` 负例秒拒 |
+| **受控 `ref-k` 翻页（P4）** | `ADR-044` | `CrossReferenceCatalog`、`RuleAgentOnlineSupport` (`LIMIT 256`) | **诚实不利结论**：`108` 次消融中 `H1` 不成立（首轮已捞回 `24/24`，`ADDED=0`、净胜 `0 < 2`、chat Token `+14.4%`）；护栏 `0/294` 无效引文、库外 `0` 额外调用 |
+| **非受控槽位对齐（P5b）与 6 技能耦合路由（P6）** | `ADR-046`～`047` | `StudentSkills`、`StudentCheckProjection` | `ADR-045` 因 `ADR-042` 已解决故跳过；`SKL-01` `0/3 → 9/9`；新增 4 个校园高频技能包（共 `6` 个），耦合消解路由 `35/80 → 80/80`（P8 收尾后 **`82/82`**） |
+| **30 题独立盲测与 5 题错题回归闭环（P8/T7）** | `ADR-048` | `eval_judge.py`、`offline_llm_judge.py`、`export_weekly_bad_cases.py` | `360` 次盲测全臂 `invalidCitations=0`、`C` 组综合最优（`judge_PASS 50.00%`）、`D vs A SUPPORTED` `p=0.0490`；5 题回归 `DONE 25 → 50`、`BLD-ADV-04 0 → 12`（诚实记录 `grade_PASS 13.33%–14.44%`、`MISSING_EXCEPTION 36–37`、`D` 对抗 `1/12`、`BLD-SKL-06 DONE 12 → 8`） |
+
+---
+
+## 九、和早期指南不一样的地方（历史保留）
+
+如果你手里有基于 `feat/multi-instance-lease-and-cancel` 写的旧笔记，以下几点以当前 `main@1febd7e` 为准：
+
+1. **AI 不再自己抄原文，并已完成真实在线对照**：AI 只输出 `spanIds`，原文由服务端回填（`ADR-016`）；阶段二适用性 Prompt 在 9 对 Q15/Q24 上判 `NO-GO`，生产仍用阶段一方案。
+2. **ADR 编号延续**：`ADR-014` 110 秒时限、`ADR-015` 多实例租约与取消、`ADR-016` 句段编号回填、`ADR-017` 测试分层与默认离线门禁（当年 `42 + 1,712 = 1,754`，现已增至 `42 + 2,103 = 2,145`），后续 `ADR-018`～`048` 见上表。
+3. **新增 110 秒时限与统一连接池**：`RuleAgentRunDeadline` 管住整轮总时长（含 HTTP 响应体读取）；三个受控配置统一 `HikariDataSource`（主池 `8 + 2`）。
+4. **超时撞上取消**：以“取消”为准，终态为 `STOPPED / CANCELLED`。
+5. **重排门控与飞轮状态**：不再是旧的纯 `0.75 / 0.30`，现为 `0.75` 主线 + `[0.65, 0.75)` 灰区独立第二条款 `>= 0.60`（`ADR-043`）加 `0.39` 动态相对截尾（`ADR-027`）；**`T5`（裁判人工校准）与 `T6`（五步漏斗 UI）仍待执行/上线**。
