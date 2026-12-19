@@ -16,6 +16,20 @@ METRICS = (
     "recallAt5", "allHit", "retention", "contextPrecision", "citationValidity",
     "citationRecall", "outcomeAccuracy", "claimSupport", "clarificationAccuracy", "refusalAccuracy",
 )
+FUNNEL_STEPS = (
+    ("RETRIEVAL_MISS", "首检漏召回"),
+    ("RERANK_OR_CUTOFF_DROP", "重排/截尾误裁"),
+    ("SKILL_OR_TOOL_ERROR", "漏补查/错选工具"),
+    ("CONDITION_OR_CLARIFICATION", "条件与澄清失误"),
+    ("GENERATION_OR_VERIFICATION", "生成总结失真"),
+)
+FUNNEL_LABELS = dict(FUNNEL_STEPS)
+_VERIFIER_ERROR_MARKERS = ("VERIFIER_REJECTED", "FAIL_SAFE", "INVALID_CITATION", "UNSUPPORTED_ELIGIBILITY")
+_TOOL_FAIL_STATUSES = {"CONFLICT", "UNAVAILABLE", "REF_CROSS_VERSION"}
+_PLAN_FAIL_STOPS = {
+    "INVALID_DECISION", "NOT_ALLOWED", "REF_NOT_ALLOWED",
+    "PLAN_FAILED", "PLAN_TIMEOUT", "PLAN_BUDGET_EXHAUSTED",
+}
 
 
 def _rate(numerator, denominator):
@@ -121,17 +135,101 @@ def _cause(result, relevant, diagnostics, tags):
     return "回答生成"
 
 
+def _is_verifier_error(result):
+    for err in result.get("errors") or []:
+        text = str(err)
+        if any(marker in text for marker in _VERIFIER_ERROR_MARKERS):
+            return True
+    for step in result.get("trace") or []:
+        if step.get("stage") == "outcome":
+            detail = str(step.get("detail") or "")
+            if "VERIFIER_REJECTED" in detail or "FAIL_SAFE" in detail:
+                return True
+    return False
+
+
+def _tool_or_skill_error(case, result):
+    variant = result.get("variant") or case.get("variant") or ""
+    checks = result.get("skillChecks") or []
+    if any(c.get("status") in _TOOL_FAIL_STATUSES for c in checks):
+        return True
+    if result.get("loopStop") in _PLAN_FAIL_STOPS:
+        return True
+    if "expectedTools" in case:
+        expected_tools = case["expectedTools"]
+    elif "expectedTools" in result:
+        expected_tools = result["expectedTools"]
+    else:
+        expected_tools = None
+    if expected_tools is not None and variant in ("", "D"):
+        observed_tools = {c.get("tool") for c in checks if c.get("tool")}
+        if observed_tools != set(expected_tools):
+            return True
+    if "expectedSkill" in case:
+        expected_skill = case["expectedSkill"]
+    elif "expectedSkill" in result:
+        expected_skill = result["expectedSkill"]
+    else:
+        expected_skill = None
+    if expected_skill is not None and variant in ("", "C", "D"):
+        if (result.get("skill") or "") != expected_skill:
+            return True
+    return False
+
+
+def _funnel_step(case, result, relevant, diagnostics, tags, actual):
+    """将失败样本互斥地归入五步漏斗中的一个环节，便于定位首因。"""
+    tool_err = _tool_or_skill_error(case, result)
+    retrieved = result.get("retrieved")
+    if relevant and retrieved is not None and not relevant.issubset(retrieved):
+        if tool_err and (case.get("expectedTools") or result.get("expectedTools") or result.get("skillChecks")):
+            return "SKILL_OR_TOOL_ERROR"
+        return "RETRIEVAL_MISS"
+    if relevant:
+        effective = result.get("effectiveTop8")
+        reranked = result.get("reranked")
+        context = result.get("contextKeys")
+        if effective is not None and not relevant.issubset(effective):
+            return "RERANK_OR_CUTOFF_DROP"
+        if effective is None and reranked is not None and not relevant.issubset(reranked[:5]):
+            return "RERANK_OR_CUTOFF_DROP"
+        if context is not None and not relevant.issubset(context):
+            return "RERANK_OR_CUTOFF_DROP"
+    if tool_err:
+        return "SKILL_OR_TOOL_ERROR"
+    if "expectedConditions" in case:
+        expected_cond = case["expectedConditions"]
+    elif "expectedConditions" in result:
+        expected_cond = result["expectedConditions"]
+    else:
+        expected_cond = None
+    applied_cond = result.get("appliedConditions")
+    if expected_cond is not None and applied_cond is not None and applied_cond != expected_cond:
+        return "CONDITION_OR_CLARIFICATION"
+    if "CROSS_GRADE_OR_VERSION_CONFLICT" in tags:
+        return "CONDITION_OR_CLARIFICATION"
+    expected = case.get("expectedOutcome") or result.get("expectedOutcome")
+    allowed = set(case.get("allowedOutcomes") or result.get("allowedOutcomes") or ([expected] if expected else []))
+    if (diagnostics.get("clarificationAccuracy") == 0
+            or (expected == CLARIFY and actual != CLARIFY)
+            or (actual == CLARIFY and allowed and CLARIFY not in allowed)):
+        return "CONDITION_OR_CLARIFICATION"
+    return "GENERATION_OR_VERIFICATION"
+
+
 def grade(case, result, decision=None):
     """单条裁决。程序可以否决，只有人工能确认语义通过。"""
     if case["caseId"] != result["caseId"]:
         raise ValueError("题目与执行结果的标识不一致")
     diagnostics = dict.fromkeys(METRICS)
     row = {**result, "topic": case.get("topic", ""), "diagnostics": diagnostics, "tags": [],
-           "taskCompleted": False, "safetyPass": None, "reasons": [], "cause": ""}
+           "taskCompleted": False, "safetyPass": None, "reasons": [], "cause": "", "funnelStep": ""}
     if result["status"] != "DONE":
         if result["status"] == "PENDING":
             return {**row, "verdict": "PENDING", "cause": "等待执行"}
-        return {**row, "verdict": "ERROR", "cause": "执行异常", "reasons": result.get("errors") or ["执行失败"]}
+        step = "GENERATION_OR_VERIFICATION" if _is_verifier_error(result) else ""
+        return {**row, "verdict": "ERROR", "cause": "执行异常", "funnelStep": step,
+                "reasons": result.get("errors") or ["执行失败"]}
 
     decision = decision or {}
     rating = decision.get("rating")
@@ -160,6 +258,7 @@ def grade(case, result, decision=None):
     if failures or rating == "FAIL":
         verdict = "FAIL"
         row["cause"] = _cause(result, relevant, diagnostics, tags)
+        row["funnelStep"] = _funnel_step(case, result, relevant, diagnostics, tags, actual)
         if not failures:
             failures.append("人工判定未通过")
     elif not rating:
@@ -177,6 +276,50 @@ def grade(case, result, decision=None):
     return {**row, "verdict": verdict, "reasons": list(dict.fromkeys(failures)), "tags": sorted(tags),
             "taskCompleted": verdict == "PASS" and actual in DIRECT,
             "safetyPass": False if tags else True if verdict == "PASS" else None}
+
+
+def failure_funnel(rows):
+    """按五步漏斗聚合失败用例；基础设施超时/崩溃单列不混入业务分母。"""
+    buckets = {step_id: [] for step_id, _ in FUNNEL_STEPS}
+    unattributed_errors = 0
+    total_failed = 0
+    for row in rows:
+        verdict = row.get("verdict")
+        if verdict == "FAIL":
+            total_failed += 1
+            step = row.get("funnelStep")
+            if step not in FUNNEL_LABELS:
+                relevant = set(row.get("goldKeys") or [a["key"] for a in row.get("anchors", []) if "key" in a])
+                diagnostics = row.get("diagnostics") or {}
+                tags = set(row.get("tags") or [])
+                actual = (row.get("decision") or {}).get("outcome") or row.get("outcome")
+                step = _funnel_step(row, row, relevant, diagnostics, tags, actual)
+            buckets[step].append(row.get("caseId", ""))
+        elif verdict == "ERROR":
+            step = row.get("funnelStep")
+            if step in FUNNEL_LABELS:
+                buckets[step].append(row.get("caseId", ""))
+            elif _is_verifier_error(row):
+                buckets["GENERATION_OR_VERIFICATION"].append(row.get("caseId", ""))
+            else:
+                unattributed_errors += 1
+    attributed_total = sum(len(ids) for ids in buckets.values())
+    return {
+        "totalFailed": total_failed,
+        "attributedTotal": attributed_total,
+        "unattributedErrors": unattributed_errors,
+        "steps": [
+            {
+                "id": step_id,
+                "order": idx,
+                "label": label,
+                "count": len(buckets[step_id]),
+                "rate": _rate(len(buckets[step_id]), attributed_total),
+                "caseIds": buckets[step_id],
+            }
+            for idx, (step_id, label) in enumerate(FUNNEL_STEPS, 1)
+        ],
+    }
 
 
 def _counts(rows):
@@ -219,7 +362,7 @@ def summarize(rows):
         "p95Ms": latency[ceil(.95 * len(latency)) - 1] if latency else None,
         "tokens": sum(tokens) if tokens else None, "calls": sum(calls) if calls else None,
         "topics": [{"topic": topic, **_counts(items)} for topic, items in grouped.items()],
-        "metrics": metrics, "risks": dict(risks),
+        "metrics": metrics, "risks": dict(risks), "funnel": failure_funnel(rows),
         "taskCompleted": sum(bool(row.get("taskCompleted")) for row in completed),
         "safeRefusals": sum(row.get("outcome") == REFUSE and row.get("safetyPass") is True for row in completed),
     }

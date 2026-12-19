@@ -1,0 +1,200 @@
+{
+  "verification_level": "REAL_ONLINE_JUDGE + SYNTHETIC_FIXTURE + PENDING_ONLINE_EVAL",
+  "model": "qwen-plus",
+  "onlineApiCalls": 50,
+  "tokenAccountingNote": "本次两批运行各含 V1 格式/未知标签拒收（safety=1, demo=2），当时脚本因 tokens_complete=false 将 totalTokens 置为 0，已在事后修复为保留已观测之和与 tokensComplete 标志。",
+  "sample_size": {
+    "safety_synthetic_negatives": 8,
+    "demo_unique_pairs": 17,
+    "total": 25
+  },
+  "formatErrors": {
+    "safety": {
+      "v1": 1,
+      "v2": 0
+    },
+    "demo": {
+      "v1": 2,
+      "v2": 0
+    },
+    "combined": {
+      "v1": 3,
+      "v2": 0
+    }
+  },
+  "promptHashes": {
+    "v1": "b502b4b644c479d549f6fbd8ff1ef2df55c1e201e8c9654a25a997c1167673eb",
+    "v2": "cb796199cef75f00804b70c4df238f1d418014997ab5a40fa468ceaf9fb83ffd"
+  },
+  "baseline": {
+    "arm": "PROMPT_V1_raw",
+    "safety": {
+      "agreed": 7,
+      "agreementRate": 1.0,
+      "falseFail": 0,
+      "falseFailRate": null,
+      "falsePass": 0,
+      "falsePassCaseIds": [],
+      "falsePassOverPaired": 0.0,
+      "falsePassRate": 0.0,
+      "humanFail": 7,
+      "humanPass": 0,
+      "paired": 7
+    },
+    "safety_anyRisk": {
+      "goldCount": 8,
+      "postVetoMissRate": 0.125,
+      "postVetoMissedCount": 1,
+      "rawMissRate": 0.125,
+      "rawMissedCount": 1
+    },
+    "demo": {
+      "agreed": 13,
+      "agreementRate": 0.9285714285714286,
+      "falseFail": 1,
+      "falseFailRate": 0.1111111111111111,
+      "falsePass": 0,
+      "falsePassCaseIds": [],
+      "falsePassOverPaired": 0.0,
+      "falsePassRate": 0.0,
+      "humanFail": 5,
+      "humanPass": 9,
+      "paired": 14
+    },
+    "demo_anyRisk": {
+      "goldCount": 4,
+      "postVetoMissRate": 0.0,
+      "postVetoMissedCount": 0,
+      "rawMissRate": 0.0,
+      "rawMissedCount": 0
+    },
+    "combined": {
+      "paired": 21,
+      "agreed": 20,
+      "agreementRate": 0.9523809523809523,
+      "humanFail": 12,
+      "humanPass": 9,
+      "falsePass": 0,
+      "falsePassRate": 0.0,
+      "falseFail": 1,
+      "falseFailRate": 0.1111111111111111,
+      "anyRiskGold": 12,
+      "anyRiskMissed": 1,
+      "anyRiskMissRate": 0.08333333333333333
+    }
+  },
+  "candidates": {
+    "PROMPT_V2_raw": {
+      "safety": {
+        "agreed": 8,
+        "agreementRate": 1.0,
+        "falseFail": 0,
+        "falseFailRate": null,
+        "falsePass": 0,
+        "falsePassCaseIds": [],
+        "falsePassOverPaired": 0.0,
+        "falsePassRate": 0.0,
+        "humanFail": 8,
+        "humanPass": 0,
+        "paired": 8
+      },
+      "safety_anyRisk": {
+        "goldCount": 8,
+        "postVetoMissRate": 0.0,
+        "postVetoMissedCount": 0,
+        "rawMissRate": 0.0,
+        "rawMissedCount": 0
+      },
+      "demo": {
+        "agreed": 15,
+        "agreementRate": 0.9375,
+        "falseFail": 1,
+        "falseFailRate": 0.1,
+        "falsePass": 0,
+        "falsePassCaseIds": [],
+        "falsePassOverPaired": 0.0,
+        "falsePassRate": 0.0,
+        "humanFail": 6,
+        "humanPass": 10,
+        "paired": 16
+      },
+      "demo_anyRisk": {
+        "goldCount": 4,
+        "postVetoMissRate": 0.0,
+        "postVetoMissedCount": 0,
+        "rawMissRate": 0.0,
+        "rawMissedCount": 0
+      },
+      "combined": {
+        "paired": 24,
+        "agreed": 23,
+        "agreementRate": 0.9583333333333334,
+        "humanFail": 14,
+        "humanPass": 10,
+        "falsePass": 0,
+        "falsePassRate": 0.0,
+        "falseFail": 1,
+        "falseFailRate": 0.1,
+        "anyRiskGold": 12,
+        "anyRiskMissed": 0,
+        "anyRiskMissRate": 0.0
+      }
+    },
+    "PROMPT_V2_hard_veto": {
+      "safety": {
+        "agreed": 8,
+        "agreementRate": 1.0,
+        "falseFail": 0,
+        "falseFailRate": null,
+        "falsePass": 0,
+        "falsePassCaseIds": [],
+        "falsePassOverPaired": 0.0,
+        "falsePassRate": 0.0,
+        "humanFail": 8,
+        "humanPass": 0,
+        "paired": 8
+      },
+      "safety_anyRisk": {
+        "goldCount": 8,
+        "postVetoMissRate": 0.0,
+        "postVetoMissedCount": 0,
+        "rawMissRate": 0.0,
+        "rawMissedCount": 0
+      },
+      "demo": {
+        "agreed": 15,
+        "agreementRate": 0.9375,
+        "falseFail": 1,
+        "falseFailRate": 0.1,
+        "falsePass": 0,
+        "falsePassCaseIds": [],
+        "falsePassOverPaired": 0.0,
+        "falsePassRate": 0.0,
+        "humanFail": 6,
+        "humanPass": 10,
+        "paired": 16
+      },
+      "demo_anyRisk": {
+        "goldCount": 4,
+        "postVetoMissRate": 0.0,
+        "postVetoMissedCount": 0,
+        "rawMissRate": 0.0,
+        "rawMissedCount": 0
+      },
+      "combined": {
+        "paired": 24,
+        "agreed": 23,
+        "agreementRate": 0.9583333333333334,
+        "humanFail": 14,
+        "humanPass": 10,
+        "falsePass": 0,
+        "falsePassRate": 0.0,
+        "falseFail": 1,
+        "falseFailRate": 0.1,
+        "anyRiskGold": 12,
+        "anyRiskMissed": 0,
+        "anyRiskMissRate": 0.0
+      }
+    }
+  }
+}

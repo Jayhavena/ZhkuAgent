@@ -33,10 +33,35 @@ export function initialPair(runs, baseline, candidate) {
   const valid = available.filter(r => r.dataset === after?.dataset && r.mode === after.mode && r.id !== after.id)
   return { before: (valid.find(r => r.id === baseline) ?? valid[0])?.id || '', after: after?.id || '' }
 }
-export function filterRows(rows, query, verdict, topic) {
+export const funnelStepNames = {
+  RETRIEVAL_MISS: '① 首检漏召回',
+  RERANK_OR_CUTOFF_DROP: '② 重排/截尾误裁',
+  SKILL_OR_TOOL_ERROR: '③ 漏补查/错选工具',
+  CONDITION_OR_CLARIFICATION: '④ 条件与澄清失误',
+  GENERATION_OR_VERIFICATION: '⑤ 生成总结失真'
+}
+const funnelColors = ['#d0604e', '#e2a34b', '#74588a', '#4f7da8', '#14796d']
+export function funnelChartOption(funnel) {
+  const steps = [...(funnel?.steps || [])].reverse()
+  const colors = [...funnelColors].reverse()
+  return {
+    grid: { top: 10, bottom: 26, left: 12, right: 28, containLabel: true },
+    xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#e8eee9', type: 'dashed' } } },
+    yAxis: { type: 'category', data: steps.map(s => funnelStepNames[s.id] || s.label), axisTick: { show: false }, axisLine: { show: false } },
+    series: [{
+      name: '失败题数',
+      type: 'bar',
+      barMaxWidth: 22,
+      data: steps.map((s, i) => ({ value: s.count, itemStyle: { color: colors[i] || '#14796d', borderRadius: [0, 4, 4, 0] } })),
+      label: { show: true, position: 'right', color: '#1a2b2a', formatter: p => p.value > 0 ? p.value + ' 题' : '' }
+    }]
+  }
+}
+export function filterRows(rows, query, verdict, topic, funnelStep = '') {
   const needle = query.trim().toLowerCase()
   return rows.filter(r => (!topic || r.topic === topic) && (!verdict || r.verdict === verdict)
-    && [r.caseId, r.question, r.answer, r.cause, ...(r.tags || [])].some(x => (x || '').toLowerCase().includes(needle)))
+    && (!funnelStep || r.funnelStep === funnelStep)
+    && [r.caseId, r.question, r.answer, r.cause, r.funnelStep, funnelStepNames[r.funnelStep], ...(r.tags || [])].some(x => (x || '').toLowerCase().includes(needle)))
 }
 
 export const rateCounts = s => [

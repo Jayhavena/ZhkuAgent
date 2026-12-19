@@ -1,11 +1,12 @@
 <script setup>
 import { computed, defineAsyncComponent } from 'vue'
 import { CircleCheck, CircleGauge, CircleHelp, Clock3, TriangleAlert } from '@lucide/vue'
-import { rateCounts, percent, count, ms, metricNames, statuses, tone } from './model.js'
+import { rateCounts, percent, count, ms, metricNames, statuses, tone, funnelStepNames, funnelChartOption } from './model.js'
 
 const Chart = defineAsyncComponent(() => import('./Chart.vue'))
 const props = defineProps({ run: Object, tags: Object })
 const summary = computed(() => props.run.summary)
+const funnelOption = computed(() => funnelChartOption(summary.value?.funnel))
 const stats = computed(() => {
   const s = summary.value
   return [
@@ -93,6 +94,38 @@ const risks = computed(() => Object.entries(summary.value.risks || {}).filter(([
       <TriangleAlert/>风险标签
       <strong v-for="[key,n] in risks" :key="key">{{tags[key] || key}} × {{n}}</strong>
       <small>同一题可能命中多个标签</small>
+    </section>
+    <section v-if="summary.funnel" class="panel stack">
+      <div class="toolbar">
+        <h2>五步归因漏斗</h2>
+        <span class="muted small">
+          已归因失败 {{summary.funnel.attributedTotal}} 题<template v-if="summary.funnel.unattributedErrors"> · 另含 {{summary.funnel.unattributedErrors}} 题执行/超时异常</template>
+        </span>
+      </div>
+      <template v-if="summary.funnel.attributedTotal > 0">
+        <Chart :option="funnelOption" :label="summary.funnel.steps.map(s => (funnelStepNames[s.id] || s.label) + ' ' + s.count + ' 题').join('。')"/>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>步骤</th><th>失败题数</th><th>占比</th><th>涉及用例</th></tr></thead>
+            <tbody>
+              <tr v-for="step in summary.funnel.steps" :key="step.id">
+                <td>{{funnelStepNames[step.id] || step.label}}</td>
+                <td>{{step.count}}</td>
+                <td>{{percent(step.rate)}}</td>
+                <td class="wrap">
+                  <template v-if="step.caseIds.length">
+                    <span class="row">
+                      <a v-for="cid in step.caseIds" :key="cid" class="text-btn num" :href="'#detail/'+run.id+'/'+cid">{{cid}}</a>
+                    </span>
+                  </template>
+                  <span v-else class="muted">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+      <div v-else class="empty">当前运行无已归因失败用例</div>
     </section>
     <details class="panel" :open="false">
       <summary>分层诊断与资源用量　·　{{count(summary.calls)}} 次调用　·　{{count(summary.tokens)}} Tokens</summary>

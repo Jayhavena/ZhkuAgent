@@ -6,7 +6,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 from eval_datasets import ROOT
-from eval_metrics import OUTCOMES, TAGS
+from eval_metrics import FUNNEL_LABELS, OUTCOMES, TAGS
 from eval_runs import Runs
 from eval_storage import encode
 
@@ -20,19 +20,33 @@ def export_report(run, judge=None):
              "仅适用于该快照和样本。模拟与归档结果不代表在线质量。单人复核不等于独立盲测。", ""]
     for title, section in (("汇总", run.get("engineering") or run["summary"]), ("运行指纹", run["fp"])):
         lines.extend([f"## {title}", "", "```json", json.dumps(section, ensure_ascii=False, indent=2), "```", ""])
+    funnel = (run.get("summary") or {}).get("funnel")
+    if funnel:
+        # 仅导出步骤聚合计数与脱敏 caseId，禁止泄漏题面原文、回答正文或评审备注。
+        lines.extend(["## 五步归因漏斗", "", "| 步骤 | 归因类别 | 失败题数 | 占比 | 涉及用例 |", "| --- | --- | ---: | ---: | --- |"])
+        for step in funnel["steps"]:
+            rate_text = "—" if step["rate"] is None else f"{step['rate'] * 100:.1f}%"
+            ids_text = ", ".join(step["caseIds"]) if step["caseIds"] else "—"
+            lines.append(f"| {step['order']} | {step['label']} | {step['count']} | {rate_text} | {ids_text} |")
+        if funnel.get("unattributedErrors"):
+            lines.extend(["", f"另含未归因执行/超时异常 {funnel['unattributedErrors']} 题（不计入五步失败分母）。"])
+        lines.append("")
     if judge:
         # 自由文本可能包含原文片段，导出仅保留模型、口径、数量和用量。
-        summary = {k:judge[k] for k in ("mode","model","status","promptHash","evaluator","calls","tokens",
-                                        "total","counts","agreement")}
+        summary = {k: judge[k] for k in ("mode", "model", "status", "promptHash", "evaluator", "calls", "tokens",
+                                         "total", "counts", "agreement")}
+        if "calibration" in judge:
+            summary["calibration"] = judge["calibration"]
         lines.extend(["## 自动评审", "", "自动建议独立于人工判定。离线检查只核对字面匹配。", "",
                       "```json", encode(summary), "```", ""])
     if run.get("comparison"):
         lines.extend(["## 四组对照", "", "A 基础检索 · B 加入记忆 · C 加入技能 · D 开启补查", "",
                       "指标中的 n 为实际可评分题数。每组仅计算最新结果，重试历史计入原批累计。", "",
                       "```json", json.dumps(run["comparison"], ensure_ascii=False, indent=2), "```", ""])
-    lines.extend(["## 逐题判定", "", "| 用例 | 结果 | 风险标签 |", "| --- | --- | --- |"])
+    lines.extend(["## 逐题判定", "", "| 用例 | 结果 | 归因阶段 | 风险标签 |", "| --- | --- | --- | --- |"])
     for row in run["rows"]:
-        lines.append(f"| {row['caseId']} | {row['verdict']} | {', '.join(row['tags'])} |")
+        step_label = FUNNEL_LABELS.get(row.get("funnelStep"), "—")
+        lines.append(f"| {row['caseId']} | {row['verdict']} | {step_label} | {', '.join(row['tags'])} |")
     return "\n".join(lines).encode()
 
 

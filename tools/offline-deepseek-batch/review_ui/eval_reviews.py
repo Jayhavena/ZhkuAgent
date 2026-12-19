@@ -142,7 +142,7 @@ class Reviews:
         self.current.unlink()
         return pair
 
-    def locked(self, before, after=None):
+    def _latest_lock(self, before, after=None):
         # 同一基线可能在多次比较中被重新盲评，配对报告必须使用同一轮的双侧判定。
         matches = []
         for path in self.directory.glob("*/lock.json"):
@@ -160,4 +160,14 @@ class Reviews:
                 original = scores[item["id"]]["decisions"][idx ^ item["flip"]]
                 if original != lock["decisions"][run_id][item["caseId"]]:
                     raise ValueError("锁定后评分已变化")
+        return lock
+
+    def locked(self, before, after=None):
+        lock = self._latest_lock(before, after)
+        if lock is None:
+            return None
         return lock["decisions"][before], lock["decisions"].get(after)
+
+    def locked_mode(self, before, after=None):
+        lock = self._latest_lock(before, after)
+        return lock.get("mode") if lock is not None else None

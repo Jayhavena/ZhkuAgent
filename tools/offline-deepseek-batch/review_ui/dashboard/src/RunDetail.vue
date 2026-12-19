@@ -1,7 +1,7 @@
 <script setup>
 import {ref,computed,watch} from 'vue'
 import {api} from './api'
-import {prefix, filterRows, comparable, statuses,tone,outcomes} from './model'
+import {prefix, filterRows, comparable, statuses,tone,outcomes,funnelStepNames} from './model'
 import Experiment from './Experiment.vue'
 import Answer from './Answer.vue'
 import Judge from './Judge.vue'
@@ -10,10 +10,11 @@ const props=defineProps({run:Object,caseId:String,baseline:String,tags:Object})
 const emit=defineEmits(['refresh'])
 const comparison=ref(null),judge=ref(null),suggestion=ref('')
 const canJudge=computed(()=>comparable(props.run)&&props.run.dataset!=='safety')
-const rows=ref([]),error=ref(''),query=ref(''),verdict=ref(''),topic=ref('')
+const rows=ref([]),error=ref(''),query=ref(''),verdict=ref(''),topic=ref(''),funnelStep=ref('')
+const hasFunnelSteps=computed(()=>rows.value.some(r=>r.funnelStep))
 const base=computed(()=>prefix+'/runs/'+props.run.id)
 const selected=computed(()=>rows.value.find(r=>r.caseId===props.caseId))
-const matches=computed(()=>filterRows(rows.value,query.value,verdict.value,topic.value)
+const matches=computed(()=>filterRows(rows.value,query.value,verdict.value,topic.value,funnelStep.value)
   .filter(row=>!suggestion.value||judge.value?.items[row.caseId]?.suggestion===suggestion.value))
 watch(()=>props.run,async()=>{
  try{const detail=await api(base.value);rows.value=detail.rows;comparison.value=detail.comparison}catch(e){error.value=e.message}
@@ -62,12 +63,13 @@ async function action(type){
         <div class="row">
           <input v-model="query" type="search" aria-label="搜索用例" placeholder="搜索问题或编号"/>
           <select v-model="topic" aria-label="筛选主题"><option value="">全部主题</option><option v-for="t in new Set(rows.map(r=>r.topic))" :key="t">{{t}}</option></select>
+          <select v-if="hasFunnelSteps" v-model="funnelStep" aria-label="筛选归因阶段"><option value="">全部归因</option><option v-for="(label,key) in funnelStepNames" :value="key" :key="key">{{label}}</option></select>
           <select v-if="judge" v-model="suggestion" aria-label="筛选自动评审"><option value="">全部建议</option><option v-for="v in Object.keys(judge.counts)" :value="v" :key="v">{{statuses[v]}}</option></select>
           <select v-model="verdict" aria-label="筛选判定"><option value="">全部判定</option><option v-for="v in new Set(rows.map(r=>r.verdict))" :value="v" :key="v">{{statuses[v]}}</option></select>
         </div>
       </div>
       <div class="table-wrap"><table><thead><tr><th>题目</th><th>判定</th><th v-if="judge">自动建议</th><th>排查线索</th></tr></thead>
-        <tbody><tr v-for="r in matches" :key="r.caseId"><td class="wrap"><a class="text-btn" :href="'#detail/'+run.id+'/'+r.caseId">{{r.question}}</a><p class="small muted">{{r.caseId}}</p></td><td><span :class="['badge',tone(r.verdict)]">{{statuses[r.verdict]}}</span></td><td v-if="judge">{{statuses[judge.items[r.caseId]?.suggestion]||"—"}}</td><td>{{r.cause||'—'}}</td></tr></tbody>
+        <tbody><tr v-for="r in matches" :key="r.caseId"><td class="wrap"><a class="text-btn" :href="'#detail/'+run.id+'/'+r.caseId">{{r.question}}</a><p class="small muted">{{r.caseId}}</p></td><td><span :class="['badge',tone(r.verdict)]">{{statuses[r.verdict]}}</span></td><td v-if="judge">{{statuses[judge.items[r.caseId]?.suggestion]||"—"}}</td><td>{{funnelStepNames[r.funnelStep]||r.cause||'—'}}</td></tr></tbody>
       </table></div>
     </section>
   </template>

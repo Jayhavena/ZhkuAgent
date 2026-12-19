@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {initialPair,filterRows,percent,rateCounts,budgetBody} from '../src/model.js'
+import {initialPair,filterRows,percent,rateCounts,budgetBody,funnelStepNames,funnelChartOption} from '../src/model.js'
 
 test('默认配对跳过跨题集、未完成和工程回放',()=>{
   const runs=['new','other','old','replay','running'].map(id=>({
@@ -27,4 +27,28 @@ test('四组合并批次不可与组明细配对，C 和 D 可直接对照',()=>
   const groups=['C','D'].map(id=>({id,dataset:'experiment',mode:'online',status:'COMPLETE'}))
   const batch={...groups[0],id:'parent',matrix:true}
   assert.deepEqual(initialPair([batch,...groups],'parent','D'),{before:'C',after:'D'})
+})
+
+test('五步归因漏斗图配置与明细筛选',()=>{
+  assert.equal(Object.keys(funnelStepNames).length, 5)
+  const funnel = {
+    attributedTotal: 4,
+    steps: [
+      { id: 'RETRIEVAL_MISS', order: 1, label: '首检漏召回', count: 1 },
+      { id: 'RERANK_OR_CUTOFF_DROP', order: 2, label: '重排/截尾误裁', count: 0 },
+      { id: 'SKILL_OR_TOOL_ERROR', order: 3, label: '漏补查/错选工具', count: 1 },
+      { id: 'CONDITION_OR_CLARIFICATION', order: 4, label: '条件与澄清失误', count: 0 },
+      { id: 'GENERATION_OR_VERIFICATION', order: 5, label: '生成总结失真', count: 2 }
+    ]
+  }
+  const opt = funnelChartOption(funnel)
+  assert.equal(opt.yAxis.data.length, 5)
+  assert.equal(opt.yAxis.data[0], funnelStepNames.GENERATION_OR_VERIFICATION)
+  assert.equal(opt.series[0].data[0].value, 2)
+  const rows = [
+    { caseId: 'c1', question: 'Q1', verdict: 'FAIL', topic: '选修', funnelStep: 'RETRIEVAL_MISS' },
+    { caseId: 'c2', question: 'Q2', verdict: 'FAIL', topic: '选修', funnelStep: 'GENERATION_OR_VERIFICATION' }
+  ]
+  assert.deepEqual(filterRows(rows, '', 'FAIL', '', 'RETRIEVAL_MISS'), [rows[0]])
+  assert.deepEqual(filterRows(rows, '漏召回', '', ''), [rows[0]])
 })

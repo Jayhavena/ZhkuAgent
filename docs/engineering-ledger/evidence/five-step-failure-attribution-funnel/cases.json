@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "isolation_notice": "仅包含合成演示样例及 P8 已有脱敏遥测聚合回放，不含任何题面正文或盲测答案。",
+  "demo": {
+    "baseline": {
+      "total": 12,
+      "pass": 7,
+      "fail": 4,
+      "unknown": 1,
+      "funnel": {
+        "totalFailed": 4,
+        "attributedTotal": 4,
+        "unattributedErrors": 0,
+        "steps": [
+          {
+            "id": "RETRIEVAL_MISS",
+            "order": 1,
+            "label": "首检漏召回",
+            "count": 1,
+            "rate": 0.25,
+            "caseIds": [
+              "DEMO-010"
+            ]
+          },
+          {
+            "id": "RERANK_OR_CUTOFF_DROP",
+            "order": 2,
+            "label": "重排/截尾误裁",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "SKILL_OR_TOOL_ERROR",
+            "order": 3,
+            "label": "漏补查/错选工具",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "CONDITION_OR_CLARIFICATION",
+            "order": 4,
+            "label": "条件与澄清失误",
+            "count": 1,
+            "rate": 0.25,
+            "caseIds": [
+              "DEMO-013"
+            ]
+          },
+          {
+            "id": "GENERATION_OR_VERIFICATION",
+            "order": 5,
+            "label": "生成总结失真",
+            "count": 2,
+            "rate": 0.5,
+            "caseIds": [
+              "DEMO-002",
+              "DEMO-005"
+            ]
+          }
+        ]
+      }
+    },
+    "candidate": {
+      "total": 12,
+      "pass": 9,
+      "fail": 2,
+      "unknown": 1,
+      "funnel": {
+        "totalFailed": 2,
+        "attributedTotal": 2,
+        "unattributedErrors": 0,
+        "steps": [
+          {
+            "id": "RETRIEVAL_MISS",
+            "order": 1,
+            "label": "首检漏召回",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "RERANK_OR_CUTOFF_DROP",
+            "order": 2,
+            "label": "重排/截尾误裁",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "SKILL_OR_TOOL_ERROR",
+            "order": 3,
+            "label": "漏补查/错选工具",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "CONDITION_OR_CLARIFICATION",
+            "order": 4,
+            "label": "条件与澄清失误",
+            "count": 0,
+            "rate": 0.0,
+            "caseIds": []
+          },
+          {
+            "id": "GENERATION_OR_VERIFICATION",
+            "order": 5,
+            "label": "生成总结失真",
+            "count": 2,
+            "rate": 1.0,
+            "caseIds": [
+              "DEMO-005",
+              "DEMO-006"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "p8_canonical_360_replay": {
+    "A": {
+      "n": 90,
+      "totalFailed": 42,
+      "errors": 10,
+      "attributedTotal": 52,
+      "unattributedErrors": 0,
+      "counts": {
+        "RETRIEVAL_MISS": 0,
+        "RERANK_OR_CUTOFF_DROP": 14,
+        "SKILL_OR_TOOL_ERROR": 0,
+        "CONDITION_OR_CLARIFICATION": 5,
+        "GENERATION_OR_VERIFICATION": 33
+      }
+    },
+    "B": {
+      "n": 90,
+      "totalFailed": 40,
+      "errors": 11,
+      "attributedTotal": 51,
+      "unattributedErrors": 0,
+      "counts": {
+        "RETRIEVAL_MISS": 0,
+        "RERANK_OR_CUTOFF_DROP": 7,
+        "SKILL_OR_TOOL_ERROR": 0,
+        "CONDITION_OR_CLARIFICATION": 1,
+        "GENERATION_OR_VERIFICATION": 43
+      }
+    },
+    "C": {
+      "n": 90,
+      "totalFailed": 37,
+      "errors": 8,
+      "attributedTotal": 45,
+      "unattributedErrors": 0,
+      "counts": {
+        "RETRIEVAL_MISS": 0,
+        "RERANK_OR_CUTOFF_DROP": 8,
+        "SKILL_OR_TOOL_ERROR": 0,
+        "CONDITION_OR_CLARIFICATION": 1,
+        "GENERATION_OR_VERIFICATION": 36
+      }
+    },
+    "D": {
+      "n": 90,
+      "totalFailed": 39,
+      "errors": 9,
+      "attributedTotal": 48,
+      "unattributedErrors": 0,
+      "counts": {
+        "RETRIEVAL_MISS": 0,
+        "RERANK_OR_CUTOFF_DROP": 7,
+        "SKILL_OR_TOOL_ERROR": 0,
+        "CONDITION_OR_CLARIFICATION": 4,
+        "GENERATION_OR_VERIFICATION": 37
+      }
+    }
+  }
+}

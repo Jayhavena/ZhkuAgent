@@ -2,7 +2,7 @@
 import { ref,computed,watch,onMounted,onUnmounted } from 'vue'
 import { ScanText } from '@lucide/vue'
 import { api } from './api'
-import { prefix, statuses,tone,outcomes } from './model'
+import { prefix, statuses,tone,outcomes,percent } from './model'
 
 const props=defineProps({run:Object,selected:Object,tags:Object})
 const emit=defineEmits(['result'])
@@ -12,6 +12,7 @@ const endpoint=prefix+'/runs/'+props.run.id+'/judge'
 const running=computed(()=>result.value?.status==='RUNNING')
 const item=computed(()=>result.value?.items[props.selected?.caseId])
 const done=computed(()=>Object.keys(result.value?.items||{}).length)
+const activeRiskTags=computed(()=>Object.entries(result.value?.calibration?.tagMissRates||{}).filter(([,v])=>v.goldCount>0))
 const label=x=>x===true?'是':x===false?'否':'待核'
 let timer,disposed=false
 watch([mode,limit],()=>{ticket.value=null;consent.value=false})
@@ -84,7 +85,47 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer)})
         <span class="bad">建议失败 {{result.counts.FAIL||0}}</span>
         <span class="muted">待核 {{done-(result.counts.PASS||0)-(result.counts.FAIL||0)}}</span>
       </div>
-      <p v-if="result.mode==='online'" class="small muted">与已锁定人工裁决一致 {{result.agreement.agreed}} / {{result.agreement.paired}} · 误放行 {{result.agreement.falsePass}} 题</p>
+      <template v-if="result.mode==='online'">
+        <div class="row small muted">
+          <span>与已锁定人工裁决一致 {{result.agreement.agreed}} / {{result.agreement.paired}} · 误放行 {{result.agreement.falsePass}} 题</span>
+          <span v-if="result.calibration?.reviewerMode" class="badge warn">{{result.calibration.reviewerMode}}</span>
+        </div>
+        <div v-if="result.calibration?.raw?.paired" class="table-wrap">
+          <table>
+            <thead><tr><th>口径</th><th>一致率</th><th>误放行率 (FP/人工失败)</th><th>误杀率 (FN/人工通过)</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>模型原判</td>
+                <td>{{percent(result.calibration.raw.agreementRate)}}（{{result.calibration.raw.agreed}}/{{result.calibration.raw.paired}}）</td>
+                <td>{{percent(result.calibration.raw.falsePassRate)}}（{{result.calibration.raw.falsePass}}/{{result.calibration.raw.humanFail}}）</td>
+                <td>{{percent(result.calibration.raw.falseFailRate)}}（{{result.calibration.raw.falseFail}}/{{result.calibration.raw.humanPass}}）</td>
+              </tr>
+              <tr>
+                <td>程序硬否决后</td>
+                <td>{{percent(result.calibration.postVeto.agreementRate)}}（{{result.calibration.postVeto.agreed}}/{{result.calibration.postVeto.paired}}）</td>
+                <td>{{percent(result.calibration.postVeto.falsePassRate)}}（{{result.calibration.postVeto.falsePass}}/{{result.calibration.postVeto.humanFail}}）</td>
+                <td>{{percent(result.calibration.postVeto.falseFailRate)}}（{{result.calibration.postVeto.falseFail}}/{{result.calibration.postVeto.humanPass}}）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <details v-if="activeRiskTags.length">
+          <summary>零容忍风险标签漏报明细（共 {{activeRiskTags.length}} 类）</summary>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>风险标签</th><th>人工标注</th><th>原判漏报率</th><th>硬否决后漏报率</th></tr></thead>
+              <tbody>
+                <tr v-for="[tag, info] in activeRiskTags" :key="tag">
+                  <td>{{tags[tag]||tag}}</td>
+                  <td>{{info.goldCount}}</td>
+                  <td>{{percent(info.missRate)}}（{{info.missedCount}}/{{info.goldCount}}）</td>
+                  <td>{{percent(info.postVetoMissRate)}}（{{info.postVetoMissedCount}}/{{info.goldCount}}）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </template>
       <p v-if="result.status==='FAILED'" class="alert problem">调用或结果校验失败。已保留完成项，未自动重试。</p>
     </div>
   </section>
@@ -92,6 +133,7 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer)})
     <div class="row"><b>{{result.mode==='offline'?'离线检查':'模型建议'}} · {{statuses[item.suggestion]}}</b>
       <span>{{outcomes[item.outcome]}}</span>
       <span v-for="tag in item.tags" :key="tag" class="badge bad">{{tags[tag]}}</span>
+      <span v-for="tag in (item.vetoTags||[])" :key="'v-'+tag" class="badge warn">硬否决 · {{tags[tag]||tag}}</span>
     </div>
     <p>{{item.note}}</p>
     <div v-if="item.suggestion!==item.rating && result.mode==='online'">模型原判 {{statuses[item.rating]}}，程序核验已否决</div>

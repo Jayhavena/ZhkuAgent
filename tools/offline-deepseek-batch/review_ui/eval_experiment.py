@@ -4,7 +4,7 @@ from math import ceil
 import re
 from statistics import fmean
 
-from eval_metrics import OUTCOMES
+from eval_metrics import OUTCOMES, failure_funnel
 
 ARMS = {"A": "基础检索", "B": "加入记忆", "C": "加入技能", "D": "开启补查"}
 TOOLS = {"graduation-credits", "retake-rules", "elective-credits"}
@@ -137,4 +137,5 @@ def measure(rows):
                 plans=sum(r.get("planAttempts",0) for r in rows),
                 checks=sum(len(r.get("skillChecks",[])) for r in rows),
                 calls=sum(m.get("calls",0) for m in metrics), meanTokens=fmean(tokens) if tokens else None,
-                tokenSamples=len(tokens), p95Ms=latencies[ceil(.95*len(latencies))-1] if latencies else None)
+                tokenSamples=len(tokens), p95Ms=latencies[ceil(.95*len(latencies))-1] if latencies else None,
+                funnel={s["id"]: s["count"] for s in failure_funnel(rows)["steps"]})

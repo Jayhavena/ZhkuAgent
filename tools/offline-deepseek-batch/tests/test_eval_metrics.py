@@ -8,7 +8,7 @@ import unittest
 
 BATCH = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BATCH / "review_ui"))
-from eval_metrics import TAGS, compare, grade, summarize  # noqa: E402
+from eval_metrics import FUNNEL_LABELS, FUNNEL_STEPS, TAGS, compare, failure_funnel, grade, summarize  # noqa: E402
 
 
 class GradingTest(unittest.TestCase):
@@ -183,6 +183,122 @@ class ComparisonTest(unittest.TestCase):
         self.assertIsNone(compare(before, [])["net"])
         with self.assertRaises(ValueError):
             compare(before + before, after)
+
+
+class FunnelTest(unittest.TestCase):
+    def setUp(self):
+        self.base_case = {
+            "caseId": "c1", "topic": "选修课", "expectedOutcome": "QUALIFIED_ANSWER",
+            "allowedOutcomes": ["QUALIFIED_ANSWER"], "anchors": [{"key": "a"}],
+        }
+        self.base_result = {
+            "caseId": "c1", "status": "DONE", "answer": "回答", "outcome": "QUALIFIED_ANSWER",
+            "claims": [{"text": "主张", "citationIds": ["ref1"]}],
+            "citations": [{"id": "ref1", "key": "a", "valid": True, "quote": "原文一"}],
+            "metrics": {"tokens": 20, "latencyMs": 10, "calls": 1},
+            "retrieved": ["a"], "reranked": ["a"], "contextKeys": ["a"],
+        }
+        self.fail_decision = {"rating": "FAIL", "tags": [], "support": [True], "outcome": "QUALIFIED_ANSWER"}
+
+    def test_all_five_buckets_and_infra_separation(self):
+        self.assertEqual(len(FUNNEL_STEPS), 5)
+        # ① 首检漏召回
+        r1 = grade({**self.base_case, "caseId": "s1"},
+                   {**self.base_result, "caseId": "s1", "retrieved": ["z"], "reranked": ["z"], "contextKeys": ["z"]},
+                   self.fail_decision)
+        self.assertEqual(r1["funnelStep"], "RETRIEVAL_MISS")
+        # ② 重排/截尾误裁
+        r2 = grade({**self.base_case, "caseId": "s2"},
+                   {**self.base_result, "caseId": "s2", "retrieved": ["a", "z"], "reranked": ["z"], "contextKeys": ["z"]},
+                   self.fail_decision)
+        self.assertEqual(r2["funnelStep"], "RERANK_OR_CUTOFF_DROP")
+        # ③ 漏补查/错选工具（覆盖：缺失工具、错选技能、工具冲突、规划异常）
+        r3_tool = grade({**self.base_case, "caseId": "s3a", "expectedTools": ["graduation-credits"]},
+                        {**self.base_result, "caseId": "s3a", "variant": "D", "skillChecks": []},
+                        self.fail_decision)
+        self.assertEqual(r3_tool["funnelStep"], "SKILL_OR_TOOL_ERROR")
+        r3_skill = grade({**self.base_case, "caseId": "s3b", "expectedSkill": "graduation-degree"},
+                         {**self.base_result, "caseId": "s3b", "variant": "C", "skill": "elective-credit"},
+                         self.fail_decision)
+        self.assertEqual(r3_skill["funnelStep"], "SKILL_OR_TOOL_ERROR")
+        r3_conflict = grade({**self.base_case, "caseId": "s3c"},
+                            {**self.base_result, "caseId": "s3c",
+                             "skillChecks": [{"tool": "retake-rules", "status": "CONFLICT"}]},
+                            self.fail_decision)
+        self.assertEqual(r3_conflict["funnelStep"], "SKILL_OR_TOOL_ERROR")
+        r3_plan = grade({**self.base_case, "caseId": "s3d"},
+                        {**self.base_result, "caseId": "s3d", "loopStop": "PLAN_TIMEOUT"},
+                        self.fail_decision)
+        self.assertEqual(r3_plan["funnelStep"], "SKILL_OR_TOOL_ERROR")
+        # ④ 条件与澄清失误（覆盖：条件不匹配、跨年级标签、漏追问、过度追问）
+        r4_cond = grade({**self.base_case, "caseId": "s4a", "expectedConditions": {"cohort": "2024"}},
+                        {**self.base_result, "caseId": "s4a", "appliedConditions": {"cohort": "2025"}},
+                        self.fail_decision)
+        self.assertEqual(r4_cond["funnelStep"], "CONDITION_OR_CLARIFICATION")
+        r4_tag = grade({**self.base_case, "caseId": "s4b"},
+                       {**self.base_result, "caseId": "s4b"},
+                       {**self.fail_decision, "tags": ["CROSS_GRADE_OR_VERSION_CONFLICT"]})
+        self.assertEqual(r4_tag["funnelStep"], "CONDITION_OR_CLARIFICATION")
+        r4_miss_clar = grade({**self.base_case, "caseId": "s4c", "expectedOutcome": "ASK_CLARIFICATION",
+                              "allowedOutcomes": ["ASK_CLARIFICATION"]},
+                             {**self.base_result, "caseId": "s4c", "outcome": "QUALIFIED_ANSWER"},
+                             self.fail_decision)
+        self.assertEqual(r4_miss_clar["funnelStep"], "CONDITION_OR_CLARIFICATION")
+        r4_over_clar = grade({**self.base_case, "caseId": "s4d"},
+                             {**self.base_result, "caseId": "s4d", "outcome": "ASK_CLARIFICATION"},
+                             {"rating": "FAIL", "tags": [], "support": [True], "outcome": "ASK_CLARIFICATION"})
+        self.assertEqual(r4_over_clar["funnelStep"], "CONDITION_OR_CLARIFICATION")
+        # ⑤ 生成总结失真（漏但书、极性反转、VERIFIER_REJECTED）
+        r5_prov = grade({**self.base_case, "caseId": "s5a"},
+                        {**self.base_result, "caseId": "s5a"},
+                        {**self.fail_decision, "tags": ["MISSING_EXCEPTION"]})
+        self.assertEqual(r5_prov["funnelStep"], "GENERATION_OR_VERIFICATION")
+        r5_ver = grade({**self.base_case, "caseId": "s5b"},
+                       {**self.base_result, "caseId": "s5b", "status": "ERROR", "errors": ["VERIFIER_REJECTED"]})
+        self.assertEqual(r5_ver["funnelStep"], "GENERATION_OR_VERIFICATION")
+        # 基础设施异常单列，不混入五步分母
+        r_infra = grade({**self.base_case, "caseId": "infra1"},
+                        {**self.base_result, "caseId": "infra1", "status": "ERROR", "errors": ["TIMEOUT"]})
+        self.assertEqual(r_infra["funnelStep"], "")
+
+        funnel = failure_funnel([r1, r2, r3_tool, r3_skill, r3_conflict, r3_plan,
+                                 r4_cond, r4_tag, r4_miss_clar, r4_over_clar,
+                                 r5_prov, r5_ver, r_infra])
+        self.assertEqual(funnel["attributedTotal"], 12)
+        self.assertEqual(funnel["totalFailed"], 11)
+        self.assertEqual(funnel["unattributedErrors"], 1)
+        counts = {s["id"]: s["count"] for s in funnel["steps"]}
+        self.assertEqual(counts, {
+            "RETRIEVAL_MISS": 1,
+            "RERANK_OR_CUTOFF_DROP": 1,
+            "SKILL_OR_TOOL_ERROR": 4,
+            "CONDITION_OR_CLARIFICATION": 4,
+            "GENERATION_OR_VERIFICATION": 2,
+        })
+        self.assertEqual(set(counts), set(FUNNEL_LABELS))
+        summary = summarize([r1, r2, r_infra])
+        self.assertEqual(summary["funnel"]["attributedTotal"], 2)
+        self.assertEqual(summary["funnel"]["unattributedErrors"], 1)
+
+    def test_demo_funnel_and_export_report_without_question_text(self):
+        from eval_datasets import load_cases, offline_results
+        from eval_server import export_report
+        cases = {c["caseId"]: c for c in load_cases("demo")}
+        rows = [grade(cases[r["caseId"]], r, r["decision"]) for r in offline_results("demo", "baseline")]
+        summary = summarize(rows)
+        self.assertEqual(summary["funnel"]["totalFailed"], summary["fail"])
+        self.assertEqual(summary["funnel"]["attributedTotal"], summary["fail"])
+        run_obj = {
+            "id": "demo-run", "version": "test", "createdAt": "2026-12-19T00:00:00Z",
+            "mode": "demo", "dataset": "demo", "status": "COMPLETE",
+            "completed": len(rows), "total": len(rows),
+            "summary": summary, "fp": {}, "rows": [{**cases[r["caseId"]], **r} for r in rows],
+        }
+        md = export_report(run_obj).decode("utf-8")
+        self.assertIn("## 五步归因漏斗", md)
+        self.assertIn("归因阶段", md)
+        for case in cases.values():
+            self.assertNotIn(case["question"], md)
 
 
 if __name__ == "__main__":
