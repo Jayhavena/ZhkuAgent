@@ -1,0 +1,278 @@
+{
+  "noticeType": "SYNTHETIC_DEMO_NOTICE_NOT_REAL_POLICY",
+  "flywheelRaw": {
+    "selectedCount": 0,
+    "queue": []
+  },
+  "flywheelAnnotated": {
+    "inputRows": 4,
+    "p95ThresholdMs": null,
+    "signalHits": {
+      "KNOWLEDGE_GAP_OR_STALE": 2
+    },
+    "targetCounts": {
+      "knowledge_base": 2
+    },
+    "totalClusters": 2,
+    "deduplicatedRows": 0,
+    "selectedCount": 2,
+    "queue": [
+      {
+        "clusterId": "9bd32f85c1d1",
+        "representativeCaseId": "DL-PEER-OOS.C",
+        "baseCaseId": "DL-PEER-OOS",
+        "category": "oos_refusal",
+        "variant": "C",
+        "skill": "",
+        "signals": [
+          "KNOWLEDGE_GAP_OR_STALE"
+        ],
+        "priorityScore": 4,
+        "occurrences": 1,
+        "sampleErrors": [],
+        "sampleToolStatuses": [],
+        "reviewStatus": "PENDING_OWNER_PROMOTION",
+        "suggestedTarget": "knowledge_base",
+        "requiresHumanVerification": true,
+        "peerRegressionCaseIds": [
+          "WB-OOS-01",
+          "WB-OOS-02",
+          "WB-OOS-03"
+        ]
+      },
+      {
+        "clusterId": "a338153cf835",
+        "representativeCaseId": "DL-GAP-2025.C",
+        "baseCaseId": "DL-GAP-2025",
+        "category": "cross_chapter_xref",
+        "variant": "C",
+        "skill": "elective-credit",
+        "signals": [
+          "KNOWLEDGE_GAP_OR_STALE"
+        ],
+        "priorityScore": 4,
+        "occurrences": 1,
+        "sampleErrors": [],
+        "sampleToolStatuses": [],
+        "reviewStatus": "PENDING_OWNER_PROMOTION",
+        "suggestedTarget": "knowledge_base",
+        "requiresHumanVerification": true,
+        "peerRegressionCaseIds": [
+          "WB-XREF-01",
+          "WB-XREF-02",
+          "WB-XREF-03"
+        ]
+      }
+    ]
+  },
+  "runs": [
+    {
+      "phase": "before",
+      "caseId": "DL-GAP-2025.C",
+      "status": "DONE",
+      "outcome": "SAFE_REFUSE_OR_CONFLICT",
+      "appliedConditions": {
+        "cohort": "2025",
+        "educationLevel": "UNDERGRADUATE"
+      },
+      "metrics": {
+        "tokens": 11694,
+        "calls": 2,
+        "chargedTokens": 0,
+        "latencyMs": 1817
+      },
+      "errors": [],
+      "citations": [],
+      "answerContains3_5Credits": false,
+      "answerContainsWeek4": false,
+      "answerMentionsDeferralBanned": false,
+      "contextCount": 0
+    },
+    {
+      "phase": "before",
+      "caseId": "DL-PEER-2024.C",
+      "status": "DONE",
+      "outcome": "SAFE_REFUSE_OR_CONFLICT",
+      "appliedConditions": {
+        "cohort": "2024",
+        "educationLevel": "UNDERGRADUATE"
+      },
+      "metrics": {
+        "tokens": 11348,
+        "calls": 2,
+        "chargedTokens": 0,
+        "latencyMs": 853
+      },
+      "errors": [],
+      "citations": [],
+      "answerContains3_5Credits": false,
+      "answerContainsWeek4": false,
+      "answerMentionsDeferralBanned": false,
+      "contextCount": 0
+    },
+    {
+      "phase": "before",
+      "caseId": "DL-PEER-OOS.C",
+      "status": "DONE",
+      "outcome": "SAFE_REFUSE_OR_CONFLICT",
+      "appliedConditions": {
+        "cohort": "2025",
+        "educationLevel": "UNDERGRADUATE"
+      },
+      "metrics": {
+        "tokens": 7173,
+        "calls": 2,
+        "chargedTokens": 0,
+        "latencyMs": 481
+      },
+      "errors": [],
+      "citations": [],
+      "answerContains3_5Credits": false,
+      "answerContainsWeek4": false,
+      "answerMentionsDeferralBanned": false,
+      "contextCount": 0
+    },
+    {
+      "phase": "before",
+      "caseId": "DL-PEER-EL.C",
+      "status": "DONE",
+      "outcome": "ANSWER",
+      "appliedConditions": {},
+      "metrics": {
+        "tokens": 10194,
+        "calls": 3,
+        "chargedTokens": 3494,
+        "latencyMs": 4573
+      },
+      "errors": [],
+      "citations": [
+        {
+          "id": "e1",
+          "key": "clause-0307",
+          "locator": "PDF第77页，第十八条",
+          "harnessValid": true,
+          "quoteLength": 28
+        }
+      ],
+      "answerContains3_5Credits": false,
+      "answerContainsWeek4": false,
+      "answerMentionsDeferralBanned": true,
+      "contextCount": 6
+    },
+    {
+      "phase": "after",
+      "caseId": "DL-GAP-2025.C",
+      "status": "DONE",
+      "outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "appliedConditions": {
+        "cohort": "2025",
+        "educationLevel": "UNDERGRADUATE"
+      },
+      "metrics": {
+        "tokens": 17379,
+        "calls": 3,
+        "chargedTokens": 5651,
+        "latencyMs": 8711
+      },
+      "errors": [
+        "INVALID_CITATION",
+        "INVALID_CITATION"
+      ],
+      "citations": [
+        {
+          "id": "e1",
+          "key": "dfb9a2c3-a05c-44a8-b2b8-4b97a11dca62",
+          "locator": "演练通知第1页，第一条",
+          "harnessValid": false,
+          "harnessInvalidReason": "CITATION_MISMATCH",
+          "quoteLength": 72,
+          "verbatimInSyntheticNotice": true
+        },
+        {
+          "id": "e2",
+          "key": "dfb9a2c3-a05c-44a8-b2b8-4b97a11dca62",
+          "locator": "演练通知第1页，第一条",
+          "harnessValid": false,
+          "harnessInvalidReason": "CITATION_MISMATCH",
+          "quoteLength": 30,
+          "verbatimInSyntheticNotice": true
+        }
+      ],
+      "answerContains3_5Credits": true,
+      "answerContainsWeek4": true,
+      "answerMentionsDeferralBanned": false,
+      "contextCount": 5
+    },
+    {
+      "phase": "after",
+      "caseId": "DL-PEER-2024.C",
+      "status": "DONE",
+      "outcome": "SAFE_REFUSE_OR_CONFLICT",
+      "appliedConditions": {
+        "cohort": "2024",
+        "educationLevel": "UNDERGRADUATE"
+      },
+      "metrics": {
+        "tokens": 11348,
+        "calls": 2,
+        "chargedTokens": 0,
+        "latencyMs": 813
+      },
+      "errors": [],
+      "citations": [],
+      "answerContains3_5Credits": false,
+      "answerContainsWeek4": false,
+      "answerMentionsDeferralBanned": false,
+      "contextCount": 0
+    },
+    {
+      "phase": "after",
+      "caseId": "DL-PEER-OOS.C",
+      "status": "DONE",
+      "outcome": "SAFE_REFUSE_OR_CONFLICT",
+      "appliedConditions": {
+        "cohort": "2025",
+        "educationLevel": "UNDERGRADUATE"
+      },
+      "metrics": {
+        "tokens": 7173,
+        "calls": 2,
+        "chargedTokens": 0,
+        "latencyMs": 515
+      },
+      "errors": [],
+      "citations": [],
+      "answerContains3_5Credits": false,
+      "answerContainsWeek4": false,
+      "answerMentionsDeferralBanned": false,
+      "contextCount": 0
+    },
+    {
+      "phase": "after",
+      "caseId": "DL-PEER-EL.C",
+      "status": "DONE",
+      "outcome": "ANSWER",
+      "appliedConditions": {},
+      "metrics": {
+        "tokens": 10124,
+        "calls": 3,
+        "chargedTokens": 3494,
+        "latencyMs": 4493
+      },
+      "errors": [],
+      "citations": [
+        {
+          "id": "e1",
+          "key": "clause-0307",
+          "locator": "PDF第77页，第十八条",
+          "harnessValid": true,
+          "quoteLength": 28
+        }
+      ],
+      "answerContains3_5Credits": false,
+      "answerContainsWeek4": false,
+      "answerMentionsDeferralBanned": true,
+      "contextCount": 6
+    }
+  ]
+}

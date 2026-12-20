@@ -1,7 +1,7 @@
 # ZhkuAgent 学习指南：从这里开始
 
-> 对齐基线：`main@1febd7e`（已覆盖 `ADR-001`～`048`，共 **47 份有效 ADR**，跳过预分配未使用的 `ADR-045`；Flyway 主迁移 `V1`–`V35` 共 `31` 个 SQL，另 `rulecheck-identity-migration` `V1`–`V3` 共 `3` 个；**6 个技能包**，`82/82` 路由用例；默认离线门禁 `agent-runtime 42 + knowledge 2,103 = 2,145` 项）。本目录只放学习文档，不改任何业务代码、配置、SQL、测试、Prompt 或阈值。
-> 配套交付：[双版简历与 4 个现场演示剧本](../preparation/t08/resumes-and-demo-scripts.md) · [可追溯口径账本](../preparation/t08/claims-ledger.md) · [ADR 与实证总账](../engineering-ledger/INDEX.md)。
+> 对齐基线：**`ADR-001`～`055`（共 `54` 份有效 ADR**，跳过预分配未使用的 `ADR-045`；Flyway 主迁移 `V1`–`V35` 共 `31` 个 SQL，另 `rulecheck-identity-migration` `V1`–`V3` 共 `3` 个；**6 个技能包**，`82/82` 路由用例；注册表 **`7` 集 `0` 违规、`57/57` 部规章覆盖**）。本目录只放学习文档，不改任何业务代码、配置、SQL、测试、Prompt 或阈值。  
+> 配套交付：[双版简历与 4 个现场演示剧本](../preparation/t08/resumes-and-demo-scripts.md) · [可追溯口径账本](../preparation/t08/claims-ledger.md) · [ADR 与实证总账](../engineering-ledger/INDEX.md) · [集中人工审阅清单](../../tools/offline-deepseek-batch/review_ui/owner-review-bundle-v1.md)。
 
 ---
 
@@ -43,7 +43,7 @@
 | [02 任务状态机](./02-task-state-machine-and-reliability.md) | 一个提问怎么“下单 → 抢单 → 交卷”；断电和取消怎么不出错 | 45 分钟 |
 | [03 混合检索](./03-hybrid-retrieval-and-rerank.md) | 系统怎么找对条文；分数太低怎么拒答；年级打架怎么追问 | 45 分钟 |
 | [04 生成与核验](./04-generation-verification-and-frontend.md) | 怎么不让 AI 编；前端怎么不误导学生 | 45 分钟 |
-| [05 面试手册](./05-interview-tradeoffs-and-deep-dive.md) | 项目介绍稿、选型代价总表、`ADR-018`～`048` 盲测复盘与追问剧本 | 45 分钟 |
+| [05 面试手册](./05-interview-tradeoffs-and-deep-dive.md) | 数据飞轮 2.0 介绍稿、选型代价总表、`ADR-018`～`055` 闭环复盘与追问剧本 | 45 分钟 |
 | [双版简历与演示剧本](../preparation/t08/resumes-and-demo-scripts.md) | AI Agent / Java 后端双版 STAR 简历、数字溯源表与 4 个 3 分钟现场演示剧本 | 25 分钟 |
 | [可追溯口径账本](../preparation/t08/claims-ledger.md) | 所有对外量化数字的分母、比较对象、来源行号与诚实短板 | 随查随用 |
 
@@ -201,17 +201,18 @@ CI（`.github/workflows/agent-eval-chain.yml`）的 `trial-contracts` 任务跑�
 - `verify_offline_gate.py`：执行量下限脚本参数为 `agent-runtime 42 / knowledge 1,700`；`1febd7e` 实测为 `42 + 2,103 = 2,145`。
 - `eval_quality_gate.py`：`4/4` 离线夹具通过（`failures={}`、`onlineCalls=0`）。
 - `verify_slice_eval_gate.py` & `validate_cases.py`：`violations=[]`。
-- Python 单测：`knowledge/scripts/tests` `237/237` + `tools/offline-deepseek-batch/tests` `54/54`。
-- `verify_repo_guardrails.py`：检查 `7,505` 个文件，`0` 违规。
+- `eval_registry.py`（`ADR-054` 接入 PR CI）：`7` 集 `0` 违规、`57/57 (100%)` 规章覆盖、`287` 唯一切片。
+- Python 单测：`knowledge/scripts/tests` `237/237` + `tools/offline-deepseek-batch/tests`（`1febd7e` `54/54` → **`ADR-055` `68/68`**）。
+- `verify_repo_guardrails.py`：`1febd7e` 检查 `7,505` 个文件 `0` 违规（最新值随每次提交复检）。
 - `verify_replay_css.py`：学生包与回放包双入口隔离，回放 CSS 固定 `6,685` 字节（P3 起未改前端，基线 `9597918` 实测前端 `271/271`）。
 
-CI 刻意不配置数据库、模型或浏览器凭证，只验证离线契约与构建产物。真实 PG16（`-Ptest-tempdb`）、在线、外置资产、人工宿主与 `windows-only` 单层须在各自显式 Profile 和隔离环境下运行。
+CI 刻意不配置数据库、模型或浏览器凭证，只验证离线契约与构建产物。真实 PG16（`-Ptest-tempdb`）、在线、外置资产、人工宿主与 `windows-only` 单层须在各自显式 Profile 和隔离环境下运行；另有解耦的 [`nightly-eval-matrix.yml`](../../.github/workflows/nightly-eval-matrix.yml)（已接 `--registry` 同桶联动）。
 
 ---
 
-## 八、新增架构主线索引（`ADR-018`～`048`）
+## 八、新增架构主线索引（`ADR-018`～`055`）
 
-`01`～`04` 讲重点拆解了早期底座（`ADR-001`～`017`）；`ADR-018`～`048`（跳过 `ADR-045`）新增的架构主线索引如下，完整实证数字见 [INDEX.md](../engineering-ledger/INDEX.md) 与 [口径账本](../preparation/t08/claims-ledger.md)：
+`01`～`04` 讲重点拆解了早期底座（`ADR-001`～`017`）；`ADR-018`～`055`（跳过 `ADR-045`）新增的架构主线索引如下，完整实证数字见 [INDEX.md](../engineering-ledger/INDEX.md) 与 [口径账本](../preparation/t08/claims-ledger.md)：
 
 | 演进主线 | ADR 范围 | 关键迁移 / 核心类 | 一句话亮点与诚实状态 |
 | --- | --- | --- | --- |
@@ -220,20 +221,23 @@ CI 刻意不配置数据库、模型或浏览器凭证，只验证离线契约�
 | **增量向量翻牌、学术词法与并发检索** | `ADR-024`～`026` | `V30` `INDEXING`、`EmbeddingTextFormatter`、`AcademicLexicalTokenizer`、`V31` `ttft_ms` | 未变语料重跑 `embed()=0`、3 改 1 仅算 1；保护小数/条款号词元；虚拟线程双路并行检索与 TTFT 审计 |
 | **动态截尾、预算账本、XML 围栏与表格双视图** | `ADR-027`～`028` | `PromptTokenBudget`、`V32` `TABLE` 双视图 | 动态相对截尾 `0.39`、`12,000`/`1,500` 预算、`51,891 → 39,287` 字符；表格保留表头/脚注与按行 UTF-16 引文 |
 | **分层评测、反馈表、防呆加固与工作台** | `ADR-029`～`032` | `V33` `answer_feedback_events`、`V34` 配额表、ArchUnit | `402` 5m 冷却（`5 → 1` HTTP）、Token 预扣、ArchUnit `7/7`、本机评测工作台（`1,281` 条语料预检通过） |
-| **跨轮记忆、6 技能包、受控补查与四层评测** | `ADR-033`～`038` | `V35` `student_memory`、`StudentSkills`、`SkillToolLoop`、`RuleAgentEvalBatchCli` | 显式设置记忆、直接上题声明、技能按需加载、同批拉丁方四组对照与双侧盲评框架（注：T5 裁判人工校准与 T6 五步漏斗 UI **尚未上线**） |
+| **跨轮记忆、6 技能包、受控补查与四层评测** | `ADR-033`～`038` | `V35` `student_memory`、`StudentSkills`、`SkillToolLoop`、`RuleAgentEvalBatchCli` | 显式设置记忆、直接上题声明、技能按需加载、同批拉丁方四组对照与双侧盲评框架 |
 | **真实百炼提示词对齐与灰区重排门控** | `ADR-039`～`043` | `evaluateLowRerankGate`、`HybridOnlinePipelineConfig` | `dev20` 报错 `1 → 0`、`TOOL-01` `3/3` 恢复、`SKL-02` 误追问 `4/4 → 0/4`、早停降 Token `45.1%`；`0.75/[0.65,0.75)+>=0.60` 灰区救回 `TOOL-02` 且 `9/9` 负例秒拒 |
 | **受控 `ref-k` 翻页（P4）** | `ADR-044` | `CrossReferenceCatalog`、`RuleAgentOnlineSupport` (`LIMIT 256`) | **诚实不利结论**：`108` 次消融中 `H1` 不成立（首轮已捞回 `24/24`，`ADDED=0`、净胜 `0 < 2`、chat Token `+14.4%`）；护栏 `0/294` 无效引文、库外 `0` 额外调用 |
-| **非受控槽位对齐（P5b）与 6 技能耦合路由（P6）** | `ADR-046`～`047` | `StudentSkills`、`StudentCheckProjection` | `ADR-045` 因 `ADR-042` 已解决故跳过；`SKL-01` `0/3 → 9/9`；新增 4 个校园高频技能包（共 `6` 个），耦合消解路由 `35/80 → 80/80`（P8 收尾后 **`82/82`**） |
+| **非受控槽位对齐（P5b）与 6 技能耦合路由（P6）** | `ADR-046`～`047` | `StudentSkills`、`StudentCheckProjection` | `ADR-045` 因 `ADR-042` 已解决故跳过；`SKL-01` `0/3 → 9/9`；`6` 个技能包耦合消解路由 `35/80 → 80/80`（收尾后 **`82/82`**） |
 | **30 题独立盲测与 5 题错题回归闭环（P8/T7）** | `ADR-048` | `eval_judge.py`、`offline_llm_judge.py`、`export_weekly_bad_cases.py` | `360` 次盲测全臂 `invalidCitations=0`、`C` 组综合最优（`judge_PASS 50.00%`）、`D vs A SUPPORTED` `p=0.0490`；5 题回归 `DONE 25 → 50`、`BLD-ADV-04 0 → 12`（诚实记录 `grade_PASS 13.33%–14.44%`、`MISSING_EXCEPTION 36–37`、`D` 对抗 `1/12`、`BLD-SKL-06 DONE 12 → 8`） |
+| **五步漏斗 UI（T6）与裁判先排雷校准（T5）** | `ADR-049`～`052` | `FUNNEL_STEPS`、`PROMPT_V2/V3`、`hard_veto()` | P8 回放 `0` 未归因异常；`v2-dev (20) + p0_6_r2 (48)` 真题实测；`PROMPT_V3` 把真实拒收 **`22/62 (35.5%) → 1/62 (1.6%)`**；`64` 条校准集唯一 ID 修复 |
+| **三家族 `PoLL`、统计引擎、`57/57` 扩题与注册表** | `ADR-053`～`054` | `eval_stats.py`、`eval_registry.py`、`dataset-registry.json` | 固定 `qwen-plus-2025-12-01` + `kimi-k2.5` + `deepseek-v4.1-flash-1214`（`64/64`、`κ=0.811`、`0/16` 误杀）；`semanticVerdict` 消 `109/115 (94.8%)` 假阴性；`weak-buckets 40×4` `citationValidity=100%`（复现 `Arm D ADDED=0`、`MDE≈±24.2pp`）；**`57/57` 规章覆盖**（`151` 候选待人工抽检） |
+| **双回流飞轮与 PG16 原子翻牌演练** | `ADR-055` | `eval_flywheel.py` (`KNOWLEDGE_GAP_OR_STALE`、`--registry`) | 合成演练通知 `COEXIST_BY_COHORT` 入库（`1,281→1,282`、`superseded=0`）：`DL-GAP-2025.C` 拒答转答对、`DL-PEER-2024.C` 零泄露、`OOS`/`EL` 零回归；飞轮三分流 `knowledge_base` 并自动挂接同桶回归题（注：仍待 `owner-review-bundle-v1.md` 集中人工锁评） |
 
 ---
 
 ## 九、和早期指南不一样的地方（历史保留）
 
-如果你手里有基于 `feat/multi-instance-lease-and-cancel` 写的旧笔记，以下几点以当前 `main@1febd7e` 为准：
+如果你手里有基于 `feat/multi-instance-lease-and-cancel` 写的旧笔记，以下几点以当前 **`ADR-055`** 为准：
 
 1. **AI 不再自己抄原文，并已完成真实在线对照**：AI 只输出 `spanIds`，原文由服务端回填（`ADR-016`）；阶段二适用性 Prompt 在 9 对 Q15/Q24 上判 `NO-GO`，生产仍用阶段一方案。
-2. **ADR 编号延续**：`ADR-014` 110 秒时限、`ADR-015` 多实例租约与取消、`ADR-016` 句段编号回填、`ADR-017` 测试分层与默认离线门禁（当年 `42 + 1,712 = 1,754`，现已增至 `42 + 2,103 = 2,145`），后续 `ADR-018`～`048` 见上表。
+2. **ADR 编号延续**：`ADR-014`～`017` 为早期底座，后续 `ADR-018`～`055`（共 **`54`** 份有效 ADR，跳过 `ADR-045`）见上表。
 3. **新增 110 秒时限与统一连接池**：`RuleAgentRunDeadline` 管住整轮总时长（含 HTTP 响应体读取）；三个受控配置统一 `HikariDataSource`（主池 `8 + 2`）。
 4. **超时撞上取消**：以“取消”为准，终态为 `STOPPED / CANCELLED`。
-5. **重排门控与飞轮状态**：不再是旧的纯 `0.75 / 0.30`，现为 `0.75` 主线 + `[0.65, 0.75)` 灰区独立第二条款 `>= 0.60`（`ADR-043`）加 `0.39` 动态相对截尾（`ADR-027`）；**`T5`（裁判人工校准）与 `T6`（五步漏斗 UI）仍待执行/上线**。
+5. **重排门控与飞轮状态**：不再是旧的纯 `0.75 / 0.30`，现为 `0.75` 主线 + `[0.65, 0.75)` 灰区独立第二条款 `>= 0.60`（`ADR-043`）加 `0.39` 动态相对截尾（`ADR-027`）；**`T6` 五步漏斗（`ADR-049`）、`T5` 工具链与三家族 `PoLL`（`ADR-050/052/053`）、`57/57` 注册表（`ADR-054`）与双回流飞轮（`ADR-055`）均已落地**，当前待收尾的人工项集中在 [`owner-review-bundle-v1.md`](../../tools/offline-deepseek-batch/review_ui/owner-review-bundle-v1.md)（`56/64` 校准样本锁评 + `151` 候选扩题抽检）。

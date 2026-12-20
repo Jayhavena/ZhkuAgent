@@ -1,0 +1,92 @@
+{
+  "verification_level": "REAL_PG16 + REAL_ONLINE_API + FULL_2025_HANDBOOK_1281 + SYNTHETIC_DEMO_NOTICE",
+  "baseCommit": "2485dde",
+  "sample_size": {
+    "probe_cases": 4,
+    "runs_per_phase": 4,
+    "total_probe_runs": 8,
+    "synthetic_notice_chunks": 1,
+    "handbook_chunks_before": 1281,
+    "handbook_chunks_after": 1282,
+    "indexed_vectors_before": 1233,
+    "indexed_vectors_after": 1234
+  },
+  "onlineApiCalls": 20,
+  "beforeCalls": 9,
+  "ingestLiveEmbeddingCalls": 1,
+  "afterCalls": 10,
+  "beforeChatTokens": 3494,
+  "afterChatTokens": 9145,
+  "beforeTotalTokens": 40409,
+  "afterTotalTokens": 46024,
+  "baseline": {
+    "description": "Full 2025 handbook (1,281 chunks / 1,233 indexed vectors) before ingesting synthetic 2025 notice; raw eval_flywheel.py without feedback annotation yields 0 clusters.",
+    "corpusHash": "3ce84dedee32a6df5229ec65293d8f19be0f2307b9a6302661c122aab72ab754",
+    "models": {
+      "profileId": "zhku-handbook-2025-1024",
+      "embedding": "qwen3.7-text-embedding-flash",
+      "chat": "qwen-plus-2025-12-01",
+      "rerank": "qwen3.7-text-rerank",
+      "rerankFallback": "qwen3-rerank"
+    },
+    "dlGap2025Outcome": "SAFE_REFUSE_OR_CONFLICT",
+    "dlPeer2024Outcome": "SAFE_REFUSE_OR_CONFLICT",
+    "dlPeerOosOutcome": "SAFE_REFUSE_OR_CONFLICT",
+    "dlPeerElOutcome": "ANSWER",
+    "dlPeerElCitationValid": true,
+    "flywheelRawSelectedCount": 0
+  },
+  "candidates": {
+    "afterAtomicFlip": {
+      "noticeType": "SYNTHETIC_DEMO_NOTICE_NOT_REAL_POLICY",
+      "docFamilyId": "zhku_demo_innovation_offset_2025",
+      "docVersion": "2025.12-demo",
+      "versionMode": "COEXIST_BY_COHORT",
+      "applicableCohorts": [
+        "2025"
+      ],
+      "sourceSha256": "1feeab02d04616664efba8aeda4fa1e0b1e419744121fbf604e009855cdea7dd",
+      "superseded": 0,
+      "vectorDims": 1024,
+      "corpusHash": "13c8859f230144d4ed0862ba55e6b7b2b446ec95e3795d3380c8c937d912f1e8",
+      "dlGap2025Outcome": "PARTIAL_ANSWER_AND_ABSTAIN",
+      "dlGap2025Has3_5Credits": true,
+      "dlGap2025HasWeek4": true,
+      "dlGap2025ProductionStatus": "DONE",
+      "dlGap2025HarnessCitationMismatchCount": 2,
+      "dlGap2025VerbatimQuotesVerifiedInSql": true,
+      "dlPeer2024Outcome": "SAFE_REFUSE_OR_CONFLICT",
+      "dlPeer2024ContextKeysCount": 0,
+      "dlPeerOosOutcome": "SAFE_REFUSE_OR_CONFLICT",
+      "dlPeerElOutcome": "ANSWER",
+      "dlPeerElCitationValid": true
+    },
+    "flywheelAnnotated": {
+      "signalHits": {
+        "KNOWLEDGE_GAP_OR_STALE": 2
+      },
+      "targetCounts": {
+        "knowledge_base": 2
+      },
+      "selectedCount": 2,
+      "peerRegressionLinks": {
+        "DL-PEER-OOS": [
+          "WB-OOS-01",
+          "WB-OOS-02",
+          "WB-OOS-03"
+        ],
+        "DL-GAP-2025": [
+          "WB-XREF-01",
+          "WB-XREF-02",
+          "WB-XREF-03"
+        ]
+      }
+    }
+  },
+  "caveats": [
+    "zhku_demo_innovation_offset_2025 is a SYNTHETIC_DEMO_NOTICE strictly for testing the dual-loop closure mechanism, NOT a real university policy.",
+    "Raw RuleAgentEvalBatchCli results.jsonl omits feedbackReason/category, so eval_flywheel.py requires joining feedback events or manifest metadata to emit KNOWLEDGE_GAP_OR_STALE.",
+    "EvalCorpus.valid(Evidence) restricts citation checking to chunk.handbook()==true (zhku_student_handbook_2025), so EvalBatchCase flagged the 2 verbatim synthetic-notice quotes as CITATION_MISMATCH even though production DeterministicCitationVerifier returned status=DONE and SQL confirmed verbatim equality.",
+    "StructuredHandbookIngestCli printed apiBatches=0 without --vector-cache-dir despite writing a real 1024-dim embedding (emb_text_len=12747) into retrieval_index_entry; counted conservatively as 1 live embedding call."
+  ]
+}

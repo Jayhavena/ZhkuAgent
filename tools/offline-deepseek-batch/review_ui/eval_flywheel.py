@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""评测飞轮：从运行轨迹/批测日志中自动捞取高信息量异常（不只靠用户点踩），脱敏、聚类去重并产出待晋升队列。
+"""评测飞轮：从运行轨迹/反馈中自动捞取高信息量异常，脱敏聚类并支持“知识回流 / 代码回归 / 裁判校准”三分流及同类题联动。
 
-五类自动抓取信号（借鉴 LangSmith Automations / Arize Data Flywheel / Active Learning）：
+六类自动抓取信号（借鉴 LangSmith Automations / Data Flywheel 2.0 双回流）：
 1. VERIFIER_REJECTED：确定性引用/资格核验拦截或 Fail-Safe；
 2. TOOL_AMBIGUOUS_OR_FAIL：技能/交叉引用工具返回 AMBIGUOUS / CONFLICT / UNAVAILABLE / 规划超限；
 3. HIGH_RETRY_OR_REWRITE：重排/重写/规划尝试 >= 2 次；
 4. HIGH_LATENCY_OUTLIER：耗时高于本批 P95（或显式阈值）；
-5. JUDGE_DISAGREEMENT：PoLL 跨家族裁判投票分歧或单裁判与硬否决冲突。
+5. JUDGE_DISAGREEMENT：PoLL 跨家族裁判投票分歧或单裁判与硬否决冲突；
+6. KNOWLEDGE_GAP_OR_STALE：诚实库外拒答/缺条款/过期规则反馈（分流至 knowledge_base，人工核实官方通知后入库，严禁 AI 对话直接回灌）。
 
-红线：严禁写入原文中可能含有的联系方式/私密标识；晋升为正式回归题必须保留人工确认状态。
+红线：严禁写入原文中可能含有的联系方式/私密标识；晋升为正式回归题或入库通知必须保留人工核实确认状态。
 """
 import argparse
 from collections import Counter
@@ -27,11 +28,13 @@ from eval_imports import CONTACT, PRIVATE  # noqa: E402
 _SIGNAL_PRIORITY = {
     "JUDGE_DISAGREEMENT": 5,
     "VERIFIER_REJECTED": 4,
+    "KNOWLEDGE_GAP_OR_STALE": 4,
     "TOOL_AMBIGUOUS_OR_FAIL": 3,
     "HIGH_RETRY_OR_REWRITE": 2,
     "HIGH_LATENCY_OUTLIER": 1,
 }
 _TOOL_SIGNAL_STATUSES = {"AMBIGUOUS", "CONFLICT", "UNAVAILABLE", "REF_CROSS_VERSION"}
+_KNOWLEDGE_FEEDBACK_REASONS = {"OUTDATED_RULE", "MISSING_CLAUSE"}
 
 
 def _mask_pii(text):
@@ -72,11 +75,59 @@ def _signals_for_row(row, p95_ms):
         signals.append("JUDGE_DISAGREEMENT")
     elif row.get("judgePass") is True and row.get("offlineJudgeVerdict") == "UNSUPPORTED":
         signals.append("JUDGE_DISAGREEMENT")
+    # 知识缺口/过期规则信号：来自用户点踩原因或诚实拒答（仅做线索，须人工核实官方通知后才可入库）。
+    reason = str(row.get("feedbackReason") or row.get("reason") or "")
+    outcome = str(row.get("outcome") or "")
+    category = str(row.get("category") or row.get("topic") or "")
+    if reason in _KNOWLEDGE_FEEDBACK_REASONS:
+        signals.append("KNOWLEDGE_GAP_OR_STALE")
+    elif outcome == "SAFE_REFUSE_OR_CONFLICT" and category in ("oos_refusal", "knowledge_gap", "outdated_rule"):
+        signals.append("KNOWLEDGE_GAP_OR_STALE")
     return signals
 
 
-def collect_promotion_queue(rows, *, max_items=30, explicit_p95_ms=None):
-    """从脱敏运行记录中收集去重后的待晋升回归队列，按信息量优先级排序。"""
+def _suggested_target(signals):
+    if "JUDGE_DISAGREEMENT" in signals:
+        return "calibration"
+    if "KNOWLEDGE_GAP_OR_STALE" in signals and "VERIFIER_REJECTED" not in signals:
+        return "knowledge_base"
+    return "regression"
+
+
+def find_peer_regression_ids(queue, registry_path, *, max_per_cluster=3):
+    """按主题/桶从注册表已登记题集中自动拉出同桶回归题，落实“修单题必测同类任务”。"""
+    reg_file = Path(registry_path)
+    if not reg_file.is_file():
+        return {}
+    repo_root = UI_DIR.parents[2]
+    reg = json.loads(reg_file.read_text(encoding="utf-8"))
+    by_topic = {}
+    for entry in reg.get("datasets", []):
+        if entry.get("layer") not in ("REGRESSION", "CAPABILITY_WEAK_BUCKETS", "DEV_SPECIALIZED"):
+            continue
+        ds_path = repo_root / entry["path"]
+        if not ds_path.is_file() or entry.get("format", "jsonl") != "jsonl":
+            continue
+        for line in ds_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            obj = json.loads(line)
+            topic = str(obj.get("topic") or "")
+            cid = str(obj.get("caseId") or "")
+            if topic and cid:
+                by_topic.setdefault(topic, []).append(cid)
+    peers = {}
+    for item in queue:
+        topic = item.get("category") or ""
+        base_id = item.get("baseCaseId") or ""
+        cands = [cid for cid in by_topic.get(topic, []) if cid != base_id]
+        if cands:
+            peers[item["clusterId"]] = cands[:max_per_cluster]
+    return peers
+
+
+def collect_promotion_queue(rows, *, max_items=30, explicit_p95_ms=None, registry_path=None):
+    """从脱敏运行记录中收集去重后的待晋升队列，支持知识回流分流与同桶回归题联动。"""
     lats = sorted(
         (r.get("latencyMs") if r.get("latencyMs") is not None else (r.get("metrics") or {}).get("latencyMs"))
         for r in rows
@@ -96,6 +147,7 @@ def collect_promotion_queue(rows, *, max_items=30, explicit_p95_ms=None):
         score = sum(_SIGNAL_PRIORITY.get(s, 1) for s in signals)
         entry = clusters.get(sig)
         if entry is None:
+            sig_set = sorted(set(signals))
             clusters[sig] = {
                 "clusterId": sig,
                 "representativeCaseId": str(row.get("caseId") or ""),
@@ -103,25 +155,35 @@ def collect_promotion_queue(rows, *, max_items=30, explicit_p95_ms=None):
                 "category": str(row.get("category") or row.get("topic") or ""),
                 "variant": str(row.get("variant") or ""),
                 "skill": str(row.get("skill") or ""),
-                "signals": sorted(set(signals)),
+                "signals": sig_set,
                 "priorityScore": score,
                 "occurrences": 1,
                 "sampleErrors": [_mask_pii(str(e))[:80] for e in (row.get("errors") or [])[:3]],
                 "sampleToolStatuses": sorted({f"{c.get('tool')}:{c.get('status')}" for c in (row.get("skillChecks") or []) if c.get("status") in _TOOL_SIGNAL_STATUSES}),
                 "reviewStatus": "PENDING_OWNER_PROMOTION",
-                "suggestedTarget": "calibration" if "JUDGE_DISAGREEMENT" in signals else "regression",
+                "suggestedTarget": _suggested_target(sig_set),
+                "requiresHumanVerification": True,
             }
         else:
             entry["occurrences"] += 1
             entry["signals"] = sorted(set(entry["signals"]) | set(signals))
             entry["priorityScore"] = max(entry["priorityScore"], score)
+            entry["suggestedTarget"] = _suggested_target(entry["signals"])
 
     ranked = sorted(clusters.values(), key=lambda x: (-x["priorityScore"], -x["occurrences"], x["clusterId"]))
     selected = ranked[:max_items]
+    if registry_path:
+        peer_map = find_peer_regression_ids(selected, registry_path)
+        for item in selected:
+            if item["clusterId"] in peer_map:
+                item["peerRegressionCaseIds"] = peer_map[item["clusterId"]]
+
+    target_counts = dict(Counter(c["suggestedTarget"] for c in selected))
     return {
         "inputRows": len(rows),
         "p95ThresholdMs": p95_ms,
         "signalHits": dict(signal_totals),
+        "targetCounts": target_counts,
         "totalClusters": len(ranked),
         "deduplicatedRows": max(0, sum(c["occurrences"] for c in ranked) - len(ranked)),
         "selectedCount": len(selected),
@@ -130,10 +192,11 @@ def collect_promotion_queue(rows, *, max_items=30, explicit_p95_ms=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="从脱敏运行记录自动捞取并聚类待晋升回归队列")
+    parser = argparse.ArgumentParser(description="从脱敏运行记录自动捞取并聚类待晋升队列（支持知识回流与同桶联动）")
     parser.add_argument("--input", required=True, help="JSONL 或包含 rows/canonical_360_blind_runs 的 JSON")
     parser.add_argument("--out", required=True, help="输出 JSON 路径")
     parser.add_argument("--max-items", type=int, default=30)
+    parser.add_argument("--registry", default=None, help="可选 dataset-registry.json 路径，用于自动挂载同桶回归题")
     args = parser.parse_args()
 
     src = Path(args.input)
@@ -146,7 +209,7 @@ def main():
             rows = doc
         else:
             rows = doc.get("canonical_360_blind_runs") or doc.get("rows") or doc.get("cases") or []
-    result = collect_promotion_queue(rows, max_items=args.max_items)
+    result = collect_promotion_queue(rows, max_items=args.max_items, registry_path=args.registry)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

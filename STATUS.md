@@ -1,22 +1,24 @@
 # ZhkuAgent 当前状态总览
 
-> 更新时间：2026-12-18 · 完整开发流水账与历史验收明细已归档至 [`docs/archive/STATUS-history-2026.md`](docs/archive/STATUS-history-2026.md)。
+> 更新时间：2026-12-20 · 完整开发流水账与历史验收明细已归档至 [`docs/archive/STATUS-history-2026.md`](docs/archive/STATUS-history-2026.md)。
 
 ## 当前做到哪里
 
 | 能力领域 | 当前状态 | 说明与入口 |
 | --- | --- | --- |
-| **规则查证主链** | 已完成并过离线/在线全量手册盲测 | 支持全量 2025 手册结构化入库（`StructuredHandbookIngestCli` + 磁盘向量缓存）、PG16 + pgvector 混合检索与重排、句段引文回填、确定性核验及 Flyway `V1`–`V35`（现行 53 篇架构决策见 [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)） |
+| **规则查证主链** | 已完成并过离线/在线全量手册盲测 | 支持全量 2025 手册结构化入库（`StructuredHandbookIngestCli` + 磁盘向量缓存）、PG16 + pgvector 混合检索与重排、句段引文回填、确定性核验及 Flyway `V1`–`V35`（现行 **54** 篇有效架构决策见 [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)） |
 | **受控试点与 Docker 部署** | 已完成编排与镜像自动构建 | 提供 2C2G Docker Compose 三件套（[`deploy/README.md`](deploy/README.md)）、`ControlledPilotDockerServer`（`PRELOADED_FULL_HANDBOOK`）、可选注册邀请码与密码下限策略、点踩错题零 PII 联表导出，以及 GHCR 自动镜像构建（[`.github/workflows/docker-images.yml`](.github/workflows/docker-images.yml)） |
 | **学生端前端** | 已完成原语迁移与双入口隔离 | 提供 `/rules`、`/login`、`/register`、`/account`（Tailwind v3 + Radix Vue），与离线 `replay` 入口 CSS 严格隔离（规范见 [`DESIGN.md`](DESIGN.md)） |
 | **手机端查证** | Frontend-S1 本机验证通过 | 学生态提供四个手册示例，等待 1 秒显示实耗、4 秒补充说明。窄屏扩大触控区并预留底部安全区。Chromium 合成响应下，360、375、390、1,440px 登录、首屏与对话均无横向溢出，375px 顶栏三按钮均高 40px。前端 252 项通过，回放 CSS 6,685 字节，共享 CSS 零漂移。微信真机待验。 |
 | **账号记忆与技能补查** | 已完成在线四组盲测与错题闭环 | 支持入学年级/培养层次显式记忆、直接上题追问、6 套 `SKILL.md` 技能路由（`ADR-047`）与受控交叉引用翻页（`ADR-044`）；已在全量 1,281 切片 PG16 + 真实百炼完成 30 题独立盲测四组 × `Pass^3`（`360` 次，[`ADR-048`](docs/engineering-ledger/adr/ADR-048-p8-blind-four-arm-eval-and-regression-loop.md)）及 `weak-buckets 40×4`（`160` 次，[`ADR-054`](docs/engineering-ledger/adr/ADR-054-weak-buckets-live-eval-and-57-doc-expansion.md)） |
-| **评测集与 CI 门禁** | 覆盖 **`57/57` 部规章** + 注册表与分层 CI | 仓内注册 **`7` 集**（`280` 道真题/扩充候选 + `64` 条校准集，另加仓外盲测 `30` 题共 `310` 题；覆盖 `287` 唯一切片，`0` 撞名/重题/跨集重叠）；PR CI 跑 [`eval_registry.py`](tools/offline-deepseek-batch/review_ui/eval_registry.py) + 护栏 [`verify_repo_guardrails.py`](knowledge/scripts/verify_repo_guardrails.py)，另有解耦的 [`nightly-eval-matrix.yml`](.github/workflows/nightly-eval-matrix.yml) |
-| **本机评测工作台与盲评** | **评测闭环自动化已打通，待集中人工确认** | [ADR-049 五步漏斗](docs/engineering-ledger/evidence/five-step-failure-attribution-funnel/report.md) · [ADR-053 PoLL 裁判团/统计引擎/飞轮](docs/engineering-ledger/evidence/eval-closed-loop-poll-judge-and-stats/report.md) · [ADR-054 40×4 实测与扩题](docs/engineering-ledger/evidence/weak-buckets-live-eval-and-57-doc-expansion/report.md)。固定快照 `qwen-plus-2025-12-01` + `kimi-k2.5` + `deepseek-v4.1-flash-1214` 组成三家族 `PoLL`（`64/64` 零缺失、`κ=0.811`、`FF=0/16`）；[`eval_flywheel.py`](tools/offline-deepseek-batch/review_ui/eval_flywheel.py) 自动捞样聚类；看板新增 Pareto 前沿与 Wilson CI；集中审阅入口见 [`owner-review-bundle-v1.md`](tools/offline-deepseek-batch/review_ui/owner-review-bundle-v1.md)。 |
+| **评测集与 CI 门禁** | 覆盖 **`57/57` 部规章** + 注册表与分层 CI | 仓内注册 **`7` 集**（`280` 道真题/扩充候选 + `64` 条校准集，另加仓外盲测 `30` 题共 `310` 题；覆盖 `287` 唯一切片，`0` 撞名/重题/跨集重叠）；PR CI 跑 [`eval_registry.py`](tools/offline-deepseek-batch/review_ui/eval_registry.py) + 护栏 [`verify_repo_guardrails.py`](knowledge/scripts/verify_repo_guardrails.py)，另有解耦的 [`nightly-eval-matrix.yml`](.github/workflows/nightly-eval-matrix.yml)（已接 `--registry` 同桶联动） |
+| **本机评测工作台与盲评** | **双回流飞轮自动化已打通，待集中人工确认** | [ADR-049 五步漏斗](docs/engineering-ledger/evidence/five-step-failure-attribution-funnel/report.md) · [ADR-053 PoLL 裁判团/统计引擎/飞轮](docs/engineering-ledger/evidence/eval-closed-loop-poll-judge-and-stats/report.md) · [ADR-054 40×4 实测与扩题](docs/engineering-ledger/evidence/weak-buckets-live-eval-and-57-doc-expansion/report.md) · [ADR-055 双回流原子翻牌演练](docs/engineering-ledger/evidence/dual-loop-knowledge-return-and-peer-regression/report.md)。固定快照 `qwen-plus-2025-12-01` + `kimi-k2.5` + `deepseek-v4.1-flash-1214` 组成三家族 `PoLL`（`64/64` 零缺失、`κ=0.811`、`FF=0/16`）；[`eval_flywheel.py`](tools/offline-deepseek-batch/review_ui/eval_flywheel.py) 支持 6 类信号三分流与同桶回归联动；集中审阅入口见 [`owner-review-bundle-v1.md`](tools/offline-deepseek-batch/review_ui/owner-review-bundle-v1.md)。 |
+| **求职与面试文档（P9）** | 已刷新至 `ADR-055` | [口径账本](docs/preparation/t08/claims-ledger.md) · [双版简历与演示剧本](docs/preparation/t08/resumes-and-demo-scripts.md) · [学习指南](docs/learning-guide/00-README.md) · [面试手册](docs/learning-guide/05-interview-tradeoffs-and-deep-dive.md)（融入数据飞轮 2.0 三层叙事，保留全部不利结论与待人工锁评项） |
 
 ## 当前诚实边界（尚未完成）
 
 - **待一次性集中人工审阅（[`owner-review-bundle-v1.md`](tools/offline-deepseek-batch/review_ui/owner-review-bundle-v1.md)）**：`calibration-candidates-v1.jsonl` 的 `56/64` 条仍为 `PENDING_OWNER_BLIND_LOCK`（含 `PoLL` 全票 `PASS` 的 `5` 条疑似误标真实样本）；`experiment-expanded-v2-candidates.jsonl`（`151` 题）为 `AUTO_VERIFIED_CANDIDATE`（抽样见个别休学题 `expectedSkill` 需人工核对）。
+- **双回流演练边界（`ADR-055`）**：原子翻牌演练使用合成测试通知（`SYNTHETIC_DEMO_NOTICE`，非真实校规）；`EvalCorpus.valid(Evidence)` 当前仅认 `zhku_student_handbook_2025` 文档族，原始批测 JSONL 不含反馈字段须关联清单后入飞轮。
 - **统计显著性与交叉引用策略**：`n=30` / `n=40` 下配对检验仍受 `MDE≈±24–28 pp` 限制；`Arm D` `cross-ref-follow` 在 P4/P8/`weak-buckets` 三次复现 `ADDED=0`、高 `AMBIGUOUS` 损耗，待人工确认是否收敛默认触发门槛。
 - **真实学生线上使用与微信真机验证**：面向真实学生的线上持续盲测流与微信真机实测尚未在生产云主机开展。
 - **云主机长期运行验证**：尚未在目标 2C2G 云主机上跑完真实流量全链路与长期稳定性压测。
@@ -27,7 +29,7 @@
 - 项目定位与快速上手：[`README.md`](README.md)
 - 单机 Linux Docker 部署指南：[`deploy/README.md`](deploy/README.md)
 - 全仓文档索引（区分有效与归档）：[`docs/README.md`](docs/README.md)
-- 53 篇架构决策与实证总账：[`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)
+- 54 篇架构决策与实证总账：[`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)
 - 下一阶段开发与实习求职推进计划（`T1`–`T8`）：[`docs/plans/2026-12-16-agent-eval-and-internship-roadmap.md`](docs/plans/2026-12-16-agent-eval-and-internship-roadmap.md)
 - 系统源码与面试学习指南：[`docs/learning-guide/00-README.md`](docs/learning-guide/00-README.md)
 - 完整历史流水账（2026-12-01 至 2026-12-11）：[`docs/archive/STATUS-history-2026.md`](docs/archive/STATUS-history-2026.md)

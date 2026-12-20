@@ -32,6 +32,26 @@ class FlywheelAndRegistryTest(unittest.TestCase):
         self.assertEqual(out["queue"][0]["baseCaseId"], "C4")
         self.assertEqual(out["queue"][0]["suggestedTarget"], "calibration")
 
+    def test_flywheel_knowledge_gap_routing_and_peer_regressions(self):
+        reg_path = Path(__file__).resolve().parents[1] / "review_ui" / "dataset-registry.json"
+        rows = [
+            {"caseId": "GAP-01.A", "baseCaseId": "GAP-01", "category": "oos_refusal", "status": "DONE",
+             "outcome": "SAFE_REFUSE_OR_CONFLICT", "latencyMs": 900},
+            {"caseId": "FB-02", "baseCaseId": "FB-02", "category": "cross_chapter_xref", "status": "DONE",
+             "feedbackReason": "OUTDATED_RULE", "latencyMs": 950},
+            {"caseId": "GAP-03.A", "baseCaseId": "GAP-03", "category": "knowledge_gap", "status": "ERROR",
+             "errors": ["VERIFIER_REJECTED"], "feedbackReason": "MISSING_CLAUSE", "latencyMs": 950},
+        ]
+        out = collect_promotion_queue(rows, max_items=10, registry_path=reg_path)
+        self.assertEqual(out["signalHits"]["KNOWLEDGE_GAP_OR_STALE"], 3)
+        by_base = {item["baseCaseId"]: item for item in out["queue"]}
+        self.assertEqual(by_base["GAP-01"]["suggestedTarget"], "knowledge_base")
+        self.assertEqual(by_base["FB-02"]["suggestedTarget"], "knowledge_base")
+        self.assertEqual(by_base["GAP-03"]["suggestedTarget"], "regression")
+        self.assertTrue(by_base["GAP-01"]["requiresHumanVerification"])
+        self.assertTrue(by_base["GAP-01"].get("peerRegressionCaseIds"))
+        self.assertTrue(by_base["FB-02"].get("peerRegressionCaseIds"))
+
     def test_registry_catches_duplicate_ids_and_disjoint_anchor_overlap(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

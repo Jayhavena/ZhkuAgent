@@ -41,6 +41,7 @@ jobs:
         run: |
           python3 -B tools/offline-deepseek-batch/review_ui/eval_flywheel.py \
             --input docs/engineering-ledger/evidence/p8-blind-four-arm-ablation/cases.json \
+            --registry tools/offline-deepseek-batch/review_ui/dataset-registry.json \
             --out target/promotion-queue-summary.json \
             --max-items 30
       - name: 条件执行在线裁判校准（仅在显式选择 calibration 且已配置密钥时）
