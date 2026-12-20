@@ -520,3 +520,15 @@
 2. **剧本 2：跨条文顺藤摸瓜补查**（使用 P4 真实样例 `XREF-03`、`XREF-02`、`XREF-NEG-03`，并诚实回答 H1 为何 `ADDED=0`）。
 3. **剧本 3：恶意跳过或撤回旧条文时的确定性 `409` 实时收回与 Fail-Safe 保护**（`409 TASK_EXPIRED` + `DeterministicCitationVerifier` 拦截与 `SCOPE` 原文兜底）。
 4. **剧本 4：评测工作台 A/B/C/D 四组对比与错题回归闭环记录**（展示 `ADR-048` 数据；**明确标注 T5 人工校准与 T6 五步漏斗 UI 为待办，演示时不冒充已上线**）。
+
+### 5.4 数据飞轮 2.0 叙事框架与双回流 Tips（2026-12-20）
+
+> 灵感来源：火山引擎 / 字节跳动数据平台「数据飞轮 2.0」（2026 FORCE 大会解读图文）。偏概念宣发、无新算法细节，但对本项目有两项实用价值：**顶层面试叙事翻译**与**查出“知识回流”空白**。
+
+- **10 秒顶层叙事模板（替代上来就堆缩写）**：
+  > “我做的不是简单的 RAG 问答 Demo，而是一个微型闭环的**数据飞轮**：① **知识底座**（339 页手册父子切片、表格双视图、版本隔离与增量原子翻牌 [`ADR-024`](../engineering-ledger/adr/ADR-024-incremental-embedding-diff-and-atomic-publish-flip.md)/[`ADR-028`](../engineering-ledger/adr/ADR-028-regulation-table-dual-view.md)）；② **查证 Agent**（年级记忆 + 6 套技能路由 + 确定性核验，守住 `invalidCitations=0`）；③ **运营进化**（遵循‘**反馈提供线索，评测检验成效**’，由 [`eval_flywheel.py`](../../tools/offline-deepseek-batch/review_ui/eval_flywheel.py) 自动捞取异常、三家族 `PoLL` 评审团打分，人工核实后既改规则/Prompt，也走审核通道更新知识底座，再用同类任务回归验证未改坏别处）。”
+- **最值得补齐的 2 条工程 Tips**：
+  1. **补齐“核实后的新知识回流底座”另一半飞轮**：现有闭环（[`ADR-048`](../engineering-ledger/adr/ADR-048-p8-blind-four-arm-eval-and-regression-loop.md)/[`ADR-052`](../engineering-ledger/adr/ADR-052-judge-prompt-v3-and-hard-veto-tuning.md)/[`ADR-053`](../engineering-ledger/adr/ADR-053-eval-closed-loop-poll-judge-and-stats.md)）偏“改 Prompt/核验器/路由”。后续应把高频 `SAFE_REFUSE_OR_CONFLICT`（库外当期通知）与 `OUTDATED_RULE`/`MISSING_CLAUSE` 反馈单列进知识补充队列 → **人工核实官网正式通知**（绝不把 AI 对话直接灌回库）→ 走 `staging` 审核与 [`ADR-024`](../engineering-ledger/adr/ADR-024-incremental-embedding-diff-and-atomic-publish-flip.md) 原子翻牌 → 自动重跑相关回归题确认“原本拒答→带原文答对且不串旧年级”。
+  2. **把“修单题”固化为“同类任务回归验证”**：`ADR-048` 修 `BLD-SKL-06` 时已踩过“单题路由 `0/6→6/6` 但提示词互扰致 `DONE 12→8`”的坑。后续每次修复除复跑错题本身外，应自动带上同桶 `REGRESSION` 同类题一起验证。
+- **不照搬的营销红线**：忽略 `PB–EB` 规模、音视频全模态及“7×24 无审核全自动进化”；高校规章低容错场景必须守住**“人工核实后入库 + 单机轻量强核验”**。
+- **待同步提示**：本手册主体与 [`resumes-and-demo-scripts.md`](../preparation/t08/resumes-and-demo-scripts.md) 仍停留在 `1febd7e` / `ADR-048` 口径（其中 `T5` 工具链与 `T6` 漏斗已在 `ADR-049`～`054` 落地，最新主线 `a119994`，待 [`owner-review-bundle-v1.md`](../../tools/offline-deepseek-batch/review_ui/owner-review-bundle-v1.md) 人工审阅定稿后统一刷新）。
