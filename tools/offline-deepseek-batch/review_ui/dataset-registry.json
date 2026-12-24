@@ -68,7 +68,7 @@
       "format": "jsonl",
       "idField": "calId",
       "layer": "JUDGE_CALIBRATION",
-      "reviewStatus": "MIXED_8_SELF_REVIEWED_56_PENDING_OWNER_BLIND_LOCK",
+      "reviewStatus": "SELF_REVIEWED_SINGLE_REVIEWER_ALL_64",
       "expectedCount": 64,
       "globalUniqueId": true,
       "checkDuplicateQuestion": false
