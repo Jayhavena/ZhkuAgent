@@ -71,42 +71,84 @@ def rogan_gladen(
     cal_fp=None,
     bootstraps=2000,
     seed=42,
+    prior_alpha=0.5,
+    prior_beta=0.5,
+    p_obs_mode="beta_jeffreys",
+    clusters=None,
+    youden_boot_min=0.05,
 ):
-    """用校准集灵敏度/特异度对观测通过率执行 Rogan-Gladen 校正，并可选双源 Bootstrap 置信区间。"""
+    """用校准集灵敏度/特异度对观测通过率执行 Rogan-Gladen 校正，并可选双源 Bootstrap 置信区间。
+
+    基于 n_cal=64（含零单元 0/16）的蒙特卡洛基准：
+    - 默认对 TPR/TNR 使用 Jeffreys Beta(0.5, 0.5) 先验（比 Laplace 更窄且覆盖达标）。
+    - 默认对测试集观测通过率使用 Jeffreys Beta(k+0.5, n-k+0.5) 后验抽样，修复小样本（n=30）二项重采样的欠覆盖。
+    - 当传入 clusters={baseCaseId: [bool/0/1, ...]} 时自动切换按题簇重采样，避免重复试验被误计为独立样本。
+    """
     if observed_rate is None or tpr is None or tnr is None:
         return {"valid": False, "reason": "MISSING_PARAMS", "observedRate": observed_rate,
-                "correctedRate": None, "ciLow": None, "ciHigh": None, "tpr": tpr, "tnr": tnr}
+                "correctedRate": None, "unclippedRate": None, "clipped": False,
+                "ciLow": None, "ciHigh": None, "tpr": tpr, "tnr": tnr}
     youden = tpr + tnr - 1.0
     if youden <= 1e-9:
         return {"valid": False, "reason": "YOUDEN_NON_POSITIVE", "observedRate": observed_rate,
-                "correctedRate": None, "ciLow": None, "ciHigh": None, "tpr": tpr, "tnr": tnr}
+                "correctedRate": None, "unclippedRate": None, "clipped": False,
+                "ciLow": None, "ciHigh": None, "tpr": tpr, "tnr": tnr}
+    if p_obs_mode not in ("beta_jeffreys", "binom"):
+        raise ValueError(f"不支持的 p_obs_mode: {p_obs_mode}")
+    if prior_alpha <= 0 or prior_beta <= 0:
+        raise ValueError("Beta 先验参数必须大于 0")
     raw_corr = (observed_rate + tnr - 1.0) / youden
     corrected = _clip01(raw_corr)
+    cluster_means = None
+    if clusters is not None:
+        cluster_means = [
+            sum(1.0 if ok else 0.0 for ok in vals) / len(vals)
+            for vals in clusters.values()
+            if vals
+        ]
+        if not cluster_means:
+            cluster_means = None
+    resampling_mode = "cluster" if cluster_means is not None else p_obs_mode
     result = {
         "valid": True,
         "reason": None,
         "observedRate": observed_rate,
         "correctedRate": corrected,
         "unclippedRate": raw_corr,
+        "clipped": (raw_corr < 0.0 or raw_corr > 1.0),
         "tpr": tpr,
         "tnr": tnr,
         "youdenJ": youden,
         "ciLow": None,
         "ciHigh": None,
         "nTest": n_test,
+        "resamplingMode": resampling_mode,
+        "clusterCount": len(cluster_means) if cluster_means is not None else None,
+        "prior": {"alpha": prior_alpha, "beta": prior_beta},
+        "youdenBootMin": youden_boot_min,
     }
     if n_test and n_test > 0 and all(v is not None and v >= 0 for v in (cal_tp, cal_fn, cal_tn, cal_fp)):
         rng = random.Random(seed)
         k_obs = round(observed_rate * n_test)
         samples = []
+        dropped = 0
+        n_c = len(cluster_means) if cluster_means is not None else 0
         for _ in range(bootstraps):
-            # 测试集抽样不确定性 + 校准集 TPR/TNR 估计不确定性（Jeffreys Beta(0.5,0.5) 先验防零方差）。
-            p_b = sum(1 for _ in range(n_test) if rng.random() < (k_obs / n_test)) / n_test
-            tpr_b = _beta_sample(rng, cal_tp + 0.5, cal_fn + 0.5)
-            tnr_b = _beta_sample(rng, cal_tn + 0.5, cal_fp + 0.5)
+            # 测试集抽样不确定性 + 校准集 TPR/TNR 估计不确定性（双源）。
+            if cluster_means is not None:
+                p_b = sum(cluster_means[rng.randrange(n_c)] for _ in range(n_c)) / n_c
+            elif p_obs_mode == "beta_jeffreys":
+                p_b = _beta_sample(rng, k_obs + 0.5, (n_test - k_obs) + 0.5)
+            else:
+                p_b = sum(1 for _ in range(n_test) if rng.random() < (k_obs / n_test)) / n_test
+            tpr_b = _beta_sample(rng, cal_tp + prior_alpha, cal_fn + prior_beta)
+            tnr_b = _beta_sample(rng, cal_tn + prior_alpha, cal_fp + prior_beta)
             j_b = tpr_b + tnr_b - 1.0
-            if j_b > 0.05:
+            if j_b > youden_boot_min:
                 samples.append(_clip01((p_b + tnr_b - 1.0) / j_b))
+            else:
+                dropped += 1
+        result["droppedBootstrapDraws"] = dropped
         if len(samples) >= max(50, bootstraps // 4):
             samples.sort()
             lo = samples[int(0.025 * (len(samples) - 1))]

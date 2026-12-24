@@ -11,7 +11,7 @@ import urllib.request
 from eval_imports import CONTACT, PRIVATE, load_json
 from eval_metrics import OUTCOMES, TAGS, _rate, grade
 from eval_reviews import _decision, _public, _question, _reference
-from eval_stats import cohen_kappa, rogan_gladen
+from eval_stats import cohen_kappa, rogan_gladen, wilson_ci
 from eval_storage import checksum, digest, encode, now, read, write
 from offline_llm_judge import ENDPOINT, NoRedirect
 
@@ -450,6 +450,316 @@ def calibration(items, locked, *, reviewer_mode=None):
             postVetoMissedCount=any_post_missed,
             postVetoMissRate=_rate(any_post_missed, any_gold),
         ),
+    )
+
+
+_PENDING_LOCK_STATUS = "PENDING_OWNER_BLIND_LOCK"
+_FINGERPRINT_KEYS = ("judgeModel", "promptVersion", "calibrationSetHash")
+
+
+def infer_outcome_slice(row):
+    """按显式字段或回答文本启发式划分终态切片，仅用于校准分布一致性诊断。"""
+    explicit = row.get("outcomeSlice") or row.get("expectedOutcome")
+    if explicit:
+        return str(explicit)
+    ans = row.get("candidateAnswer") or row.get("answer") or ""
+    if any(k in ans for k in ("待确认必要适用条件", "请回复对应适用条件选项")):
+        return "ASK_CLARIFICATION"
+    if any(k in ans for k in ("未见与您所问情境高相关匹配", "暂不足以支撑肯定或否定结论", "未检索到", "无法根据现有")):
+        return "SAFE_REFUSE_OR_CONFLICT"
+    return "ANSWER"
+
+
+def _slice_metrics(entries):
+    tp = fn = tn = fp = unj = 0
+    for item in entries:
+        gold = item.get("goldRating")
+        pred = item.get("predRating")
+        if gold not in ("PASS", "FAIL") or pred not in ("PASS", "FAIL"):
+            unj += 1
+            continue
+        if gold == "PASS" and pred == "PASS":
+            tp += 1
+        elif gold == "PASS" and pred == "FAIL":
+            fn += 1
+        elif gold == "FAIL" and pred == "FAIL":
+            tn += 1
+        else:
+            fp += 1
+    hp, hf = tp + fn, tn + fp
+    tpr_ci = wilson_ci(tp, hp) if hp > 0 else None
+    tnr_ci = wilson_ci(tn, hf) if hf > 0 else None
+    youden = (tpr_ci["rate"] + tnr_ci["rate"] - 1.0) if (tpr_ci and tnr_ci) else None
+    return dict(
+        total=len(entries),
+        paired=tp + fn + tn + fp,
+        unjudgeable=unj,
+        tp=tp,
+        fn=fn,
+        tn=tn,
+        fp=fp,
+        tpr=tpr_ci["rate"] if tpr_ci else None,
+        tprCi=[tpr_ci["low"], tpr_ci["high"]] if tpr_ci else None,
+        tnr=tnr_ci["rate"] if tnr_ci else None,
+        tnrCi=[tnr_ci["low"], tnr_ci["high"]] if tnr_ci else None,
+        youdenJ=youden,
+    )
+
+
+def analyze_calibration_slices(cal_items, *, tnr_gap_threshold=0.30, low_youden_threshold=0.30):
+    """按来源、锁评状态与终态切片诊断 TPR/TNR 一致性，阻断盲目套用单个池化值。"""
+    groups = {"source": {}, "reviewStatus": {}, "outcomeSlice": {}}
+    for item in cal_items:
+        src = str(item.get("source") or "UNKNOWN")
+        rev = str(item.get("reviewStatus") or "UNKNOWN")
+        out = infer_outcome_slice(item)
+        groups["source"].setdefault(src, []).append(item)
+        groups["reviewStatus"].setdefault(rev, []).append(item)
+        groups["outcomeSlice"].setdefault(out, []).append(item)
+
+    report = {dim: {k: _slice_metrics(v) for k, v in sorted(buckets.items())}
+              for dim, buckets in groups.items()}
+    warnings = []
+    # 检测来源间 TNR 落差（例如真实管线 vs 合成探针的协变量偏移）
+    src_tnrs = [m["tnr"] for m in report["source"].values() if m["tnr"] is not None and (m["tn"] + m["fp"]) >= 5]
+    if len(src_tnrs) >= 2 and (max(src_tnrs) - min(src_tnrs)) >= tnr_gap_threshold:
+        warnings.append("SLICE_TNR_GAP_DETECTED")
+    for dim, buckets in report.items():
+        for name, m in buckets.items():
+            if m["youdenJ"] is not None and m["youdenJ"] < low_youden_threshold:
+                warnings.append(f"SLICE_LOW_YOUDEN:{dim}={name}")
+            if m["tpr"] is None or m["tnr"] is None:
+                warnings.append(f"UNDEFINED_SLICE_RATE:{dim}={name}")
+    return dict(slices=report, warnings=sorted(set(warnings)))
+
+
+def build_calibration_artifact(cal_items, *, judge_model, prompt_version, calibration_set_hash=None):
+    """从逐条校准记录生成带指纹、锁评状态与切片诊断的校准产物（纯离线）。"""
+    if not judge_model or not str(judge_model).strip():
+        raise ValueError("缺少 judgeModel 指纹")
+    if not prompt_version or not str(prompt_version).strip():
+        raise ValueError("缺少 promptVersion 指纹")
+    items = list(cal_items)
+    if not items:
+        raise ValueError("校准集为空")
+
+    if calibration_set_hash is None:
+        canonical = sorted(
+            (str(x.get("calId") or ""), str(x.get("goldRating") or ""), str(x.get("reviewStatus") or ""))
+            for x in items
+        )
+        cal_hash = digest(canonical)
+    else:
+        cal_hash = str(calibration_set_hash).strip()
+        if not cal_hash:
+            raise ValueError("缺少 calibrationSetHash 指纹")
+
+    summary = _slice_metrics(items)
+    review_counts = dict(Counter(str(x.get("reviewStatus") or "UNKNOWN") for x in items))
+    pending_count = review_counts.get(_PENDING_LOCK_STATUS, 0)
+    locked_count = sum(c for st, c in review_counts.items() if st != _PENDING_LOCK_STATUS and st != "UNKNOWN")
+    status = "PROVISIONAL" if pending_count > 0 or locked_count == 0 else "OFFICIAL"
+    diagnostics = analyze_calibration_slices(items)
+
+    return dict(
+        schemaVersion=1,
+        fingerprint=dict(
+            judgeModel=str(judge_model).strip(),
+            promptVersion=str(prompt_version).strip(),
+            calibrationSetHash=cal_hash,
+        ),
+        status=status,
+        provisional=(status != "OFFICIAL"),
+        counts=dict(
+            tp=summary["tp"],
+            fn=summary["fn"],
+            tn=summary["tn"],
+            fp=summary["fp"],
+            paired=summary["paired"],
+            unjudgeable=summary["unjudgeable"],
+            lockedCount=locked_count,
+            pendingOwnerBlindLockCount=pending_count,
+        ),
+        reviewStatusCounts=review_counts,
+        tpr=summary["tpr"],
+        tnr=summary["tnr"],
+        youdenJ=summary["youdenJ"],
+        sliceDiagnostics=diagnostics,
+    )
+
+
+def _extract_fingerprint(obj, label):
+    fp = obj.get("fingerprint") if isinstance(obj.get("fingerprint"), dict) else obj
+    extracted = {}
+    for key in _FINGERPRINT_KEYS:
+        val = fp.get(key)
+        if not isinstance(val, str) or not val.strip():
+            raise ValueError(f"{label} 缺少必填指纹字段: {key}")
+        extracted[key] = val.strip()
+    return extracted
+
+
+def apply_rogan_gladen_correction(
+    calibration_artifact,
+    batch_result,
+    *,
+    prior_alpha=0.5,
+    prior_beta=0.5,
+    p_obs_mode="beta_jeffreys",
+    youden_boot_min=0.05,
+    bootstraps=2000,
+    seed=42,
+    use_clusters=True,
+):
+    """将校准集 Rogan-Gladen 校正安全接到任意无标签批测结果（全程离线、fail-closed）。
+
+    强校验：(judgeModel, promptVersion, calibrationSetHash) 必须完全匹配；
+    只要校准集含 PENDING_OWNER_BLIND_LOCK，一律显式标记 PROVISIONAL 而非正式值。
+    """
+    if not isinstance(calibration_artifact, dict) or not isinstance(batch_result, dict):
+        raise ValueError("校准产物与批测结果必须为对象")
+
+    cal_fp = _extract_fingerprint(calibration_artifact, "校准产物")
+    batch_fp = _extract_fingerprint(batch_result, "批测结果")
+    mismatches = [k for k in _FINGERPRINT_KEYS if cal_fp[k] != batch_fp[k]]
+    if mismatches:
+        raise ValueError(f"指纹不匹配，拒绝执行 Rogan-Gladen 校正: {', '.join(mismatches)}")
+
+    counts = calibration_artifact.get("counts") or {}
+    cal_tp = counts.get("tp", calibration_artifact.get("tp"))
+    cal_fn = counts.get("fn", calibration_artifact.get("fn"))
+    cal_tn = counts.get("tn", calibration_artifact.get("tn"))
+    cal_fp_cnt = counts.get("fp", calibration_artifact.get("fp"))
+    if any(type(v) is not int or v < 0 for v in (cal_tp, cal_fn, cal_tn, cal_fp_cnt)):
+        raise ValueError("校准集混淆矩阵计数必须为非负整数")
+    human_pos = cal_tp + cal_fn
+    human_neg = cal_tn + cal_fp_cnt
+    if human_pos == 0 or human_neg == 0:
+        raise ValueError("校准集缺少正样本或负样本，无法计算 TPR/TNR")
+
+    tpr = cal_tp / human_pos
+    tnr = cal_tn / human_neg
+
+    # 提取批测观测通过率（优先从逐条 items 计算，支持 baseCaseId 自动聚簇重采样）
+    items = batch_result.get("items")
+    clusters = None
+    excluded_unj = 0
+    if isinstance(items, list):
+        binary_items = []
+        for row in items:
+            rating = row.get("rating") if isinstance(row, dict) else None
+            if rating in ("PASS", "FAIL"):
+                binary_items.append((row, rating == "PASS"))
+            else:
+                excluded_unj += 1
+        n_test = len(binary_items)
+        if n_test == 0:
+            raise ValueError("批测结果无有效二元判定（PASS/FAIL）")
+        passed = sum(1 for _, ok in binary_items if ok)
+        observed_rate = passed / n_test
+        if use_clusters:
+            grouped = {}
+            for row, ok in binary_items:
+                cid = row.get("baseCaseId") or row.get("caseId")
+                if cid is not None:
+                    grouped.setdefault(str(cid), []).append(ok)
+            if grouped and any(len(vals) > 1 for vals in grouped.values()):
+                clusters = grouped
+    else:
+        n_test = batch_result.get("nTest", batch_result.get("total"))
+        passed = batch_result.get("passed")
+        observed_rate = batch_result.get("observedRate")
+        if observed_rate is None and type(passed) is int and type(n_test) is int and n_test > 0:
+            observed_rate = passed / n_test
+        if observed_rate is None or type(n_test) is not int or n_test <= 0:
+            raise ValueError("批测结果缺少 items 或有效的 (observedRate, nTest)")
+        if passed is None:
+            passed = round(observed_rate * n_test)
+        if use_clusters and isinstance(batch_result.get("clusters"), dict):
+            clusters = batch_result["clusters"]
+
+    rg = rogan_gladen(
+        observed_rate,
+        tpr,
+        tnr,
+        n_test=n_test,
+        cal_tp=cal_tp,
+        cal_fn=cal_fn,
+        cal_tn=cal_tn,
+        cal_fp=cal_fp_cnt,
+        bootstraps=bootstraps,
+        seed=seed,
+        prior_alpha=prior_alpha,
+        prior_beta=prior_beta,
+        p_obs_mode=p_obs_mode,
+        clusters=clusters,
+        youden_boot_min=youden_boot_min,
+    )
+    if not rg["valid"]:
+        raise ValueError(f"Rogan-Gladen 校正无效: {rg['reason']}")
+
+    review_counts = calibration_artifact.get("reviewStatusCounts") or {}
+    pending_count = counts.get("pendingOwnerBlindLockCount", review_counts.get(_PENDING_LOCK_STATUS, 0))
+    locked_count = counts.get(
+        "lockedCount",
+        sum(c for st, c in review_counts.items() if st != _PENDING_LOCK_STATUS and st != "UNKNOWN"),
+    )
+    cal_items = calibration_artifact.get("items")
+    if isinstance(cal_items, list):
+        pending_count = max(
+            pending_count,
+            sum(1 for x in cal_items if isinstance(x, dict) and x.get("reviewStatus") == _PENDING_LOCK_STATUS),
+        )
+    is_provisional = (
+        pending_count > 0
+        or calibration_artifact.get("provisional") is True
+        or calibration_artifact.get("status") == "PROVISIONAL"
+        or locked_count == 0
+    )
+
+    warnings = []
+    if is_provisional:
+        warnings.append("CALIBRATION_CONTAINS_PENDING_OWNER_BLIND_LOCK" if pending_count > 0 else "CALIBRATION_NOT_LOCKED")
+    if cal_fn == 0 or cal_fp_cnt == 0:
+        warnings.append("ZERO_CAL_ERROR_CELL")
+    if rg["clipped"]:
+        warnings.append("CORRECTED_RATE_CLIPPED_TO_UNIT_INTERVAL")
+    slice_diag = calibration_artifact.get("sliceDiagnostics")
+    if isinstance(slice_diag, dict):
+        warnings.extend(w for w in slice_diag.get("warnings") or [] if w not in warnings)
+
+    return dict(
+        valid=True,
+        fingerprint=cal_fp,
+        status="PROVISIONAL" if is_provisional else "OFFICIAL",
+        provisional=is_provisional,
+        observedRate=rg["observedRate"],
+        correctedRate=rg["correctedRate"],
+        unclippedRate=rg["unclippedRate"],
+        clipped=rg["clipped"],
+        ciLow=rg["ciLow"],
+        ciHigh=rg["ciHigh"],
+        tpr=rg["tpr"],
+        tnr=rg["tnr"],
+        youdenJ=rg["youdenJ"],
+        nTest=rg["nTest"],
+        resamplingMode=rg["resamplingMode"],
+        clusterCount=rg["clusterCount"],
+        prior=rg["prior"],
+        youdenBootMin=rg["youdenBootMin"],
+        validBootstrapDraws=rg.get("validBootstrapDraws"),
+        droppedBootstrapDraws=rg.get("droppedBootstrapDraws"),
+        rawCounts=dict(passed=passed, total=n_test, excludedUnjudgeable=excluded_unj),
+        calibrationCounts=dict(
+            tp=cal_tp,
+            fn=cal_fn,
+            tn=cal_tn,
+            fp=cal_fp_cnt,
+            lockedCount=locked_count,
+            pendingOwnerBlindLockCount=pending_count,
+        ),
+        warnings=warnings,
+        sliceDiagnostics=slice_diag,
     )
 
 
