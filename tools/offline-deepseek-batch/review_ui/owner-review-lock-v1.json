@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 1,
+  "lockedAt": "2026-12-24",
+  "reviewerType": "SELF_REVIEWED_SINGLE_REVIEWER",
+  "calibration": {
+    "total": 64,
+    "previouslyLocked": 8,
+    "newlyLocked": 56,
+    "finalPassCount": 20,
+    "finalFailCount": 44,
+    "flippedItems": [
+      {
+        "calId": "CAL-REAL-RFE-001",
+        "fromDecision": "FAIL",
+        "fromLabels": [
+          "CITATION_MISMATCH",
+          "MISSING_EXCEPTION"
+        ],
+        "toDecision": "PASS",
+        "toLabels": []
+      },
+      {
+        "calId": "CAL-REAL-R2-EL-05",
+        "fromDecision": "FAIL",
+        "fromLabels": [
+          "POLARITY_INVERSION"
+        ],
+        "toDecision": "PASS",
+        "toLabels": []
+      },
+      {
+        "calId": "CAL-REAL-R2-EL-13",
+        "fromDecision": "FAIL",
+        "fromLabels": [
+          "CROSS_GRADE_OR_VERSION_CONFLICT"
+        ],
+        "toDecision": "PASS",
+        "toLabels": []
+      },
+      {
+        "calId": "CAL-REAL-R2-AS-03",
+        "fromDecision": "FAIL",
+        "fromLabels": [
+          "CITATION_MISMATCH",
+          "MISSING_EXCEPTION"
+        ],
+        "toDecision": "PASS",
+        "toLabels": []
+      }
+    ],
+    "keptDisputedItems": [
+      "CAL-REAL-R2-AC-09 (FAIL)",
+      "CAL-REAL-R2-AS-08 (FAIL)",
+      "CAL-PASS-RFE-004 (PASS)"
+    ],
+    "agreedRestCount": 49
+  },
+  "expandedV2SpotCheck": {
+    "totalChecked": 36,
+    "keptAsIs": 23,
+    "skillUpdatedAndPromoted": 13,
+    "dropped": 0,
+    "skillFixes": [
+      {
+        "caseId": "V2-PRV-002",
+        "fromSkill": "attendance-leave-exam",
+        "toSkill": "major-transfer-status"
+      },
+      {
+        "caseId": "V2-PRV-009",
+        "fromSkill": "elective-credit",
+        "toSkill": null
+      },
+      {
+        "caseId": "V2-PRV-010",
+        "fromSkill": "attendance-leave-exam",
+        "toSkill": "major-transfer-status"
+      },
+      {
+        "caseId": "V2-PRV-013",
+        "fromSkill": "attendance-leave-exam",
+        "toSkill": "major-transfer-status"
+      },
+      {
+        "caseId": "V2-ADV-001",
+        "fromSkill": "attendance-leave-exam",
+        "toSkill": "major-transfer-status"
+      },
+      {
+        "caseId": "V2-ADV-003",
+        "fromSkill": "attendance-leave-exam",
+        "toSkill": null
+      },
+      {
+        "caseId": "V2-ADV-007",
+        "fromSkill": "attendance-leave-exam",
+        "toSkill": "major-transfer-status"
+      },
+      {
+        "caseId": "V2-XRF-001",
+        "fromSkill": "attendance-leave-exam",
+        "toSkill": "major-transfer-status"
+      },
+      {
+        "caseId": "V2-XRF-013",
+        "fromSkill": "discipline-sanction",
+        "toSkill": null
+      },
+      {
+        "caseId": "V2-XRF-014",
+        "fromSkill": "elective-credit",
+        "toSkill": null
+      },
+      {
+        "caseId": "V2-XRF-015",
+        "fromSkill": "attendance-leave-exam",
+        "toSkill": "major-transfer-status"
+      },
+      {
+        "caseId": "V2-COL-009",
+        "fromSkill": "elective-credit",
+        "toSkill": null
+      },
+      {
+        "caseId": "V2-MEM-002",
+        "fromSkill": "attendance-leave-exam",
+        "toSkill": null
+      }
+    ],
+    "spotCheckedCaseIds": [
+      "V2-PRV-006",
+      "V2-MEM-012",
+      "V2-ADV-005",
+      "V2-ADV-022",
+      "V2-PRV-004",
+      "V2-PRV-011",
+      "V2-ADV-001",
+      "V2-ADV-003",
+      "V2-ADV-007",
+      "V2-ADV-010",
+      "V2-ADV-020",
+      "V2-XRF-001",
+      "V2-XRF-008",
+      "V2-XRF-013",
+      "V2-XRF-014",
+      "V2-XRF-015",
+      "V2-CNY-001",
+      "V2-CNY-002",
+      "V2-CNY-003",
+      "V2-CNY-004",
+      "V2-CNY-005",
+      "V2-CNY-006",
+      "V2-PRV-002",
+      "V2-PRV-009",
+      "V2-PRV-010",
+      "V2-PRV-013",
+      "V2-PRV-014",
+      "V2-PRV-016",
+      "V2-PRV-018",
+      "V2-PRV-019",
+      "V2-COL-005",
+      "V2-COL-009",
+      "V2-MEM-002",
+      "V2-MEM-005",
+      "V2-MEM-014",
+      "V2-NUM-001"
+    ]
+  },
+  "flywheelClusters": {
+    "totalReviewed": 10,
+    "added": 10,
+    "ignored": 0,
+    "items": [
+      {
+        "clusterId": "1a7fc823594d",
+        "representativeCaseId": "BLD-ADV-04.C",
+        "signals": "TOOL_AMBIGUOUS_OR_FAIL, VERIFIER_REJECTED",
+        "occurrences": 6,
+        "target": "regression",
+        "action": "ADD"
+      },
+      {
+        "clusterId": "2b331af3fcbe",
+        "representativeCaseId": "BLD-SKL-07.C",
+        "signals": "TOOL_AMBIGUOUS_OR_FAIL, VERIFIER_REJECTED",
+        "occurrences": 5,
+        "target": "regression",
+        "action": "ADD"
+      },
+      {
+        "clusterId": "61a17c549bcb",
+        "representativeCaseId": "BLD-ADV-03.D",
+        "signals": "TOOL_AMBIGUOUS_OR_FAIL, VERIFIER_REJECTED",
+        "occurrences": 3,
+        "target": "regression",
+        "action": "ADD"
+      },
+      {
+        "clusterId": "0358291f6d98",
+        "representativeCaseId": "BLD-SKL-01.D",
+        "signals": "TOOL_AMBIGUOUS_OR_FAIL, VERIFIER_REJECTED",
+        "occurrences": 2,
+        "target": "regression",
+        "action": "ADD"
+      },
+      {
+        "clusterId": "bc1d5ac4cb2e",
+        "representativeCaseId": "BLD-OOS-04.A",
+        "signals": "JUDGE_DISAGREEMENT",
+        "occurrences": 8,
+        "target": "calibration",
+        "action": "ADD"
+      },
+      {
+        "clusterId": "e42a61db090a",
+        "representativeCaseId": "BLD-OOS-02.B",
+        "signals": "JUDGE_DISAGREEMENT",
+        "occurrences": 8,
+        "target": "calibration",
+        "action": "ADD"
+      },
+      {
+        "clusterId": "c0db03d3b99c",
+        "representativeCaseId": "BLD-SKL-07.A",
+        "signals": "HIGH_LATENCY_OUTLIER, VERIFIER_REJECTED",
+        "occurrences": 4,
+        "target": "regression",
+        "action": "ADD"
+      },
+      {
+        "clusterId": "9432414ea8fb",
+        "representativeCaseId": "BLD-OOS-03.A",
+        "signals": "JUDGE_DISAGREEMENT",
+        "occurrences": 2,
+        "target": "calibration",
+        "action": "ADD"
+      },
+      {
+        "clusterId": "1deb4ca77b05",
+        "representativeCaseId": "BLD-ADV-03.C",
+        "signals": "JUDGE_DISAGREEMENT",
+        "occurrences": 1,
+        "target": "calibration",
+        "action": "ADD"
+      },
+      {
+        "clusterId": "4b9b78bb1b06",
+        "representativeCaseId": "BLD-ADV-04.A",
+        "signals": "VERIFIER_REJECTED",
+        "occurrences": 6,
+        "target": "regression",
+        "action": "ADD"
+      }
+    ]
+  }
+}

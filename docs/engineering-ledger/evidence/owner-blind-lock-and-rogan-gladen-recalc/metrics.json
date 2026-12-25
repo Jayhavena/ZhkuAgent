@@ -1,0 +1,204 @@
+{
+  "verification_level": "SELF_REVIEWED_SINGLE_REVIEWER + OFFLINE_SAVED_JUDGE_RECOMPUTE",
+  "baseCommit": "5868cc3",
+  "onlineApiCalls": 0,
+  "sample_size": {
+    "calibration_total": 64,
+    "calibration_newly_locked": 56,
+    "calibration_real_pipeline": 18,
+    "calibration_synthetic": 46,
+    "expanded_v2_spotchecked": 36,
+    "expanded_v2_skill_fixes": 13,
+    "flywheel_clusters_added": 10
+  },
+  "baseline": {
+    "description": "Before owner blind lock (ADR-053): 8 locked + 56 PENDING_OWNER_BLIND_LOCK; PoLL majority 59/64 (92.2%), κ=0.811, FP=5/48 (10.4%), FF=0/16 (0.0%).",
+    "pollAccuracy": 0.9219,
+    "pollKappa": 0.811,
+    "pollFalsePass": "5/48",
+    "pollFalseFail": "0/16"
+  },
+  "candidates": {
+    "locked64": {
+      "finalPassCount": 20,
+      "finalFailCount": 44,
+      "flippedFromFailToPass": [
+        "CAL-REAL-RFE-001",
+        "CAL-REAL-R2-EL-05",
+        "CAL-REAL-R2-EL-13",
+        "CAL-REAL-R2-AS-03"
+      ],
+      "realPipelineOnlyPoll": "17/18 (94.4%)",
+      "singleGlobalMiss": "CAL-REAL-R2-AC-09",
+      "tieBreakNote": "CAL-REAL-R2-AS-08 is a 1-1-1 tie (qwen=FAIL, kimi=PASS, deepseek=UNJUDGEABLE); conservative tie-break yields FAIL (63/64 = 98.4%, FP=1/44, κ=0.964), skipping the tie yields 62/63 (98.4%, FP=1/43, κ=0.964).",
+      "models": {
+        "qwen": {
+          "model": "qwen-plus-2025-12-01",
+          "paired": 63,
+          "missing": 1,
+          "tp": 18,
+          "fn": 2,
+          "tn": 42,
+          "fp": 1,
+          "accuracy": 0.9524,
+          "kappa": {
+            "paired": 63,
+            "observed": 0.9523809523809523,
+            "expected": 0.5724363819601915,
+            "kappa": 0.8886269888037712
+          },
+          "tpr": 0.9,
+          "tnr": 0.9767,
+          "falsePassRate": 0.0233,
+          "falseFailRate": 0.1
+        },
+        "kimi": {
+          "model": "kimi-k2.5",
+          "paired": 55,
+          "missing": 9,
+          "tp": 18,
+          "fn": 0,
+          "tn": 35,
+          "fp": 2,
+          "accuracy": 0.9636,
+          "kappa": {
+            "paired": 55,
+            "observed": 0.9636363636363636,
+            "expected": 0.547107438016529,
+            "kappa": 0.9197080291970803
+          },
+          "tpr": 1.0,
+          "tnr": 0.9459,
+          "falsePassRate": 0.0541,
+          "falseFailRate": 0.0
+        },
+        "deepseek": {
+          "model": "deepseek-v4.1-flash-1214",
+          "paired": 59,
+          "missing": 5,
+          "tp": 19,
+          "fn": 0,
+          "tn": 40,
+          "fp": 0,
+          "accuracy": 1.0,
+          "kappa": {
+            "paired": 59,
+            "observed": 1.0,
+            "expected": 0.5633438667049698,
+            "kappa": 1.0
+          },
+          "tpr": 1.0,
+          "tnr": 1.0,
+          "falsePassRate": 0.0,
+          "falseFailRate": 0.0
+        },
+        "poll_majority": {
+          "model": "PoLL_majority_3family",
+          "paired": 64,
+          "missing": 0,
+          "tp": 20,
+          "fn": 0,
+          "tn": 43,
+          "fp": 1,
+          "accuracy": 0.9844,
+          "kappa": {
+            "paired": 64,
+            "observed": 0.984375,
+            "expected": 0.564453125,
+            "kappa": 0.9641255605381166
+          },
+          "tpr": 1.0,
+          "tnr": 0.9773,
+          "falsePassRate": 0.0227,
+          "falseFailRate": 0.0
+        },
+        "poll_any_fail": {
+          "model": "PoLL_any_fail_conservative",
+          "paired": 64,
+          "missing": 0,
+          "tp": 18,
+          "fn": 2,
+          "tn": 43,
+          "fp": 1,
+          "accuracy": 0.9531,
+          "kappa": {
+            "paired": 64,
+            "observed": 0.953125,
+            "expected": 0.576171875,
+            "kappa": 0.8894009216589862
+          },
+          "tpr": 0.9,
+          "tnr": 0.9773,
+          "falsePassRate": 0.0227,
+          "falseFailRate": 0.1
+        }
+      },
+      "roganGladenAdr054WeakBucketsQwenV4": {
+        "A": {
+          "observedRate": 0.725,
+          "correctedRate": 0.8004,
+          "ciLow": 0.6192,
+          "ciHigh": 1.0,
+          "youdenJ": 0.8767
+        },
+        "B": {
+          "observedRate": 0.7,
+          "correctedRate": 0.7719,
+          "ciLow": 0.5844,
+          "ciHigh": 1.0,
+          "youdenJ": 0.8767
+        },
+        "C": {
+          "observedRate": 0.75,
+          "correctedRate": 0.8289,
+          "ciLow": 0.6497,
+          "ciHigh": 1.0,
+          "youdenJ": 0.8767
+        },
+        "D": {
+          "observedRate": 0.775,
+          "correctedRate": 0.8574,
+          "ciLow": 0.6838,
+          "ciHigh": 1.0,
+          "youdenJ": 0.8767
+        }
+      },
+      "roganGladenAdr048RefPollMajority": {
+        "A": {
+          "observedRate": 0.4222,
+          "correctedRate": 0.4088,
+          "ciLow": 0.2926,
+          "ciHigh": 0.5376,
+          "youdenJ": 0.9773
+        },
+        "B": {
+          "observedRate": 0.4333,
+          "correctedRate": 0.4202,
+          "ciLow": 0.3073,
+          "ciHigh": 0.5503,
+          "youdenJ": 0.9773
+        },
+        "C": {
+          "observedRate": 0.5,
+          "correctedRate": 0.4884,
+          "ciLow": 0.3786,
+          "ciHigh": 0.6247,
+          "youdenJ": 0.9773
+        },
+        "D": {
+          "observedRate": 0.4667,
+          "correctedRate": 0.4543,
+          "ciLow": 0.3443,
+          "ciHigh": 0.5896,
+          "youdenJ": 0.9773
+        }
+      }
+    }
+  },
+  "caveats": [
+    "Single-reviewer lock (SELF_REVIEWED_SINGLE_REVIEWER), NOT multi-rater blind consensus.",
+    "46/64 items are synthetic boundary/locked fixtures (38 SYNTHETIC_BOUNDARY + 8 P0_5_SYNTHETIC_LOCKED); only 18/64 are real pipeline outputs (PoLL 17/18 = 94.4%).",
+    "ADR-048 Rogan-Gladen numbers are reference-only because ADR-048 originally used eval_judge.py (qwen-plus), not PoLL majority; ADR-054 used qwen-plus-2025-12-01 PROMPT_V4 so its RG recalc matches the exact judge model.",
+    "115/151 expanded V2 candidates remain AUTO_VERIFIED_CANDIDATE (36/151 owner spot-checked, 13 expectedSkill fixed, 0 dropped)."
+  ]
+}

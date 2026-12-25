@@ -1,7 +1,7 @@
 # ZhkuAgent 学习指南：从这里开始
 
-> 对齐基线：**`ADR-001`～`055`（共 `54` 份有效 ADR**，跳过预分配未使用的 `ADR-045`；Flyway 主迁移 `V1`–`V35` 共 `31` 个 SQL，另 `rulecheck-identity-migration` `V1`–`V3` 共 `3` 个；**6 个技能包**，`82/82` 路由用例；注册表 **`7` 集 `0` 违规、`57/57` 部规章覆盖**）。本目录只放学习文档，不改任何业务代码、配置、SQL、测试、Prompt 或阈值。  
-> 配套交付：[双版简历与 4 个现场演示剧本](../preparation/t08/resumes-and-demo-scripts.md) · [可追溯口径账本](../preparation/t08/claims-ledger.md) · [ADR 与实证总账](../engineering-ledger/INDEX.md) · [集中人工审阅清单](../../tools/offline-deepseek-batch/review_ui/owner-review-bundle-v1.md)。
+> 对齐基线：**`ADR-001`～`056`（共 `55` 份有效 ADR**，跳过预分配未使用的 `ADR-045`；Flyway 主迁移 `V1`–`V35` 共 `31` 个 SQL，另 `rulecheck-identity-migration` `V1`–`V3` 共 `3` 个；**6 个技能包**，`82/82` 路由用例；注册表 **`7` 集 `0` 违规、`57/57` 部规章覆盖**，`cal64` 已 `64/64` 单人锁评）。本目录只放学习文档，不改任何业务代码、配置、SQL、测试、Prompt 或阈值。  
+> 配套交付：[双版简历与 4 个现场演示剧本](../preparation/t08/resumes-and-demo-scripts.md) · [可追溯口径账本](../preparation/t08/claims-ledger.md) · [ADR 与实证总账](../engineering-ledger/INDEX.md) · [锁评审计记录](../../tools/offline-deepseek-batch/review_ui/owner-review-lock-v1.json)。
 
 ---
 

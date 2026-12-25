@@ -518,17 +518,17 @@
 | **P4（`ADR-044`，`108` 次）** | 安全护栏成立：`0/294` 无效引文、`XREF-02/05/08` 剪枝 `9/9`、`XREF-NEG-03` `UNRESOLVED_EXTERNAL 3/3`（`0` 额外调用） | **主假设 `H1` 不成立**：首轮已命中 `24/24`（**`ADDED=0`**、净胜 `0 < 2`）；chat Token `+14.4%` | 后续仅在确认首轮有明确缺口时触发规划 |
 | **P8（`ADR-048`，`360` 次盲测）** | 全臂 `invalidCitations=0`；**`C` 组唯一 Pareto 最优**（`DONE 82/90=91.11%`、`judge_PASS 45/90=50.00%`、`pass^3=30.0%`、`P50 9,187ms`）；`D vs A SUPPORTED` `p=0.0490` | **`grade_PASS 13.33%–14.44%`**（`ADR-053` 已消 `109/115` 假阴性）；**`MISSING_EXCEPTION 36–37`**；**`D` 组对抗 `1/12`**；`n=30` `MDE=±28.0 pp` | 在 `HELDOUT_V2 (≥88)` 扩样压降 `MDE`；评估收敛 `Arm D` 默认触发 |
 | **T7 第 3 步（`ADR-048`，`n=60`）** | `DONE 25→50`（`p=0.000170`）、`judge_PASS 24→38`（`p=0.020062`）、`BLD-ADV-04 0→12` | **`BLD-SKL-06` 路由 `0/6→6/6` 但 `DONE 12→8`**（提示词互扰）；`BLD-SKL-07` `judge_PASS 3→2` | 已被 `ADR-055` `--registry` 同桶回归联动固化为制度 |
-| **T5/T6/`PoLL`/`57/57`（`ADR-049`～`054`）** | 拒收 **`22/62→1/62`**；`PoLL 64/64`、`κ=0.811`、`0/16` 误杀；`weak-buckets 40×4` `POLARITY_INVERSION A:5→D:0`；规章覆盖 **`57/57`** | **`56/64` 校准样本仍待人工锁评**（`FP 5/48`、`33` 条分歧）；`151` 扩题为 `AUTO_VERIFIED_CANDIDATE`；`weak-buckets` 复现 `Arm D ADDED=0 / AMBIGUOUS=19`、`n=40 MDE≈±24.2 pp` | 一次性集中完成 [`owner-review-bundle-v1.md`](../../tools/offline-deepseek-batch/review_ui/owner-review-bundle-v1.md) 人工审阅 |
+| **T5/T6/`PoLL`/`57/57`（`ADR-049`～`054`, `ADR-056`）** | 拒收 **`22/62→1/62`**；`cal64` 单人锁评后 `PoLL 63/64 (98.4%)`、`κ=0.964`、`0/20` 误杀、`1/44` 误放行（仅 `18` 条真实输出 `17/18=94.4%`）；`weak-buckets 40×4` `POLARITY_INVERSION A:5→D:0`；规章覆盖 **`57/57`** | 单审阅者（非多人双盲）且含 `46/64` 合成样本；余 `115/151` 扩题为 `AUTO_VERIFIED_CANDIDATE`；`weak-buckets` 复现 `Arm D ADDED=0 / AMBIGUOUS=19`、`n=40 MDE≈±24.2 pp` | 后续补第二位独立审阅者双盲复评并扩充真实学生语料 |
 | **双回流演练（`ADR-055`，`n=8`）** | `COEXIST_BY_COHORT` 入库（`superseded=0`）；`DL-GAP-2025.C` 拒答转答对（`3.5` 学分/`第4周`）；`DL-PEER-2024.C` 零跨年级泄露、`OOS`/`EL` 零回归 | 通知为 **`SYNTHETIC_DEMO_NOTICE`**；`EvalCorpus.valid()` 仅认 `handbook()` 致离线标 `CITATION_MISMATCH` ×2；原始 CLI 缺反馈字段 | 后续按需放宽 `EvalCorpus` 至已注册 `ACTIVE` 通知族，并用真实官方通知复演 |
 
 ### 5.3 4 个 3 分钟现场演示剧本索引
 
-完整逐字演示步骤、真实样例（含 P4 `XREF-03` / `XREF-02` / `XREF-NEG-03`、`ADR-049`～`055` 漏斗/`PoLL`/双回流记录）、面试官追问标准答复与双版简历数字溯源表，见 **[`docs/preparation/t08/resumes-and-demo-scripts.md`](../preparation/t08/resumes-and-demo-scripts.md)**：
+完整逐字演示步骤、真实样例（含 P4 `XREF-03` / `XREF-02` / `XREF-NEG-03`、`ADR-049`～`056` 漏斗/`PoLL`/双回流与锁评记录）、面试官追问标准答复与双版简历数字溯源表，见 **[`docs/preparation/t08/resumes-and-demo-scripts.md`](../preparation/t08/resumes-and-demo-scripts.md)**：
 
 1. **剧本 1：多轮年级冲突追问 + 强制带条件重检**（Part A 跨轮记忆 `MEM-01/02/03` + Part B `RuleVersionConflictDetector` `0.90/0.75/0.20` 前置零模型追问与 `RE_RETRIEVE`）。
 2. **剧本 2：跨条文顺藤摸瓜补查**（使用 P4 真实样例 `XREF-03`、`XREF-02`、`XREF-NEG-03`，并诚实回答三次复现 `ADDED=0` 的原因）。
 3. **剧本 3：恶意跳过或撤回旧条文时的确定性 `409` 实时收回与 Fail-Safe 保护**（`409 TASK_EXPIRED` + `DeterministicCitationVerifier` 拦截与 `SCOPE` 原文兜底）。
-4. **剧本 4：评测工作台（五步漏斗 / `PoLL` / Pareto）与双回流飞轮闭环演示**（展示 `ADR-048`～`055` 实证与演练记录；**如实标出 `56/64` 校准样本与 `151` 候选扩题待集中人工审阅、`ADR-055` 使用合成演练通知**）。
+4. **剧本 4：评测工作台（五步漏斗 / `PoLL` / Pareto）与双回流飞轮闭环演示**（展示 `ADR-048`～`056` 实证与演练记录；**如实标出 `cal64` 为单人自审且含 `46/64` 合成样本、余 `115/151` 扩题待抽检、`ADR-055` 使用合成演练通知**）。
 
 ### 5.4 数据飞轮 2.0 叙事框架与双回流 Tips（2026-12-20）
 
@@ -536,8 +536,9 @@
 
 - **10 秒顶层叙事模板（替代上来就堆缩写）**：
   > “我做的不是简单的 RAG 问答 Demo，而是一个微型闭环的**数据飞轮**：① **知识底座**（339 页手册父子切片、表格双视图、版本隔离与增量原子翻牌 [`ADR-024`](../engineering-ledger/adr/ADR-024-incremental-embedding-diff-and-atomic-publish-flip.md)/[`ADR-028`](../engineering-ledger/adr/ADR-028-regulation-table-dual-view.md)）；② **查证 Agent**（年级记忆 + 6 套技能路由 + 确定性核验，守住 `invalidCitations=0`）；③ **运营进化**（遵循‘**反馈提供线索，评测检验成效**’，由 [`eval_flywheel.py`](../../tools/offline-deepseek-batch/review_ui/eval_flywheel.py) 自动捞取异常、三家族 `PoLL` 评审团打分，人工核实后既改规则/Prompt，也走审核通道更新知识底座，再用同类任务回归验证未改坏别处）。”
-- **已落地闭环（[`ADR-055`](../engineering-ledger/adr/ADR-055-dual-loop-knowledge-return-and-peer-regression.md)）**：
+- **已落地闭环（[`ADR-055`](../engineering-ledger/adr/ADR-055-dual-loop-knowledge-return-and-peer-regression.md) & [`ADR-056`](../engineering-ledger/adr/ADR-056-owner-blind-lock-and-rogan-gladen-recalc.md)）**：
   1. **核实后的新知识回流底座**：`eval_flywheel.py` 已增第 6 信号 `KNOWLEDGE_GAP_OR_STALE` 分流 `knowledge_base`（强制 `requiresHumanVerification: true`，严禁把 AI 对话直接灌回库），并在临时 PG16 用合成演练通知跑通 `COEXIST_BY_COHORT` 原子翻牌与跨年级零泄露对照；
-  2. **修单题必测同类任务**：`eval_flywheel.py --registry` 已自动从 `dataset-registry.json` 挂载同桶回归题 ID，并接入 [`nightly-eval-matrix.yml`](../../.github/workflows/nightly-eval-matrix.yml)。
+  2. **修单题必测同类任务**：`eval_flywheel.py --registry` 已自动从 `dataset-registry.json` 挂载同桶回归题 ID，并接入 [`nightly-eval-matrix.yml`](../../.github/workflows/nightly-eval-matrix.yml)；
+  3. **`cal64` 单人锁评与 `13` 道 V2 技能纠偏**：`64/64` 锁定（`PoLL κ=0.964`），`36` 道扩题晋升，Top `10` 飞轮簇全标 `ADD`。
 - **不照搬的营销红线**：忽略 `PB–EB` 规模、音视频全模态及“7×24 无审核全自动进化”；高校规章低容错场景必须守住**“人工核实后入库 + 单机轻量强核验”**。
-- **同步状态**：本手册、[`00-README.md`](./00-README.md)、[`claims-ledger.md`](../preparation/t08/claims-ledger.md) 与 [`resumes-and-demo-scripts.md`](../preparation/t08/resumes-and-demo-scripts.md) 已统一刷新至 **`ADR-055`** 口径；仅余 [`owner-review-bundle-v1.md`](../../tools/offline-deepseek-batch/review_ui/owner-review-bundle-v1.md) 集中人工审阅待本人最终拍板。
+- **同步状态**：本手册、[`00-README.md`](./00-README.md)、[`claims-ledger.md`](../preparation/t08/claims-ledger.md) 与 [`resumes-and-demo-scripts.md`](../preparation/t08/resumes-and-demo-scripts.md) 已统一刷新至 **`ADR-056`** 口径（仍待双人独立盲评、真实学生语料与云主机压测）。

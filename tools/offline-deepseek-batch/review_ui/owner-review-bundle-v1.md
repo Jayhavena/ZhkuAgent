@@ -3,6 +3,7 @@
 > 生成时间：2026-12-19 · 目的：把所有**必须由人拍板**的事项压缩成一份 ~30–45 分钟的清单；免人工部分已全部由脚本与跨家族模型跑完。
 > 严禁在未完成人工勾选前将下列样本标为 `SELF_REVIEWED_SINGLE_REVIEWER` 或冻结盲测金标。
 > 本清单不含任何 `02-blind-eval-RESTRICTED/` 盲测题目正文。
+> **状态更新（2026-12-24，已锁定）**：本清单已按单人审阅锁定完成（`64/64 SELF_REVIEWED_SINGLE_REVIEWER`，`36` 道扩题晋升且 `13` 道已修正 `expectedSkill`，Top `10` 飞轮簇全标 `ADD`），详见 [`owner-review-lock-v1.json`](owner-review-lock-v1.json)、[`owner-review-decisions-v1-locked.md`](owner-review-decisions-v1-locked.md) 与 [ADR-056](../../../docs/engineering-ledger/adr/ADR-056-owner-blind-lock-and-rogan-gladen-recalc.md)。
 
 ---
 
