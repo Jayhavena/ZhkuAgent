@@ -1077,6 +1077,61 @@ class PassageSpanIndexerTest {
                 .contains("conclusion_type=\"PROCESS_GUIDE\"");
     }
 
+    // ADR-056 两条单人锁评真错，保留原答中的问题句，按手册重建 span 和结构化字段。
+    @Test
+    void minorCancellationMustPublishRetakeFailureEvenWhenMetadataContainsIt() {
+        String rule = "修读的辅修专业课程有不及格者，可重修，重修仍不及格，取消其修读辅修专业资格。";
+        var passages = Map.of("P1", passage("第三条", rule));
+        String question = "修读辅修专业的全日制本科生。辅修课和主修课撞时间办了免听，实验实训课也能一起免掉吗？要是辅修课挂了一门，重修之后又没过会有什么后果？";
+        String json = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"重修仍不及格","statement":"%s","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """;
+        for (String correct : List.of("重修仍不及格，取消其修读辅修专业资格。", "辅修课经重修后仍未通过，取消辅修专业资格。")) {
+            assertThat(verified(passages, json.formatted(correct), null, question, Map.of()).passed()).isTrue();
+        }
+        assertThat(violationCodes(passages, json.formatted("取消其修读辅修专业资格。"), question))
+                .contains(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+    }
+
+    @Test
+    void firstFailureCannotTriggerMinorCancellation() {
+        var passages = Map.of("P1", passage("第三条", "辅修课经重修后仍未通过，取消辅修专业资格。"));
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"经重修后仍未通过","statement":"辅修课一挂科，取消辅修专业资格。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, "辅修课挂了会怎样？")).contains(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+    }
+
+    @Test
+    void planCannotBorrowNoticePeriodFromAnotherSpan() {
+        String plan = "教务部汇总审核各专业的可接收计划数和复试考核办法等，向全校师生公布。";
+        String roster = "教务部汇总复试通过名单，提交学校本科教学指导委员会审议通过后在学校网站进行公示，公示期不少于 3个工作日。";
+        var passages = Map.of("P1", passage("第十一条", plan + roster));
+        String question = "准备申请 2026 年转专业的普通本科生。学校一般在每学年哪个学期办转专业、各专业接收名额比例和公示几天怎么定的？那 2026 年计算机专业今年放出来具体多少个转入名额和面试科目？";
+        String json = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"%s","spanIds":["P1-S1","P1-S2"]}],"unaddressed_gaps":[]}
+                """;
+        assertThat(verified(passages, json.formatted(plan + roster), null, question, Map.of()).passed()).isTrue();
+        assertThat(verified(passages, json.formatted("各专业可接收计划数及复试考核办法由教务部汇总审核后向全校师生公布，公示期不少于3个工作日。"),
+                null, question, Map.of()).passed()).isFalse();
+    }
+
+    @Test
+    void quotaNoticeRequiresItsOwnSupportAndAllowsDirectEvidence() {
+        String claim = "转入名额须公示五个工作日。";
+        String json = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"%s","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """.formatted(claim);
+        var direct = Map.of("P1", passage("第八条", "各学院转入名额须公示五个工作日。"));
+        var other = Map.of("P1", passage("第八条", "学院公布转入名额，录取名单须公示五个工作日。"));
+        assertThat(verified(direct, json, null, "名额公示多久？", Map.of()).passed()).isTrue();
+        assertThat(verified(other, json, null, "名额公示多久？", Map.of()).passed()).isFalse();
+    }
+
     private static VerificationResult verified(
             Map<String, RulePassage> passages, String json, String cohort, String question,
             Map<String, String> conditions) {

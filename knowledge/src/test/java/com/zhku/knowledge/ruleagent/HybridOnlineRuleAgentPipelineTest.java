@@ -1804,6 +1804,42 @@ class HybridOnlineRuleAgentPipelineTest {
         assertThat(packed.spans().entrySet().stream().toList().getLast().getValue().text(source.content())).endsWith(exception);
     }
 
+    @Test
+    void rewritesMisattributedNoticeBeforePublishingToStudent() {
+        RulePassage source = passage(SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第十一条",
+                "教务部汇总审核各专业的可接收计划数和复试考核办法等，向全校师生公布。教务部汇总复试通过名单，提交学校本科教学指导委员会审议通过后在学校网站进行公示，公示期不少于 3个工作日。", 0.93);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(source), List.of(), true, true, true, false, null), 6L, 18L);
+        String corrected = "复试通过名单经审议通过后公示，公示期不少于3个工作日。";
+        AtomicInteger attempts = new AtomicInteger();
+        RuleChatClient chat = new RuleChatClient() {
+            @Override
+            public ChatResponse complete(ChatRequest request) {
+                String statement = attempts.incrementAndGet() == 1 ? "转专业接收计划数公示不少于3个工作日。" : corrected;
+                return new ChatResponse("""
+                        {"decision":"ANSWER","claims":[{"statement":"%s","conclusion_type":"PROCESS_GUIDE",
+                        "applicability_condition":"","spanIds":["P1-S1","P1-S2"]}],"unaddressed_gaps":[]}
+                        """.formatted(statement), model(), TokenUsage.ZERO, 1L, "stop");
+            }
+
+            @Override
+            public String model() {
+                return "offline";
+            }
+        };
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, HybridOnlinePipelineConfig.defaults(),
+                "embedding", "rerank");
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock,
+                RuleAgentTaskStore.DEFAULT_LIMITS, repository, ReliabilityConfig.defaults())) {
+            var task = store.create(owner, new CreateTask("转专业公示期有几天？", UUID.randomUUID()));
+            drainQueue();
+            TaskSnapshot snapshot = store.snapshot(owner, task.taskId());
+            assertThat(snapshot.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(snapshot.result().items().getFirst().claims()).extracting(c -> c.text()).containsExactly(corrected);
+            assertThat(snapshot.execution().modelAttemptCount()).isEqualTo(2);
+        }
+    }
+
     private static RulePassage passage(
             UUID sourceId,
             String docFamilyId,
