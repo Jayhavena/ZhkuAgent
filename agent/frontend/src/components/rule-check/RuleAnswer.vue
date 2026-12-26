@@ -144,7 +144,7 @@ const hasRecoveryNotice = computed(() =>
         <Square :size="13" aria-hidden="true" />
         {{ state.cancelRequested ? '正在停止…' : '停止本次查证' }}
       </UiButton>
-      <p v-if="!state.cancelRequested && elapsedSeconds >= 4" class="progress-hint">正在检索手册并核对依据原文，通常需几秒到十余秒</p>
+      <p v-if="!state.cancelRequested && elapsedSeconds >= 4" class="progress-hint">仍在等待查证结果，请勿重复提交。</p>
     </div>
 
     <UiNotice v-if="state.evidenceUnavailable" variant="warn" role="alert" class="notice-banner flex-wrap items-center">
@@ -231,7 +231,6 @@ const hasRecoveryNotice = computed(() =>
             <component :is="statusBadgeIcon" :size="13" class="shrink-0" aria-hidden="true" />
             {{ answerStatus }}
           </UiBadge>
-          <slot name="context" />
           <span v-if="result.publishedVersion < state.snapshot.version" class="meta-tag">以下为上一轮已确认内容，本轮补充仍在处理。</span>
           <span v-if="state.snapshot.execution.mode === 'ENGINEERING_REPLAY'" class="meta-tag">{{ state.snapshot.execution.answerSource === 'SEALED_REPLAY' ? '工程回放使用已封存的响应，不代表在线模型能力。' : '当前为零模型工程验证，不代表在线模型能力。' }}</span>
         </div>
@@ -243,7 +242,7 @@ const hasRecoveryNotice = computed(() =>
             data-testid="inline-ref"
             :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：查看对应证据'"
             @click="$emit('focusEvidence', evidence.id)"
-          >依据 {{ evidenceIndex(evidence.id) }}</UiButton></template></h2>
+          >{{ evidenceIndex(evidence.id) }}</UiButton></template></h2>
       </header>
 
       <div v-if="distinctConditions.length" class="conditions-bar" data-testid="answer-conditions">
@@ -282,7 +281,7 @@ const hasRecoveryNotice = computed(() =>
               data-testid="inline-ref"
               :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：查看对应证据'"
               @click="$emit('focusEvidence', evidence.id)"
-            >依据 {{ evidenceIndex(evidence.id) }}</UiButton></template></p>
+            >{{ evidenceIndex(evidence.id) }}</UiButton></template></p>
         </div>
       </section>
       <p v-else class="no-claim-message" data-testid="no-claim">目前没有足够依据给出确定结论。</p>
@@ -305,6 +304,7 @@ const hasRecoveryNotice = computed(() =>
       </section>
 
       <slot name="memory" />
+      <div v-if="$slots.context" class="answer-context"><slot name="context" /></div>
 
       <!-- 零证据时不渲染任何空折叠面板；有依据时统一收拢至「依据与原文」。 -->
       <RuleEvidence
@@ -330,25 +330,25 @@ const hasRecoveryNotice = computed(() =>
         </p>
         <template v-else>
           <div class="feedback-row">
-            <span class="feedback-label">这条查证结果有帮助吗？</span>
+            <span class="feedback-label visually-hidden">这条查证结果有帮助吗？</span>
             <div class="feedback-actions">
               <UiButton
                 variant="ghost"
                 size="sm"
-                data-testid="feedback-helpful"
+                data-testid="feedback-helpful" title="有帮助"
                 :disabled="state.feedbackStatus === 'submitting'"
                 @click="$emit('submitFeedback', { rating: 'HELPFUL', reason: null })"
               >
-                <ThumbsUp :size="14" aria-hidden="true" />有帮助
+                <ThumbsUp :size="17" aria-hidden="true" /><span class="visually-hidden">有帮助</span>
               </UiButton>
               <UiButton
                 variant="ghost"
                 size="sm"
-                data-testid="feedback-inaccurate"
+                data-testid="feedback-inaccurate" title="报错"
                 :disabled="state.feedbackStatus === 'submitting'"
                 @click="showReasonPicker = !showReasonPicker"
               >
-                <Flag :size="14" aria-hidden="true" />报错
+                <Flag :size="17" aria-hidden="true" /><span class="visually-hidden">报错</span>
               </UiButton>
             </div>
           </div>

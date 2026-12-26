@@ -294,7 +294,10 @@ async function submitQuestion() {
   await pending
 }
 function useExample(value) {
-  if (!composerDisabled.value) question.value = value
+  if (composerDisabled.value) return
+  if (question.value.trim() && question.value !== value && !window.confirm('用示例替换正在编辑的问题？')) return
+  question.value = value
+  nextTick(() => appEl.value?.querySelector('#question-home')?.focus())
 }
 function newQuestion(prefill) {
   if (active.value || state.pending || state.busy) return
@@ -303,6 +306,7 @@ function newQuestion(prefill) {
   // 依据变化后的重查保留原问题：预填输入框由用户确认提交，仍走 start() 生成新 clientRequestId。
   question.value = typeof prefill === 'string' ? prefill : ''
   choice.value = ''
+  nextTick(() => appEl.value?.querySelector('#question-home')?.focus())
 }
 async function retryOriginal() {
   if (state.originalToken) await flow.openOriginal(state.originalToken)
@@ -345,8 +349,8 @@ watch(
 </script>
 
 <template>
-  <main ref="appEl" class="rule-app za-shell" :class="{ 'rule-app--conversation': hasConversation && student }">
-    <RuleHeader :actor="session.state.actor" :identity-busy="session.state.identityBusy" :can-ask-new="hasConversation && student" :new-question-disabled="authChecking || state.busy || !!state.pending || active" :recent-tasks="student ? state.recent : []" :recent-disabled="state.busy || !!state.pending || active || session.state.identityBusy" @resume="flow.resume" @logout="logout" @new-question="newQuestion" />
+  <main ref="appEl" class="rule-app za-shell" :class="{ 'chat-page': student, 'rule-app--conversation': hasConversation && student }">
+    <RuleHeader :chat="student" :actor="session.state.actor" :identity-busy="session.state.identityBusy" :can-ask-new="hasConversation && student" :new-question-disabled="authChecking || state.busy || !!state.pending || active" :recent-tasks="student ? state.recent : []" :recent-disabled="state.busy || !!state.pending || active || session.state.identityBusy" @resume="flow.resume" @logout="logout" @new-question="newQuestion" />
 
     <UiNotice v-if="student && state.error && !hasConversation" as="p" class="shell-notice" variant="danger" role="alert">{{ state.error }}</UiNotice>
 
@@ -422,3 +426,4 @@ watch(
 </template>
 
 <style src="../styles/rule-check.css"></style>
+<style src="../styles/student-chat.css"></style>

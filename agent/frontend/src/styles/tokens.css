@@ -69,3 +69,20 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* 仅学生对话视图使用中性灰阶，原文高亮和风险色仍由全局语义令牌提供。 */
+.chat-page {
+  --za-bg-canvas: var(--za-bg-surface);
+  --za-bg-subtle: #f4f4f4;
+  --za-bg-hover: #ebebeb;
+  --za-ink-primary: #171717;
+  --za-ink-secondary: #454545;
+  --za-ink-muted: #686868;
+  --za-accent: #171717;
+  --za-accent-hover: #353535;
+  --za-accent-soft: #ededed;
+  --chat-rail: #f9f9f9;
+  --chat-shade: rgb(0 0 0 / 25%);
+  --chat-shadow: 0 2px 8px rgb(0 0 0 / 7%), 0 1px 2px rgb(0 0 0 / 3%);
+  --za-font-sans: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
