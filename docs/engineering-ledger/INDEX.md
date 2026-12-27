@@ -63,6 +63,7 @@
 | [ADR-056](adr/ADR-056-owner-blind-lock-and-rogan-gladen-recalc.md) | 人工锁评闭环（`cal64` 64/64）、13 道 V2 技能纠偏与 `PoLL` / Rogan–Gladen 离线重算 | 人工锁评收口与偏差校正重算 | 基于 `5868cc3` 锁评结果（4 条误标翻 `PASS`、`AC-09`/`AS-08` 留 `FAIL`）补齐 13 道 V2 技能纠偏、`owner-review-lock-v1.json` 及 `192` 票离线重算 | 仅保留不完整 3 文件锁评；忽略旧裁判误标直接锁 `FAIL` | `onlineApiCalls=0`；`cal64` `64/64 SELF_REVIEWED_SINGLE_REVIEWER`（`PASS=20, FAIL=44`）；`PoLL` 多数票 **`63/64 (98.4%)`、`κ=0.964`、`FP=1/44 (2.3%)`、`FF=0/20 (0.0%)`**（仅 `18` 条真实输出 `17/18=94.4%`）；`36` 道扩题晋升（`13` 道修技能）、Top `10` 飞轮簇全标 `ADD`；`ADR-054` RG 校正 `A 80.0% / B 77.2% / C 82.9% / D 85.7%` | `SELF_REVIEWED_SINGLE_REVIEWER + OFFLINE_SAVED_JUDGE_RECOMPUTE` | [owner-blind-lock-and-rogan-gladen-recalc](evidence/owner-blind-lock-and-rogan-gladen-recalc/report.md) |
 | [ADR-057](adr/ADR-057-judge-reliability-foundation.md) | 裁判可信度第一阶段 | 评测工作台 | 三席一致才建议通过，分歧回流，执行与判分分母分列 | 缺票视作失败、两票直接放行 | 64 条中 56 条二元判决，7 条复核，1 条不可判。真实错答 2 条均待复核。弱桶读取 160 行 | 离线原票重算、隔离 PG16、百炼在线抽验 | [报告](evidence/judge-reliability-foundation/report.md) |
 | [ADR-058](adr/ADR-058-judge-blind-adjudication.md) | 双人盲评与分歧仲裁 | 裁判校准 | 分批盲表、第三审、版本证据分离 | 多数票作金标、单人代双评 | 4 轮待审，3 个任务，1 轮有同源三席票，0 个人工结论 | 本地档案复核与文件流程演练 | [报告](evidence/judge-blind-adjudication/report.md) |
+| [ADR-059](adr/ADR-059-human-review-workbench.md) | 人工审阅工作台 | 本机评测 | 隔离服务、双人草稿、分歧仲裁与候选回看 | 手编盲表、展示机器建议后评判 | 4 轮浏览器模拟不可判未产生错题，另用同源副本模拟失败得到 1 条候选。真人判定 0 条 | 本地浏览器演练 | [报告](evidence/human-review-workbench/report.md) |
 
 ## 2. 验证级别图例（Honesty Legend）
 

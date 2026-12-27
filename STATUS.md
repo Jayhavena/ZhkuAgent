@@ -4,13 +4,15 @@
 
 ## 当前做到哪里
 
+[ADR-059 人工审阅工作台](docs/engineering-ledger/evidence/human-review-workbench/report.md) 已支持浏览器盲评、暂存续审、分歧定位与错题候选回看。4 轮材料已在隔离副本中演练，真人提速待验证。
+
 [ADR-058 第二阶段本地复核](docs/engineering-ledger/evidence/judge-blind-adjudication/report.md) 已准备 4 轮盲评材料，仅 1 轮有对应三席原票。尚未收取人工判定，未启用候选提示或修改生产门禁。
 
 [ADR-057 裁判可信度第一阶段](docs/engineering-ledger/evidence/judge-reliability-foundation/report.md) 已接入可选三席评审。旧票重算二元覆盖 56/64，两条真实错答均转复核。在线 RFE-001 两次均出现分歧且多数判失败，尚未人工仲裁，不能作为上线依据。
 
 | 能力领域 | 当前状态 | 说明与入口 |
 | --- | --- | --- |
-| **规则查证主链** | 已完成并过离线/在线全量手册盲测 | 支持全量 2025 手册结构化入库（`StructuredHandbookIngestCli` + 磁盘向量缓存）、PG16 + pgvector 混合检索与重排、句段引文回填、确定性核验及 Flyway `V1`–`V35`（现行 **57** 篇有效架构决策见 [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)） |
+| **规则查证主链** | 已完成并过离线/在线全量手册盲测 | 支持全量 2025 手册结构化入库（`StructuredHandbookIngestCli` + 磁盘向量缓存）、PG16 + pgvector 混合检索与重排、句段引文回填、确定性核验及 Flyway `V1`–`V35`（现行 **58** 篇有效架构决策见 [`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)） |
 | **受控试点与 Docker 部署** | 已完成编排与镜像自动构建 | 提供 2C2G Docker Compose 三件套（[`deploy/README.md`](deploy/README.md)）、`ControlledPilotDockerServer`（`PRELOADED_FULL_HANDBOOK`）、可选注册邀请码与密码下限策略、点踩错题零 PII 联表导出，以及 GHCR 自动镜像构建（[`.github/workflows/docker-images.yml`](.github/workflows/docker-images.yml)） |
 | **学生端前端** | 已完成原语迁移与双入口隔离 | 提供 `/rules`、`/login`、`/register`、`/account`（Tailwind v3 + Radix Vue），与离线 `replay` 入口 CSS 严格隔离（规范见 [`DESIGN.md`](DESIGN.md)） |
 | **手机端查证** | Frontend-S1 本机验证通过 | 学生态提供四个手册示例，等待 1 秒显示实耗、4 秒补充说明。窄屏扩大触控区并预留底部安全区。Chromium 合成响应下，360、375、390、1,440px 登录、首屏与对话均无横向溢出，375px 顶栏三按钮均高 40px。前端 252 项通过，回放 CSS 6,685 字节，共享 CSS 零漂移。微信真机待验。 |
@@ -33,7 +35,7 @@
 - 项目定位与快速上手：[`README.md`](README.md)
 - 单机 Linux Docker 部署指南：[`deploy/README.md`](deploy/README.md)
 - 全仓文档索引（区分有效与归档）：[`docs/README.md`](docs/README.md)
-- 57 篇架构决策与实证总账：[`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)
+- 58 篇架构决策与实证总账：[`docs/engineering-ledger/INDEX.md`](docs/engineering-ledger/INDEX.md)
 - 下一阶段开发与实习求职推进计划（`T1`–`T8`）：[`docs/plans/2026-12-16-agent-eval-and-internship-roadmap.md`](docs/plans/2026-12-16-agent-eval-and-internship-roadmap.md)
 - 系统源码与面试学习指南：[`docs/learning-guide/00-README.md`](docs/learning-guide/00-README.md)
 - 完整历史流水账（2026-12-01 至 2026-12-11）：[`docs/archive/STATUS-history-2026.md`](docs/archive/STATUS-history-2026.md)

@@ -1,0 +1,10 @@
+{
+  "decisionSource": "SCRIPTED_ONLY",
+  "controls": [
+    {"cases":["RFE-001"], "path":"browser", "final":"UNJUDGEABLE", "candidateCount":0},
+    {"cases":["E02","E04","E04-PUBLIC"], "path":"browser", "final":"UNJUDGEABLE", "candidateCount":0},
+    {"cases":["RFE-001"], "path":"admin_then_browser", "disputed":"coverage", "final":"FAIL", "candidateCount":1, "caseLinkOpened":true},
+    {"cases":["RFE-001"], "path":"local_service", "final":"PASS", "arbitration":false, "candidateCount":0}
+  ],
+  "isolation": {"adminRunsHttp":404, "wrongTokensHttp":403, "staleDraftHttp":400, "realDecisionsWritten":0}
+}

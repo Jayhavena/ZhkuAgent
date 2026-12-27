@@ -41,22 +41,25 @@ def packet(items):
 def prepare(root, run_id, folder):
     runs = Runs(root, recover=False)
     try:
-        job = runs.jobs.get(run_id)
-        if not job or job["status"] != "COMPLETE" or job["mode"] != "online":
-            raise ValueError("只收已完成的在线运行")
-        judge = runs.judge.view(job)
-        if not judge or judge["mode"] != "panel" or judge["status"] != "COMPLETE":
-            raise ValueError("需完成三席评审")
-        cases = {c["caseId"]: c for c in runs.cases(job)}
-        rows = runs._raw(job)
-        items = {r["caseId"]: project(cases[r["caseId"]], r) for r in rows if r["status"] == "DONE"}
-        if not items or len(items) != len(rows) or set(items) != set(cases) or set(items) != set(judge["items"]):
-            raise ValueError("题目、交付和原票须完整一一对应")
-        state = dict(source=judge["source"], judgeId=judge["id"], promptHash=judge["promptHash"],
-                     dataset=job["dataset"], machine=judge["items"], evidence=items, maps={}, created=now())
+        return freeze_batch(folder, snapshot(runs, run_id))
     finally:
         runs.guard.close()
-    return freeze_batch(folder, state)
+
+
+def snapshot(runs, run_id):
+    job = runs.jobs.get(run_id)
+    if not job or job["status"] != "COMPLETE" or job["mode"] != "online":
+        raise ValueError("只收已完成的在线运行")
+    judge = runs.judge.view(job)
+    if not judge or judge["mode"] != "panel" or judge["status"] != "COMPLETE":
+        raise ValueError("需完成三席评审")
+    cases = {c["caseId"]: c for c in runs.cases(job)}
+    rows = runs._raw(job)
+    items = {r["caseId"]: project(cases[r["caseId"]], r) for r in rows if r["status"] == "DONE"}
+    if not items or len(items) != len(rows) or set(items) != set(cases) or set(items) != set(judge["items"]):
+        raise ValueError("题目、交付和原票须完整一一对应")
+    return dict(source=judge["source"], judgeId=judge["id"], promptHash=judge["promptHash"],
+                 dataset=job["dataset"], machine=judge["items"], evidence=items, maps={}, created=now())
 
 
 def freeze_batch(folder, state):
