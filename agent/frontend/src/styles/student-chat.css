@@ -252,6 +252,7 @@ body.rule-check-page .chat-page:has(.has-sidebar) {
 .chat-page .answer-feedback:has(.feedback-reasons, .feedback-error) { flex-basis: 100%; }
 .chat-page .feedback-actions { gap: 0; }
 .chat-page .question-bar-text, .chat-page .claim-text, .chat-page .answer-title { text-wrap: pretty; }
+.chat-page :is(.answer-title, .claim-text):has(.inline-ref + .inline-ref) { text-wrap: balance; }
 .chat-page .progress-bar, .chat-page .answer-feedback { background: transparent; border: 0; padding: 0; }
 .chat-page .composer-bottom { padding: 6px 4px 0; }
 .chat-page .composer-bottom .composer { gap: 6px; padding: 6px 8px; align-items: center; }
