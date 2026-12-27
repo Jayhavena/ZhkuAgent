@@ -1,12 +1,27 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ExternalLink, RotateCw, X } from '@lucide/vue'
+import { Copy, ExternalLink, RotateCw, X } from '@lucide/vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDisclosure from '../ui/UiDisclosure.vue'
 import UiNotice from '../ui/UiNotice.vue'
 
 const props = defineProps(['state', 'originalParts', 'originalLink', 'row', 'rows', 'roleLabels'])
 const emit = defineEmits(['close', 'retryOriginal', 'showOriginal'])
+
+const sourceHost = computed(() => props.originalLink ? new URL(props.originalLink).hostname : '')
+const copyStatus = ref('')
+watch(() => props.originalLink, () => { copyStatus.value = '' })
+async function copySource() {
+  // 仅复制原文接口允许的外部地址，不能把带凭据的原文请求地址带出页面。
+  const link = props.originalLink
+  if (!link) return
+  try {
+    await navigator.clipboard.writeText(link)
+    if (link === props.originalLink) copyStatus.value = '已复制原件地址'
+  } catch {
+    if (link === props.originalLink) copyStatus.value = '复制失败，请长按或右键复制链接'
+  }
+}
 
 const panelEl = ref(null)
 const narrow = ref(false)
@@ -136,7 +151,7 @@ onUnmounted(() => {
           <div v-if="originalLink" class="original-actions">
             <UiButton
               as="a"
-              variant="secondary"
+              variant="ghost"
               size="sm"
               class="original-link"
               :href="originalLink"
@@ -145,8 +160,12 @@ onUnmounted(() => {
               referrerpolicy="no-referrer"
               data-testid="original-link"
             >
-              <ExternalLink :size="14" aria-hidden="true" />打开原件
+              <ExternalLink :size="14" aria-hidden="true" /><span>{{ state.original.title || '打开原件' }}<small>{{ sourceHost }}</small></span>
             </UiButton>
+            <UiButton variant="ghost" size="sm" class="copy-source" @click="copySource">
+              <Copy :size="14" aria-hidden="true" />复制地址
+            </UiButton>
+            <span v-if="copyStatus" role="status">{{ copyStatus }}</span>
           </div>
           <UiDisclosure v-if="state.original.unknownItems.length" class="original-notes" data-testid="original-notes">
             <template #summary>
