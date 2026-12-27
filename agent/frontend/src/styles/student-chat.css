@@ -204,6 +204,11 @@ body.rule-check-page .chat-page:has(.has-sidebar) {
 .chat-page .claims-section { gap: 16px; }
 .chat-page .assistant-turn .inline-ref { background-color: var(--za-bg-hover); }
 .chat-page .assistant-turn .inline-ref:hover { background-color: var(--za-border-strong); }
+/* 仅保留回答原有的段落和缩进，长网址允许换行，引用仍绑定整条主张。 */
+.chat-page :is(.answer-title, .claim-text, .issue-message, .issue-next-step) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .chat-page .answer-heading { gap: 6px; }
 .chat-page .answer-title { font: 500 17px/1.7 var(--za-font-sans); letter-spacing: normal; }
 .chat-page .claim-text, .chat-page .issue-message, .chat-page .issue-next-step {
