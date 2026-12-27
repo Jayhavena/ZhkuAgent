@@ -735,3 +735,55 @@ test('520px rules protect header, touch targets and both bottom safe areas', asy
   assert.match(style('.original-panel').padding, safeArea)
   assert.match(mobile.get('body.rule-check-page .rule-app.rule-app--conversation')['padding-bottom'], safeArea)
 })
+
+test('strict table and list syntax stays inside one published claim and preserves numeric strings', async () => {
+  const snapshot = structuredClone(data.snapshots.find(x => x.name === 'complete').value)
+  snapshot.result.items[0].claims[0].text = [
+    '## 办理说明', '1. **核对**材料', '2. 确认时间', '', '- 注意期限', '- 以通知为准', '',
+    '| 场次 | 时长（分钟） | 备注 |', '| --- | ---: | :---: |', '| A | 09.50 | |', '| B | -12 | 未知 |'
+  ].join('\n')
+  const html = await render(snapshot)
+  assert.match(html, /<h4>.*办理说明.*<\/h4>/)
+  assert.match(html, /<ol>.*<strong>核对<\/strong>.*<\/ol>.*<ul>.*<\/ul>/)
+  assert.equal(html.match(/scope="col"/g).length, 3)
+  assert.match(html, /<td style="text-align:right;">09.50<\/td><td style="text-align:center;"><\/td>/)
+  assert.match(html, /-12<\/td>.*未知<\/td>/)
+  assert.equal(html.match(/data-testid="inline-ref"/g).length, 1)
+  assert.ok(html.indexOf('</table>') < html.indexOf('data-testid="inline-ref"'))
+})
+
+test('ambiguous syntax stays literal, including mismatched columns and nonsequential steps', async () => {
+  const { answerBlocks } = await import('../src/components/rule-check/answer-blocks.js')
+  for (const text of ['A | B\n1 | 2', '| A | B |\n| --- | --- |\n| 1 | 2 | 3 |',
+    '| | B |\n| --- | --- |\n| 1 | 2 |', '| A | B |\n| --- | --- |\n| 1 |',
+    '1. 甲\n3. 乙', '02. 甲\n03. 乙', '<b>甲</b>', '[登录](javascript:alert(1))']) {
+    assert.deepEqual(answerBlocks(text), [{ kind: 'plain', text }])
+  }
+})
+
+test('claim URLs and markup cannot mint an external action or fetch third-party resources', async () => {
+  const snapshot = structuredClone(data.snapshots.find(x => x.name === 'complete').value)
+  const claim = snapshot.result.items[0].claims[0]
+  claim.text = 'https://rules.zhku.edu.cn/manual.pdf'
+  const html = await render(snapshot)
+  assert.match(html, /网址未核实/)
+  assert.ok(html.includes(claim.text))
+  assert.doesNotMatch(html, /href="https:|data-testid="original-link"/)
+  for (const text of ['<img src="https://example.invalid/a">', '[官网](javascript:alert(1))', 'data:text/html,<svg onload="alert(1)">']) {
+    claim.text = text
+    const escaped = await render(snapshot)
+    assert.doesNotMatch(escaped, /<img |<svg onload|href="(?:data:|javascript:|https:)/)
+  }
+})
+
+test('a gap stays before the next item even when the first claim belongs to that later item', async () => {
+  const snapshot = structuredClone(data.snapshots.find(x => x.name === 'partial-and-data-gap').value)
+  const [confirmed, missing] = snapshot.result.items
+  snapshot.result.items.reverse()
+  const html = await render(snapshot)
+  const message = html.indexOf(missing.issues[0].message)
+  const next = html.indexOf(missing.issues[0].nextStep)
+  const claim = html.indexOf(confirmed.claims[0].text)
+  assert.ok(message >= 0 && message < next && next < claim && claim < html.indexOf('data-testid="inline-ref"'))
+  assert.equal(html.match(/class="answer-item"/g).length, 2)
+})
