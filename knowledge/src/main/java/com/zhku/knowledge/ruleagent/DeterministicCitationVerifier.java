@@ -476,7 +476,23 @@ public final class DeterministicCitationVerifier {
 
     private static final Pattern NOTICE_SUBJECT = Pattern.compile("接收计划数?|转入名额|接收名额|复试考核办法|名单");
     private static final Pattern NOTICE_PERIOD = Pattern.compile(
-            "公示(?:期|时间|期限)?(?:为|至少|不少于|不低于|不得少于|共)?[0-9一二三四五六七八九十]+个?(?:工作日|天|日)");
+            "(?<negative>无需|无须|不必|禁止|不得|不用|不需要|不|未|并非|不是)?公示(?:期限|期|时间)?(?:为|共)?"
+                    + "(?<bound>至少|不少于|不低于|不得少于|至多|不超过|不得超过)?"
+                    + "(?<count>[0-9一二三四五六七八九十]+)个?(?<unit>工作日|天|日)");
+
+    // 仅转换规范的一至九十九，混写或不规范的数词保留原样，避免把“五六”猜成确定天数。
+    private static String noticeCount(String count) {
+        String digits = "零一二三四五六七八九";
+        if (count.matches("[一二三四五六七八九]")) {
+            return Integer.toString(digits.indexOf(count));
+        }
+        if (count.matches("[二三四五六七八九]?十[一二三四五六七八九]?")) {
+            int tens = count.startsWith("十") ? 1 : digits.indexOf(count.charAt(0));
+            int ones = count.endsWith("十") ? 0 : digits.indexOf(count.charAt(count.length() - 1));
+            return Integer.toString(10 * tens + ones);
+        }
+        return count;
+    }
 
     // 计划公布和名单公示可能同时被引用。按句就近绑定对象，不能把另一句的期限移给计划。
     private static Set<String> planNoticePeriods(String text) {
@@ -492,7 +508,9 @@ public final class DeterministicCitationVerifier {
                     more = subjects.find();
                 }
                 if (!subject.isEmpty() && !"名单".equals(subject)) {
-                    periods.add(subject + durations.group());
+                    // “公示期为”和“公示”不改变期限，否定、上下界和计量单位仍须逐项一致。
+                    periods.add(String.join("|", subject, durations.group("negative"), durations.group("bound"),
+                            noticeCount(durations.group("count")), durations.group("unit")));
                 }
             }
         }
@@ -568,7 +586,7 @@ public final class DeterministicCitationVerifier {
     private static final Pattern CANONICAL_GRADUATE = Pattern.compile("\\bGRADUATE\\b");
 
     private enum NegativePrerequisite {
-        RETAKE_FAILED("重修(?:后)?(?:仍然?|又|还|再次)?(?:不及格|不合格|未通过|没过)"),
+        RETAKE_FAILED("(?<!非|不是|未|没有)重修(?:之?后)?(?:仍然?|依然|依旧|又|还|再次)?(?:不及格|不合格|未通过|没过)"),
         NO_VIOLATION("无(?:违法违纪|违纪|学术不端|作弊)|未(?:违法违纪|违纪|作弊)"
                 + "|无(?:无故)?(?:旷课|旷考|缺考)[、及和旷课考缺\\s]*(?:违法违纪|违纪|学术不端)"),
         NO_DISCIPLINARY_SANCTION("未(?:曾)?受(?:过)?(?:任何|纪律)?处分|无(?:任何|纪律)?处分"),

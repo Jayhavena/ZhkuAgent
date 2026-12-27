@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class PassageSpanIndexerTest {
 
@@ -1077,9 +1079,44 @@ class PassageSpanIndexerTest {
                 .contains("conclusion_type=\"PROCESS_GUIDE\"");
     }
 
-    // ADR-056 两条单人锁评真错，保留原答中的问题句，按手册重建 span 和结构化字段。
-    @Test
-    void minorCancellationMustPublishRetakeFailureEvenWhenMetadataContainsIt() {
+    // 名额公示期使用合成直接引文，不能把手册中名单的公示期当作名额的依据。
+    @ParameterizedTest
+    @CsvSource({
+            "各学院转入名额须公示五个工作日。,转入名额须公示5个工作日。,true",
+            "各学院转入名额须公示五个工作日。,转入名额公示期为五个工作日。,true",
+            "各学院转入名额公示期为十二个工作日。,转入名额公示12个工作日。,true",
+            "各学院转入名额须公示五个工作日。,转入名额须公示6个工作日。,false",
+            "各学院转入名额须公示五个工作日。,转入名额公示期为5天。,false",
+            "各学院转入名额须公示五个工作日。,转入名额公示不少于5个工作日。,false",
+            "各学院转入名额须公示五个工作日。,转入名额无需公示5个工作日。,false",
+            "各学院转入名额须公示五个工作日。,接收计划数须公示5个工作日。,false",
+            "学院公布转入名额，录取名单须公示五个工作日。,转入名额公示期为5个工作日。,false"
+    })
+    void noticeParaphrasesKeepSubjectQuantityUnitAndBound(String source, String statement, boolean valid) {
+        var passages = Map.of("P1", passage("第八条", source));
+        String json = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"%s","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """.formatted(statement);
+        var codes = violationCodes(passages, json, "名额公示多久？");
+        if (valid) {
+            assertThat(codes).isEmpty();
+        } else {
+            assertThat(codes).contains(ViolationCode.UNSUPPORTED_NOTICE_PERIOD);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "重修仍不及格，取消其修读辅修专业资格。,true",
+            "辅修课经重修后仍未通过，取消辅修专业资格。,true",
+            "辅修课重修后依然不及格，取消辅修专业资格。,true",
+            "辅修课重修后依旧未通过，取消辅修专业资格。,true",
+            "辅修课重修后已及格，取消辅修专业资格。,false",
+            "辅修课并非重修后依然不及格，取消辅修专业资格。,false",
+            "取消其修读辅修专业资格。,false"
+    })
+    void minorCancellationMustPublishRetakeFailureEvenWhenMetadataContainsIt(String statement, boolean valid) {
         String rule = "修读的辅修专业课程有不及格者，可重修，重修仍不及格，取消其修读辅修专业资格。";
         var passages = Map.of("P1", passage("第三条", rule));
         String question = "修读辅修专业的全日制本科生。辅修课和主修课撞时间办了免听，实验实训课也能一起免掉吗？要是辅修课挂了一门，重修之后又没过会有什么后果？";
@@ -1087,11 +1124,12 @@ class PassageSpanIndexerTest {
                 {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
                 "applicability_condition":"重修仍不及格","statement":"%s","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
                 """;
-        for (String correct : List.of("重修仍不及格，取消其修读辅修专业资格。", "辅修课经重修后仍未通过，取消辅修专业资格。")) {
-            assertThat(verified(passages, json.formatted(correct), null, question, Map.of()).passed()).isTrue();
+        var codes = violationCodes(passages, json.formatted(statement), question);
+        if (valid) {
+            assertThat(codes).isEmpty();
+        } else {
+            assertThat(codes).contains(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
         }
-        assertThat(violationCodes(passages, json.formatted("取消其修读辅修专业资格。"), question))
-                .contains(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
     }
 
     @Test
