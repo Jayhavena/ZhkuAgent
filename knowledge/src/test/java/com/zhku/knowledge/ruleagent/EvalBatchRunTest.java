@@ -34,6 +34,7 @@ class EvalBatchRunTest {
         var row = JSON.readTree(output);
         assertThat(row.path("outcome").asText()).as(output).isEqualTo("ANSWER");
         assertThat(row.at("/citations/0/valid").asBoolean()).isTrue();
+        assertThat(row.at("/citations/0/revision").asText()).isEqualTo("2025.9.2");
         assertThat(row.at("/contextKeys/0").asText()).isEqualTo(FIXTURE_ID.toString());
         assertThat(row.at("/metrics/tokens").asInt()).as(output).isEqualTo(10);
     }

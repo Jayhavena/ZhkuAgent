@@ -144,3 +144,16 @@ python3 -B tools/offline-deepseek-batch/tests/eval_pg16_smoke.py
 在已完成且全部 DONE 的质量运行中选择三席模式，核对预检内容、调用上限和外发授权后启动。每题三次，单次任务最多 50 次，最多 16 题。取消不撤回已发出的调用。示例只支持离线检查。
 
 三席无风险一致通过仍需经过硬否决。两席判错即建议失败。其余情况区分 REVIEW_REQUIRED、UNJUDGEABLE、JUDGE_ERROR。结合二元覆盖、原票、错误和导出中的复核信号阅读结果。人工锁评独立保存。复现方法见 [ADR-057 实证](../../../docs/engineering-ledger/evidence/judge-reliability-foundation/report.md)。
+
+## 独立复核与仲裁（仅本机）
+
+按 [ADR-058 实证](../../../docs/engineering-ledger/evidence/judge-blind-adjudication/report.md) 准备材料。每个批次单独管理。管理员将 A.json、B.json 副本分别给两位未接触原票的审阅者。每人仅填 reviewer、每行 seconds 和 decision。代号以英文字母开头，长度 3 至 32，可含字母、数字、下划线及连字符。人工核实人员独立性，使用代号，不写真实身份。逐项填 true、false 或 null，说明具体依据。PASS 必须满足终态、全部支撑和全部要点，无风险标签。明确风险应判 FAIL，证据不足可判 UNJUDGEABLE。
+
+```bash
+tool=tools/offline-deepseek-batch/review_ui/eval_adjudicate.py
+python3 -B "$tool" "$BATCH" compare "$RETURN_A" "$RETURN_B"
+# 只有返回 WAITING_FOR_ARBITRATION 才将新生成的 C.json 副本交第三人独立填写
+python3 -B "$tool" "$BATCH" resolve "$RETURN_C"
+```
+
+BATCH 指单个批次目录，RETURN_A、RETURN_B、RETURN_C 为对应回收文件路径。结论、终态、标签、主张支撑或覆盖不同以及双方均不可判时进入仲裁。analysis.json 保存分析，negative-candidates.json 含敏感正文和已判错候选，禁止外传、提交或直接晋升。locked.json 只在本地分析目录生效。受控人员须保管整个目录，禁止向审阅者共享 private.json 或其他人的表。

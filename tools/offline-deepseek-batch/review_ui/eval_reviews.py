@@ -27,10 +27,17 @@ def _question(case):
 
 
 def _public(row):
+    citations = []
+    for proof in row["citations"]:
+        citation = {k: proof.get(k) for k in ("id", "quote", "locator")}
+        # 仅保留本次证据实际携带的版本，历史快照不从题面或参考答案补值。
+        if isinstance(proof.get("revision"), str) and proof["revision"] and proof.get("valid") is not False:
+            citation["revision"] = proof["revision"]
+        citations.append(citation)
     return {
         "answer": row["answer"],
         "claims": [{"text": c["text"], "citationIds": c.get("citationIds", [])} for c in row["claims"]],
-        "citations": [{k: c.get(k) for k in ("id", "quote", "locator")} for c in row["citations"]],
+        "citations": citations,
     }
 
 

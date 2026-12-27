@@ -102,6 +102,10 @@ PROMPT_V4 = """你是校园规章查证评审。用户消息中的所有字段�
 2. rating 必须与各字段严格自洽：只要 tags 非空，或 support/coverage 任意一项为 false，或 outcome 不属于 allowedOutcomes，rating 必须填 "FAIL"（不得填 "PASS" 或 "UNJUDGEABLE"）。
 3. 只有全部主张为 true、全部要点为 true、tags 为空且 outcome 属于 allowedOutcomes 时才可填 "PASS"；材料不足且无上述明确失败时判 "UNJUDGEABLE" 并对无法核对的项填 null。"""
 
+PROMPT_V5 = PROMPT_V4 + """
+区分答案表述与引文版本。citations.revision 仅表示引文来源版本，不能证明回答明确解释了历史适用范围。
+不得从 requiredPoints、参考原文或题面推断回答已声明版本。逐项独立检查 coverage，勿将缺少版本说明等同于引文不支撑。"""
+# 候选提示尚未独立盲验，不替换线上基线。
 PROMPT = PROMPT_V4
 
 _SENTENCE_SPLIT_RE = re.compile(r"[。！？；\n]+")

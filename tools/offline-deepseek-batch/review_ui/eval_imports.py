@@ -105,7 +105,7 @@ def _cli(raw):
         if k != "tokens" or v is not None:
             _number(v)
     row["metrics"] = metrics
-    for k, fields in (("claims", "text citationIds"), ("citations", "id key quote valid locator invalidReason"),
+    for k, fields in (("claims", "text citationIds"), ("citations", "id key quote valid locator revision invalidReason"),
                       ("trace", "stage detail ms keys")):
         if not isinstance(raw.get(k, []), list):
             raise ValueError("CLI 证据或轨迹格式无效")
@@ -117,6 +117,8 @@ def _cli(raw):
             _text(ref)
     for proof in row["citations"]:
         _text(proof.get("id"))
+        if proof.get("revision"):
+            _text(proof["revision"])
         if not isinstance(proof.get("quote"), str) or type(proof.get("valid")) is not bool:
             raise ValueError("CLI 引文结构无效")
     for step in row["trace"]:
