@@ -135,15 +135,24 @@ public final class JdbcNoticeRepository implements NoticeRepository {
     ) throws SQLException {
         List<UUID> replacedIds = new ArrayList<>();
         try (PreparedStatement select = connection.prepareStatement("""
-                SELECT id FROM official_notice
-                WHERE academic_term = ? AND notice_type = ?
-                  AND lifecycle_status = 'PUBLISHED'
+                SELECT n.id, previous_source.publication_scope, next_source.publication_scope
+                FROM official_notice n
+                JOIN knowledge_source previous_source ON previous_source.id = n.source_id
+                JOIN knowledge_source next_source ON next_source.id = ?
+                WHERE n.academic_term = ? AND n.notice_type = ?
+                  AND n.lifecycle_status = 'PUBLISHED'
                 FOR UPDATE
                 """)) {
-            select.setString(1, replacement.academicTerm().value());
-            select.setString(2, replacement.type().name());
+            select.setObject(1, replacement.sourceId());
+            select.setString(2, replacement.academicTerm().value());
+            select.setString(3, replacement.type().name());
             try (ResultSet result = select.executeQuery()) {
                 while (result.next()) {
+                    // V6 每学期每类型仅容纳一条当前通知。范围不同必须拒绝并回滚整个发布事务。
+                    String previousScope = result.getString(2);
+                    if (previousScope == null || previousScope.isBlank() || !previousScope.equals(result.getString(3))) {
+                        throw new IllegalArgumentException("通知适用范围不一致，不能替代当前通知");
+                    }
                     replacedIds.add(result.getObject(1, UUID.class));
                 }
             }
