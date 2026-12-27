@@ -13,8 +13,8 @@ const data=JSON.parse(await readFile(new URL('../../../knowledge/src/test/resour
 async function render(snapshot=null,actor={role:'USER'},extra={},session={},simulated=false,httpFixture=false){const app=createSSRApp(Page),router=createRouter({history:createMemoryHistory(),routes:[{path:'/rules',component:{render:()=>null}}]});app.use(router);await router.push('/rules');await router.isReady();app.provide('rule-task-runtime',{simulated,httpFixture,session:{state:{actor,epoch:0,identityBusy:false,...session}},client:{},workflow:{state:{snapshot,ticket:snapshot?{taskId:snapshot.taskId}:null,question:'合成问题',busy:false,polling:false,error:'',...extra},reset(){},dispose(){}}});return renderToString(app)}
 
 test('inaccessible restored task explains failure even when no conversation remains',async()=>{
-  const html=await render(null,{role:'USER'},{question:'',error:'这条任务已过期或不可访问，请新建查证。',recent:[]})
-  assert.match(html,/这条任务已过期或不可访问，请新建查证。/)
+  const html=await render(null,{role:'USER'},{question:'',error:'本次登录无法恢复这条查证，请重新提问。',recent:[]})
+  assert.match(html,/本次登录无法恢复这条查证，请重新提问。/)
   assert.match(html,/role="alert"/)
 })
 test('fixed simulation scope is visible before login and does not claim general answers',async()=>{

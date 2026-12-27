@@ -148,6 +148,7 @@ async function logout() {
     </RuleHeader>
     <div class="account-card">
       <h1>{{ mode === 'login' ? '登录规则查证' : mode === 'register' ? '注册账号' : '账号信息' }}</h1>
+      <p v-if="mode === 'login'" class="field-hint">重新登录后无法恢复上次的查证，请重新提问。</p>
       <UiNotice v-if="route.query.registered" variant="ok">注册成功，请登录。</UiNotice>
       <UiNotice v-if="route.query.changed" variant="ok">密码已修改，请重新登录。</UiNotice>
       <UiNotice v-if="route.query.changeUnknown" variant="warn">修改结果尚未确认，请尝试登录以核对，不要重复提交。</UiNotice>
