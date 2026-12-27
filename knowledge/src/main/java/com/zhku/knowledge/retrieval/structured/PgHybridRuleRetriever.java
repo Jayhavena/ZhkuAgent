@@ -529,6 +529,30 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         statement.setQueryTimeout(Math.clamp(Math.ceilDiv(nanos, TimeUnit.SECONDS.toNanos(1)), 1, Integer.MAX_VALUE));
     }
 
+    // 两路召回和回表均检查，避免已失效通知占用候选或在召回后继续返回正文。
+    static final String STUDENT_SOURCE_VISIBLE = """
+            source.publication_status = 'PUBLISHED'
+            AND source.visibility_scope = 'STUDENT_VISIBLE'
+            AND source.sharing_rights_confirmed = TRUE
+            AND (
+                source.document_family <> 'OFFICIAL_NOTICE'
+                OR source.knowledge_scope <> 'COURSE_SELECTION_NOTICES'
+                OR (
+                    source.published_at <= CURRENT_TIMESTAMP
+                    AND EXISTS (
+                        SELECT 1 FROM official_notice n
+                        WHERE n.source_id = source.id
+                          AND n.notice_type = 'COURSE_SELECTION'
+                          AND n.lifecycle_status = 'PUBLISHED'
+                          AND n.student_visible = TRUE
+                          AND n.sharing_rights_confirmed = TRUE
+                          AND n.valid_from <= CURRENT_TIMESTAMP
+                          AND CURRENT_TIMESTAMP < n.valid_to
+                    )
+                )
+            )
+            """;
+
     private List<ScoredMatch> queryVectorMatches(
             RuleRetrievalRequest request, String vectorLiteral, int declaredDimensions) throws SQLException {
         boolean useTyped1024 = declaredDimensions == TYPED_HNSW_DIMENSIONS;
@@ -555,9 +579,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                       AND entry.effective_status = 'ACTIVE'
                       AND chunk.effective_status = 'ACTIVE'
                       AND source.effective_status = 'ACTIVE'
-                      AND source.publication_status = 'PUBLISHED'
-                      AND source.visibility_scope = 'STUDENT_VISIBLE'
-                      AND source.sharing_rights_confirmed = TRUE
+                      AND %s
                       AND (CAST(? AS VARCHAR) IS NULL OR entry.doc_family_id = CAST(? AS VARCHAR))
                       AND (
                             CAST(? AS VARCHAR) IS NULL
@@ -570,7 +592,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 ) hnsw_candidates
                 ORDER BY hnsw_candidates.cosine_distance ASC, hnsw_candidates.chunk_id ASC
                 LIMIT ?
-                """.formatted(distanceExpr, notNullCol, distanceExpr);
+                """.formatted(distanceExpr, STUDENT_SOURCE_VISIBLE, notNullCol, distanceExpr);
 
         return inRecallTransaction(connection -> {
             // pgvector 0.8.6 迭代扫描：解决在严格年级/状态前置 WHERE 过滤下 HNSW 提前耗尽候选导致的漏召回。
@@ -638,9 +660,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                        ) AS lexical_score
                 FROM knowledge_chunk chunk
                 JOIN knowledge_source source ON source.id = chunk.source_id
-                WHERE source.publication_status = 'PUBLISHED'
-                  AND source.visibility_scope = 'STUDENT_VISIBLE'
-                  AND source.sharing_rights_confirmed = TRUE
+                WHERE %s
                   AND source.effective_status = 'ACTIVE'
                   AND chunk.effective_status = 'ACTIVE'
                   AND (
@@ -656,12 +676,12 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                   AND (
                         (CAST(? AS VARCHAR) IS NOT NULL AND chunk.clause_no = CAST(? AS VARCHAR))
                         OR (CAST(? AS VARCHAR) IS NOT NULL AND chunk.lexical_tsv @@ to_tsquery('simple', CAST(? AS VARCHAR)))
-                        OR CAST(? AS VARCHAR) <% chunk.content
-                        OR (chunk.retrieval_text IS NOT NULL AND CAST(? AS VARCHAR) <% chunk.retrieval_text)
+                        OR CAST(? AS VARCHAR) <%% chunk.content
+                        OR (chunk.retrieval_text IS NOT NULL AND CAST(? AS VARCHAR) <%% chunk.retrieval_text)
                       )
                 ORDER BY lexical_score DESC, chunk.id ASC
                 LIMIT ?
-                """;
+                """.formatted(STUDENT_SOURCE_VISIBLE);
 
         checkPhaseActive(phaseCancelled);
         timings.lexicalSql.start();
@@ -862,7 +882,9 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 LEFT JOIN knowledge_chunk parent ON parent.id = leaf.parent_chunk_id
                 JOIN knowledge_source source ON source.id = leaf.source_id
                 WHERE leaf.id = ANY (?)
-                """;
+                  AND source.effective_status = 'ACTIVE'
+                  AND %s
+                """.formatted(STUDENT_SOURCE_VISIBLE);
         try {
             return inRecallTransaction(connection -> {
                 Map<UUID, ResolvedRow> result = new HashMap<>(leafIds.size());
