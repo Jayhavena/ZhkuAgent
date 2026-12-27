@@ -14,7 +14,7 @@ export function formatRecentPreview(preview, limit = 16) {
 
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { BookOpen, PanelLeft, SquarePen, X, ChevronDown, History, LogOut, User, UserRoundCog } from '@lucide/vue'
+import { BookOpen, PanelLeft, SquarePen, Ellipsis, X, ChevronDown, History, LogOut, User, UserRoundCog } from '@lucide/vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiPopover from '../ui/UiPopover.vue'
@@ -38,6 +38,7 @@ const drawer = ref(null)
 const opener = ref(null)
 let media
 function syncWidth() {
+  openMenu.value = null
   if (drawer.value?.open) drawer.value.close()
   wide.value = media.matches
   expanded.value = props.chat && wide.value
@@ -56,6 +57,7 @@ function dismissBackdrop(event) {
   if (!wide.value && event.clientX > drawer.value.getBoundingClientRect().right) drawer.value.close()
 }
 function toggleSidebar() {
+  openMenu.value = null
   if (wide.value) {
     expanded.value = !expanded.value
     nextTick(() => {
@@ -83,6 +85,19 @@ const roleLabel = computed(() => props.actor?.role === 'USER' ? '学生查证身
 
 watch(() => props.actor?.userId, () => { openMenu.value = null })
 watch(() => recentEntries.value.length, count => { if (!count) setMenu('recent', false) })
+// 菜单和原生抽屉不能同时消费 Escape。先关菜单并将焦点交回账号入口。
+function onSidebarEscape(event) {
+  if (openMenu.value !== 'identity') return
+  event.preventDefault()
+  event.stopPropagation()
+  setMenu('identity', false)
+  nextTick(() => drawer.value?.querySelector('.account-trigger')?.focus())
+}
+function closeDrawer() {
+  if (wide.value) return
+  setMenu('identity', false)
+  expanded.value = false
+}
 function logout() {
   setMenu('identity', false)
   emit('logout')
@@ -98,7 +113,7 @@ function logout() {
       </button>
       <component :is="wide ? 'aside' : 'dialog'" id="chat-sidebar" ref="drawer"
         v-show="!wide || expanded" class="chat-sidebar" aria-label="查证导航"
-        @close="!wide && (expanded = false)" @click.self="dismissBackdrop">
+        @keydown.esc.capture="onSidebarEscape" @close="closeDrawer" @click.self="dismissBackdrop">
         <div class="sidebar-top">
           <BookOpen :size="23" aria-hidden="true" />
           <button class="chat-icon" type="button" aria-label="收起侧栏" @click="toggleSidebar">
@@ -117,6 +132,24 @@ function logout() {
           </button>
           <p v-if="recentEntries.length">本标签页保留最近 5 条，约 15 分钟。</p>
         </section>
+        <div v-if="actor" class="sidebar-account">
+          <UiPopover inline align="start" side="top" width="226px" class="account-actions" aria-label="账号操作"
+            :open="openMenu === 'identity'" @update:open="setMenu('identity', $event)">
+            <template #trigger>
+              <button type="button" class="chat-link account-trigger" data-testid="identity-button"
+                :disabled="identityBusy" :aria-label="'账号信息：' + roleLabel">
+                <User :size="18" aria-hidden="true" />我的账号
+                <Ellipsis :size="17" aria-hidden="true" />
+              </button>
+            </template>
+            <RouterLink v-if="!identityBusy" to="/account" class="chat-link" @click="setMenu('identity', false)">
+              <UserRoundCog :size="17" aria-hidden="true" />账号设置与密码
+            </RouterLink>
+            <button type="button" class="chat-link" data-testid="logout" :disabled="identityBusy" @click="logout">
+              <LogOut :size="17" aria-hidden="true" />退出登录
+            </button>
+          </UiPopover>
+        </div>
       </component>
     </template>
     <RouterLink to="/rules" class="brand" aria-label="ZhkuAgent 校园规则查证助手首页">
@@ -148,7 +181,7 @@ function logout() {
         data-testid="new-question" aria-label="新提问" title="新提问" :disabled="newQuestionDisabled" @click="startNew">
         <SquarePen :size="19" aria-hidden="true" />
       </UiButton>
-      <div v-if="actor" class="identity-menu">
+      <div v-if="actor && !chat" class="identity-menu">
         <UiPopover :open="openMenu === 'identity'" class="identity-popover" width="230px" aria-label="当前身份" @update:open="setMenu('identity', $event)">
           <template #trigger>
             <UiButton class="header-button identity-button" size="sm" variant="secondary" data-testid="identity-button"

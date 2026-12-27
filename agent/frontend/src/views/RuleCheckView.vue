@@ -64,13 +64,21 @@ const answerKind = computed(() => {
   if (result.value?.coverage === 'PARTIAL') return 'partial'
   return 'unknown'
 })
+// 主张编号仅在子问题内唯一，不能因跨题重号而漏掉条件或依据。
+// 只在同一子问题的连续主张间省去重复条件，不将不同范围合成整篇回答的前提。
+const claimRows = computed(() => (result.value?.items || []).flatMap(item => {
+  let previous = ''
+  return item.claims.map(claim => {
+    const entries = Object.entries(claim.when || {})
+    const key = JSON.stringify(entries.sort(([a], [b]) => a.localeCompare(b)))
+    const condition = entries.length && previous !== key ? conditionSummary(claim.when) : ''
+    previous = key
+    return { item, claim, condition }
+  })
+}))
 // 结论优先：有已发布 claim 时，标题直接用第一条 claim 的原文，而不是“查证结果”这类状态词。
 // 标题只是把已发布内容提前展示，不生成新结论；没有 claim 时仍回到描述状态的中性标题。
-const leadClaim = computed(() => {
-  if (!result.value) return null
-  for (const item of result.value.items) if (item.claims.length) return { item, claim: item.claims[0] }
-  return null
-})
+const leadClaim = computed(() => claimRows.value[0])
 const usesConclusionTitle = computed(() =>
   !!leadClaim.value && (answerKind.value === 'complete' || answerKind.value === 'partial'))
 const answerTitle = computed(() => usesConclusionTitle.value
@@ -83,12 +91,7 @@ const answerTitle = computed(() => usesConclusionTitle.value
       partial: '目前只能确认部分内容',
       unknown: '暂时无法确认'
     })[answerKind.value])
-// 标题已经承载第一条结论，正文只列其余 claim，避免同一句话在页面上出现两次。
-const remainingClaims = computed(() => {
-  const lead = usesConclusionTitle.value ? leadClaim.value.claim.id : null
-  return (result.value?.items || []).flatMap(item =>
-    item.claims.filter(claim => claim.id !== lead).map(claim => ({ item, claim })))
-})
+const remainingClaims = computed(() => usesConclusionTitle.value ? claimRows.value.slice(1) : claimRows.value)
 const evidenceFor = (subquestionId, targetId, role) => result.value
   ? result.value.evidenceRelations
       .filter(relation => relation.subquestionId === subquestionId && relation.targetId === targetId && relation.role === role)
@@ -177,23 +180,6 @@ const evidenceRows = computed(() => {
 })
 const evidenceIndex = evidenceId => evidenceRows.value.find(row => row.evidence.id === evidenceId)?.index || 1
 const selectedRow = computed(() => evidenceRows.value.find(row => row.evidence.originalToken === state.originalToken))
-// 汇总所有已发布主张（含标题主结论）的适用条件，忽略键顺序并保留首次出现顺序，
-// 避免多条主张共享相同条件时在页面中重复堆砌。
-const distinctConditions = computed(() => {
-  if (!result.value) return []
-  const conditions = []
-  const seenConditions = new Set()
-  for (const item of result.value.items) {
-    for (const claim of item.claims) {
-      if (!Object.keys(claim.when || {}).length) continue
-      const key = JSON.stringify(Object.entries(claim.when).sort(([a], [b]) => a.localeCompare(b)))
-      if (seenConditions.has(key)) continue
-      seenConditions.add(key)
-      conditions.push(conditionSummary(claim.when))
-    }
-  }
-  return conditions
-})
 
 function conditionName(key) {
   if (key === 'courseType') return '课程类型'
@@ -204,6 +190,9 @@ function conditionName(key) {
   return '适用条件'
 }
 function conditionSummary(conditions) {
+  if (Object.keys(conditions).length === 1 && ['PUBLIC', 'PROFESSIONAL'].includes(conditions.courseType)) {
+    return '适用于' + ruleCheckConditionLabel('courseType', conditions.courseType) + '。'
+  }
   return Object.entries(conditions || {})
     .map(([key, value]) => conditionName(key) + '：' + ruleCheckConditionLabel(key, value))
     .join('；')
@@ -407,7 +396,7 @@ watch(
             :active="active" :identity-busy="session.state.identityBusy"
             :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle"
             :lead-claim="usesConclusionTitle ? leadClaim : null" :remaining-claims="remainingClaims"
-            :claim-citations="claimCitations" :evidence-index="evidenceIndex" :distinct-conditions="distinctConditions"
+            :claim-citations="claimCitations" :evidence-index="evidenceIndex"
             :evidence-rows="evidenceRows" :selected-evidence-id="selectedRow?.evidence.id"
             :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure"
             :issue-labels="issueLabels" :waiting-for-clarification="waitingForClarification"

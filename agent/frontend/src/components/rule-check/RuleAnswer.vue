@@ -26,7 +26,6 @@ const props = defineProps([
   'remainingClaims',
   'claimCitations',
   'evidenceIndex',
-  'distinctConditions',
   'evidenceRows',
   'selectedEvidenceId',
   'roleLabels'
@@ -220,7 +219,8 @@ const hasRecoveryNotice = computed(() =>
 
     <template v-if="!state.evidenceUnavailable && result">
       <header class="answer-heading">
-        <div class="answer-status-row">
+        <div class="answer-status-row"
+          :class="{ 'visually-hidden': answerKind === 'complete' && leadClaim && result.publishedVersion === state.snapshot.version && state.snapshot.execution.mode === 'ONLINE' }">
           <UiBadge
             :variant="statusBadgeVariant"
             class="answer-status gap-1.5 px-2.5 py-1 text-xs"
@@ -242,16 +242,10 @@ const hasRecoveryNotice = computed(() =>
             :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
             @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
           >{{ evidenceIndex(evidence.id) }}</UiButton></template></h2>
+        <p v-if="leadClaim?.condition" class="claim-condition" data-testid="answer-conditions">
+          <span data-testid="condition-tag">{{ leadClaim.condition }}</span>
+        </p>
       </header>
-
-      <div v-if="distinctConditions.length" class="conditions-bar" data-testid="answer-conditions">
-        <span class="conditions-label">适用条件</span>
-        <ul class="conditions-list">
-          <li v-for="(text, index) in distinctConditions" :key="index">
-            <UiBadge variant="neutral" class="condition-tag" data-testid="condition-tag">{{ text }}</UiBadge>
-          </li>
-        </ul>
-      </div>
 
       <!-- 需要澄清时先给选择控件：这是该状态唯一可执行的操作，放在说明之前避免用户以为无事可做。 -->
       <RuleClarification
@@ -272,7 +266,7 @@ const hasRecoveryNotice = computed(() =>
         aria-label="能确认的内容"
       >
         <h3 class="visually-hidden">能确认的内容</h3>
-        <div v-for="{ item, claim } in remainingClaims" :key="item.id + ':' + claim.id" class="claim">
+        <div v-for="{ item, claim, condition } in remainingClaims" :key="item.id + ':' + claim.id" class="claim">
           <p class="claim-text" data-testid="claim-text">{{ claim.text }}<template v-for="(evidence, idx) in claimCitations(item, claim)" :key="evidence.id">{{ idx === 0 || claimCitations(item, claim).length === 2 ? '\u2060' : ' ' }}<!-- 行内引用只锚定 CLAIM 用途的已发布证据，编号与「依据与原文」序号一致。 --><UiButton
               variant="ghost"
               size="sm"
@@ -281,6 +275,9 @@ const hasRecoveryNotice = computed(() =>
               :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
               @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
             >{{ evidenceIndex(evidence.id) }}</UiButton></template></p>
+          <p v-if="condition" class="claim-condition" data-testid="answer-conditions">
+            <span data-testid="condition-tag">{{ condition }}</span>
+          </p>
         </div>
       </section>
       <p v-else class="no-claim-message" data-testid="no-claim">目前没有足够依据给出确定结论。</p>
@@ -304,7 +301,7 @@ const hasRecoveryNotice = computed(() =>
 
       <slot name="memory" />
 
-      <div v-if="evidenceRows.length || $slots.context" class="answer-tools">
+      <div v-if="evidenceRows.length || $slots.context || terminal" class="answer-tools">
         <!-- 零证据时不渲染任何空折叠面板；有依据时统一收拢至「依据与原文」。 -->
         <RuleEvidence
           :detailed="detailed"
@@ -317,65 +314,65 @@ const hasRecoveryNotice = computed(() =>
           @show-original="$emit('showOriginal', $event)"
         />
         <slot name="context" />
-      </div>
 
-      <!-- 回答级反馈：只对终态结果展示，提交后收敛为单行确认，不重复滚动区主内容。 -->
-      <section
-        v-if="terminal && result && !state.evidenceUnavailable"
-        class="answer-feedback"
-        data-testid="answer-feedback"
-        aria-label="回答反馈"
-      >
-        <p v-if="state.feedbackStatus === 'submitted'" class="feedback-confirmed" data-testid="feedback-submitted" role="status">
-          已收到反馈（{{ state.feedbackRating === 'HELPFUL' ? '有帮助' : '已报错' }}），感谢协助校准。
-        </p>
-        <template v-else>
-          <div class="feedback-row">
-            <span class="feedback-label visually-hidden">这条查证结果有帮助吗？</span>
-            <div class="feedback-actions">
-              <UiButton
-                variant="ghost"
-                size="sm"
-                data-testid="feedback-helpful" title="有帮助"
-                :disabled="state.feedbackStatus === 'submitting'"
-                @click="$emit('submitFeedback', { rating: 'HELPFUL', reason: null })"
-              >
-                <ThumbsUp :size="17" aria-hidden="true" /><span class="visually-hidden">有帮助</span>
-              </UiButton>
-              <UiButton
-                variant="ghost"
-                size="sm"
-                data-testid="feedback-inaccurate" title="报错"
-                :disabled="state.feedbackStatus === 'submitting'"
-                @click="showReasonPicker = !showReasonPicker"
-              >
-                <Flag :size="17" aria-hidden="true" /><span class="visually-hidden">报错</span>
-              </UiButton>
+        <!-- 回答级反馈：只对终态结果展示，提交后收敛为单行确认，不重复滚动区主内容。 -->
+        <section
+          v-if="terminal && result && !state.evidenceUnavailable"
+          class="answer-feedback"
+          data-testid="answer-feedback"
+          aria-label="回答反馈"
+        >
+          <p v-if="state.feedbackStatus === 'submitted'" class="feedback-confirmed" data-testid="feedback-submitted" role="status">
+            已收到反馈（{{ state.feedbackRating === 'HELPFUL' ? '有帮助' : '已报错' }}），感谢协助校准。
+          </p>
+          <template v-else>
+            <div class="feedback-row">
+              <span class="feedback-label visually-hidden">这条查证结果有帮助吗？</span>
+              <div class="feedback-actions">
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  data-testid="feedback-helpful" title="有帮助"
+                  :disabled="state.feedbackStatus === 'submitting'"
+                  @click="$emit('submitFeedback', { rating: 'HELPFUL', reason: null })"
+                >
+                  <ThumbsUp :size="15" aria-hidden="true" /><span class="visually-hidden">有帮助</span>
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  data-testid="feedback-inaccurate" title="报错"
+                  :disabled="state.feedbackStatus === 'submitting'"
+                  @click="showReasonPicker = !showReasonPicker"
+                >
+                  <Flag :size="15" aria-hidden="true" /><span class="visually-hidden">报错</span>
+                </UiButton>
+              </div>
             </div>
-          </div>
-          <div v-if="showReasonPicker && state.feedbackStatus !== 'submitted'" class="feedback-reasons" data-testid="feedback-reasons">
-            <UiButton
-              v-for="item in feedbackReasons"
-              :key="item.value"
-              variant="ghost"
-              size="sm"
-              class="feedback-reason"
-              :class="{ 'feedback-reason--selected': selectedReason === item.value }"
-              :disabled="state.feedbackStatus === 'submitting'"
-              @click="selectedReason = item.value"
-            >{{ item.label }}</UiButton>
-            <UiButton
-              variant="secondary"
-              size="sm"
-              class="feedback-submit"
-              data-testid="feedback-submit"
-              :disabled="!selectedReason || state.feedbackStatus === 'submitting'"
-              @click="$emit('submitFeedback', { rating: 'INACCURATE', reason: selectedReason })"
-            >提交</UiButton>
-          </div>
-          <p v-if="state.feedbackError" class="feedback-error" role="status">{{ state.feedbackError }}</p>
-        </template>
-      </section>
+            <div v-if="showReasonPicker && state.feedbackStatus !== 'submitted'" class="feedback-reasons" data-testid="feedback-reasons">
+              <UiButton
+                v-for="item in feedbackReasons"
+                :key="item.value"
+                variant="ghost"
+                size="sm"
+                class="feedback-reason"
+                :class="{ 'feedback-reason--selected': selectedReason === item.value }"
+                :disabled="state.feedbackStatus === 'submitting'"
+                @click="selectedReason = item.value"
+              >{{ item.label }}</UiButton>
+              <UiButton
+                variant="secondary"
+                size="sm"
+                class="feedback-submit"
+                data-testid="feedback-submit"
+                :disabled="!selectedReason || state.feedbackStatus === 'submitting'"
+                @click="$emit('submitFeedback', { rating: 'INACCURATE', reason: selectedReason })"
+              >提交</UiButton>
+            </div>
+            <p v-if="state.feedbackError" class="feedback-error" role="status">{{ state.feedbackError }}</p>
+          </template>
+        </section>
+      </div>
     </template>
   </section>
 </template>

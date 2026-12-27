@@ -172,7 +172,10 @@ test('submitted feedback collapses to a concise confirmation', async () => {
 test('header exposes new-question only in conversation and keeps the identity panel closed by default', async () => {
   const home = await render(null, { role: 'USER' }, { question: '' })
   assert.doesNotMatch(home, /data-testid="new-question"/)
-  assert.match(home, /aria-label="账号信息：学生查证身份"/)
+  assert.match(home, /class="sidebar-account"[\s\S]*?aria-label="账号信息：学生查证身份"[\s\S]*?<\/dialog>/)
+  assert.equal(home.split('data-testid="identity-button"').length - 1, 1)
+  const locked = await render(null, { role: 'USER' }, { question: '' }, { identityBusy: true })
+  assert.match(locked, /data-testid="identity-button"[^>]*disabled/)
   const conversation = await render(data.snapshots.find(x => x.name === 'complete').value)
   assert.match(conversation, /data-testid="new-question"[^>]*aria-label="新提问"[^>]*><svg[^>]*lucide-square-pen/)
   // 身份入口默认收起：退出动作只应在用户主动打开面板后出现，不常驻顶部。
@@ -321,7 +324,7 @@ test('no conditions or issues omits the condition strip without fabricating expl
   assert.doesNotMatch(html, /data-testid="fold-explanation"/)
 })
 
-test('condition strip keeps first-seen distinct condition sets including the title claim without repetition', async () => {
+test('each condition follows its own claim and adjacent equal conditions are shown once', async () => {
   const snapshot = structuredClone(data.snapshots.find(row => row.name === 'complete').value)
   const item = snapshot.result.items[0]
   const lead = item.claims[0]
@@ -331,15 +334,29 @@ test('condition strip keeps first-seen distinct condition sets including the tit
     { ...lead, id: 'c-distinct', text: '第三条主张', when: { courseType: 'PROFESSIONAL', grade: '2025' } }
   )
   const html = await render(snapshot)
-  const bar = html.match(/<div[^>]*data-testid="answer-conditions"[^>]*>[\s\S]*?<\/div>/)?.[0]
-  assert.ok(bar)
-  const tags = [...bar.replace(/<!--.*?-->/g, '').matchAll(/data-testid="condition-tag">([^<]+)</g)].map(match => match[1])
+  const tags = [...html.matchAll(/data-testid="condition-tag">([^<]+)</g)].map(match => match[1])
+  assert.ok(html.indexOf(lead.text) < html.indexOf(tags[0]))
+  assert.ok(html.indexOf(tags[0]) < html.indexOf('第二条主张'))
+  assert.ok(html.indexOf('第三条主张') < html.indexOf(tags[1]))
   assert.deepEqual(tags, [
     '课程类型：公共选修课；年级：2025',
     '课程类型：专业选修课；年级：2025'
   ])
   assert.equal(html.split('课程类型：公共选修课；年级：2025').length - 1, 1)
   assert.equal(html.split('课程类型：专业选修课；年级：2025').length - 1, 1)
+})
+
+test('a repeated claim id in another question retains its own text, conditions and reference', async () => {
+  const snapshot = structuredClone(data.snapshots.find(row => row.name === 'complete').value)
+  const item = structuredClone(snapshot.result.items[0])
+  item.id = 'another'
+  item.claims[0].text = '另一子问题的结论'
+  item.claims[0].when = { courseType: 'PROFESSIONAL' }
+  snapshot.result.items.push(item)
+  snapshot.result.evidence.push({ ...snapshot.result.evidence[0], id: 'another-source' })
+  snapshot.result.evidenceRelations.push({ ...snapshot.result.evidenceRelations[0], subquestionId: item.id, evidenceId: 'another-source' })
+  const html = await render(snapshot)
+  assert.match(html.replace(/<!--.*?-->/g, ''), /另一子问题的结论[^<]*<button[^>]*aria-label="依据 2：核对原文"[\s\S]*?适用于专业选修课。/)
 })
 
 test('original panel is mounted only while the workflow holds an original token', async () => {

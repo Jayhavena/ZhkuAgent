@@ -19,14 +19,14 @@ body.rule-check-page .chat-page:has(.has-sidebar) {
 .chat-page .brand-mark, .chat-page .brand-copy small, .chat-page .identity-chevron { display: none; }
 .chat-page .header-actions { margin-left: auto; gap: 4px; }
 .chat-page .header-button { border: 0; font-weight: 400; height: 40px; }
-.rule-app.chat-page .identity-button {
-  background: var(--za-bg-subtle) padding-box;
-  border: 4px solid transparent;
-  border-radius: 50%;
-  width: 44px;
-  height: 44px;
-}
-.chat-page .identity-button svg:first-child { width: 18px; height: 18px; }
+/* 账号随导航一起收放，短屏让历史记录滚动，保留底部入口。 */
+.chat-page .sidebar-account { margin-top: auto; flex: none; }
+.chat-page .account-trigger svg:last-child { margin-left: auto; color: var(--za-ink-muted); }
+.chat-page .account-trigger[aria-expanded="true"],
+.chat-page .sidebar-account .chat-link:active { background: var(--za-bg-hover); }
+.chat-page .account-actions { padding: 6px; }
+.chat-page .account-actions .chat-link { color: var(--za-ink-primary); font-size: 14px; }
+.chat-page .account-actions a { text-decoration: none; }
 .chat-page .chat-sidebar {
   position: fixed;
   inset: 0 auto 0 0;
@@ -72,7 +72,7 @@ body.rule-check-page .chat-page:has(.has-sidebar) {
 .chat-page .chat-icon { justify-content: center; width: 44px; color: var(--za-ink-secondary); }
 .chat-page .chat-link { width: 100%; text-align: left; }
 .chat-page :is(.chat-icon, .chat-link, .header-button, .chat-settings-trigger):hover { background-color: var(--za-bg-hover); }
-.chat-page .sidebar-history { margin: 28px 0; }
+.chat-page .sidebar-history { margin: 28px 0; overflow-y: auto; }
 .chat-page .sidebar-history h2, .chat-page .sidebar-history p {
   color: var(--za-ink-muted);
   font-size: 13px;
@@ -179,10 +179,31 @@ body.rule-check-page .chat-page:has(.has-sidebar) {
   max-height: 26dvh;
   overflow-y: auto;
 }
-.chat-page .assistant-turn { gap: 14px; }
-.chat-page .answer-heading { gap: 8px; }
-.chat-page .answer-title { font: 500 17px/1.65 var(--za-font-sans); letter-spacing: normal; }
-.chat-page .claim-text, .chat-page .issue-message, .chat-page .issue-next-step { font: 400 16px/1.7 var(--za-font-sans); }
+.chat-page .assistant-turn, .chat-page .claims-section { gap: 16px; }
+.chat-page .answer-heading { gap: 6px; }
+.chat-page .answer-title { font: 500 17px/1.7 var(--za-font-sans); letter-spacing: normal; }
+.chat-page .claim-text, .chat-page .issue-message, .chat-page .issue-next-step {
+  font: 400 16px/1.75 var(--za-font-sans);
+}
+.chat-page .claim-condition {
+  color: var(--za-ink-secondary);
+  font: 400 14px/1.65 var(--za-font-sans);
+  overflow-wrap: anywhere;
+}
+.chat-page .claim .claim-condition { margin-top: 6px; }
+.chat-page .issues-section--gap {
+  border: 0;
+  border-top: 1px solid var(--za-border-hairline);
+  border-radius: 0;
+  padding: 14px 0 0;
+  background: transparent;
+}
+.chat-page .issue-label {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: 500 14px/1.6 var(--za-font-sans);
+}
 .chat-page .answer-status--complete { color: var(--za-ink-muted); background: transparent; padding: 0; font-weight: 400; }
 /* 引用保持在正文行盒内，扩大点击区时不改变中文行距。 */
 .chat-page .inline-ref {
@@ -196,14 +217,17 @@ body.rule-check-page .chat-page:has(.has-sidebar) {
 }
 .chat-page .inline-ref::after { content: ""; position: absolute; inset: -12.5px -12px; }
 .chat-page .inline-ref + .inline-ref { margin-left: 24px; }
-.chat-page .feedback-actions button { min-width: 44px; height: 44px; color: var(--za-ink-secondary); }
+.chat-page .feedback-actions button { min-width: 44px; height: 44px; color: var(--za-ink-muted); }
 .chat-page .feedback-row { justify-content: flex-start; }
-.chat-page .answer-feedback { margin-top: -8px; }
+.chat-page .answer-feedback { min-width: 0; }
+.chat-page .answer-feedback:has(.feedback-reasons, .feedback-error) { flex-basis: 100%; }
+.chat-page .feedback-actions { gap: 0; }
 .chat-page .question-bar-text, .chat-page .claim-text, .chat-page .answer-title { text-wrap: pretty; }
 .chat-page .progress-bar, .chat-page .answer-feedback { background: transparent; border: 0; padding: 0; }
 .chat-page .fold { border: 0; background: transparent; box-shadow: none; }
-.chat-page .fold > summary { width: fit-content; min-height: 44px; background: var(--za-bg-subtle); border-radius: 22px; padding: 0 14px; gap: 10px; }
-.chat-page .fold-title { font-size: 13px; font-weight: 500; }
+.chat-page .fold > summary { width: fit-content; min-height: 44px; background: transparent; border-radius: 8px; padding: 0 4px; gap: 6px; }
+.chat-page .fold-title, .chat-page .fold-heading svg { font-size: 13px; font-weight: 400; color: var(--za-ink-secondary); }
+.chat-page .fold > summary:hover { background: var(--za-bg-subtle); }
 .chat-page .composer-bottom { padding: 6px 4px 0; }
 .chat-page .composer-bottom .composer { gap: 6px; padding: 6px 8px; align-items: center; }
 .chat-page .composer-bottom .composer-footer { margin: 0; }
@@ -218,7 +242,7 @@ body.rule-check-page .chat-page:has(.has-sidebar) {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
-.chat-page .answer-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.chat-page .answer-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .chat-page .answer-tools > [open] { flex-basis: 100%; min-width: 0; }
 .chat-page .check-details summary {
   display: flex;
@@ -258,6 +282,7 @@ body.rule-check-page .chat-page:has(.has-sidebar) {
   .chat-page .example-prompt-chip { justify-content: flex-start; border: 0; border-radius: 10px; padding: 10px; font-size: 14px; }
   .chat-page .example-prompt-chip + .example-prompt-chip { border-top: 1px solid var(--za-border-hairline); border-radius: 0; }
   .chat-page .question-bar { max-width: 92%; }
+  .chat-page .claim-text, .chat-page .issue-message { text-wrap: balance; word-break: auto-phrase; }
   .chat-page .composer-bottom .composer { flex-wrap: wrap; border-radius: 24px; gap: 0; }
   .chat-page .composer-bottom .chat-options { order: 1; }
   .chat-page .composer-bottom .composer-footer { order: 2; margin-left: auto; }
