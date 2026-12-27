@@ -66,7 +66,7 @@ test('active clarification hides only the clarification issue in a mixed result'
   }
 })
 test('identity uncertainty and task receipt uncertainty provide explicit recovery',async()=>{assert.match(await render(null,{role:'USER'},{pending:{action:'CREATE'},error:'受理结果尚未确认'}),/查询原请求/);assert.match(await render(null,{role:'USER'},{ticket:{taskId:'x'},error:'任务查询未确认'}),/继续查询/);assert.doesNotMatch(await render(null,{role:'MAINTAINER'}),/<textarea/)} )
-test('rules are escaped and only related evidence is rendered after explanations',async()=>{const s=structuredClone(data.snapshots[0].value);s.result.items[0].claims[0].text='<script>evil()</script>';const html=await render(s);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);assert.ok(html.indexOf('能确认')<html.indexOf('查看原文 ·'))})
+test('rules are escaped and only related evidence is rendered after explanations',async()=>{const s=structuredClone(data.snapshots[0].value);s.result.items[0].claims[0].text='<script>evil()</script>';const html=await render(s);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);assert.ok(html.indexOf('能确认')<html.indexOf('查证详情'))})
 
 test('another window changing identity is explained and restores no old result',async()=>{
   // 其他窗口退出/换身份后本窗口只剩登录态与说明，不能停留在此前的任务或已发布结论上。
@@ -115,12 +115,23 @@ test('answer renders one merged collapsed evidence fold and keeps original hidde
   assert.doesNotMatch(html, /data-testid="fold-explanation"/)
   assert.doesNotMatch(html, /data-testid="fold-sources"/)
   assert.match(html, /data-testid="fold-evidence"/)
-  assert.match(html, /查看原文 · 1/)
+  const summary = html.match(/data-testid="fold-evidence"><summary[^>]*>([\s\S]*?)<\/summary>/)?.[1]
+  assert.match(summary, /查证详情/)
+  assert.match(summary, /收起详情/)
+  assert.doesNotMatch(summary, /svg|查看原文|与原文/)
   assert.match(html, /data-testid="evidence-audit"/)
   assert.match(html, /校验详情/)
   assert.doesNotMatch(html, /evidence-panel--selected/)
   assert.doesNotMatch(html, /<details[^>]*\sopen/)
   assert.doesNotMatch(html, /class="original-panel"/)
+})
+
+test('non-claim sources remain discoverable without implying support for a claim', async () => {
+  const html = await render(data.snapshots.find(row => row.name === 'conflict-only-blocks-related-item').value)
+  assert.match(html, /查证详情与原文/)
+  assert.equal(html.match(/data-testid="inline-ref"/g)?.length, 1)
+  assert.equal(html.match(/data-testid="open-original"/g)?.length, 3)
+  assert.match(html, /与其他依据冲突/)
 })
 
 test('zero-evidence results omit empty evidence folds while keeping no-claim and gap next-step', async () => {

@@ -302,18 +302,19 @@ const hasRecoveryNotice = computed(() =>
       <slot name="memory" />
 
       <div v-if="evidenceRows.length || $slots.context || terminal" class="answer-tools">
-        <!-- 零证据时不渲染任何空折叠面板；有依据时统一收拢至「依据与原文」。 -->
+        <!-- 只有查证过程、没有证据时也能查看详情，但不显示原文入口。 -->
         <RuleEvidence
           :detailed="detailed"
-          v-if="evidenceRows.length"
+          v-if="evidenceRows.length || $slots.context"
           :selected-id="selectedEvidenceId"
           :rows="evidenceRows"
           :role-labels="roleLabels"
           :original-busy="state.originalBusy"
           :reading="!!state.originalToken"
           @show-original="$emit('showOriginal', $event)"
-        />
-        <slot name="context" />
+        >
+          <slot name="context" />
+        </RuleEvidence>
 
         <!-- 回答级反馈：只对终态结果展示，提交后收敛为单行确认，不重复滚动区主内容。 -->
         <section

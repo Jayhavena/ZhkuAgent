@@ -1,12 +1,10 @@
 <script setup>
-import { ChevronDown } from '@lucide/vue'
 import { matchedSkillLabel, skillCheckLabel } from '../../state/student-memory.js'
 defineProps(['context', 'skills'])
 </script>
 
 <template>
-  <details class="check-details">
-    <summary>查证详情<ChevronDown :size="14" aria-hidden="true" /></summary>
+  <div class="check-context">
     <span class="text-xs text-ink-secondary [overflow-wrap:anywhere]" data-testid="task-context"
       :title="context.skill ? context.skill + ' ' + context.version : undefined">
       {{ context.parentTaskId ? '追问' : '独立查证' }} ·
@@ -16,5 +14,5 @@ defineProps(['context', 'skills'])
       aria-label="本轮补查" data-testid="task-checks">
       <li v-for="check in context.checks" :key="check.sourceClause ? `${check.tool}:${check.sourceClause}:${check.targetClause}` : check.tool">{{ skillCheckLabel(check) }}</li>
     </ul>
-  </details>
+  </div>
 </template>
