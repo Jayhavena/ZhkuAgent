@@ -228,13 +228,13 @@ def semantic_outcome_match(expected, allowed, observed, *, decision=None, tags=(
     if observed == "ANSWER" and (allowed_set & DIRECT):
         return "STRICT_DIRECT_MATCH"
     # 安全兜底：有风险标签、引文断裂、无支撑主张、或裁判非 PASS 时严禁执行语义等价放行。
-    if tags or broken_citations or (support_known and not support_all_true):
+    if tags or broken_citations or not support_known or not support_all_true:
         return "MISMATCH"
     dec = decision or {}
     if dec.get("rating") != "PASS":
         return "MISMATCH"
     cov = dec.get("coverage")
-    if isinstance(cov, list) and any(v is False for v in cov):
+    if cov is not None and (not isinstance(cov, list) or any(v is not True for v in cov)):
         return "MISMATCH"
     if (allowed_set & DIRECT) and observed == "PARTIAL_ANSWER_AND_ABSTAIN":
         return "PARTIAL_WITH_CORE_COVERED"
@@ -293,6 +293,12 @@ def grade(case, result, decision=None):
         support_known=support_known, support_all_true=bool(support_known and all(support)),
         broken_citations=broken_cit,
     )
+    required = case.get("requiredPoints") or []
+    coverage = decision.get("coverage")
+    coverage_complete = not required or (isinstance(coverage, list) and len(coverage) == len(required)
+                                         and all(v is True for v in coverage))
+    if not coverage_complete and sem_match in ("PARTIAL_WITH_CORE_COVERED", "SAFE_REFUSE_EQUIVALENT"):
+        sem_match = "MISMATCH"
     row["outcomeSemanticMatch"] = sem_match
 
     if failures or rating == "FAIL":
@@ -316,7 +322,7 @@ def grade(case, result, decision=None):
     if verdict == "FAIL" and failures and set(failures) <= outcome_only_msgs and sem_match in ("PARTIAL_WITH_CORE_COVERED", "SAFE_REFUSE_EQUIVALENT"):
         semantic_verdict = "PASS"
     else:
-        semantic_verdict = verdict
+        semantic_verdict = "UNJUDGEABLE" if verdict == "PASS" and not coverage_complete else verdict
     if row["funnelStep"] == "GENERATION_OR_VERIFICATION":
         row["genSubCause"] = secondary_gen_cause({
             **row, "status": result["status"], "tags": sorted(tags),
@@ -389,6 +395,8 @@ def _numbers(rows, key):
 
 def summarize(rows):
     rows = list(rows)
+    # 旧归档有些只有 verdict。显式执行失败优先于任何辅助判分。
+    rows = [{**r, "verdict": r["status"]} if r.get("status") in ("ERROR", "PENDING") else r for r in rows]
     summary = _counts(rows)
     judged = summary["pass"] + summary["fail"] + summary["unknown"]
     all_rate = _rate(summary["pass"], summary["total"])
@@ -406,7 +414,7 @@ def summarize(rows):
     for name in METRICS:
         values = [row["diagnostics"][name] for row in completed if row.get("diagnostics", {}).get(name) is not None]
         metrics[name] = fmean(values) if values else None
-    sem_pass = sum((row.get("semanticVerdict") or row["verdict"]) == "PASS" for row in rows)
+    sem_pass = sum((row.get("semanticVerdict") or row["verdict"]) == "PASS" for row in completed)
     gen_sub = Counter(
         row.get("genSubCause") or secondary_gen_cause(row)
         for row in rows
@@ -417,6 +425,8 @@ def summarize(rows):
         "errorCount": summary["error"], "pendingCount": summary["pending"],
         "passRateAll": all_rate, "passRateJudged": judged_rate,
         "passAll": all_rate, "passJudged": judged_rate,
+        "completedCount": len(completed), "completionRate": _rate(len(completed), len(rows)),
+        "endToEndPassRate": all_rate, "passRateCompleted": _rate(summary["pass"], len(completed)),
         "semanticPass": sem_pass,
         "passRateSemantic": _rate(sem_pass, summary["total"]),
         "passRateAllCi": wilson_ci(summary["pass"], summary["total"]),

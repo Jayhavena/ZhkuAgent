@@ -44,7 +44,7 @@ def _text(value):
     return value.strip()
 
 
-def _feedback(raw):
+def _feedback(raw, *, scanning=False):
     metadata = _select(raw, "traceId taskId runId reason reportedAt weekBucket finalCoverage failureCode latencyMs")
     for key in ("taskId", "runId", "traceId", "reason"):
         _text(metadata.get(key))
@@ -65,6 +65,13 @@ def _feedback(raw):
     asks = [_select(v, "conditionId question allowedValues") for v in answer.get("clarifications", [])]
     content = claims + [i.get(k) for i in issues for k in ("message", "nextStep")] + [a.get("question") for a in asks]
     candidates = [_select(v, CANDIDATE) for v in raw.get("topKCandidates", [])]
+    if scanning:
+        # RRF 小数尾数可能恰好符合证件号模式；仅扫描副本隐藏归一化数值，文本与原始存档均不变。
+        for candidate in candidates:
+            for field in ("rrfScore", "rerankScore", "cosineDistance", "lexicalScore"):
+                value = candidate.get(field)
+                if type(value) is float and 0 <= value <= 1:
+                    candidate[field] = 0
     proofs = [_select(v, PROOF) for v in raw.get("citations", [])]
     for i, proof in enumerate(proofs, 1):
         proof.update(id=proof.get("id") or f"e{i}", locator=proof.get("hierarchyPath") or proof.get("clauseNo"),
@@ -158,7 +165,8 @@ def parse_import(data, feedback):
     if len({r["caseId"] for r in rows}) != len(rows):
         raise ValueError("导入记录存在重复题号或重复反馈")
     # 递归清理后再对最终存储对象做校验，拦截文本内嵌的身份字段。
-    serialized = encode([label, cases, rows, summary])
+    scan_rows = [_feedback(v, scanning=True)[1] for v in raw] if feedback else rows
+    serialized = encode([label, cases, scan_rows, summary])
     if PRIVATE.search(serialized) or CONTACT.search(serialized):
         raise ValueError("请先移除文本中的敏感身份或联系方式")
     fp = dict(dataset=dataset, mode=mode, cases=digest(cases), corpus="unverified-import",

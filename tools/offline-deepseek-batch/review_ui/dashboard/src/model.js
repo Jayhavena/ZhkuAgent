@@ -2,7 +2,7 @@ export const prefix = '/api/eval'
 export const modes = { imported_cli:'CLI 导入', imported_feedback:'点踩导入', offline: '离线', online: '在线', demo: '模拟示例' }
 export const statuses = {
   RUNNING: '运行中', STOPPED: '已停止', HALTED: '已熔断', FAILED: '运行失败', COMPLETE: '已完成', REVIEWING: '待评审',
-  PASS: '通过', FAIL: '失败', ERROR: '执行错误', UNJUDGEABLE: '无法判断', NOT_EVALUABLE: '不可评测', PENDING: '待判定',
+  REVIEW_REQUIRED: '需复审', JUDGE_ERROR: '裁判异常', PASS: '通过', FAIL: '失败', ERROR: '执行错误', UNJUDGEABLE: '无法判断', NOT_EVALUABLE: '不可评测', PENDING: '待判定',
   IMPROVED: '改善', REGRESSED: '退步', BOTH_PASS: '均通过', BOTH_FAIL: '均失败', EXCLUDED: '未配对',
   OPEN: '待修复', FIXED: '已修复', VERIFIED: '回归通过'
 }

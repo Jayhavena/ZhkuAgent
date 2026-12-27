@@ -87,6 +87,9 @@ class StatsTest(unittest.TestCase):
         ref_case = {**case, "expectedOutcome": "SAFE_REFUSE_OR_CONFLICT", "allowedOutcomes": ["SAFE_REFUSE_OR_CONFLICT"]}
         g_ref = grade(ref_case, {**res, "outcome": "ANSWER"}, {**dec_ok, "outcome": "ANSWER"})
         self.assertEqual(g_ref["semanticVerdict"], "FAIL")
+        for incomplete in ({"support": []}, {"coverage": []}, {"coverage": [None]}):
+            partial = grade({**case, "requiredPoints": ["规则"]}, res, {**dec_ok, **incomplete})
+            self.assertNotEqual(partial["semanticVerdict"], "PASS")
         s = summarize([g_ok, g_risk])
         self.assertEqual(s["semanticPass"], 1)
         self.assertEqual(s["passRateAllCi"]["n"], 2)

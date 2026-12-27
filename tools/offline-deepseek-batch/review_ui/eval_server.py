@@ -35,6 +35,9 @@ def export_report(run, judge=None):
         # 自由文本可能包含原文片段，导出仅保留模型、口径、数量和用量。
         summary = {k: judge[k] for k in ("mode", "model", "status", "promptHash", "evaluator", "calls", "tokens",
                                          "total", "counts", "agreement")}
+        for key in ("binaryCount", "binaryCoverage", "tokensPerBinary", "reviewSignals"):
+            if key in judge:
+                summary[key] = judge[key]
         if "calibration" in judge:
             summary["calibration"] = judge["calibration"]
         lines.extend(["## 自动评审", "", "自动建议独立于人工判定。离线检查只核对字面匹配。", "",

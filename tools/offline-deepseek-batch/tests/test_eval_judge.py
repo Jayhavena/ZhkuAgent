@@ -63,6 +63,21 @@ class JudgeTest(unittest.TestCase):
         return io.BytesIO(json.dumps(dict(choices=[dict(finish_reason="stop",message=dict(content=json.dumps(decision)))],
                                           usage=dict(total_tokens=37))).encode())
 
+    def test_panel_budget_and_missing_seats_do_not_approve(self):
+        with self.assertRaises(ValueError):
+            self.request("/preflight", dict(mode="panel", maxCalls=2))
+        with patch("eval_judge.urllib.request.build_opener") as factory:
+            for missing, expected in [(1, "REVIEW_REQUIRED"), (2, "UNJUDGEABLE"), (3, "JUDGE_ERROR")]:
+                with self.subTest(missing=missing):
+                    send = factory.return_value.open
+                    send.side_effect = [self.response(self.decision()) for _ in range(3 - missing)] + [TimeoutError] * missing
+                    ticket = self.request("/preflight", dict(mode="panel", maxCalls=3))
+                    self.request("", dict(token=ticket["token"], confirmOnline=True))
+                    report = self.done()
+                    self.assertEqual(report["calls"], 3)
+                    self.assertEqual(report["counts"], {expected: 1})
+                    self.assertEqual(report["binaryCoverage"], 0)
+
     def test_online_is_blinded_budgeted_and_separate(self):
         before = self.runs.rows(self.job)
         with patch("eval_judge.urllib.request.build_opener") as factory:

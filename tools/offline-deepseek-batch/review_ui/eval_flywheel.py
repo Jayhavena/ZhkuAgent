@@ -27,6 +27,16 @@ from eval_imports import CONTACT, PRIVATE  # noqa: E402
 
 _SIGNAL_PRIORITY = {
     "JUDGE_DISAGREEMENT": 5,
+    "JUDGE_ERROR": 4,
+    "JUDGE_UNJUDGEABLE": 5,
+    "MODEL_RESPONSE_INVALID": 4,
+    "PROVIDER_TIMEOUT": 3,
+    "TIMEOUT": 3,
+    "PROVIDER_RATE_LIMIT": 3,
+    "PROVIDER_ERROR": 3,
+    "TOOL_ERROR": 3,
+    "INFRASTRUCTURE_ERROR": 3,
+    "UNKNOWN_ERROR": 3,
     "VERIFIER_REJECTED": 4,
     "KNOWLEDGE_GAP_OR_STALE": 4,
     "TOOL_AMBIGUOUS_OR_FAIL": 3,
@@ -57,8 +67,20 @@ def _signature(row, signals):
 def _signals_for_row(row, p95_ms):
     signals = []
     errors = " ".join(str(e) for e in (row.get("errors") or []))
-    if row.get("status") == "ERROR" or "VERIFIER_REJECTED" in errors or "FAIL_SAFE" in errors:
+    detail = (str(row.get("traceOutcome") or "") + " " + errors).upper()
+    if "VERIFIER_REJECTED" in detail or "FAIL_SAFE" in detail:
         signals.append("VERIFIER_REJECTED")
+    elif row.get("status") == "ERROR":
+        kinds = (("TOOL_ERROR", "TOOL_ERROR"), ("TOOL_TIMEOUT", "TOOL_ERROR"),
+                 ("PROVIDER_TIMEOUT", "PROVIDER_TIMEOUT"), ("TIMEOUT", "TIMEOUT"),
+                 ("HTTP_429", "PROVIDER_RATE_LIMIT"),
+                 ("RATE_LIMIT", "PROVIDER_RATE_LIMIT"), ("INVALID_MODEL_RESPONSE", "MODEL_RESPONSE_INVALID"),
+                 ("PROVIDER_ERROR", "PROVIDER_ERROR"), ("INFRASTRUCTURE_ERROR", "INFRASTRUCTURE_ERROR"))
+        signals.append(next((kind for marker, kind in kinds if marker in detail), "UNKNOWN_ERROR"))
+    if row.get("judgeError") or row.get("rating") == "JUDGE_ERROR":
+        signals.append("JUDGE_ERROR")
+    if row.get("rating") == "UNJUDGEABLE":
+        signals.append("JUDGE_UNJUDGEABLE")
     checks = row.get("skillChecks") or []
     if any((c.get("status") in _TOOL_SIGNAL_STATUSES) for c in checks):
         signals.append("TOOL_AMBIGUOUS_OR_FAIL")
@@ -71,7 +93,7 @@ def _signals_for_row(row, p95_ms):
         signals.append("HIGH_LATENCY_OUTLIER")
     if row.get("disagreement") is True or row.get("judgeDisagreement") is True:
         signals.append("JUDGE_DISAGREEMENT")
-    elif row.get("vetoTags") and row.get("rating") == "PASS":
+    elif row.get("rating") == "REVIEW_REQUIRED" or (row.get("vetoTags") and row.get("rating") == "PASS"):
         signals.append("JUDGE_DISAGREEMENT")
     elif row.get("judgePass") is True and row.get("offlineJudgeVerdict") == "UNSUPPORTED":
         signals.append("JUDGE_DISAGREEMENT")
@@ -87,7 +109,7 @@ def _signals_for_row(row, p95_ms):
 
 
 def _suggested_target(signals):
-    if "JUDGE_DISAGREEMENT" in signals:
+    if {"JUDGE_DISAGREEMENT", "JUDGE_ERROR", "JUDGE_UNJUDGEABLE"}.intersection(signals):
         return "calibration"
     if "KNOWLEDGE_GAP_OR_STALE" in signals and "VERIFIER_REJECTED" not in signals:
         return "knowledge_base"
@@ -128,6 +150,12 @@ def find_peer_regression_ids(queue, registry_path, *, max_per_cluster=3):
 
 def collect_promotion_queue(rows, *, max_items=30, explicit_p95_ms=None, registry_path=None):
     """从脱敏运行记录中收集去重后的待晋升队列，支持知识回流分流与同桶回归题联动。"""
+    # 弱桶归档没有 topic，按基础题号补回，不改写原始遥测。
+    if any(not (r.get("topic") or r.get("category")) and r.get("caseId", "").startswith("WB-") for r in rows):
+        source = UI_DIR / "experiment-weak-buckets-v1.jsonl"
+        topics = {x["caseId"]: x["topic"] for x in map(json.loads, source.read_text(encoding="utf-8").splitlines())}
+        rows = [{**r, "topic": r.get("topic") or topics.get(re.sub(r"\.[ABCD]$", "", r.get("caseId", "")), "")}
+                for r in rows]
     lats = sorted(
         (r.get("latencyMs") if r.get("latencyMs") is not None else (r.get("metrics") or {}).get("latencyMs"))
         for r in rows
@@ -181,6 +209,7 @@ def collect_promotion_queue(rows, *, max_items=30, explicit_p95_ms=None, registr
     target_counts = dict(Counter(c["suggestedTarget"] for c in selected))
     return {
         "inputRows": len(rows),
+        "emptyReason": "NO_INPUT_ROWS" if not rows else ("NO_SIGNALS" if not ranked else None),
         "p95ThresholdMs": p95_ms,
         "signalHits": dict(signal_totals),
         "targetCounts": target_counts,
@@ -191,24 +220,45 @@ def collect_promotion_queue(rows, *, max_items=30, explicit_p95_ms=None, registr
     }
 
 
+def load_rows(src):
+    if src.suffix == ".jsonl":
+        rows = [json.loads(line) for line in src.read_text(encoding="utf-8").splitlines() if line.strip()]
+    else:
+        doc = json.loads(src.read_text(encoding="utf-8"))
+        rows = doc
+        if isinstance(doc, dict):
+            sizes = {"canonical_360_blind_runs": 360, "weak_buckets_160_desensitized": 160,
+                     "rows": None, "cases": None}
+            fields = doc.keys() & sizes.keys()
+            if len(fields) != 1:
+                raise ValueError("无法唯一识别运行归档")
+            field = fields.pop()
+            rows = doc[field]
+            if sizes[field] and (not isinstance(rows, list) or len(rows) != sizes[field]):
+                raise ValueError("归档行数不符")
+    if not isinstance(rows, list):
+        raise ValueError("运行记录须为列表")
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("caseId"), str) or not row["caseId"].strip():
+            raise ValueError("缺少运行题号")
+        key = (row["caseId"], row.get("variant"), row.get("pass"), row.get("runId"))
+        if key in seen:
+            raise ValueError("运行记录重复")
+        seen.add(key)
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description="从脱敏运行记录自动捞取并聚类待晋升队列（支持知识回流与同桶联动）")
-    parser.add_argument("--input", required=True, help="JSONL 或包含 rows/canonical_360_blind_runs 的 JSON")
+    parser.add_argument("--input", required=True, help="JSONL、JSON 列表或 rows、cases、P8、弱桶归档")
     parser.add_argument("--out", required=True, help="输出 JSON 路径")
     parser.add_argument("--max-items", type=int, default=30)
     parser.add_argument("--registry", default=None, help="可选 dataset-registry.json 路径，用于自动挂载同桶回归题")
     args = parser.parse_args()
 
     src = Path(args.input)
-    text = src.read_text(encoding="utf-8")
-    if src.suffix == ".jsonl":
-        rows = [json.loads(line) for line in text.splitlines() if line.strip()]
-    else:
-        doc = json.loads(text)
-        if isinstance(doc, list):
-            rows = doc
-        else:
-            rows = doc.get("canonical_360_blind_runs") or doc.get("rows") or doc.get("cases") or []
+    rows = load_rows(src)
     result = collect_promotion_queue(rows, max_items=args.max_items, registry_path=args.registry)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)

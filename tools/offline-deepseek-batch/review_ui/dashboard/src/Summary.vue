@@ -72,6 +72,7 @@ const risks = computed(() => Object.entries(summary.value.risks || {}).filter(([
         <small class="muted">{{note}}</small>
       </article>
     </section>
+    <p v-if="summary?.completedCount!=null" class="small muted">执行完成 {{summary.completedCount}} / {{summary.total}} · 完成后严格通过率 {{percent(summary.passRateCompleted)}} · 端到端严格通过率 {{percent(summary.endToEndPassRate)}}</p>
     <div class="figures">
       <section class="panel">
         <div class="toolbar"><h2>主题表现</h2><span class="muted small">单位 · 题</span></div>

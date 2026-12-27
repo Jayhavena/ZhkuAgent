@@ -15,6 +15,7 @@ const done=computed(()=>Object.keys(result.value?.items||{}).length)
 const activeRiskTags=computed(()=>Object.entries(result.value?.calibration?.tagMissRates||{}).filter(([,v])=>v.goldCount>0))
 const label=x=>x===true?'是':x===false?'否':'待核'
 let timer,disposed=false
+watch(mode, value => { limit.value=Math.min(50,props.run.total*(value==='panel'?3:1)) })
 watch([mode,limit],()=>{ticket.value=null;consent.value=false})
 async function refresh(){
   clearTimeout(timer)
@@ -59,8 +60,9 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer)})
         <select aria-label="评审方式" v-model="mode" :disabled="busy">
           <option value="offline">离线字面检查</option>
           <option v-if="run.mode!=='demo'" value="online">在线模型评审</option>
+          <option v-if="run.mode!=='demo' && run.total<=16" value="panel">三模型独立评审（每题 3 次）</option>
         </select>
-        <label v-if="mode==='online'">调用上限 <input v-model.number="limit" type="number" min="1" max="50" :disabled="busy"/></label>
+        <label v-if="mode!=='offline'">调用上限 <input v-model.number="limit" type="number" min="1" max="50" :disabled="busy"/></label>
         <button class="btn" :disabled="busy" @click="action('check')">评审预检</button>
       </div>
     </div>
@@ -68,10 +70,10 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer)})
     <div v-if="ticket" class="alert stack">
       <p v-if="ticket.mode==='offline'">本机检查 {{ticket.total}} 题，外部调用 0 次。</p>
       <template v-else>
-        <p>DashScope · {{ticket.model}} · {{ticket.total}} 题，最多 {{ticket.total}} 次请求，每题最多输出 {{ticket.outputLimit}} Token。重新运行会产生新的费用。</p>
+        <p>DashScope · {{ticket.model}} · {{ticket.total}} 题，最多 {{ticket.plannedCalls??ticket.total}} 次请求，每题最多输出 {{ticket.outputLimit}} Token。重新运行会产生新的费用。</p>
         <label><input type="checkbox" v-model="consent"/> 已核对脱敏，确认发送题面、模拟背景、回答、引文和评分参考并承担调用费用</label>
       </template>
-      <div><button class="btn primary" :disabled="busy||ticket.mode==='online'&&!consent" @click="action('start')">开始自动评审</button></div>
+      <div><button class="btn primary" :disabled="busy||ticket.mode!=='offline'&&!consent" @click="action('start')">开始自动评审</button></div>
     </div>
     <p v-if="error" class="alert problem" role="alert">{{error}}</p>
     <div v-if="result" class="stack" aria-live="polite">
@@ -85,7 +87,9 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer)})
         <span class="bad">建议失败 {{result.counts.FAIL||0}}</span>
         <span class="muted">待核 {{done-(result.counts.PASS||0)-(result.counts.FAIL||0)}}</span>
       </div>
-      <template v-if="result.mode==='online'">
+      <template v-if="result.mode!=='offline'">
+        <p v-if="result.reviewCandidates?.length">待排查样本（最多 30 簇） · {{result.reviewCandidates.join('、')}}</p>
+        <p v-if="result.binaryCount!=null">二元建议覆盖 {{result.binaryCount}} / {{result.total}} · 每条二元建议 {{result.tokensPerBinary?.toFixed(1)??'未知'}} Token</p>
         <div class="row small muted">
           <span>与已锁定人工裁决一致 {{result.agreement.agreed}} / {{result.agreement.paired}} · 误放行 {{result.agreement.falsePass}} 题</span>
           <span v-if="result.calibration?.reviewerMode" class="badge warn">{{result.calibration.reviewerMode}}</span>
@@ -136,7 +140,8 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer)})
       <span v-for="tag in (item.vetoTags||[])" :key="'v-'+tag" class="badge warn">硬否决 · {{tags[tag]||tag}}</span>
     </div>
     <p>{{item.note}}</p>
-    <div v-if="item.suggestion!==item.rating && result.mode==='online'">模型原判 {{statuses[item.rating]}}，程序核验已否决</div>
+    <div v-for="v in item.panel?.votes" :key="v.family">{{v.model}} · {{v.error || statuses[v.rating]}} · {{v.tags.map(t=>tags[t]||t).join('、')}}</div>
+    <div v-if="item.suggestion!==item.rating && result.mode!=='offline'">模型原判 {{statuses[item.rating]}}，程序核验已否决</div>
     <p v-if="item.reasons?.length">{{item.reasons.join(' · ')}}</p>
     <div v-for="(v,i) in item.support" :key="'s'+i">引文支持 · {{label(v)}}　{{selected.claims[i]?.text}}</div>
     <div v-for="(v,i) in item.coverage" :key="'p'+i">要点覆盖 · {{label(v)}}　{{selected.requiredPoints[i]}}</div>

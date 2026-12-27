@@ -138,3 +138,9 @@ python3 tools/offline-deepseek-batch/review_ui/smoke_dashboard.py
 python3 -B tools/offline-deepseek-batch/tests/eval_pg16_smoke.py --dev-only
 python3 -B tools/offline-deepseek-batch/tests/eval_pg16_smoke.py
 ```
+
+## 三席评审与复核
+
+在已完成且全部 DONE 的质量运行中选择三席模式，核对预检内容、调用上限和外发授权后启动。每题三次，单次任务最多 50 次，最多 16 题。取消不撤回已发出的调用。示例只支持离线检查。
+
+三席无风险一致通过仍需经过硬否决。两席判错即建议失败。其余情况区分 REVIEW_REQUIRED、UNJUDGEABLE、JUDGE_ERROR。结合二元覆盖、原票、错误和导出中的复核信号阅读结果。人工锁评独立保存。复现方法见 [ADR-057 实证](../../../docs/engineering-ledger/evidence/judge-reliability-foundation/report.md)。
