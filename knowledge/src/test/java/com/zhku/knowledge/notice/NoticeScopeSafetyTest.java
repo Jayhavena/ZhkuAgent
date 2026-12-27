@@ -19,15 +19,24 @@ class NoticeScopeSafetyTest {
     private final JdbcDataSource db = new JdbcDataSource();
     private final JdbcNoticeRepository repository = new JdbcNoticeRepository(db);
     private final AcademicTerm term = new AcademicTerm("2026-2027-2");
-    private final Instant start = Instant.parse("2027-01-01T00:00:00Z");
+    private Instant start;
     private PublishedNotice first;
 
     @BeforeEach
     void prepare() throws SQLException {
         db.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
         try (var c = db.getConnection(); var s = c.createStatement()) {
+            // 取数据库时间作锚点，旧版横跨整个测试，避免固定日期随日历失效。
+            try (var now = s.executeQuery("SELECT CURRENT_TIMESTAMP")) {
+                now.next();
+                start = now.getTimestamp(1).toInstant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+                        .minusSeconds(600);
+            }
             s.execute("""
                     CREATE TABLE knowledge_source(id UUID PRIMARY KEY, publication_scope VARCHAR NOT NULL,
+                        publication_status VARCHAR DEFAULT 'PUBLISHED', visibility_scope VARCHAR DEFAULT 'STUDENT_VISIBLE',
+                        published_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                        sharing_rights_confirmed BOOLEAN DEFAULT TRUE,
                         title VARCHAR DEFAULT '合成通知', source_version VARCHAR DEFAULT 'test');
                     CREATE TABLE official_notice(id UUID PRIMARY KEY, source_id UUID REFERENCES knowledge_source(id),
                         academic_term VARCHAR, notice_type VARCHAR, lifecycle_status VARCHAR,
@@ -75,12 +84,83 @@ class NoticeScopeSafetyTest {
         assertThat(at(correction.validTo())).isEmpty();
     }
 
+    @Test
+    void futureNoticeCannotDisplaceLiveVersion() throws SQLException {
+        var future = fixture("合成甲学院", UUID.randomUUID(), start.plusSeconds(1200));
+        assertThatThrownBy(() -> repository.publishReplacingScope(future))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("生效");
+        assertThat(repository.listNotices()).containsExactly(first);
+        assertThat(at(start.plusSeconds(600))).contains(first);
+        assertThat(at(future.validFrom())).contains(first);
+    }
+
+    @Test
+    void expiredNoticeAndFutureSourceCannotDisplaceLiveVersion() throws SQLException {
+        var expired = fixture("合成甲学院", UUID.randomUUID(), start.minusSeconds(3600));
+        var embargoed = fixture("合成甲学院", UUID.randomUUID());
+        try (var c = db.getConnection(); var s = c.prepareStatement(
+                "UPDATE knowledge_source SET published_at=CURRENT_TIMESTAMP + INTERVAL '1' DAY WHERE id=?")) {
+            s.setObject(1, embargoed.sourceId());
+            assertThat(s.executeUpdate()).isEqualTo(1);
+        }
+        for (var rejected : List.of(expired, embargoed)) {
+            assertThatThrownBy(() -> repository.publishReplacingScope(rejected))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("生效");
+            assertThat(repository.listNotices()).containsExactly(first);
+        }
+    }
+
+    @Test
+    void inactiveSourceCannotDisplaceLiveVersionInCallerTransaction() throws SQLException {
+        var staged = fixture("合成甲学院", UUID.randomUUID());
+        try (var c = db.getConnection(); var s = c.createStatement()) {
+            s.executeUpdate("UPDATE knowledge_source SET publication_status='INDEXING', "
+                    + "visibility_scope='INTERNAL_ONLY', published_at=NULL WHERE id='" + staged.sourceId() + "'");
+            c.setAutoCommit(false);
+            // 模拟旧发布器在通知回调前归档旧来源，失败时由外层事务统一回滚。
+            s.executeUpdate("UPDATE knowledge_source SET publication_status='ARCHIVED' WHERE id='"
+                    + first.sourceId() + "'");
+            assertThatThrownBy(() -> repository.publishReplacingScope(c, staged))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("生效");
+            c.rollback();
+            try (var rows = s.executeQuery("SELECT publication_status FROM knowledge_source WHERE id='"
+                    + first.sourceId() + "'")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("PUBLISHED");
+            }
+        }
+        assertThat(repository.listNotices()).containsExactly(first);
+    }
+
+    @Test
+    void sameScopeReplacementCanActivateAtExactStart() throws SQLException {
+        try (var c = db.getConnection(); var s = c.createStatement()) {
+            c.setAutoCommit(false);
+            Instant now;
+            try (var row = s.executeQuery("SELECT CURRENT_TIMESTAMP")) {
+                row.next();
+                now = row.getTimestamp(1).toInstant();
+            }
+            var next = fixture("合成甲学院", UUID.randomUUID(), now);
+            s.executeUpdate("UPDATE knowledge_source SET published_at=CURRENT_TIMESTAMP WHERE id='"
+                    + next.sourceId() + "'");
+            repository.publishReplacingScope(c, next);
+            c.commit();
+            assertThat(at(now)).contains(next);
+            assertThat(at(next.validTo())).isEmpty();
+        }
+    }
+
     private java.util.Optional<PublishedNotice> at(Instant instant) {
         return new CurrentNoticeFinder(repository, Clock.fixed(instant, ZoneOffset.UTC))
                 .find(term, NoticeType.COURSE_SELECTION);
     }
 
     private PublishedNotice fixture(String scope, UUID id) throws SQLException {
+        return fixture(scope, id, start);
+    }
+
+    private PublishedNotice fixture(String scope, UUID id, Instant start) throws SQLException {
         UUID source = UUID.randomUUID();
         try (var c = db.getConnection(); var s = c.prepareStatement(
                 "INSERT INTO knowledge_source(id, publication_scope) VALUES (?, ?)")) {

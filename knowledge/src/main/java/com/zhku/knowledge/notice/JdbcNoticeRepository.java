@@ -135,7 +135,13 @@ public final class JdbcNoticeRepository implements NoticeRepository {
     ) throws SQLException {
         List<UUID> replacedIds = new ArrayList<>();
         try (PreparedStatement select = connection.prepareStatement("""
-                SELECT n.id, previous_source.publication_scope, next_source.publication_scope
+                SELECT n.id, previous_source.publication_scope, next_source.publication_scope,
+                       CURRENT_TIMESTAMP AS publication_time,
+                       (n.valid_from <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < n.valid_to) AS current_window,
+                       (next_source.publication_status = 'PUBLISHED'
+                        AND next_source.visibility_scope = 'STUDENT_VISIBLE'
+                        AND next_source.sharing_rights_confirmed = TRUE
+                        AND next_source.published_at <= CURRENT_TIMESTAMP) AS source_ready
                 FROM official_notice n
                 JOIN knowledge_source previous_source ON previous_source.id = n.source_id
                 JOIN knowledge_source next_source ON next_source.id = ?
@@ -152,6 +158,14 @@ public final class JdbcNoticeRepository implements NoticeRepository {
                     String previousScope = result.getString(2);
                     if (previousScope == null || previousScope.isBlank() || !previousScope.equals(result.getString(3))) {
                         throw new IllegalArgumentException("通知适用范围不一致，不能替代当前通知");
+                    }
+                    // 旧来源可能已在外层事务内归档，仍按旧通知窗口保护它。拒绝后外层统一回滚。
+                    // 与学生召回复用事务时刻和左闭右开窗口，INDEXING 暂存不能提前占用当前版本。
+                    Instant now = instantOf(result, "publication_time");
+                    if (result.getBoolean("current_window")
+                            && (!result.getBoolean("source_ready")
+                                || now.isBefore(replacement.validFrom()) || !now.isBefore(replacement.validTo()))) {
+                        throw new IllegalArgumentException("替代通知尚未生效、已过期或来源未公开，不能替代当前有效通知");
                     }
                     replacedIds.add(result.getObject(1, UUID.class));
                 }
