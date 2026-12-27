@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AlertCircle, AlertTriangle, CheckCircle2, Flag, RotateCw, Square, ThumbsUp } from '@lucide/vue'
 import RuleClarification from './RuleClarification.vue'
+import AnswerText from './AnswerText.vue'
+import { answerBlocks } from './answer-blocks.js'
 import RuleEvidence from './RuleEvidence.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -98,20 +100,27 @@ const statusBadgeIcon = computed(() => ({
 
 const hasClaims = computed(() => !!props.result?.items.some(item => item.claims.length))
 const hasClarificationForm = computed(() => props.waitingForClarification && !!props.nextCondition)
-const leadCitations = computed(() => props.leadClaim
-  ? props.claimCitations(props.leadClaim.item, props.leadClaim.claim)
-  : [])
-// 只有可操作表单实际显示时才省去重复澄清说明，恢复的旧结果仍需交代当轮限制。
-const allIssues = computed(() =>
-  (props.result?.items || []).flatMap(item =>
-    item.issues
-      .filter(issue => !hasClarificationForm.value || issue.kind !== 'CLARIFICATION')
-      .map(issue => ({ ...issue, key: item.id + ':' + issue.id }))
-  )
-)
-const issuesSectionTone = computed(() => {
-  if (!allIssues.value.length) return 'gap'
-  return allIssues.value.every(issue => issue.kind === 'PROCESSING_FAILURE') ? 'failure' : 'gap'
+// 只将单项的普通首句提升为标题。多项按发布顺序组织，不能把后面已确认的结论移到缺证项之前。
+const quietStatus = computed(() => props.answerKind === 'complete' && props.leadClaim &&
+  props.result.publishedVersion === props.state.snapshot.version && props.state.snapshot.execution.mode === 'ONLINE')
+const titleLead = computed(() => props.leadClaim && props.result.items.length === 1 &&
+  answerBlocks(props.answerTitle)[0].kind === 'plain' ? props.leadClaim : null)
+const leadCitations = computed(() => titleLead.value
+  ? props.claimCitations(titleLead.value.item, titleLead.value.claim) : [])
+const groups = computed(() => {
+  const rows = props.leadClaim && !titleLead.value
+    ? [props.leadClaim, ...props.remainingClaims] : props.remainingClaims
+  return (props.result?.items || []).map(item => {
+    const clarify = hasClarificationForm.value && item.clarification.length > 0
+    const issues = item.issues.filter(issue => !clarify || issue.kind !== 'CLARIFICATION')
+    return {
+      item, clarify, issues,
+      // 非结论依据也保留所属小问与用途，不能作为“支持结论”的行内角标。
+      sources: props.result.evidenceRelations.filter(rel => rel.subquestionId === item.id && rel.role !== 'CLAIM'),
+      tone: issues.every(issue => issue.kind === 'PROCESSING_FAILURE') ? 'failure' : 'gap',
+      claims: rows.filter(row => row.item.id === item.id)
+    }
+  })
 })
 const hasRecoveryNotice = computed(() =>
   !props.state.evidenceUnavailable && (
@@ -218,9 +227,9 @@ const hasRecoveryNotice = computed(() =>
     </UiNotice>
 
     <template v-if="!state.evidenceUnavailable && result">
-      <header class="answer-heading">
+      <header class="answer-heading" :class="{ 'visually-hidden': quietStatus && !titleLead }">
         <div class="answer-status-row"
-          :class="{ 'visually-hidden': answerKind === 'complete' && leadClaim && result.publishedVersion === state.snapshot.version && state.snapshot.execution.mode === 'ONLINE' }">
+          :class="{ 'visually-hidden': quietStatus && titleLead }">
           <UiBadge
             :variant="statusBadgeVariant"
             class="answer-status gap-1.5 px-2.5 py-1 text-xs"
@@ -234,7 +243,7 @@ const hasRecoveryNotice = computed(() =>
           <span v-if="state.snapshot.execution.mode === 'ENGINEERING_REPLAY'" class="meta-tag">{{ state.snapshot.execution.answerSource === 'SEALED_REPLAY' ? '工程回放使用已封存的响应，不代表在线模型能力。' : '当前为零模型工程验证，不代表在线模型能力。' }}</span>
         </div>
         <!-- 无宽连接符与无空白拼接将角标紧贴句尾，避免单/双引用孤行掉落，且保持 answer-title 纯结论文本。 -->
-        <h2 class="answer-title"><span data-testid="answer-title">{{ answerTitle }}</span><template v-for="(evidence, idx) in leadCitations" :key="evidence.id">{{ idx === 0 || leadCitations.length === 2 ? '\u2060' : ' ' }}<UiButton
+        <h2 v-if="!leadClaim || titleLead" class="answer-title"><span data-testid="answer-title">{{ answerTitle }}</span><template v-for="(evidence, idx) in leadCitations" :key="evidence.id">{{ idx === 0 || leadCitations.length === 2 ? '\u2060' : ' ' }}<UiButton
             variant="ghost"
             size="sm"
             class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
@@ -242,60 +251,73 @@ const hasRecoveryNotice = computed(() =>
             :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
             @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
           >{{ evidenceIndex(evidence.id) }}</UiButton></template></h2>
-        <p v-if="leadClaim?.condition" class="claim-condition" data-testid="answer-conditions">
-          <span data-testid="condition-tag">{{ leadClaim.condition }}</span>
+        <p v-if="titleLead?.condition" class="claim-condition" data-testid="answer-conditions">
+          <span data-testid="condition-tag">{{ titleLead.condition }}</span>
         </p>
       </header>
 
-      <!-- 需要澄清时先给选择控件：这是该状态唯一可执行的操作，放在说明之前避免用户以为无事可做。 -->
-      <RuleClarification
-        v-if="hasClarificationForm"
-        :choice="choice"
-        :next-condition="nextCondition"
-        :busy="state.busy"
-        :pending="state.pending"
-        @update:choice="$emit('update:choice', $event)"
-        @clarify="$emit('clarify', $event)"
-        @new-question="$emit('newQuestion')"
-      />
+      <section v-for="(group, index) in groups" :key="group.item.id"
+        class="answer-item" :class="{ 'single-answer': groups.length === 1 }">
+        <h3 v-if="groups.length > 1" class="item-heading">
+          第 {{ index + 1 }} 项<span v-if="group.item.coverage !== 'COMPLETE'"> · {{ group.item.coverage === 'PARTIAL' ? '部分确认' : '尚未确认' }}</span>
+        </h3>
+        <RuleClarification
+          v-if="group.clarify"
+          :choice="choice"
+          :next-condition="nextCondition"
+          :busy="state.busy"
+          :pending="state.pending"
+          @update:choice="$emit('update:choice', $event)"
+          @clarify="$emit('clarify', $event)"
+          @new-question="$emit('newQuestion')"
+        />
 
-      <section
-        v-if="hasClaims"
-        class="claims-section"
-        :class="{ 'claims-section--lead-only': !remainingClaims.length }"
-        aria-label="能确认的内容"
-      >
-        <h3 class="visually-hidden">能确认的内容</h3>
-        <div v-for="{ item, claim, condition } in remainingClaims" :key="item.id + ':' + claim.id" class="claim">
-          <p class="claim-text" data-testid="claim-text">{{ claim.text }}<template v-for="(evidence, idx) in claimCitations(item, claim)" :key="evidence.id">{{ idx === 0 || claimCitations(item, claim).length === 2 ? '\u2060' : ' ' }}<!-- 行内引用只锚定 CLAIM 用途的已发布证据，编号与「依据与原文」序号一致。 --><UiButton
-              variant="ghost"
-              size="sm"
-              class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
-              data-testid="inline-ref"
-              :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
-              @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
-            >{{ evidenceIndex(evidence.id) }}</UiButton></template></p>
-          <p v-if="condition" class="claim-condition" data-testid="answer-conditions">
-            <span data-testid="condition-tag">{{ condition }}</span>
-          </p>
-        </div>
-      </section>
-      <p v-else class="no-claim-message" data-testid="no-claim">目前没有足够依据给出确定结论。</p>
+        <section
+          v-if="group.item.claims.length"
+          class="claims-section"
+          :class="{ 'claims-section--lead-only': !group.claims.length }"
+          aria-label="能确认的内容"
+        >
+          <h3 class="visually-hidden">能确认的内容</h3>
+          <div v-for="{ item, claim, condition } in group.claims" :key="item.id + ':' + claim.id" class="claim">
+            <div class="claim-text" :data-testid="claim === leadClaim?.claim ? 'answer-title' : 'claim-text'"><AnswerText :text="claim.text"><template v-for="(evidence, idx) in claimCitations(item, claim)" :key="evidence.id">{{ idx === 0 || claimCitations(item, claim).length === 2 ? '\u2060' : ' ' }}<!-- 行内引用只锚定 CLAIM 用途的已发布证据，编号与「依据与原文」序号一致。 --><UiButton
+                variant="ghost"
+                size="sm"
+                class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
+                data-testid="inline-ref"
+                :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
+                @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
+              >{{ evidenceIndex(evidence.id) }}</UiButton></template></AnswerText></div>
+            <p v-if="condition" class="claim-condition" data-testid="answer-conditions">
+              <span data-testid="condition-tag">{{ condition }}</span>
+            </p>
+          </div>
+        </section>
+        <p v-else-if="!hasClaims && result.items.length === 1" class="no-claim-message" data-testid="no-claim">目前没有足够依据给出确定结论。</p>
 
-      <section
-        v-if="allIssues.length"
-        class="issues-section"
-        :class="'issues-section--' + issuesSectionTone"
-        aria-label="限制与提醒"
-      >
-        <h3 class="visually-hidden">{{ hasProcessingFailure ? '本次处理情况' : '需要注意' }}</h3>
-        <div v-for="issue in allIssues" :key="issue.key" class="issue" :class="'issue--' + issueTone(issue.kind)">
-          <UiBadge :variant="issue.kind === 'PROCESSING_FAILURE' ? 'danger' : 'warn'" class="issue-label gap-1 px-2 py-0.5">
-            <component :is="issue.kind === 'PROCESSING_FAILURE' ? AlertCircle : AlertTriangle" :size="12" aria-hidden="true" />
-            {{ issueLabels[issue.kind] }}
-          </UiBadge>
-          <p class="issue-message">{{ issue.message }}</p>
-          <p class="issue-next-step">下一步：{{ issue.nextStep }}</p>
+        <section
+          v-if="group.issues.length"
+          class="issues-section"
+          :class="'issues-section--' + group.tone"
+          aria-label="限制与提醒"
+        >
+          <h3 class="visually-hidden">{{ hasProcessingFailure ? '本次处理情况' : '需要注意' }}</h3>
+          <div v-for="issue in group.issues" :key="issue.id" class="issue" :class="'issue--' + issueTone(issue.kind)">
+            <UiBadge :variant="issue.kind === 'PROCESSING_FAILURE' ? 'danger' : 'warn'" class="issue-label gap-1 px-2 py-0.5">
+              <component :is="issue.kind === 'PROCESSING_FAILURE' ? AlertCircle : AlertTriangle" :size="12" aria-hidden="true" />
+              {{ issueLabels[issue.kind] }}
+            </UiBadge>
+            <div class="issue-message"><AnswerText :text="issue.message" /></div>
+            <div class="issue-next-step">下一步：<AnswerText :text="issue.nextStep" /></div>
+          </div>
+        </section>
+
+        <div v-if="groups.length > 1 && group.sources.length" class="item-sources">
+          <UiButton v-for="source in group.sources" :key="source.role + ':' + source.targetId + ':' + source.evidenceId"
+            size="sm" variant="ghost"
+            @click="$emit('showOriginal', { id: source.evidenceId, trigger: $event.currentTarget })">
+            {{ roleLabels[source.role] }} · 依据 {{ evidenceIndex(source.evidenceId) }}
+          </UiButton>
         </div>
       </section>
 
