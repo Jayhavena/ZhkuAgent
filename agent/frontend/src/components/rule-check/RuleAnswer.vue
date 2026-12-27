@@ -29,10 +29,9 @@ const props = defineProps([
   'distinctConditions',
   'evidenceRows',
   'selectedEvidenceId',
-  'roleLabels',
-  'evidenceFocusToken'
+  'roleLabels'
 ])
-defineEmits(['cancel', 'recover', 'abandon', 'refresh', 'newQuestion', 'update:choice', 'clarify', 'showOriginal', 'focusEvidence', 'submitFeedback'])
+defineEmits(['cancel', 'recover', 'abandon', 'refresh', 'newQuestion', 'update:choice', 'clarify', 'showOriginal', 'submitFeedback'])
 
 const elapsedSeconds = ref(0)
 let waitTimer
@@ -240,8 +239,8 @@ const hasRecoveryNotice = computed(() =>
             size="sm"
             class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
             data-testid="inline-ref"
-            :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：查看对应证据'"
-            @click="$emit('focusEvidence', evidence.id)"
+            :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
+            @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
           >{{ evidenceIndex(evidence.id) }}</UiButton></template></h2>
       </header>
 
@@ -279,8 +278,8 @@ const hasRecoveryNotice = computed(() =>
               size="sm"
               class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
               data-testid="inline-ref"
-              :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：查看对应证据'"
-              @click="$emit('focusEvidence', evidence.id)"
+              :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
+              @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
             >{{ evidenceIndex(evidence.id) }}</UiButton></template></p>
         </div>
       </section>
@@ -304,19 +303,21 @@ const hasRecoveryNotice = computed(() =>
       </section>
 
       <slot name="memory" />
-      <div v-if="$slots.context" class="answer-context"><slot name="context" /></div>
 
-      <!-- 零证据时不渲染任何空折叠面板；有依据时统一收拢至「依据与原文」。 -->
-      <RuleEvidence
-        :detailed="detailed"
-        v-if="evidenceRows.length"
-        :selected-id="selectedEvidenceId"
-        :rows="evidenceRows"
-        :role-labels="roleLabels"
-        :original-busy="state.originalBusy"
-        :focus-token="evidenceFocusToken"
-        @show-original="$emit('showOriginal', $event)"
-      />
+      <div v-if="evidenceRows.length || $slots.context" class="answer-tools">
+        <!-- 零证据时不渲染任何空折叠面板；有依据时统一收拢至「依据与原文」。 -->
+        <RuleEvidence
+          :detailed="detailed"
+          v-if="evidenceRows.length"
+          :selected-id="selectedEvidenceId"
+          :rows="evidenceRows"
+          :role-labels="roleLabels"
+          :original-busy="state.originalBusy"
+          :reading="!!state.originalToken"
+          @show-original="$emit('showOriginal', $event)"
+        />
+        <slot name="context" />
+      </div>
 
       <!-- 回答级反馈：只对终态结果展示，提交后收敛为单行确认，不重复滚动区主内容。 -->
       <section

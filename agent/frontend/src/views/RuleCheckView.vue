@@ -9,6 +9,7 @@ import RuleWelcome from '../components/rule-check/RuleWelcome.vue'
 import RuleComposer from '../components/rule-check/RuleComposer.vue'
 import RuleAnswer from '../components/rule-check/RuleAnswer.vue'
 import RuleOriginal from '../components/rule-check/RuleOriginal.vue'
+import UiPopover from '../components/ui/UiPopover.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
@@ -175,8 +176,7 @@ const evidenceRows = computed(() => {
   }))
 })
 const evidenceIndex = evidenceId => evidenceRows.value.find(row => row.evidence.id === evidenceId)?.index || 1
-// 只有点过行内引用才高亮对应依据，展开默认列表时各条依据保持同一层级。
-const selectedEvidenceId = ref('')
+const selectedRow = computed(() => evidenceRows.value.find(row => row.evidence.originalToken === state.originalToken))
 // 汇总所有已发布主张（含标题主结论）的适用条件，忽略键顺序并保留首次出现顺序，
 // 避免多条主张共享相同条件时在页面中重复堆砌。
 const distinctConditions = computed(() => {
@@ -211,8 +211,6 @@ function conditionSummary(conditions) {
 
 watch(() => state.snapshot, () => {
   choice.value = ''
-  // 新一轮结果可能不再包含上一轮选中的依据，必须清掉，否则引用定位会指向已消失的证据。
-  selectedEvidenceId.value = ''
 })
 watch(() => session.state.epoch, () => {
   question.value = ''
@@ -311,14 +309,37 @@ function newQuestion(prefill) {
 async function retryOriginal() {
   if (state.originalToken) await flow.openOriginal(state.originalToken)
 }
-// 行内引用：先选中该条依据，让「证据详情」显示对应内容，再按需打开原文。
-// 选中状态只影响展示，不改变任何业务状态，也不会自动发起原文请求（原文由用户显式点击触发）。
-const evidenceFocusToken = ref(0)
-function focusEvidence(evidenceId) {
-  selectedEvidenceId.value = evidenceId
-  // 计数器让子组件每次都响应“用户点了引用”，即使连续点同一条也能重新展开。
-  evidenceFocusToken.value += 1
+// 只在用户点按时从当前快照取凭据。关闭或被撤回时，不把旧任务的焦点带到新任务。
+let returnPoint
+function showOriginal({ id, trigger }) {
+  const row = evidenceRows.value.find(item => item.evidence.id === id)
+  if (!row) return
+  if (trigger) {
+    const scroll = appEl.value.querySelector('.conversation-scroll')
+    returnPoint = { trigger, scroll, top: scroll.scrollTop }
+  }
+  flow.openOriginal(row.evidence.originalToken)
 }
+watch(originalOpen, async open => {
+  if (open) {
+    await nextTick()
+    returnPoint?.trigger.scrollIntoView({ block: 'nearest' })
+    return
+  }
+  const point = returnPoint
+  returnPoint = null
+  await nextTick()
+  if (state.evidenceUnavailable) {
+    appEl.value?.querySelector('.notice-banner button')?.focus()
+  } else if (point?.trigger.isConnected) {
+    point.scroll.scrollTop = point.top
+    point.trigger.focus({ preventScroll: true })
+    if (point.trigger.getBoundingClientRect().top < point.scroll.getBoundingClientRect().top ||
+        point.trigger.getBoundingClientRect().bottom > point.scroll.getBoundingClientRect().bottom) {
+      point.trigger.scrollIntoView({ block: 'nearest' })
+    }
+  }
+})
 
 const appEl = ref(null)
 // 移动端消息区可能比整块澄清面板矮：进入澄清时把面板（含“确认并继续”）滚进可见范围。
@@ -387,17 +408,17 @@ watch(
             :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle"
             :lead-claim="usesConclusionTitle ? leadClaim : null" :remaining-claims="remainingClaims"
             :claim-citations="claimCitations" :evidence-index="evidenceIndex" :distinct-conditions="distinctConditions"
-            :evidence-rows="evidenceRows" :selected-evidence-id="selectedEvidenceId"
+            :evidence-rows="evidenceRows" :selected-evidence-id="selectedRow?.evidence.id"
             :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure"
             :issue-labels="issueLabels" :waiting-for-clarification="waitingForClarification"
-            :next-condition="nextCondition" :evidence-focus-token="evidenceFocusToken"
+            :next-condition="nextCondition"
             @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending"
             @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify"
-            @show-original="flow.openOriginal" @focus-evidence="focusEvidence"
+            @show-original="showOriginal"
             @submit-feedback="({ rating, reason }) => flow.submitFeedback(rating, reason)"
           >
-            <template #context>
-              <TaskContext v-if="taskContext" :context="taskContext" :skills="skills" />
+            <template v-if="taskContext" #context>
+              <TaskContext :context="taskContext" :skills="skills" />
             </template>
             <template #memory>
               <div v-if="suggestion || saveMessage" class="flex items-center flex-wrap gap-2 text-[13px] text-ink-secondary" data-testid="memory-suggestion">
@@ -413,15 +434,24 @@ watch(
           </RuleAnswer>
         </div>
 
-        <RuleComposer v-if="!hasClarificationForm" v-model:question="question" :follow-up="canFollowUp && followUp" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :evidence-unavailable="state.evidenceUnavailable" :terminal="terminal" @submit="submitQuestion">
+        <RuleComposer v-if="!hasClarificationForm" v-model:question="question" :busy="state.busy" :follow-up="canFollowUp && followUp" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :evidence-unavailable="state.evidenceUnavailable" :terminal="terminal" @submit="submitQuestion">
           <QuestionOptions v-model:follow-up="followUp" :can-follow-up="canFollowUp" v-model:choices="choices" v-model:skill="skill" :memory="memory" :skills="skills" :disabled="composerDisabled" />
         </RuleComposer>
       </div>
 
-      <RuleOriginal v-if="originalOpen" :state="state" :original-parts="originalParts" :original-link="originalLink" @close="flow.closeOriginal" @retry-original="retryOriginal" />
+      <RuleOriginal v-if="originalOpen" :state="state"
+        :row="selectedRow" :rows="evidenceRows" :role-labels="roleLabels" @show-original="showOriginal"
+        :original-parts="originalParts" :original-link="originalLink" @close="flow.closeOriginal" @retry-original="retryOriginal" />
     </section>
 
-    <footer class="app-footer">ZhkuAgent 是校园规则查证辅助工具，不替代学校部门的正式认定或办理。</footer>
+    <footer class="app-footer">
+      <UiPopover aria-label="使用说明">
+        <template #trigger>
+          <button type="button" class="usage-note">仅供参考，以学校正式认定为准</button>
+        </template>
+        ZhkuAgent 是校园规则查证辅助工具，不替代学校部门的正式认定或办理。
+      </UiPopover>
+    </footer>
   </main>
 </template>
 

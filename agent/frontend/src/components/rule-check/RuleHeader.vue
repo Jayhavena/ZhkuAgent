@@ -14,7 +14,7 @@ export function formatRecentPreview(preview, limit = 16) {
 
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { BookOpen, PanelLeft, SquarePen, X, ChevronDown, History, LogOut, Plus, User, UserRoundCog } from '@lucide/vue'
+import { BookOpen, PanelLeft, SquarePen, X, ChevronDown, History, LogOut, User, UserRoundCog } from '@lucide/vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiPopover from '../ui/UiPopover.vue'
@@ -106,7 +106,7 @@ function logout() {
           </button>
         </div>
         <button class="chat-link" type="button" :disabled="newQuestionDisabled" @click="startNew">
-          <SquarePen :size="18" aria-hidden="true" />新对话
+          <SquarePen :size="18" aria-hidden="true" />新提问
         </button>
         <section v-if="expanded" class="sidebar-history" aria-labelledby="history-heading">
           <h2 id="history-heading">最近查证</h2>
@@ -115,11 +115,8 @@ function logout() {
             :disabled="recentDisabled" :title="entry.preview" @click="resume(entry.taskId)">
             <span>{{ entry.preview || '查证记录 · ' + time.format(entry.recordedAt) }}</span>
           </button>
-          <p>本标签页保留最近 5 条，约 15 分钟。</p>
+          <p v-if="recentEntries.length">本标签页保留最近 5 条，约 15 分钟。</p>
         </section>
-        <RouterLink to="/account" class="chat-link sidebar-account">
-          <UserRoundCog :size="19" aria-hidden="true" />账号设置
-        </RouterLink>
       </component>
     </template>
     <RouterLink to="/rules" class="brand" aria-label="ZhkuAgent 校园规则查证助手首页">
@@ -128,7 +125,7 @@ function logout() {
     </RouterLink>
     <div class="header-actions">
       <slot />
-      <div v-if="recentEntries.length" class="recent-menu" data-testid="recent-tasks">
+      <div v-if="!chat && recentEntries.length" class="recent-menu" data-testid="recent-tasks">
         <UiPopover :open="openMenu === 'recent'" class="recent-popover" aria-label="最近查证" @update:open="setMenu('recent', $event)">
           <template #trigger>
             <UiButton class="header-button recent-trigger" size="sm" variant="secondary" data-testid="recent-trigger"
@@ -147,10 +144,9 @@ function logout() {
           <p class="recent-hint">仅恢复本标签页约 15 分钟内任务；退出或换账号清除，不跨设备。</p>
         </UiPopover>
       </div>
-      <UiButton v-if="canAskNew" class="header-button new-question-button" size="sm" variant="secondary"
-        data-testid="new-question" label="新提问" :disabled="newQuestionDisabled" @click="emit('new-question')">
-        <!-- 禁用态保留原生按钮中的纯文本，沿用已有 SSR 钩子。 -->
-        <template v-if="!newQuestionDisabled" #default><Plus :size="15" aria-hidden="true" /></template>
+      <UiButton v-if="canAskNew && !(wide && expanded)" class="header-button new-question-button" size="icon" variant="ghost"
+        data-testid="new-question" aria-label="新提问" title="新提问" :disabled="newQuestionDisabled" @click="startNew">
+        <SquarePen :size="19" aria-hidden="true" />
       </UiButton>
       <div v-if="actor" class="identity-menu">
         <UiPopover :open="openMenu === 'identity'" class="identity-popover" width="230px" aria-label="当前身份" @update:open="setMenu('identity', $event)">

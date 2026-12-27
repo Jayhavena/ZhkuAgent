@@ -1,4 +1,7 @@
 <script setup>
+import { ref } from 'vue'
+import { ChevronDown } from '@lucide/vue'
+const expanded = ref(false)
 import RuleComposer from './RuleComposer.vue'
 import UiButton from '../ui/UiButton.vue'
 defineProps(['question', 'composerDisabled', 'busy', 'sampleQuestions'])
@@ -15,7 +18,8 @@ defineEmits(['update:question', 'submit', 'example'])
     <div v-if="sampleQuestions.length" class="example-prompts" aria-label="示例问题" data-testid="example-prompts">
       <span class="example-label">试试这样问</span>
       <UiButton
-        v-for="example in sampleQuestions"
+        v-for="(example, index) in sampleQuestions"
+        v-show="index < 2 || expanded"
         :key="example"
         variant="secondary"
         size="sm"
@@ -23,6 +27,10 @@ defineEmits(['update:question', 'submit', 'example'])
         :disabled="composerDisabled"
         @click="$emit('example', example)"
       >{{ example }}</UiButton>
+      <UiButton v-if="sampleQuestions.length > 2" variant="ghost" size="sm" class="more-examples"
+        :aria-expanded="expanded" @click="expanded = !expanded">
+        {{ expanded ? '收起' : '更多示例' }}<ChevronDown :size="14" aria-hidden="true" />
+      </UiButton>
     </div>
   </section>
 </template>

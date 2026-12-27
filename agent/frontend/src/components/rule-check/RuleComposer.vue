@@ -64,12 +64,12 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
         type="submit"
         variant="primary"
         size="icon"
-        aria-label="提交问题"
+        aria-label="提交问题" :aria-busy="!!busy"
         data-testid="submit-question"
         :disabled="!question.trim() || disabled"
       >
-        <Loader2 v-if="busy" :size="18" class="composer-spinner" aria-hidden="true" />
-        <ArrowUp v-else :size="19" :stroke-width="2.2" aria-hidden="true" />
+        <Loader2 v-if="busy" :size="16" class="composer-spinner" aria-hidden="true" />
+        <ArrowUp v-else :size="16" :stroke-width="2.2" aria-hidden="true" />
       </UiButton>
     </div>
   </form>
@@ -85,30 +85,30 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
         rows="1"
         maxlength="2048"
         :disabled="disabled"
-        :placeholder="evidenceUnavailable ? '旧结果已暂停展示，请重新查证或点击顶栏「新提问」…' : waitingForClarification ? '当前任务待补充，请点击顶栏「新提问」重新开始…' : followUp ? '接着上一题追问…' : '提出新的校园规则问题…'"
+        :placeholder="evidenceUnavailable ? '可重新查证或输入新问题…' : waitingForClarification ? '请先补充条件…' : followUp ? '继续追问…' : '输入新问题…'"
         data-testid="question-next"
         class="composer-input border-0 bg-transparent focus:bg-transparent"
         @keydown.enter.exact="submitOnEnter"
       />
       <div class="composer-footer">
         <UiButton
-          class="send-button h-[36px] w-[36px] rounded-full border-0 p-0"
+          class="send-button h-[44px] w-[44px] rounded-full border-0 p-0"
           type="submit"
           variant="primary"
-          size="icon-sm"
-          aria-label="提交新问题"
+          size="icon"
+          aria-label="提交新问题" :aria-busy="!!busy" :aria-describedby="followUp ? 'follow-up-note' : undefined"
           data-testid="submit-next"
           :disabled="!question.trim() || disabled"
         >
-          <ArrowUp :size="17" :stroke-width="2.2" aria-hidden="true" />
+          <Loader2 v-if="busy" :size="16" class="composer-spinner" aria-hidden="true" />
+          <ArrowUp v-else :size="16" :stroke-width="2.2" aria-hidden="true" />
         </UiButton>
       </div>
     </form>
-    <p v-if="evidenceUnavailable" class="composer-note">旧结果已暂停展示，请点击上方按钮重新查证或点击顶栏「新提问」。</p>
-    <p v-else-if="waitingForClarification" class="composer-note">当前任务待补充，可点击顶栏「新提问」重新查证。</p>
-    <p v-else-if="terminal" id="follow-up-note" class="composer-note" aria-live="polite">
+    <p v-if="evidenceUnavailable" class="composer-note">旧结果已暂停展示，请重新查证。</p>
+    <p v-else-if="waitingForClarification" class="composer-note">当前任务待补充，也可用方框铅笔按钮重新提问。</p>
+    <p v-else-if="terminal" id="follow-up-note" :class="followUp ? 'composer-note' : 'visually-hidden'" aria-live="polite">
       {{ followUp ? '只沿用上题可识别的主题和明确条件，以本题为准，不沿用证据。' : '新问题将独立查证，不会自动沿用上一题条件。' }}
     </p>
-    <p v-else class="composer-note">依据不足时会明确说明</p>
   </div>
 </template>
