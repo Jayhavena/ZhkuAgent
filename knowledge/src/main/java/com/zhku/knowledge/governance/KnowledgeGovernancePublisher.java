@@ -5,6 +5,7 @@ import com.zhku.knowledge.publication.ReviewedKnowledgePublication;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublisher;
 
 import com.zhku.knowledge.retrieval.CourseNoticeIndex;
+import com.zhku.knowledge.notice.NoticePublicationCommand;
 import java.util.function.Supplier;
 import java.time.Clock;
 import java.time.Instant;
@@ -87,6 +88,15 @@ public final class KnowledgeGovernancePublisher {
             boolean sharingRightsConfirmed,
             PublicationTransactionWork<T> afterPublication
     ) {
+        return publishWithPublicationTransaction(submissionId, studentVisible, sharingRightsConfirmed, null, afterPublication);
+    }
+
+    public <T> T publishWithPublicationTransaction(
+            UUID submissionId, boolean studentVisible, boolean sharingRightsConfirmed,
+            NoticePublicationCommand command, PublicationTransactionWork<T> afterPublication
+    ) {
+        boolean scoped = command != null && !command.cohorts().isEmpty();
+        if (scoped && noticeIndex == null) throw new IllegalStateException("分年级通知必须通过专用索引发布");
         Objects.requireNonNull(submissionId, "投稿编号不能为空");
         Objects.requireNonNull(afterPublication, "发布事务回调不能为空");
         KnowledgeSubmission submission = repository.findSubmission(submissionId)
@@ -139,7 +149,9 @@ public final class KnowledgeGovernancePublisher {
             CourseNoticeIndex index = noticeIndex.get();
             if (index == null) throw new IllegalStateException("尚未配置选课通知专用索引，不能直接公开");
             reviewedPublisher.publishAsIndexing(publication, submission.documentFamily(), submission.knowledgeScope(),
-                    connection -> CourseNoticeIndex.stageAudience(connection, sourceId, submission.applicableScope()));
+                    connection -> scoped
+                            ? CourseNoticeIndex.stageFacts(connection, sourceId, submission, approvedCandidates, command)
+                            : CourseNoticeIndex.stageAudience(connection, sourceId, submission.applicableScope()));
             return index.activate(sourceId, finish);
         }
         return reviewedPublisher.publishReplacingScope(publication, submission.documentFamily(),

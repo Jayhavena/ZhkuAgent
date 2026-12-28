@@ -224,6 +224,10 @@ public final class JdbcNoticeRepository implements NoticeRepository {
 
     private static void insertFacts(Connection connection, PublishedNotice notice)
             throws SQLException {
+        if (notice.facts().getFirst().scope() != null) {
+            insertScopedFacts(connection, notice);
+            return;
+        }
         String sql = """
                 INSERT INTO official_notice_fact (
                     id, notice_id, fact_type, starts_at, ends_at,
@@ -243,6 +247,58 @@ public final class JdbcNoticeRepository implements NoticeRepository {
                 statement.addBatch();
             }
             statement.executeBatch();
+        }
+    }
+
+    private static void insertScopedFacts(Connection connection, PublishedNotice notice) throws SQLException {
+        try (var insert = connection.prepareStatement("""
+                INSERT INTO official_notice_scoped_fact
+                    (notice_id,chunk_id,category,fact_type,starts_at,ends_at,official_entry_url)
+                SELECT ?, id, ?, ?, ?, ?, ? FROM knowledge_chunk
+                WHERE source_id = ? AND notice_candidate_id = ? AND applicable_cohorts = ?
+                """)) {
+            for (var fact : notice.facts()) {
+                insert.setObject(1, notice.noticeId());
+                insert.setString(2, fact.scope().category().name());
+                insert.setString(3, fact.type().name());
+                insert.setTimestamp(4, fact.startsAt() == null ? null : Timestamp.from(fact.startsAt()));
+                insert.setTimestamp(5, fact.endsAt() == null ? null : Timestamp.from(fact.endsAt()));
+                insert.setString(6, fact.officialEntryUrl());
+                insert.setObject(7, notice.sourceId());
+                insert.setObject(8, fact.scope().candidateId());
+                var cohorts = connection.createArrayOf("text", fact.scope().cohorts().toArray());
+                try {
+                    insert.setArray(9, cohorts);
+                    if (insert.executeUpdate() != 1) throw new IllegalStateException("通知事实与审核摘录不一致");
+                } finally {
+                    cohorts.free();
+                }
+            }
+        }
+    }
+
+    private static List<NoticeFact> scopedFacts(Connection connection, UUID noticeId) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                SELECT f.*, c.notice_candidate_id, c.applicable_cohorts
+                FROM official_notice_scoped_fact f JOIN knowledge_chunk c ON c.id = f.chunk_id
+                JOIN official_notice n ON n.id = f.notice_id AND n.source_id = c.source_id
+                WHERE f.notice_id = ? ORDER BY c.chunk_index
+                """)) {
+            statement.setObject(1, noticeId);
+            var facts = new ArrayList<NoticeFact>();
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    var scope = new NoticeScope(rows.getObject("notice_candidate_id", UUID.class),
+                            NoticeScope.Category.valueOf(rows.getString("category")),
+                            List.of((String[]) rows.getArray("applicable_cohorts").getArray()));
+                    var type = NoticeFactType.valueOf(rows.getString("fact_type"));
+                    facts.add(new NoticeFact(type,
+                            type.requiresWindow() ? instantOf(rows, "starts_at") : null,
+                            type.requiresWindow() ? instantOf(rows, "ends_at") : null,
+                            rows.getString("official_entry_url"), type.requiresWindow(), type.requiresWindow(), scope));
+                }
+            }
+            return List.copyOf(facts);
         }
     }
 
@@ -287,7 +343,7 @@ public final class JdbcNoticeRepository implements NoticeRepository {
                             result.getBoolean("ends_at_confirmed")
                     ));
                 }
-                return List.copyOf(facts);
+                return facts.isEmpty() ? scopedFacts(connection, noticeId) : List.copyOf(facts);
             }
         }
     }

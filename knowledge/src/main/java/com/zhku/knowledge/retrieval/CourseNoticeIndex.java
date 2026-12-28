@@ -1,6 +1,11 @@
 package com.zhku.knowledge.retrieval;
 
 import com.zhku.knowledge.publication.ReviewedKnowledgePublisher.PublicationTransactionWork;
+import com.zhku.knowledge.governance.KnowledgeCandidate;
+import com.zhku.knowledge.governance.KnowledgeSubmission;
+import com.zhku.knowledge.notice.NoticePublicationCommand;
+import java.util.List;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -42,6 +47,59 @@ public record CourseNoticeIndex(DataSource dataSource, EmbeddingProfile profile,
             statement.setObject(3, source);
             statement.setString(4, scope);
             if (statement.executeUpdate() == 0) throw new IllegalStateException("无法暂存通知适用范围");
+        }
+        return null;
+    }
+
+    public static final String SCOPED = "course_notice:";
+
+    public static Void stageFacts(Connection connection, UUID source, KnowledgeSubmission submission,
+                                  List<KnowledgeCandidate> approved, NoticePublicationCommand command) throws SQLException {
+        var facts = command.facts().stream().collect(Collectors.toMap(f -> f.scope().candidateId(), f -> f));
+        if (!command.audience().equals(submission.applicableScope()) || facts.size() != approved.size()) {
+            throw new IllegalArgumentException("通知声明的年级、通过片段与事实范围必须完整对应");
+        }
+        String family = SCOPED + command.academicTerm().value();
+        try (var sourceUpdate = connection.prepareStatement("""
+                UPDATE knowledge_source SET applicable_cohorts = ?, doc_family_id = ?
+                WHERE id = ? AND publication_status = 'INDEXING' AND publication_scope = ?
+                """);
+             var chunkUpdate = connection.prepareStatement("""
+                UPDATE knowledge_chunk SET applicable_cohorts = ?, doc_family_id = ?, notice_candidate_id = ?
+                WHERE source_id = ? AND chunk_index = ? AND page_number = ? AND content = ?
+                """)) {
+            var years = connection.createArrayOf("text", command.cohorts().toArray());
+            try {
+                sourceUpdate.setArray(1, years);
+                sourceUpdate.setString(2, family);
+                sourceUpdate.setObject(3, source);
+                sourceUpdate.setString(4, command.audience());
+                if (sourceUpdate.executeUpdate() != 1) throw new IllegalStateException("通知暂存来源已变化");
+            } finally {
+                years.free();
+            }
+            for (int i = 0; i < approved.size(); i++) {
+                var candidate = approved.get(i);
+                var fact = facts.get(candidate.id());
+                if (fact == null || !candidate.submissionId().equals(submission.id())
+                        || candidate.startPageNumber() != candidate.endPageNumber()
+                        || !candidate.rawText().contains(candidate.editedText())) {
+                    throw new IllegalArgumentException("每条事实必须绑定本通知已通过的单页连续摘录");
+                }
+                var cohorts = connection.createArrayOf("text", fact.scope().cohorts().toArray());
+                try {
+                    chunkUpdate.setArray(1, cohorts);
+                    chunkUpdate.setString(2, family + ":" + fact.scope().category() + ":" + fact.type());
+                    chunkUpdate.setObject(3, candidate.id());
+                    chunkUpdate.setObject(4, source);
+                    chunkUpdate.setInt(5, i);
+                    chunkUpdate.setInt(6, candidate.startPageNumber());
+                    chunkUpdate.setString(7, candidate.editedText());
+                    if (chunkUpdate.executeUpdate() != 1) throw new IllegalStateException("通知片段与审核证据不符");
+                } finally {
+                    cohorts.free();
+                }
+            }
         }
         return null;
     }

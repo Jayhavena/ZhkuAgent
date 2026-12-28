@@ -51,6 +51,7 @@ public final class NoticeGovernancePublisher {
                 submissionId,
                 true,
                 true,
+                command,
                 (connection, publishedSubmission, sourceId, publishedAt) -> {
                     PublishedNotice notice = new PublishedNotice(
                             UUID.randomUUID(),
