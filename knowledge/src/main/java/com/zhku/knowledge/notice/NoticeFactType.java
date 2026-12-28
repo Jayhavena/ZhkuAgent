@@ -5,5 +5,12 @@ public enum NoticeFactType {
     COURSE_SELECTION,
     COURSE_WITHDRAWAL,
     COURSE_SUPPLEMENT,
-    COURSE_CHANGE
+    COURSE_CHANGE,
+    CREDIT_RULE,
+    SUPPLEMENT_RULE,
+    GENERAL_RULE;
+
+    public boolean requiresWindow() {
+        return this != CREDIT_RULE && this != SUPPLEMENT_RULE && this != GENERAL_RULE;
+    }
 }

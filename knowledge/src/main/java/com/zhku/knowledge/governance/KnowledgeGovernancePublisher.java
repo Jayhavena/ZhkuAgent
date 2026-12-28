@@ -4,6 +4,9 @@ import com.zhku.knowledge.publication.ReviewedKnowledgeChunk;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublication;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublisher;
 
+import com.zhku.knowledge.retrieval.CourseNoticeIndex;
+import com.zhku.knowledge.notice.NoticePublicationCommand;
+import java.util.function.Supplier;
 import java.time.Clock;
 import java.time.Instant;
 import java.sql.Connection;
@@ -24,12 +27,19 @@ public final class KnowledgeGovernancePublisher {
     private final KnowledgeGovernanceRepository repository;
     private final ReviewedKnowledgePublisher reviewedPublisher;
     private final Clock clock;
+    private final Supplier<CourseNoticeIndex> noticeIndex;
 
     public KnowledgeGovernancePublisher(
             KnowledgeGovernanceRepository repository,
             ReviewedKnowledgePublisher reviewedPublisher,
             Clock clock
     ) {
+        this(repository, reviewedPublisher, clock, null);
+    }
+
+    public KnowledgeGovernancePublisher(KnowledgeGovernanceRepository repository,
+            ReviewedKnowledgePublisher reviewedPublisher, Clock clock, Supplier<CourseNoticeIndex> noticeIndex) {
+        this.noticeIndex = noticeIndex;
         this.repository = Objects.requireNonNull(repository, "资料治理仓储不能为空");
         this.reviewedPublisher = Objects.requireNonNull(
                 reviewedPublisher,
@@ -53,6 +63,10 @@ public final class KnowledgeGovernancePublisher {
             boolean studentVisible,
             boolean sharingRightsConfirmed
     ) {
+        if (noticeIndex != null && repository.findSubmission(submissionId)
+                .filter(KnowledgeGovernancePublisher::courseNotice).isPresent()) {
+            throw new IllegalArgumentException("选课通知必须通过带学期与时窗的通知入口发布");
+        }
         return publishWithPublicationTransaction(
                 submissionId,
                 studentVisible,
@@ -74,6 +88,15 @@ public final class KnowledgeGovernancePublisher {
             boolean sharingRightsConfirmed,
             PublicationTransactionWork<T> afterPublication
     ) {
+        return publishWithPublicationTransaction(submissionId, studentVisible, sharingRightsConfirmed, null, afterPublication);
+    }
+
+    public <T> T publishWithPublicationTransaction(
+            UUID submissionId, boolean studentVisible, boolean sharingRightsConfirmed,
+            NoticePublicationCommand command, PublicationTransactionWork<T> afterPublication
+    ) {
+        boolean scoped = command != null && !command.cohorts().isEmpty();
+        if (scoped && noticeIndex == null) throw new IllegalStateException("分年级通知必须通过专用索引发布");
         Objects.requireNonNull(submissionId, "投稿编号不能为空");
         Objects.requireNonNull(afterPublication, "发布事务回调不能为空");
         KnowledgeSubmission submission = repository.findSubmission(submissionId)
@@ -104,29 +127,40 @@ public final class KnowledgeGovernancePublisher {
         );
 
         // 发布器持有同一连接；暂存状态和操作记录不能另开连接提前提交。
-        return reviewedPublisher.publishReplacingScope(
-                publication,
-                submission.documentFamily(),
-                submission.knowledgeScope(),
-                connection -> {
-                    repository.completePublicationInTransaction(
-                            connection,
+        ReviewedKnowledgePublisher.PublicationTransactionWork<T> finish = connection -> {
+            repository.completePublicationInTransaction(
+                    connection,
+                    submissionId,
+                    new KnowledgeReviewEvent(
+                            UUID.randomUUID(),
                             submissionId,
-                            new KnowledgeReviewEvent(
-                                    UUID.randomUUID(),
-                                    submissionId,
-                                    null,
-                                    "PUBLISH_SUBMISSION",
-                                    "已将审核通过的候选片段发布到知识库。",
-                                    LOCAL_ADMIN,
-                                    publishedAt
-                            )
-                    );
-                    return afterPublication.execute(
-                            connection, submission, sourceId, publishedAt
-                    );
-                }
-        );
+                            null,
+                            "PUBLISH_SUBMISSION",
+                            "已将审核通过的候选片段发布到知识库。",
+                            LOCAL_ADMIN,
+                            publishedAt
+                    )
+            );
+            return afterPublication.execute(
+                    connection, submission, sourceId, publishedAt
+            );
+        };
+        if (noticeIndex != null && courseNotice(submission)) {
+            CourseNoticeIndex index = noticeIndex.get();
+            if (index == null) throw new IllegalStateException("尚未配置选课通知专用索引，不能直接公开");
+            reviewedPublisher.publishAsIndexing(publication, submission.documentFamily(), submission.knowledgeScope(),
+                    connection -> scoped
+                            ? CourseNoticeIndex.stageFacts(connection, sourceId, submission, approvedCandidates, command)
+                            : CourseNoticeIndex.stageAudience(connection, sourceId, submission.applicableScope()));
+            return index.activate(sourceId, finish);
+        }
+        return reviewedPublisher.publishReplacingScope(publication, submission.documentFamily(),
+                submission.knowledgeScope(), finish);
+    }
+
+    private static boolean courseNotice(KnowledgeSubmission submission) {
+        return "OFFICIAL_NOTICE".equals(submission.documentFamily())
+                && "COURSE_SELECTION_NOTICES".equals(submission.knowledgeScope());
     }
 
     @FunctionalInterface

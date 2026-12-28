@@ -109,8 +109,9 @@ public final class ReviewedKnowledgePublisher {
             boolean originalAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             try {
+                List<UUID> archivedNoticeSources = List.of();
                 if (mode == PublicationMode.REPLACE) {
-                    archivePublishedScope(
+                    archivedNoticeSources = archivePublishedScope(
                             connection,
                             publication.sourceId(),
                             documentFamily,
@@ -132,6 +133,7 @@ public final class ReviewedKnowledgePublisher {
                             publication.sourceVersion());
                 }
                 T result = afterPublication.execute(connection);
+                requireNoticeSupersession(connection, archivedNoticeSources);
                 connection.commit();
                 return result;
             } catch (SQLException | RuntimeException exception) {
@@ -177,11 +179,7 @@ public final class ReviewedKnowledgePublisher {
         String normalizedKeyword = requireKeyword(keyword);
         String pattern = "%" + escapeLike(normalizedKeyword) + "%";
         String studentVisibilityCondition = studentVisibleOnly
-                ? """
-                  AND source.visibility_scope = 'STUDENT_VISIBLE'
-                  AND source.sharing_rights_confirmed = TRUE
-                  """
-                : "";
+                ? " AND " + StudentSourceVisibility.SQL : "";
         String sql = """
                 SELECT source.id, source.title, chunk.source_locator,
                        chunk.page_number, chunk.content
@@ -283,12 +281,14 @@ public final class ReviewedKnowledgePublisher {
         }
     }
 
-    private static void archivePublishedScope(
+    private static List<UUID> archivePublishedScope(
             Connection connection,
             UUID replacementSourceId,
             String documentFamily,
             String knowledgeScope
     ) throws SQLException {
+        boolean courseNotices = "OFFICIAL_NOTICE".equals(documentFamily)
+                && "COURSE_SELECTION_NOTICES".equals(knowledgeScope);
         try (PreparedStatement statement = connection.prepareStatement("""
                 UPDATE knowledge_source
                 SET publication_status = 'ARCHIVED',
@@ -298,11 +298,45 @@ public final class ReviewedKnowledgePublisher {
                   AND knowledge_scope = ?
                   AND publication_status = 'PUBLISHED'
                   AND id <> ?
-                """)) {
+                """ + (courseNotices ? " RETURNING id" : ""))) {
             statement.setString(1, documentFamily);
             statement.setString(2, knowledgeScope);
             statement.setObject(3, replacementSourceId);
-            statement.executeUpdate();
+            if (!courseNotices) {
+                statement.executeUpdate();
+                return List.of();
+            }
+            List<UUID> archived = new ArrayList<>();
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    archived.add(rows.getObject(1, UUID.class));
+                }
+            }
+            return archived;
+        }
+    }
+
+    // 普通归档只区分资料族和知识范围。等通知回调完成后，仅核对本事务归档的来源，
+    // 避免把其他学期尚未到期的通知连同投稿提前归档。拒绝时由外层统一回滚。
+    public static void requireNoticeSupersession(Connection connection, List<UUID> archived) throws SQLException {
+        if (archived.isEmpty()) {
+            return;
+        }
+        var ids = connection.createArrayOf("uuid", archived.toArray(UUID[]::new));
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT 1 FROM official_notice
+                WHERE source_id = ANY (?) AND lifecycle_status = 'PUBLISHED'
+                  AND valid_to > CURRENT_TIMESTAMP
+                LIMIT 1
+                """)) {
+            statement.setArray(1, ids);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (rows.next()) {
+                    throw new IllegalArgumentException("不能归档尚未到期且未被替代的选课通知，请核对学期");
+                }
+            }
+        } finally {
+            ids.free();
         }
     }
 

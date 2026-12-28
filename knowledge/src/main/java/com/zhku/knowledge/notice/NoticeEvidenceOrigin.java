@@ -40,6 +40,7 @@ public record NoticeEvidenceOrigin(
     }
 
     public String studentCitationLabel() {
+        if (channel == NoticeEvidenceChannel.USER_PROVIDED) return "用户提供，未经独立官网核验：" + materialReference;
         return channel == NoticeEvidenceChannel.PUBLIC_WEB
                 ? "学校官网通知：" + publicUrl
                 : "已审核校内正式通知：签发单位=" + issuingUnit

@@ -46,8 +46,8 @@ function reply(value) {
     default: return false
   }
 }
-function located(value) {
-  if (!object(value) || !text(value.citationId, 128) || !id(value.sourceId) || !id(value.chunkId) || value.revision !== '2025.9.2'
+function located(value, revision = '2025.9.2') {
+  if (!object(value) || !text(value.citationId, 128) || !id(value.sourceId) || !id(value.chunkId) || value.revision !== revision
     || !text(value.contextText, 8192) || !Number.isSafeInteger(value.contextStartInclusive) || value.contextStartInclusive < 0
     || !Number.isSafeInteger(value.quoteStartInclusive) || !Number.isSafeInteger(value.quoteEndExclusive)
     || value.quoteStartInclusive < value.contextStartInclusive || value.quoteEndExclusive <= value.quoteStartInclusive
@@ -173,10 +173,15 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
       if (session.state.identityBusy) throw new RuleCheckError("AUTH_TRANSITION")
       return method === "POST" ? write(path, body, { expectedRound: round }) : request("GET", path, undefined, { expectedRound: round })
     },
-    async taskOriginal(taskId, token) {
+    async taskOriginal(taskId, token, evidence) {
       if (!id(taskId) || !id(token)) throw new RuleCheckError("INVALID_ORIGINAL_TOKEN")
       const value = await request("GET", `/tasks/${taskId}/originals/${token}`, undefined, { expectedRound: round })
-      if (!located(value)) throw new RuleCheckError("BAD_RESPONSE")
+      if (!evidence || evidence.originalToken !== token || !text(evidence.revision, 128)
+        || !located(value, evidence.revision) || value.citationId !== evidence.id
+        || value.sourceId !== evidence.sourceId || value.chunkId !== evidence.chunkId
+        || value.quoteStartInclusive !== evidence.startInclusive || value.quoteEndExclusive !== evidence.endExclusive
+        || value.contextText.slice(value.quoteStartInclusive - value.contextStartInclusive,
+          value.quoteEndExclusive - value.contextStartInclusive) !== evidence.quote) throw new RuleCheckError("BAD_RESPONSE")
       return value
     },
     async fetchRegisterPolicy() {

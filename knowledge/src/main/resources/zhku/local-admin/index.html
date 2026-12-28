@@ -438,13 +438,39 @@
         <div id="notice-publication-fields" class="grid" hidden>
             <p class="wide hint">官方通知还需明确填写学期、有效期和已核对的办理时间。页面只将这些人工确认事实提交给本机服务，不根据文档标题推测日期。</p>
             <label>适用学期<input id="notice-academic-term" value="2026-2027-1" pattern="\d{4}-\d{4}-[123]" placeholder="2026-2027-1"></label>
-            <label>来源路径<select id="notice-evidence-channel"><option value="PUBLIC_WEB">学校官网公开通知</option><option value="INTERNAL_OFFICIAL">已审核校内正式材料</option></select></label>
+            <label>来源路径<select id="notice-evidence-channel"><option value="PUBLIC_WEB">学校官网公开通知</option><option value="INTERNAL_OFFICIAL">已审核校内正式材料</option><option value="USER_PROVIDED">用户提供，未经官网核验（仅隔离验收）</option></select></label>
             <label id="notice-public-url-label">官方通知链接（须与投稿来源一致）<input id="notice-official-url" type="url" placeholder="https://..."></label>
             <label id="notice-issuing-unit-label" hidden>签发单位<input id="notice-issuing-unit" placeholder="例如：教务部"></label>
             <label id="notice-delivery-channel-label" hidden>接收渠道<input id="notice-delivery-channel" placeholder="例如：教务系统正式下发"></label>
             <label id="notice-material-reference-label" hidden>材料标识<input id="notice-material-reference" placeholder="例如：2026-2027-1-选课通知"></label>
             <label>通知有效期开始（北京时间）<input id="notice-valid-from" type="datetime-local"></label>
             <label>通知有效期结束（北京时间）<input id="notice-valid-to" type="datetime-local"></label>
+            <label class="wide"><input id="notice-scoped" type="checkbox"> 按审核片段逐条指定课型、年级与时间</label>
+            <div class="wide" id="scoped-rows" hidden></div>
+            <template id="fact-template">
+                <fieldset class="grid">
+                    <legend></legend>
+                    <label>课型<select class="fact-category">
+                        <option value="">请选择课型</option>
+                        <option value="MAJOR_ELECTIVE">专业选修</option>
+                        <option value="PUBLIC_ELECTIVE">公选课</option>
+                        <option value="COMMON">通用规则</option>
+                    </select></label>
+                    <label>适用年级（用顿号分隔）<input class="fact-cohorts" placeholder="2025、2026"></label>
+                    <label>事项<select class="fact-type">
+                        <option value="">请选择事项</option>
+                        <option value="COURSE_SELECTION">选课时段</option>
+                        <option value="CREDIT_RULE">公选学分规则</option>
+                        <option value="SUPPLEMENT_RULE">补选说明</option>
+                        <option value="GENERAL_RULE">其他通用规则</option>
+                    </select></label>
+                    <label hidden>办理开始（北京时间）<input class="fact-start" type="datetime-local"></label>
+                    <label hidden>办理结束（北京时间）<input class="fact-end" type="datetime-local"></label>
+                    <label>跨页组编号（可选 UUID）<input class="fact-group" placeholder="单页留空；跨页同句填相同 UUID"></label>
+                    <label>跨页段序（可选）<input class="fact-part-index" type="number" min="1" max="8" placeholder="1"></label>
+                    <label>跨页总段数（可选）<input class="fact-part-count" type="number" min="2" max="8" placeholder="2"></label>
+                </fieldset>
+            </template>
             <label>办理事项<select id="notice-fact-type"><option value="COURSE_SELECTION">选课</option><option value="COURSE_WITHDRAWAL">退改选</option><option value="COURSE_SUPPLEMENT">补选</option><option value="COURSE_CHANGE">改选</option></select></label>
             <label>官方办理入口<input id="notice-entry-url" type="url" placeholder="https://..."></label>
             <label>办理开始（北京时间）<input id="notice-fact-start" type="datetime-local"></label>
@@ -602,11 +628,88 @@
     async function extractCandidates() { await requestAndReload(`${submissionsEndpoint}/${selectedSubmission.id}/extract`, { method: "POST" }, "候选片段已提取，请逐条审核。", "REVIEW"); } async function updateCandidate(candidateId, body) { await requestAndReload(`${apiBase}/candidates/${candidateId}`, { method: "PATCH", headers: jsonHeaders(), body: JSON.stringify(body) }, "候选片段已更新。", "REVIEW", () => { const draft = candidateDrafts.get(candidateId); candidateDrafts.set(candidateId, { note: draft?.note ?? "" }); }); } async function reviewCandidate(candidateId, decision, note) { await requestAndReload(`${apiBase}/candidates/${candidateId}/review`, { method: "POST", headers: jsonHeaders(), body: JSON.stringify({ decision, note }) }, decision === "APPROVE" ? "候选片段已通过。" : "候选片段已丢弃。", "REVIEW", () => candidateDrafts.delete(candidateId)); }
     async function splitCandidate(candidateId, editedText) { const separator = "\n---\n"; if (!editedText.includes(separator)) { showError("请在“编辑后正文”中用单独一行 --- 分隔两段，再执行拆分。"); return; } const [firstEditedText, secondEditedText] = editedText.split(separator, 2); await requestAndReload(`${apiBase}/candidates/${candidateId}/split`, { method: "POST", headers: jsonHeaders(), body: JSON.stringify({ firstEditedText, secondEditedText }) }, "候选片段已拆分，请分别审核两段内容。", "REVIEW", () => candidateDrafts.delete(candidateId)); }
     async function requestAndReload(url, options, successMessage, nextStage, onAccepted) { clearMessage(); try { const response = await fetch(url, options); const payload = await readJson(response); if (!response.ok) { showError(payload.message || "操作未完成，请检查当前资料状态。"); return false; } onAccepted?.(); showSuccess(successMessage); activateStage(nextStage); await loadSubmissions(selectedSubmission.id); return true; } catch (error) { showError("本机资料服务暂不可用，请确认服务和数据库已启动。"); return false; } }
-    function refreshPublishCheck() { if (!selectedSubmission) { publishButton.disabled = true; return; } const isOfficialNotice = selectedSubmission.documentFamily === "OFFICIAL_NOTICE"; noticePublicationFields.hidden = !isOfficialNotice; publishButton.textContent = isOfficialNotice ? "发布当前选课通知" : "发布已审核资料"; const pending = selectedSubmission.candidates.filter(candidate => candidate.reviewStatus === "PENDING_REVIEW").length; const approved = selectedSubmission.candidates.filter(candidate => candidate.reviewStatus === "APPROVED").length; const canPublish = selectedSubmission.status === "IN_REVIEW" && pending === 0 && approved > 0; publishButton.disabled = !canPublish; publishStage.dataset.locked = String(!canPublish); publishStatus.textContent = pending > 0 ? `还有 ${pending} 条候选片段待处理` : (approved === 0 ? "至少需要一条通过片段" : (isOfficialNotice ? "候选片段已审核；请填写通知时态事实后发布。" : "已满足发布条件，请确认后发布")); }
+    function refreshPublishCheck() { renderFactRows(); if (!selectedSubmission) { publishButton.disabled = true; return; } const isOfficialNotice = selectedSubmission.documentFamily === "OFFICIAL_NOTICE"; noticePublicationFields.hidden = !isOfficialNotice; publishButton.textContent = isOfficialNotice ? "发布当前选课通知" : "发布已审核资料"; const pending = selectedSubmission.candidates.filter(candidate => candidate.reviewStatus === "PENDING_REVIEW").length; const approved = selectedSubmission.candidates.filter(candidate => candidate.reviewStatus === "APPROVED").length; const canPublish = selectedSubmission.status === "IN_REVIEW" && pending === 0 && approved > 0; publishButton.disabled = !canPublish; publishStage.dataset.locked = String(!canPublish); publishStatus.textContent = pending > 0 ? `还有 ${pending} 条候选片段待处理` : (approved === 0 ? "至少需要一条通过片段" : (isOfficialNotice ? "候选片段已审核；请填写通知时态事实后发布。" : "已满足发布条件，请确认后发布")); }
     function toBeijingInstant(value) { if (!value) { return null; } return new Date(`${value}:00+08:00`).toISOString(); }
-    function refreshEvidenceFields() { const internal = document.querySelector("#notice-evidence-channel").value === "INTERNAL_OFFICIAL"; document.querySelector("#notice-public-url-label").hidden = internal; document.querySelector("#notice-issuing-unit-label").hidden = !internal; document.querySelector("#notice-delivery-channel-label").hidden = !internal; document.querySelector("#notice-material-reference-label").hidden = !internal; }
+    const scoped = document.querySelector("#notice-scoped");
+    const rows = document.querySelector("#scoped-rows");
+    scoped.addEventListener("change", renderFactRows);
+    function renderFactRows() {
+        for (const id of ["fact-type", "entry-url", "fact-start", "fact-end"]) {
+            document.querySelector("#notice-" + id).parentElement.hidden = scoped.checked;
+        }
+        rows.hidden = !scoped.checked;
+        if (!selectedSubmission || !scoped.checked) return;
+        const hint = document.createElement("p");
+        hint.textContent = "每段只绑定一项事实。请先拆分不同课型或时段。投稿范围须按年级升序填写，例如 2025、2026级本科生。";
+        rows.replaceChildren(hint);
+        for (const candidate of selectedSubmission.candidates.filter(c => c.reviewStatus === "APPROVED")) {
+            const row = document.querySelector("#fact-template").content.firstElementChild.cloneNode(true);
+            row.dataset.candidate = candidate.id;
+            row.querySelector("legend").textContent = candidate.sourceLocator + " · " + candidate.editedText;
+            row.querySelector(".fact-type").addEventListener("change", event => {
+                for (const input of row.querySelectorAll("input[type=datetime-local]")) {
+                    input.parentElement.hidden = event.target.value !== "COURSE_SELECTION";
+                }
+            });
+            rows.append(row);
+        }
+    }
+    function refreshEvidenceFields() {
+        const channel = document.querySelector("#notice-evidence-channel").value;
+        document.querySelector("#notice-public-url-label").hidden = channel !== "PUBLIC_WEB";
+        document.querySelector("#notice-issuing-unit-label").hidden = channel === "PUBLIC_WEB";
+        document.querySelector("#notice-delivery-channel-label").hidden = channel !== "INTERNAL_OFFICIAL";
+        document.querySelector("#notice-material-reference-label").hidden = channel === "PUBLIC_WEB";
+        document.querySelector("#notice-material-reference").placeholder = channel === "USER_PROVIDED" ? "原件 SHA-256" : "材料标识";
+    }
     document.querySelector("#notice-evidence-channel").addEventListener("change", refreshEvidenceFields);
-    function noticePublicationPayload() { const channel = document.querySelector("#notice-evidence-channel").value; const payload = { academicTerm: document.querySelector("#notice-academic-term").value, validFrom: toBeijingInstant(document.querySelector("#notice-valid-from").value), validTo: toBeijingInstant(document.querySelector("#notice-valid-to").value), officialUrl: channel === "PUBLIC_WEB" ? document.querySelector("#notice-official-url").value : null, evidenceChannel: channel, issuingUnit: document.querySelector("#notice-issuing-unit").value, deliveryChannel: document.querySelector("#notice-delivery-channel").value, materialReference: document.querySelector("#notice-material-reference").value, facts: [{ type: document.querySelector("#notice-fact-type").value, startsAt: toBeijingInstant(document.querySelector("#notice-fact-start").value), endsAt: toBeijingInstant(document.querySelector("#notice-fact-end").value), officialEntryUrl: document.querySelector("#notice-entry-url").value, startsAtConfirmed: true, endsAtConfirmed: true }] }; if (!payload.validFrom || !payload.validTo || !payload.facts[0].startsAt || !payload.facts[0].endsAt || !payload.facts[0].officialEntryUrl || (channel === "PUBLIC_WEB" && !payload.officialUrl) || (channel === "INTERNAL_OFFICIAL" && (!payload.issuingUnit || !payload.deliveryChannel || !payload.materialReference))) { throw new Error("请完整填写通知有效期、办理时间及对应来源依据后再发布。"); } return payload; }
+    function scopedFact(row) {
+        const value = key => row.querySelector(".fact-" + key).value.trim();
+        const type = value("type");
+        const category = value("category");
+        const cohorts = value("cohorts").split("、");
+        const timed = type === "COURSE_SELECTION";
+        const startsAt = timed ? toBeijingInstant(value("start")) : null;
+        const endsAt = timed ? toBeijingInstant(value("end")) : null;
+        const groupId = value("group");
+        const partIndex = value("part-index");
+        const partCount = value("part-count");
+        if (!type || !category || cohorts.some(year => !/^20[0-9]{2}$/.test(year)) || (timed && (!startsAt || !endsAt))) {
+            throw new Error("请逐条核对课型、适用年级和办理时段。");
+        }
+        let continuation = null;
+        if (groupId || partIndex || partCount) {
+            if (!groupId || !partIndex || !partCount) {
+                throw new Error("跨页组编号、段序和总段数必须同时填写或同时留空。");
+            }
+            continuation = { groupId, partIndex: Number(partIndex), partCount: Number(partCount) };
+        }
+        return {type, startsAt, endsAt, startsAtConfirmed: timed, endsAtConfirmed: timed,
+            scope: {candidateId: row.dataset.candidate, category, cohorts, continuation}};
+    }
+    function noticePublicationPayload() {
+        const value = key => document.querySelector("#notice-" + key).value.trim();
+        const channel = value("evidence-channel");
+        const payload = {
+            academicTerm: value("academic-term"), validFrom: toBeijingInstant(value("valid-from")),
+            validTo: toBeijingInstant(value("valid-to")), officialUrl: channel === "PUBLIC_WEB" ? value("official-url") : null,
+            evidenceChannel: channel, issuingUnit: value("issuing-unit"), deliveryChannel: value("delivery-channel"),
+            materialReference: value("material-reference"),
+            facts: scoped.checked ? Array.from(rows.querySelectorAll("fieldset"), scopedFact) : [{
+                type: value("fact-type"), startsAt: toBeijingInstant(value("fact-start")), endsAt: toBeijingInstant(value("fact-end")),
+                officialEntryUrl: value("entry-url"), startsAtConfirmed: true, endsAtConfirmed: true
+            }]
+        };
+        const first = payload.facts[0];
+        if (!payload.validFrom || !payload.validTo || !first ||
+            (!scoped.checked && (!first.startsAt || !first.endsAt || !first.officialEntryUrl)) ||
+            (channel === "PUBLIC_WEB" && !payload.officialUrl) ||
+            (channel !== "PUBLIC_WEB" && (!payload.issuingUnit || !payload.materialReference)) ||
+            (channel === "INTERNAL_OFFICIAL" && !payload.deliveryChannel)) {
+            throw new Error("请完整填写通知有效期、办理时间及对应来源依据后再发布。");
+        }
+        return payload;
+    }
     async function publishSelectedSubmission() { try { const isOfficialNotice = selectedSubmission.documentFamily === "OFFICIAL_NOTICE"; const url = isOfficialNotice ? `${submissionsEndpoint}/${selectedSubmission.id}/publish-course-selection-notice` : `${submissionsEndpoint}/${selectedSubmission.id}/publish`; const options = isOfficialNotice ? { method: "POST", headers: jsonHeaders(), body: JSON.stringify(noticePublicationPayload()) } : { method: "POST" }; const message = isOfficialNotice ? "当前选课通知已事务发布。请在问答页确认只返回当前有效通知。" : "资料已事务发布。现在可以打开问答验证页确认引用与页码。"; const published = await requestAndReload(url, options, message, "VERIFY"); if (published) { verifyStage.dataset.locked = "false"; } } catch (error) { showError(error.message || "通知发布信息不完整。"); } }
     function submissionStatusLabel(status) { return ({ DRAFT: "审核草稿", EXTRACTED: "已提取", IN_REVIEW: "审核中", PUBLISHED: "已发布", ARCHIVED: "已归档" })[status] || "状态待确认"; } function candidateStatusLabel(status) { return ({ PENDING_REVIEW: "待审核", APPROVED: "已通过", DISCARDED: "已丢弃" })[status] || "状态待确认"; }
     function jsonHeaders() { return { "Content-Type": "application/json; charset=UTF-8" }; } async function readJson(response) { try { return await response.json(); } catch (error) { return {}; } } function clearMessage() { pageError.hidden = true; pageSuccess.hidden = true; pageError.textContent = ""; pageSuccess.textContent = ""; } function showError(message) { pageError.textContent = message; pageError.hidden = false; } function showSuccess(message) { pageSuccess.textContent = message; pageSuccess.hidden = false; } function setBusy(form, busy) { form.querySelectorAll("button, input, textarea").forEach(control => { control.disabled = busy; }); }

@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.publication.StudentSourceVisibility;
 import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.retrieval.structured.StructuredRuleDocument;
@@ -8,6 +9,7 @@ import java.sql.Array;
 import java.sql.SQLException;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -77,6 +79,32 @@ public final class RuleAgentOnlineSupport {
                         Boolean.class, HybridOnlinePipelineConfig.DEFAULT_CROSS_REF_FOLLOW_ENABLED));
     }
 
+    /** 跨页通知任一兄弟片段失效、过期或撤回时，原件回读与任务复用也须一并拒绝，避免返回孤立半句。 */
+    public static final String COMPLETE_NOTICE_GROUP_SQL = """
+            NOT EXISTS (
+                SELECT 1
+                FROM official_notice_scoped_fact f
+                WHERE f.chunk_id = chunk.id
+                  AND f.evidence_group_id IS NOT NULL
+                  AND (
+                      SELECT count(*)
+                      FROM official_notice_scoped_fact sib
+                      JOIN official_notice sn ON sn.id = sib.notice_id
+                      JOIN knowledge_chunk sc ON sc.id = sib.chunk_id
+                      JOIN knowledge_source ss ON ss.id = sc.source_id
+                      WHERE sib.notice_id = f.notice_id
+                        AND sib.evidence_group_id = f.evidence_group_id
+                        AND sc.source_id = sn.source_id
+                        AND sn.lifecycle_status = 'PUBLISHED'
+                        AND sn.valid_from <= CURRENT_TIMESTAMP
+                        AND CURRENT_TIMESTAMP < sn.valid_to
+                        AND sc.effective_status = 'ACTIVE'
+                        AND ss.effective_status = 'ACTIVE'
+                        AND %s
+                  ) <> f.evidence_part_count
+            )
+            """.formatted(StudentSourceVisibility.SQL.replace("source.", "ss."));
+
     public static Predicate<Evidence> jdbcEvidenceRevalidator(DataSource source) {
         var jdbc = new JdbcTemplate(source);
         return evidence -> {
@@ -90,13 +118,12 @@ public final class RuleAgentOnlineSupport {
                     JOIN knowledge_source source ON source.id = chunk.source_id
                     WHERE chunk.id = ?
                       AND chunk.source_id = ?
-                      AND chunk.content_checksum = ?
+                      AND LOWER(chunk.content_checksum) = ?
                       AND chunk.effective_status = 'ACTIVE'
                       AND source.effective_status = 'ACTIVE'
-                      AND source.publication_status = 'PUBLISHED'
-                      AND source.visibility_scope = 'STUDENT_VISIBLE'
-                      AND source.sharing_rights_confirmed = TRUE
-                    """,
+                      AND %s
+                      AND %s
+                    """.formatted(StudentSourceVisibility.SQL, COMPLETE_NOTICE_GROUP_SQL),
                     Integer.class,
                     evidence.chunkId(), evidence.sourceId(), evidence.checksum());
             return validCount != null && validCount == 1;
@@ -121,9 +148,7 @@ public final class RuleAgentOnlineSupport {
                                chunk.hierarchy_path
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
-                        WHERE source.publication_status = 'PUBLISHED'
-                          AND source.visibility_scope = 'STUDENT_VISIBLE'
-                          AND source.sharing_rights_confirmed = TRUE
+                        WHERE %s
                           AND source.effective_status = 'ACTIVE'
                           AND chunk.effective_status = 'ACTIVE'
                           AND chunk.parent_chunk_id IS NULL
@@ -136,7 +161,7 @@ public final class RuleAgentOnlineSupport {
                               )
                         ORDER BY chunk.doc_version DESC, chunk.chunk_index ASC, chunk.id ASC
                         LIMIT 256
-                        """,
+                        """.formatted(StudentSourceVisibility.SQL),
                         (rs, rowNum) -> new ClauseTarget(
                                 rs.getObject("chunk_id", UUID.class),
                                 rs.getString("source_title"),
@@ -166,9 +191,7 @@ public final class RuleAgentOnlineSupport {
                                chunk.content_checksum
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
-                        WHERE source.publication_status = 'PUBLISHED'
-                          AND source.visibility_scope = 'STUDENT_VISIBLE'
-                          AND source.sharing_rights_confirmed = TRUE
+                        WHERE %s
                           AND source.effective_status = 'ACTIVE'
                           AND chunk.effective_status = 'ACTIVE'
                           AND chunk.parent_chunk_id IS NULL
@@ -183,7 +206,7 @@ public final class RuleAgentOnlineSupport {
                               )
                         ORDER BY chunk.chunk_index ASC, chunk.id ASC
                         LIMIT 16
-                        """,
+                        """.formatted(StudentSourceVisibility.SQL),
                         (rs, rowNum) -> {
                             UUID chunkId = rs.getObject("chunk_id", UUID.class);
                             return new RulePassage(
@@ -221,20 +244,223 @@ public final class RuleAgentOnlineSupport {
                                source.title AS source_title
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
-                        WHERE source.publication_status = 'PUBLISHED'
-                          AND source.visibility_scope = 'STUDENT_VISIBLE'
-                          AND source.sharing_rights_confirmed = TRUE
+                        WHERE %s
                           AND source.effective_status = 'ACTIVE'
                           AND chunk.effective_status = 'ACTIVE'
                           AND chunk.parent_chunk_id IS NULL
                           AND chunk.doc_family_id = ?
-                        """,
+                        """.formatted(StudentSourceVisibility.SQL),
                         (rs, rowNum) -> CrossReferenceCatalog.deriveRegulationRoot(
                                 rs.getString("root_part"), rs.getString("source_title"), docFamilyId),
                         docFamilyId);
                 return Set.copyOf(new LinkedHashSet<>(roots));
             }
         };
+    }
+
+    /**
+     * 在送入模型前校验跨页通知证据组完整性：
+     * <ul>
+     *   <li>若组内全部片段均现行有效、同源、严格相邻物理页且适用范围一致，则按段序补齐整组证据；</li>
+     *   <li>若缺任一段或任一约束不满足，则整组移除，禁止依据半句推断。</li>
+     * </ul>
+     */
+    public static NoticeEvidenceGroupPort jdbcNoticeEvidenceGroupPort(DataSource source) {
+        var jdbc = new JdbcTemplate(source);
+        jdbc.setQueryTimeout(5);
+        return new NoticeEvidenceGroupPort() {
+            @Override
+            public Map<UUID, UUID> groupIds(List<RulePassage> passages) {
+                if (passages == null || passages.isEmpty()) {
+                    return Map.of();
+                }
+                var noticeChunkIds = passages.stream()
+                        .filter(p -> p.docFamilyId() != null
+                                && p.docFamilyId().startsWith(com.zhku.knowledge.notice.NoticeQuery.PREFIX))
+                        .map(RulePassage::chunkId)
+                        .distinct()
+                        .toList();
+                if (noticeChunkIds.isEmpty()) {
+                    return Map.of();
+                }
+                String placeholders = String.join(",", java.util.Collections.nCopies(noticeChunkIds.size(), "?"));
+                var map = new java.util.LinkedHashMap<UUID, UUID>();
+                jdbc.query(
+                        """
+                        SELECT f.chunk_id, f.evidence_group_id
+                        FROM official_notice_scoped_fact f
+                        WHERE f.evidence_group_id IS NOT NULL
+                          AND f.chunk_id IN (%s)
+                        """.formatted(placeholders),
+                        rs -> {
+                            map.put(rs.getObject("chunk_id", UUID.class),
+                                    rs.getObject("evidence_group_id", UUID.class));
+                        },
+                        noticeChunkIds.toArray());
+                return Map.copyOf(map);
+            }
+
+            @Override
+            public List<RulePassage> requireCompleteGroups(List<RulePassage> passages) {
+                if (passages == null || passages.isEmpty()) {
+                    return List.of();
+                }
+                var noticeChunkIds = passages.stream()
+                        .filter(p -> p.docFamilyId() != null
+                                && p.docFamilyId().startsWith(com.zhku.knowledge.notice.NoticeQuery.PREFIX))
+                        .map(RulePassage::chunkId)
+                        .distinct()
+                        .toList();
+                if (noticeChunkIds.isEmpty()) {
+                    return passages;
+                }
+                String placeholders = String.join(",", java.util.Collections.nCopies(noticeChunkIds.size(), "?"));
+                var memberships = jdbc.query(
+                        """
+                        SELECT f.chunk_id, f.notice_id, f.evidence_group_id, f.evidence_part_count
+                        FROM official_notice_scoped_fact f
+                        WHERE f.evidence_group_id IS NOT NULL
+                          AND f.chunk_id IN (%s)
+                        """.formatted(placeholders),
+                        (rs, rowNum) -> new GroupMembership(
+                                rs.getObject("chunk_id", UUID.class),
+                                rs.getObject("notice_id", UUID.class),
+                                rs.getObject("evidence_group_id", UUID.class),
+                                rs.getInt("evidence_part_count")),
+                        noticeChunkIds.toArray());
+                if (memberships.isEmpty()) {
+                    return passages;
+                }
+                var passageByChunk = new java.util.LinkedHashMap<UUID, RulePassage>();
+                for (var p : passages) {
+                    passageByChunk.put(p.chunkId(), p);
+                }
+                var membershipByChunk = new java.util.HashMap<UUID, GroupMembership>();
+                var groupKeys = new java.util.LinkedHashMap<String, GroupMembership>();
+                for (var m : memberships) {
+                    membershipByChunk.put(m.chunkId(), m);
+                    groupKeys.putIfAbsent(m.noticeId() + ":" + m.groupId(), m);
+                }
+                var expandedByGroup = new java.util.HashMap<String, List<RulePassage>>();
+                for (var entry : groupKeys.entrySet()) {
+                    var key = entry.getValue();
+                    var rows = jdbc.query(
+                            """
+                            SELECT f.evidence_part_index, f.evidence_part_count, f.category, f.fact_type,
+                                   c.id AS chunk_id, c.source_id, s.title AS source_title,
+                                   c.doc_family_id, c.doc_version, c.applicable_cohorts,
+                                   c.clause_no, c.hierarchy_path, c.source_locator, c.page_number,
+                                   COALESCE(c.generation_content, c.content) AS body,
+                                   COALESCE(c.retrieval_text, c.content) AS snippet,
+                                   c.content_checksum
+                            FROM official_notice_scoped_fact f
+                            JOIN official_notice n ON n.id = f.notice_id
+                            JOIN knowledge_chunk c ON c.id = f.chunk_id
+                            JOIN knowledge_source s ON s.id = c.source_id
+                            WHERE f.notice_id = ?
+                              AND f.evidence_group_id = ?
+                              AND c.source_id = n.source_id
+                              AND n.lifecycle_status = 'PUBLISHED'
+                              AND n.valid_from <= CURRENT_TIMESTAMP
+                              AND CURRENT_TIMESTAMP < n.valid_to
+                              AND c.effective_status = 'ACTIVE'
+                              AND s.effective_status = 'ACTIVE'
+                              AND %s
+                            ORDER BY f.evidence_part_index ASC
+                            """.formatted(StudentSourceVisibility.SQL.replace("source.", "s.")),
+                            (rs, rowNum) -> {
+                                UUID chunkId = rs.getObject("chunk_id", UUID.class);
+                                RulePassage existing = passageByChunk.get(chunkId);
+                                var cohorts = extractCohorts(rs.getArray("applicable_cohorts"));
+                                RulePassage p = existing != null ? existing : new RulePassage(
+                                        chunkId,
+                                        chunkId,
+                                        rs.getObject("source_id", UUID.class),
+                                        rs.getString("source_title"),
+                                        rs.getString("doc_family_id"),
+                                        rs.getString("doc_version"),
+                                        cohorts,
+                                        rs.getString("clause_no"),
+                                        rs.getString("hierarchy_path"),
+                                        rs.getString("source_locator"),
+                                        (Integer) rs.getObject("page_number"),
+                                        rs.getString("body"),
+                                        rs.getString("snippet"),
+                                        rs.getString("content_checksum").toLowerCase(java.util.Locale.ROOT),
+                                        0.0,
+                                        null,
+                                        null,
+                                        null);
+                                return new GroupPartRow(
+                                        rs.getInt("evidence_part_index"),
+                                        rs.getInt("evidence_part_count"),
+                                        rs.getString("category"),
+                                        rs.getString("fact_type"),
+                                        cohorts,
+                                        p);
+                            },
+                            key.noticeId(), key.groupId());
+                    if (isCompleteAdjacentGroup(rows, key.partCount())) {
+                        expandedByGroup.put(entry.getKey(), rows.stream().map(GroupPartRow::passage).toList());
+                    } else {
+                        expandedByGroup.put(entry.getKey(), List.of());
+                    }
+                }
+                var result = new java.util.ArrayList<RulePassage>();
+                var emittedGroups = new java.util.HashSet<String>();
+                var emittedChunks = new java.util.HashSet<UUID>();
+                for (var p : passages) {
+                    var m = membershipByChunk.get(p.chunkId());
+                    if (m == null) {
+                        if (emittedChunks.add(p.chunkId())) {
+                            result.add(p);
+                        }
+                        continue;
+                    }
+                    String gkey = m.noticeId() + ":" + m.groupId();
+                    if (!emittedGroups.add(gkey)) {
+                        continue;
+                    }
+                    for (var sibling : expandedByGroup.getOrDefault(gkey, List.of())) {
+                        if (emittedChunks.add(sibling.chunkId())) {
+                            result.add(sibling);
+                        }
+                    }
+                }
+                return List.copyOf(result);
+            }
+        };
+    }
+
+    private record GroupMembership(UUID chunkId, UUID noticeId, UUID groupId, int partCount) {}
+
+    private record GroupPartRow(int partIndex, int partCount, String category, String factType,
+                                List<String> cohorts, RulePassage passage) {}
+
+    private static boolean isCompleteAdjacentGroup(List<GroupPartRow> rows, int expectedCount) {
+        if (expectedCount < 2 || rows.size() != expectedCount) {
+            return false;
+        }
+        var first = rows.getFirst();
+        if (first.passage().pageNumber() == null) {
+            return false;
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.get(i);
+            if (row.partIndex() != i + 1
+                    || row.partCount() != expectedCount
+                    || row.passage().pageNumber() == null
+                    || !first.passage().sourceId().equals(row.passage().sourceId())
+                    || !first.category().equals(row.category())
+                    || !first.factType().equals(row.factType())
+                    || !first.cohorts().equals(row.cohorts())) {
+                return false;
+            }
+            if (i > 0 && rows.get(i - 1).passage().pageNumber() + 1 != row.passage().pageNumber()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static List<String> extractCohorts(Array array) throws SQLException {

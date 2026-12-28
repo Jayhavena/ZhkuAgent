@@ -1,5 +1,7 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.retrieval.CourseNoticeIndex;
+import com.zhku.knowledge.notice.NoticeQuery;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zhku.agent.agent.runtime.AgentRunState;
@@ -177,6 +179,7 @@ public final class HybridOnlineRuleAgentPipeline {
     private final RuleAgentProviderCallBudget callBudget;
     private final RuleAgentTokenBudget tokenBudget;
     private final CrossReferenceLookupPort crossReferenceLookup;
+    private final NoticeEvidenceGroupPort noticeEvidenceGroups;
 
     public HybridOnlineRuleAgentPipeline(
             RuleRetrievalPort retriever,
@@ -225,6 +228,21 @@ public final class HybridOnlineRuleAgentPipeline {
             RuleAgentTokenBudget tokenBudget,
             CrossReferenceLookupPort crossReferenceLookup
     ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName,
+                callBudget, tokenBudget, crossReferenceLookup, NoticeEvidenceGroupPort.PASSTHROUGH);
+    }
+
+    public HybridOnlineRuleAgentPipeline(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            RuleAgentProviderCallBudget callBudget,
+            RuleAgentTokenBudget tokenBudget,
+            CrossReferenceLookupPort crossReferenceLookup,
+            NoticeEvidenceGroupPort noticeEvidenceGroups
+    ) {
         this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.tokenBudget = Objects.requireNonNull(tokenBudget, "tokenBudget 不能为空");
         this.retriever = Objects.requireNonNull(retriever, "retriever 不能为空");
@@ -233,6 +251,8 @@ public final class HybridOnlineRuleAgentPipeline {
         this.embeddingModelName = Objects.requireNonNull(embeddingModelName, "embeddingModelName 不能为空");
         this.rerankModelName = Objects.requireNonNull(rerankModelName, "rerankModelName 不能为空");
         this.crossReferenceLookup = crossReferenceLookup == null ? CrossReferenceLookupPort.NOOP : crossReferenceLookup;
+        this.noticeEvidenceGroups = noticeEvidenceGroups == null
+                ? NoticeEvidenceGroupPort.PASSTHROUGH : noticeEvidenceGroups;
         if (this.chatClient.maxOutputTokens() > 0
                 && this.config.reservedOutputTokens() < this.chatClient.maxOutputTokens()) {
             throw new IllegalArgumentException(
@@ -518,6 +538,8 @@ public final class HybridOnlineRuleAgentPipeline {
                     subquestions, mergedConditions, reRetrieved, turn, auditDetail);
             int automaticQueries = ((Number) auditDetail.get("supplementary_queries_count")).intValue();
             Map<String, RulePassage> labeledPassages;
+            Map<UUID, UUID> noticeGroupByChunk = Map.of();
+            Map<String, String> labelGroups = Map.of();
             EvidenceContextPacker.PackedEvidence packed;
             EvidencePromptAssembler.AssembledPrompt prompt;
             while (true) {
@@ -536,6 +558,49 @@ public final class HybridOnlineRuleAgentPipeline {
                     if (trace != null) trace.effectiveRetrieval(retrievalResult);
                 }
 
+                // 选课通知只能证明办理规则。每次补查后也要校验对象，不能据此推定个人办理结果。
+                boolean personalSelection = (input.question().contains("选课") || input.question().contains("报名"))
+                        && input.question().matches("(?s).*(成功|选上|报上|选中|报名结果|选课结果|我的名额).*");
+                boolean explicitAudience = declaredCohort != null
+                        && "UNDERGRADUATE".equals(mergedConditions.get("educationLevel"))
+                        && input.question().contains("全日制本科")
+                        && !input.question().contains("非全日制");
+                var noticeQuery = NoticeQuery.resolve(input.question(), declaredCohort);
+                var level = mergedConditions.get("educationLevel");
+                var allowed = passages.stream().filter(p -> {
+                    if (p.docFamilyId() != null && p.docFamilyId().startsWith(NoticeQuery.PREFIX)) {
+                        return !personalSelection && noticeQuery != null && noticeQuery.allows(p.docFamilyId())
+                                && (level == null || "UNDERGRADUATE".equals(level))
+                                && p.applicableCohorts().contains(declaredCohort);
+                    }
+                    return !CourseNoticeIndex.FAMILY.equals(p.docFamilyId())
+                            || (!personalSelection && explicitAudience && p.applicableCohorts().contains(declaredCohort));
+                }).toList();
+                if (allowed.size() != passages.size()) {
+                    if (allowed.isEmpty()) {
+                        String reason = personalSelection ? "通知不含个人报名结果，请到教务系统核对选课记录。"
+                                : "请确认入学年级及是否为全日制本科生，当前不能确认该选课通知适用于您。";
+                        return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH, reason,
+                                "NOTICE_SCOPE_UNCONFIRMED", 0, 1, false, turn, verifierAttempts, verifierPassed,
+                                failSafeTriggered, failSafeCode, auditDetail, preAudits, runnerEvents);
+                    }
+                    passages = allowed;
+                    retrievalResult = withEvidence(retrievalResult, allowed, retrievalResult.versionConflicts());
+                }
+                // 跨页同句拆分为独立单页片段，缺任一段不得送入模型推断。
+                var completePassages = noticeEvidenceGroups.requireCompleteGroups(passages);
+                if (!completePassages.equals(passages)) {
+                    if (completePassages.isEmpty()) {
+                        return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH,
+                                "跨页通知证据不完整，暂不能据此推断结论，请核对原文。",
+                                "NOTICE_EVIDENCE_INCOMPLETE", 0, 1, false, turn, verifierAttempts, verifierPassed,
+                                failSafeTriggered, failSafeCode, auditDetail, preAudits, runnerEvents);
+                    }
+                    passages = completePassages;
+                    retrievalResult = withEvidence(retrievalResult, completePassages, retrievalResult.versionConflicts());
+                }
+                noticeGroupByChunk = noticeEvidenceGroups.groupIds(passages);
+
                 long analyzeStartNs = System.nanoTime();
                 var gap = HybridSlotGapAnalyzer.analyze(contextualQuestion, mergedConditions,
                         extracted.comparativeSlots(), retrievalResult, approxClarifications,
@@ -546,11 +611,26 @@ public final class HybridOnlineRuleAgentPipeline {
                     return completeSlotClarification(context, input, gap.get(), turn, auditDetail, preAudits, runnerEvents);
                 }
 
-                // 先验证当前证据能装入答复上下文。若固定内容已超限，直接走原有降级路径，不额外计费。
-                labeledPassages = labelPassages(passages, config.topK());
-                packed = packEvidence(input, mergedConditions, labeledPassages, subquestions);
-                prompt = buildUserPrompt(input, mergedConditions, labeledPassages, packed.spans(), "");
+                // 先验证当前证据能装入答复上下文。若固定内容或整组跨页证据超限，直接走安全降级/拒答，不额外计费。
+                labeledPassages = labelPassages(passages, config.topK(), noticeGroupByChunk);
+                if (labeledPassages.isEmpty()) {
+                    return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH,
+                            "跨页通知证据超出单轮上下文上限且不可拆散，暂不能据此推断结论，请核对原文。",
+                            "NOTICE_EVIDENCE_INCOMPLETE", 0, 1, false, turn, verifierAttempts, verifierPassed,
+                            failSafeTriggered, failSafeCode, auditDetail, preAudits, runnerEvents);
+                }
+                labelGroups = buildLabelGroups(labeledPassages, noticeGroupByChunk);
+                packed = packEvidence(input, mergedConditions, labeledPassages, subquestions, labelGroups.keySet());
+                prompt = buildUserPrompt(input, mergedConditions, labeledPassages, packed.spans(), "", labelGroups);
                 if (prompt.ledger().overBudgetAfterEviction()) break;
+                // SkillToolLoop 会按前 8 条及字符窗口截断原始 passages。无论跨页组是否被 TopK 淘汰、
+                // 还是已有规划循环在后续补查中才引入，只要当前 passages 含跨页组，均安全结束规划补查以免传出半组。
+                if (!noticeGroupByChunk.isEmpty()) {
+                    if (turn.loop != null) {
+                        turn.loop.finishWithoutPlanning();
+                    }
+                    break;
+                }
                 if (turn.loop == null) {
                     if ((trace != null && trace.retrievalOnly())
                             || Boolean.TRUE.equals(auditDetail.get("supplementary_degraded"))) break;
@@ -769,10 +849,39 @@ public final class HybridOnlineRuleAgentPipeline {
                                     providerResponseReceived, turn, verifierAttempts, true, false, null,
                                     auditDetail, preAudits, runnerEvents);
                         }
+                        // 跨页证据组约束：若任一 claim 引用了组内某一页，必须同时引用同组全部必要片段，否则不得推断为完整结论。
+                        List<String> incompleteGroupViolations = findIncompleteCrossPageGroups(
+                                publishableClaims, prompt.labeledPassages().values(), noticeGroupByChunk);
+                        if (!incompleteGroupViolations.isEmpty()) {
+                            lastVerification = new VerificationResult(
+                                    false,
+                                    verified.parsedOutput(),
+                                    List.of(),
+                                    List.of(new DeterministicCitationVerifier.Violation(
+                                            ViolationCode.CROSS_PAGE_GROUP_INCOMPLETE,
+                                            "跨页证据组引用不完整：" + String.join("、", incompleteGroupViolations)
+                                                    + "，必须同时引用该组全部相邻页句段后方可作答。")),
+                                    verified.verifyMs());
+                            if (trace != null) {
+                                trace.verified(round, lastVerification);
+                            }
+                            if (round < totalChatRounds) {
+                                preAudits.add(new SupplementaryAudit(
+                                        "VERIFICATION_RETRY", "RUNNING", "RUNNING", verified.verifyMs(),
+                                        buildAttemptDeltaTokenUsageJson(
+                                                attemptStage, round, attemptModel, attemptUsage, chatResponse.latencyMs()),
+                                        Map.of("attempt", round, "violations", List.of("CROSS_PAGE_GROUP_INCOMPLETE"))));
+                                prompt = buildUserPrompt(input, mergedConditions, labeledPassages,
+                                        packed.spans(), lastVerification.toSpanFeedbackMessage(), labelGroups);
+                                continue;
+                            }
+                            break;
+                        }
                         return completeVerifiedAnswer(
                                 context, input, mergedConditions,
                                 publishableClaims, List.copyOf(mergedGaps),
-                                postAssemblyFailSafePassages, modelAttempts, providerResponseReceived, turn, verifierAttempts,
+                                postAssemblyFailSafePassages, noticeGroupByChunk,
+                                modelAttempts, providerResponseReceived, turn, verifierAttempts,
                                 auditDetail, preAudits, runnerEvents);
                     }
                 }
@@ -810,7 +919,7 @@ public final class HybridOnlineRuleAgentPipeline {
                             Map.of("attempt", round, "violations", violationCodes)));
                     // 重写反馈也占用预算，核验只接受本次请求实际展示的原句段；审计延迟到下一轮提交判定时记录。
                     prompt = buildUserPrompt(input, mergedConditions, labeledPassages,
-                            packed.spans(), verified.toSpanFeedbackMessage());
+                            packed.spans(), verified.toSpanFeedbackMessage(), labelGroups);
                 }
             }
 
@@ -1274,6 +1383,7 @@ public final class HybridOnlineRuleAgentPipeline {
             List<VerifiedClaim> verifiedClaims,
             List<String> unaddressedGaps,
             List<RulePassage> allPassages,
+            Map<UUID, UUID> noticeGroupByChunk,
             int modelAttempts,
             boolean providerResponseReceived,
             TurnTelemetry turn,
@@ -1299,41 +1409,67 @@ public final class HybridOnlineRuleAgentPipeline {
             VerifiedClaim vc = verifiedClaims.get(i);
             String claimId = "c" + (i + 1);
             VerifiedCitation primary = vc.citations().getFirst();
-            List<String> linkedIds = new ArrayList<>();
-
+            // 原子预检：单条 claim 的全部引用（含跨页组全部片段）须一并装入配额，超限则整条跳过，绝不截留半组。
+            Map<String, Evidence> stagedNew = new LinkedHashMap<>();
+            List<String> stagedLinkedIds = new ArrayList<>();
+            int stagedBytes = totalEvidenceBytes;
+            boolean fitsBudget = true;
+            Set<UUID> touchedGroups = new LinkedHashSet<>();
+            Set<UUID> citedChunks = new LinkedHashSet<>();
             for (VerifiedCitation cite : vc.citations()) {
                 RulePassage p = cite.passage();
+                citedChunks.add(p.chunkId());
+                UUID g = noticeGroupByChunk.get(p.chunkId());
+                if (g != null) touchedGroups.add(g);
                 String spanKey = p.chunkId() + ":" + cite.startInclusive() + ":" + cite.endExclusive();
                 Evidence existing = evidenceByKey.get(spanKey);
+                if (existing == null) {
+                    existing = stagedNew.get(spanKey);
+                }
                 if (existing != null) {
-                    if (!linkedIds.contains(existing.id())) {
-                        linkedIds.add(existing.id());
-                        relations.add(new EvidenceRelation(existing.id(), subqId, EvidenceRole.CLAIM, claimId));
+                    if (!stagedLinkedIds.contains(existing.id())) {
+                        stagedLinkedIds.add(existing.id());
                     }
                     continue;
                 }
-                if (evidenceByKey.size() >= RuleAgentContract.DEFAULT_BUDGET.maxEvidenceFragments()) {
-                    continue;
+                if (evidenceByKey.size() + stagedNew.size() >= RuleAgentContract.DEFAULT_BUDGET.maxEvidenceFragments()) {
+                    fitsBudget = false;
+                    break;
                 }
                 int quoteBytes = cite.verbatimQuote().getBytes(StandardCharsets.UTF_8).length;
-                if (totalEvidenceBytes + quoteBytes > RuleAgentContract.DEFAULT_BUDGET.maxEvidenceBytes()) {
-                    continue;
+                if (stagedBytes + quoteBytes > RuleAgentContract.DEFAULT_BUDGET.maxEvidenceBytes()) {
+                    fitsBudget = false;
+                    break;
                 }
-                String eId = "e" + (evidenceByKey.size() + 1);
+                String eId = "e" + (evidenceByKey.size() + stagedNew.size() + 1);
                 Evidence created = new Evidence(
                         eId, p.sourceId(), p.chunkId(), envelopeRevision, p.contentChecksum(),
                         cite.startInclusive(), cite.endExclusive(), cite.verbatimQuote(), UUID.randomUUID());
-                evidenceByKey.put(spanKey, created);
-                totalEvidenceBytes += quoteBytes;
-                linkedIds.add(eId);
+                stagedNew.put(spanKey, created);
+                stagedBytes += quoteBytes;
+                stagedLinkedIds.add(eId);
+            }
+            if (fitsBudget && !touchedGroups.isEmpty()) {
+                for (UUID g : touchedGroups) {
+                    for (var entry : noticeGroupByChunk.entrySet()) {
+                        if (g.equals(entry.getValue()) && !citedChunks.contains(entry.getKey())) {
+                            fitsBudget = false;
+                            break;
+                        }
+                    }
+                    if (!fitsBudget) break;
+                }
+            }
+            if (!fitsBudget || stagedLinkedIds.isEmpty()) {
+                continue;
+            }
+            evidenceByKey.putAll(stagedNew);
+            totalEvidenceBytes = stagedBytes;
+            for (String eId : stagedLinkedIds) {
                 relations.add(new EvidenceRelation(eId, subqId, EvidenceRole.CLAIM, claimId));
             }
-
-            // 合同强制每条 Claim 至少绑定一条 Evidence；受配额限制未绑定时舍弃多余 Claim，保持合同严密。
-            if (!linkedIds.isEmpty()) {
-                String factId = buildAsciiFactId(primary.passage(), i + 1);
-                claims.add(new Claim(claimId, factId, vc.statement(), whenMap, ConditionSource.USER_DECLARED));
-            }
+            String factId = buildAsciiFactId(primary.passage(), i + 1);
+            claims.add(new Claim(claimId, factId, vc.statement(), whenMap, ConditionSource.USER_DECLARED));
         }
 
         if (claims.isEmpty()) {
@@ -2050,8 +2186,16 @@ public final class HybridOnlineRuleAgentPipeline {
     private EvidenceContextPacker.PackedEvidence packEvidence(
             RuleAgentRunner.Input input, Map<String, String> conditions,
             Map<String, RulePassage> labeled, List<SubquestionSpec> subquestions) {
+        return packEvidence(input, conditions, labeled, subquestions, Set.of());
+    }
+
+    private EvidenceContextPacker.PackedEvidence packEvidence(
+            RuleAgentRunner.Input input, Map<String, String> conditions,
+            Map<String, RulePassage> labeled, List<SubquestionSpec> subquestions,
+            Set<String> protectedLabels) {
         return EvidenceContextPacker.pack(input.options().contextualize(input.question()), subquestions, conditions, labeled,
-                PassageSpanIndexer.index(labeled), config.maxPackedEvidenceChars(), config.evidencePackingEnabled());
+                PassageSpanIndexer.index(labeled), config.maxPackedEvidenceChars(), config.evidencePackingEnabled(),
+                protectedLabels);
     }
 
     private static void recordPackingAudit(Map<String, Object> audit, EvidenceContextPacker.PackedEvidence packed) {
@@ -2077,24 +2221,114 @@ public final class HybridOnlineRuleAgentPipeline {
     }
 
     private static Map<String, RulePassage> labelPassages(List<RulePassage> passages, int maxPassages) {
+        return labelPassages(passages, maxPassages, Map.of());
+    }
+
+    private static Map<String, RulePassage> labelPassages(
+            List<RulePassage> passages, int maxPassages, Map<UUID, UUID> groupByChunk) {
         Map<String, RulePassage> map = new LinkedHashMap<>();
         int limit = Math.min(passages.size(), Math.max(1, Math.min(8, maxPassages)));
-        for (int i = 0; i < limit; i++) {
-            map.put("P" + (i + 1), passages.get(i));
+        if (groupByChunk == null || groupByChunk.isEmpty()) {
+            for (int i = 0; i < limit; i++) {
+                map.put("P" + (i + 1), passages.get(i));
+            }
+            return map;
+        }
+        // 按跨页组原子纳入 TopK：若整组放不下则整组跳过，绝不截留半组进入 Prompt。
+        Set<UUID> handledGroups = new LinkedHashSet<>();
+        int nextLabel = 1;
+        for (RulePassage p : passages) {
+            UUID g = groupByChunk.get(p.chunkId());
+            if (g == null) {
+                if (map.size() + 1 <= limit) {
+                    map.put("P" + nextLabel++, p);
+                }
+                continue;
+            }
+            if (!handledGroups.add(g)) {
+                continue;
+            }
+            List<RulePassage> members = passages.stream()
+                    .filter(candidate -> g.equals(groupByChunk.get(candidate.chunkId())))
+                    .toList();
+            if (map.size() + members.size() <= limit) {
+                for (RulePassage member : members) {
+                    map.put("P" + nextLabel++, member);
+                }
+            }
         }
         return map;
+    }
+
+    private static Map<String, String> buildLabelGroups(
+            Map<String, RulePassage> labeledPassages, Map<UUID, UUID> groupByChunk) {
+        if (groupByChunk == null || groupByChunk.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> map = new LinkedHashMap<>();
+        labeledPassages.forEach((label, passage) -> {
+            UUID g = groupByChunk.get(passage.chunkId());
+            if (g != null) {
+                map.put(label, g.toString());
+            }
+        });
+        return Map.copyOf(map);
+    }
+
+    private static List<String> findIncompleteCrossPageGroups(
+            List<VerifiedClaim> claims, java.util.Collection<RulePassage> availablePassages,
+            Map<UUID, UUID> groupByChunk) {
+        if (groupByChunk == null || groupByChunk.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Set<UUID>> requiredByGroup = new LinkedHashMap<>();
+        for (RulePassage p : availablePassages) {
+            UUID g = groupByChunk.get(p.chunkId());
+            if (g != null) {
+                requiredByGroup.computeIfAbsent(g, ignored -> new LinkedHashSet<>()).add(p.chunkId());
+            }
+        }
+        List<String> incomplete = new ArrayList<>();
+        for (VerifiedClaim claim : claims) {
+            Set<UUID> citedChunks = new LinkedHashSet<>();
+            Set<UUID> touchedGroups = new LinkedHashSet<>();
+            for (VerifiedCitation cite : claim.citations()) {
+                UUID cid = cite.passage().chunkId();
+                citedChunks.add(cid);
+                UUID g = groupByChunk.get(cid);
+                if (g != null) {
+                    touchedGroups.add(g);
+                }
+            }
+            for (UUID g : touchedGroups) {
+                Set<UUID> required = requiredByGroup.getOrDefault(g, Set.of());
+                if (required.size() < 2 || !citedChunks.containsAll(required)) {
+                    String id = g.toString();
+                    if (!incomplete.contains(id)) {
+                        incomplete.add(id);
+                    }
+                }
+            }
+        }
+        return List.copyOf(incomplete);
     }
 
     private EvidencePromptAssembler.AssembledPrompt buildUserPrompt(
             RuleAgentRunner.Input input, Map<String, String> conditions, Map<String, RulePassage> labeledPassages,
             Map<String, PassageSpanIndexer.Span> spans, String retryFeedback) {
+        return buildUserPrompt(input, conditions, labeledPassages, spans, retryFeedback, Map.of());
+    }
+
+    private EvidencePromptAssembler.AssembledPrompt buildUserPrompt(
+            RuleAgentRunner.Input input, Map<String, String> conditions, Map<String, RulePassage> labeledPassages,
+            Map<String, PassageSpanIndexer.Span> spans, String retryFeedback, Map<String, String> labelGroups) {
         var budget = new PromptTokenBudget(config.maxTotalPromptTokens(), config.reservedOutputTokens());
         String base = systemPrompt();
         var options = input.options();
         String guidance = StudentSkills.instructions(options.skill(), options.version(), options.digest());
         if (!guidance.isEmpty()) {
             var candidate = EvidencePromptAssembler.assemble(budget, base + guidance, input.question(), conditions,
-                    options.history(), labeledPassages, spans, retryFeedback);
+                    options.history(), labeledPassages, spans, retryFeedback, labelGroups);
             // 指引优先级低于任何一段证据。首轮与重写都按实际提交的系统消息计费。
             if (!candidate.ledger().overBudgetAfterEviction() && candidate.ledger().evictedPassages() == 0
                     && candidate.ledger().evictedHistoryTurns() == 0) {
@@ -2102,7 +2336,7 @@ public final class HybridOnlineRuleAgentPipeline {
             }
         }
         return EvidencePromptAssembler.assemble(budget, base, input.question(), conditions, options.history(),
-                labeledPassages, spans, retryFeedback);
+                labeledPassages, spans, retryFeedback, labelGroups);
     }
 
     private void recordPromptRoundAudit(Map<String, Object> audit, TurnTelemetry turn, int round, boolean submitted,

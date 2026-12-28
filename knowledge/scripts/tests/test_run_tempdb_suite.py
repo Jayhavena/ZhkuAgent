@@ -356,12 +356,13 @@ class DiscoveryTests(unittest.TestCase):
     def test_real_repository_discovery_matches_tempdb_profile(self):
         discovered = runner.discover_tempdb_classes(
             REPO_ROOT / "knowledge/src/test/java")
-        # Step 1–5 已增加四个实库测试类；Step 6 增加回答反馈实库测试；Pilot-S1 增加 V34 配额实库测试；Deploy-S1 增加容器全量服务端实库测试；清理 2 个已停用老 `/rule-check*` 路由测试后为 79 类；持久登录并发修复增加 RuleCheckPersistentIdentityConcurrencyHttpTest 后为 80 类。
+        # Step 1–5 已增加四个实库测试类；Step 6 增加回答反馈实库测试；Pilot-S1 增加 V34 配额实库测试；Deploy-S1 增加容器全量服务端实库测试；清理 2 个已停用老 `/rule-check*` 路由测试后为 79 类；持久登录并发修复增加 RuleCheckPersistentIdentityConcurrencyHttpTest 后为 80 类；跨页选课通知增加 CrossPageNoticePostgresTest 后为 81 类。
         # 保留总量和类名断言以防发现器静默漏跑。
         # TODO(followup): 当前硬编码总量会使每个新增 tempdb 测试类的 PR 冲突并触发 trial-contracts 失败；
         # 后续可评估拆分为合成夹具测发现器 + 关键类集合/下限断言，或改用 Maven/JUnit 原生发现。
-        self.assertEqual(len(discovered), 80)
+        self.assertEqual(len(discovered), 81)
         for suffix in (
+                "com.zhku.knowledge.notice.CrossPageNoticePostgresTest",
                 "com.zhku.knowledge.controlled.ControlledPilotDockerServerTempDbTest",
                 "com.zhku.knowledge.ruleagent.RuleAgentQuotaTempDbTest",
                 "com.zhku.knowledge.feedback.AnswerFeedbackTempDbTest",
