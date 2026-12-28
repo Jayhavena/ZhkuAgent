@@ -16,7 +16,7 @@ watch(() => props.password, value => { if (!value) visible.value = false })
   <section class="login-view rule-login" aria-labelledby="login-title" data-testid="login-view">
     <div class="login-card">
       <h1 id="login-title">登录规则查证</h1>
-      <p class="login-description">依据当前可核验的校园规则资料回答；无法确认时会明确说明。</p>
+      <p class="login-description">依据当前可核验的校园规则资料回答，无法确认时会明确说明。重新登录后无法恢复上次的查证，请重新提问。</p>
       <UiNotice v-if="authChecking" class="mt-2">正在核对登录状态…</UiNotice>
       <form class="login-form" @submit.prevent="$emit('login')">
         <label for="username">账号</label>

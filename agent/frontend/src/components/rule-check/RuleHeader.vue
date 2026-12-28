@@ -130,7 +130,7 @@ function logout() {
             :disabled="recentDisabled" :title="entry.preview" @click="resume(entry.taskId)">
             <span>{{ entry.preview || '查证记录 · ' + time.format(entry.recordedAt) }}</span>
           </button>
-          <p v-if="recentEntries.length">本标签页保留最近 5 条，约 15 分钟。</p>
+          <p v-if="recentEntries.length">本次登录仅在此标签页暂存最近 5 条，约 15 分钟。重新登录后需重新提问。</p>
         </section>
         <div v-if="actor" class="sidebar-account">
           <UiPopover inline align="start" side="top" width="226px" class="account-actions" aria-label="账号操作"
@@ -174,7 +174,7 @@ function logout() {
               </UiButton>
             </li>
           </ul>
-          <p class="recent-hint">仅恢复本标签页约 15 分钟内任务；退出或换账号清除，不跨设备。</p>
+          <p class="recent-hint">仅限本次登录在此标签页约 15 分钟内的查证。退出或换账号后，需重新提问。</p>
         </UiPopover>
       </div>
       <UiButton v-if="canAskNew && !(wide && expanded)" class="header-button new-question-button" size="icon" variant="ghost"
