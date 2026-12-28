@@ -602,6 +602,61 @@ class RuleAgentTaskReliabilityTempDbTest {
     }
 
     @Test
+    void cancelDuringPreWorkReadPreservesJdbcTransactionAndNextTask() throws Exception {
+        var inRead = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var interrupted = new AtomicBoolean();
+        var worker = new AtomicReference<Thread>();
+        var decisions = new AtomicInteger();
+        // 在 factory.open 后的真实读事务内精确交错取消，避免靠固定延迟碰运气。
+        var manager = new DataSourceTransactionManager(dataSource) {
+            @Override
+            protected void doBegin(Object tx, org.springframework.transaction.TransactionDefinition definition) {
+                super.doBegin(tx, definition);
+                if (worker.compareAndSet(Thread.currentThread(), null)) {
+                    inRead.countDown();
+                    try {
+                        if (!resume.await(10, TimeUnit.SECONDS)) throw new AssertionError("取消未到达");
+                    } catch (InterruptedException e) {
+                        interrupted.set(true);
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+        };
+        var repo = new JdbcRuleAgentTaskStateRepository(dataSource, manager);
+        var first = new AtomicBoolean(true);
+        try (var store = new RuleAgentTaskStore(executor, (actor, task) -> {
+            if (first.getAndSet(false)) worker.set(Thread.currentThread());
+            return deterministicWork(actor, task, decisions);
+        }, clock, RuleAgentTaskStore.DEFAULT_LIMITS, repo, ReliabilityConfig.defaults())) {
+            var task = store.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()));
+            var cancel = new Cancel(task.runId(), task.version(), UUID.randomUUID());
+            try {
+                assertThat(inRead.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(store.cancel(owner, task.taskId(), cancel).duplicate()).isFalse();
+            } finally {
+                resume.countDown();
+            }
+            awaitExecutorIdle(executor, 20);
+            assertThat(interrupted).as("停止请求不得打断 PG 读事务").isFalse();
+            var stopped = store.snapshot(owner, task.taskId());
+            assertThat(stopped.taskStatus()).isEqualTo(TaskStatus.STOPPED);
+            assertThat(stopped.runState()).isEqualTo(AgentRunState.CANCELLED);
+            assertThat(stopped.terminated()).isTrue();
+            assertThat(decisions).hasValue(0);
+            assertThat(store.cancel(owner, task.taskId(), cancel).duplicate()).isTrue();
+            assertThat(auditEventCount(task.taskId(), "TASK_STOPPED")).isEqualTo(1);
+            assertThat(repo.findTask(owner, task.taskId(), clock.instant()).leaseExpiresAt()).isNull();
+            var next = store.create(owner, new CreateTask("课程类别是什么？", UUID.randomUUID()));
+            awaitStatus(store, owner, next.taskId(), TaskStatus.WAITING_USER);
+            awaitExecutorIdle(executor, 20);
+            assertThat(store.activeJobs()).isZero();
+            assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+        }
+    }
+
+    @Test
     void concurrentCreateWithSameIdempotencyKeyHandlesPostgres23505Without500() throws Exception {
         var decisions = new AtomicInteger();
         try (var store = new RuleAgentTaskStore(

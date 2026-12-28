@@ -55,7 +55,13 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
       state.question='已恢复的查证任务';state.ticket={taskId:value.taskId,runId:value.runId,turnId:value.turnId,version:value.version,duplicate:false};state.snapshot=value;remember(state.ticket)
       deadline=now()+900000;if(value.taskStatus==='ACTIVE')queuePoll(0)
     }catch(error){if(current()){
-      if([404,409].includes(error.status)){history.forget(owner,taskId);recent();state.error='这条任务已过期或不可访问，请新建查证。'}
+      if ([404, 409].includes(error.status)) {
+        history.forget(owner, taskId)
+        recent()
+        state.error = error.status === 404
+          ? '本次登录无法恢复这条查证，请重新提问。'
+          : '这条查证已过期或依据已变化，请重新提问。'
+      }
       else state.error='任务恢复尚未确认，请稍后重试；不会自动重新提交。'
     }}finally{if(current())state.busy=false}
   }

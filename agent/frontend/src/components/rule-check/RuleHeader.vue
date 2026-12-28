@@ -70,7 +70,7 @@ function logout() {
               </UiButton>
             </li>
           </ul>
-          <p class="recent-hint">仅恢复本标签页约 15 分钟内任务；退出或换账号清除，不跨设备。</p>
+          <p class="recent-hint">仅限本次登录在此标签页约 15 分钟内的查证。退出或换账号后，需重新提问。</p>
         </UiPopover>
       </div>
       <UiButton v-if="canAskNew" class="header-button new-question-button" size="sm" variant="secondary"
