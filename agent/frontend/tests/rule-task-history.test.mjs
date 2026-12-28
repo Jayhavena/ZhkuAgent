@@ -61,3 +61,32 @@ test('explicit logout clears metadata after the epoch-first session transition',
   await flow.restoreLatest();session.clear('LOGOUT')
   assert.deepEqual(history.list(owner),[]);assert.equal(flow.state.snapshot,null);flow.dispose()
 })
+
+test('a new session discards an inaccessible receipt and allows an independent question', async () => {
+  const tab = storage()
+  const history = createTaskHistory({ storage: () => tab, now: () => 0 })
+  const session = createControlledSession()
+  session.state.actor = { userId: owner, role: 'USER' }
+  history.remember(owner, receipt)
+  const posts = []
+  const client = {
+    cancelResults() {},
+    async snapshot() { throw { status: 404 } },
+    async create(...args) { posts.push(args); return { ...receipt, taskId: other } }
+  }
+  const flow = createRuleTaskWorkflow({ client, session, history, keyFactory: () => other })
+  try {
+    await flow.restoreLatest()
+    assert.match(flow.state.error, /本次登录无法恢复.*重新提问/)
+    assert.equal(flow.state.ticket, null)
+    assert.equal(flow.state.snapshot, null)
+    assert.equal(flow.state.original, null)
+    assert.deepEqual(history.list(owner), [])
+    assert.deepEqual(posts, [])
+    await flow.start('新问题')
+    assert.deepEqual(posts, [['新问题', other, undefined]])
+    assert.equal(flow.state.error, '')
+  } finally {
+    flow.dispose()
+  }
+})

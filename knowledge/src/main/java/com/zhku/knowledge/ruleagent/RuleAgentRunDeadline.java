@@ -27,6 +27,7 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     private Thread worker;
     private RuleAgentRunDeadline previous;
     private boolean interrupted;
+    private boolean inPreWorkRead;
     private volatile boolean closed;
     private ScheduledFuture<?> timeout;
 
@@ -67,8 +68,20 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         }
     }
 
+    // 虚拟线程中断会关闭 PG 套接字。读事务期间只记录停止意图，返回后由租约检查和
+    // checkActive 拦截执行。不能持锁做 JDBC，否则会堵住所有任务共用的计时线程。
+    synchronized Window preWorkRead() {
+        checkActive();
+        inPreWorkRead = true;
+        return () -> {
+            synchronized (this) {
+                inPreWorkRead = false;
+            }
+        };
+    }
+
     synchronized void interruptWorker() {
-        if (worker != null && !interrupted) {
+        if (worker != null && !interrupted && !inPreWorkRead) {
             interrupted = true;
             worker.interrupt();
         }

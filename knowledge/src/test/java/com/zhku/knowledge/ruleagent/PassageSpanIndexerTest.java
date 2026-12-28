@@ -13,6 +13,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class PassageSpanIndexerTest {
 
@@ -1075,6 +1078,118 @@ class PassageSpanIndexerTest {
                 .contains("【定向修正】")
                 .contains("绩点折算")
                 .contains("conclusion_type=\"PROCESS_GUIDE\"");
+    }
+
+    // 名额公示期使用合成直接引文，不能把手册中名单的公示期当作名额的依据。
+    @ParameterizedTest
+    @CsvSource({
+            "各学院转入名额须公示五个工作日。,转入名额须公示5个工作日。,true",
+            "各学院转入名额须公示五个工作日。,转入名额公示期为五个工作日。,true",
+            "各学院转入名额公示期为十二个工作日。,转入名额公示12个工作日。,true",
+            "各学院转入名额公示期不少于五个工作日。,转入名额至少公示5个工作日。,true",
+            "各学院转入名额公示期不少于五个工作日。,转入名额公示期至少为5个工作日。,true",
+            "各学院转入名额公示期不少于五个工作日。,转入名额公示至少5个工作日。,true",
+            "各学院转入名额公示期不得超过五个工作日。,转入名额需进行至多五个工作日的公示。,true",
+            "各学院转入名额公示期不得超过五个工作日。,转入名额公示不超过5个工作日。,true",
+            "各学院转入名额公示期不少于五个工作日。,转入名额公示期至多为5个工作日。,false",
+            "各学院转入名额公示期不少于五个工作日。,转入名额需要进行5个工作日的公示。,false",
+            "各学院转入名额公示期不少于五个工作日。,转入名额无需进行至少五个工作日的公示。,false",
+            "各学院转入名额公示期不少于五个工作日。,转入名额需进行至少五天的公示。,false",
+            "各学院转入名额公示期不少于五个工作日。,转入名额至少公示四个工作日。,false",
+            "各学院转入名额须公示五个工作日。,转入名额须公示6个工作日。,false",
+            "各学院转入名额须公示五个工作日。,转入名额公示期为5天。,false",
+            "各学院转入名额须公示五个工作日。,转入名额公示不少于5个工作日。,false",
+            "各学院转入名额须公示五个工作日。,转入名额无需公示5个工作日。,false",
+            "各学院转入名额须公示五个工作日。,接收计划数须公示5个工作日。,false",
+            "学院公布转入名额，录取名单须公示五个工作日。,转入名额公示期为5个工作日。,false"
+    })
+    void noticeParaphrasesKeepSubjectQuantityUnitAndBound(String source, String statement, boolean valid) {
+        var passages = Map.of("P1", passage("第八条", source));
+        String json = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"%s","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """.formatted(statement);
+        var codes = violationCodes(passages, json, "名额公示多久？");
+        if (valid) {
+            assertThat(codes).isEmpty();
+        } else {
+            assertThat(codes).contains(ViolationCode.UNSUPPORTED_NOTICE_PERIOD);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "重修仍不及格，取消其修读辅修专业资格。,true",
+            "辅修课经重修后仍未通过，取消辅修专业资格。,true",
+            "辅修课重修后依然不及格，取消辅修专业资格。,true",
+            "辅修课重修后依旧未通过，取消辅修专业资格。,true",
+            "辅修课重修考试仍不及格，取消辅修专业资格。,true",
+            "辅修课经过重修考核后依然未通过，取消辅修专业资格。,true",
+            "辅修课未经过重修仍不及格，取消辅修专业资格。,false",
+            "辅修课未经重修仍不及格，取消辅修专业资格。,false",
+            "辅修课没有参加重修考试仍不及格，取消辅修专业资格。,false",
+            "辅修课尚未进行重修后仍不及格，取消辅修专业资格。,false",
+            "辅修课重修后已及格，取消辅修专业资格。,false",
+            "辅修课并非重修后依然不及格，取消辅修专业资格。,false",
+            "取消其修读辅修专业资格。,false"
+    })
+    void minorCancellationMustPublishRetakeFailureEvenWhenMetadataContainsIt(String statement, boolean valid) {
+        String rule = "修读的辅修专业课程有不及格者，可重修，重修仍不及格，取消其修读辅修专业资格。";
+        var passages = Map.of("P1", passage("第三条", rule));
+        String question = "修读辅修专业的全日制本科生。辅修课和主修课撞时间办了免听，实验实训课也能一起免掉吗？要是辅修课挂了一门，重修之后又没过会有什么后果？";
+        String json = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"重修仍不及格","statement":"%s","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """;
+        var codes = violationCodes(passages, json.formatted(statement), question);
+        if (valid) {
+            assertThat(codes).isEmpty();
+        } else {
+            assertThat(codes).contains(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+        }
+    }
+
+    @Test
+    void firstFailureCannotTriggerMinorCancellation() {
+        var passages = Map.of("P1", passage("第三条", "辅修课经重修后仍未通过，取消辅修专业资格。"));
+        assertThat(violationCodes(passages, """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"ELIGIBILITY_DENY",
+                "applicability_condition":"经重修后仍未通过","statement":"辅修课一挂科，取消辅修专业资格。",
+                "spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """, "辅修课挂了会怎样？")).contains(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "各专业可接收计划数及复试考核办法由教务部汇总审核后向全校师生公布，公示期不少于3个工作日。",
+            "各专业接收计划数需要进行不少于3个工作日的公示。",
+            "接收计划数公示期至少为3个工作日。"
+    })
+    void planCannotBorrowNoticePeriodFromAnotherSpan(String statement) {
+        String plan = "教务部汇总审核各专业的可接收计划数和复试考核办法等，向全校师生公布。";
+        String roster = "教务部汇总复试通过名单，提交学校本科教学指导委员会审议通过后在学校网站进行公示，公示期不少于 3个工作日。";
+        var passages = Map.of("P1", passage("第十一条", plan + roster));
+        String question = "准备申请 2026 年转专业的普通本科生。学校一般在每学年哪个学期办转专业、各专业接收名额比例和公示几天怎么定的？那 2026 年计算机专业今年放出来具体多少个转入名额和面试科目？";
+        String json = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"%s","spanIds":["P1-S1","P1-S2"]}],"unaddressed_gaps":[]}
+                """;
+        assertThat(verified(passages, json.formatted(plan + roster), null, question, Map.of()).passed()).isTrue();
+        assertThat(violationCodes(passages, json.formatted(statement), question))
+                .contains(ViolationCode.UNSUPPORTED_NOTICE_PERIOD);
+    }
+
+    @Test
+    void quotaNoticeRequiresItsOwnSupportAndAllowsDirectEvidence() {
+        String claim = "转入名额须公示五个工作日。";
+        String json = """
+                {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"",
+                "statement":"%s","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                """.formatted(claim);
+        var direct = Map.of("P1", passage("第八条", "各学院转入名额须公示五个工作日。"));
+        var other = Map.of("P1", passage("第八条", "学院公布转入名额，录取名单须公示五个工作日。"));
+        assertThat(verified(direct, json, null, "名额公示多久？", Map.of()).passed()).isTrue();
+        assertThat(verified(other, json, null, "名额公示多久？", Map.of()).passed()).isFalse();
     }
 
     private static VerificationResult verified(

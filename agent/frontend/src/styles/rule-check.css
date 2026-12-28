@@ -53,23 +53,9 @@
 :is(.za-shell, .za-account-shell) .header-actions { display: flex; align-items: center; gap: 8px; }
 /* .rule-app 的通用表单排版使用 font 简写，顶栏在此锁定两个视口下的字号。 */
 :is(.za-shell, .za-account-shell) .header-button { height: 34px; font-size: 13px; line-height: 1.2; }
-.za-shell .recent-count { padding: 2px 5px; border-radius: 999px; background: var(--za-accent-soft); font-size: 11px; }
 .za-shell .identity-button[aria-expanded="true"] .identity-chevron { transform: rotate(180deg); }
 
 /* Portal 脱离顶栏，浮层内部样式按面板定位，避免覆盖其他浮层。 */
-.za-portal .recent-list { list-style: none; display: grid; gap: 4px; }
-.za-portal .recent-entry {
-  width: 100%;
-  height: auto;
-  min-height: 34px;
-  justify-content: flex-start;
-  padding: 6px 8px;
-  white-space: normal;
-  text-align: left;
-  color: var(--za-ink-primary);
-  overflow-wrap: anywhere;
-}
-.za-portal .recent-hint { margin: 8px 4px 2px; color: var(--za-ink-muted); font-size: 12px; }
 .za-portal .identity-role { margin-top: 4px; font-size: 14px; font-weight: 600; }
 .za-portal .identity-id { margin-top: 2px; color: var(--za-ink-secondary); font-size: 12px; overflow-wrap: anywhere; }
 .za-portal .identity-action { width: 100%; margin-top: 8px; }
@@ -189,7 +175,6 @@
 .rule-app .composer textarea::placeholder { color: var(--za-ink-muted); }
 .rule-app .composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .rule-app .composer-footer--end { justify-content: flex-end; }
-.rule-app .composer-hint { color: var(--za-ink-muted); font-size: 12px; }
 @keyframes za-spin { to { transform: rotate(360deg); } }
 .rule-app .composer-spinner { animation: za-spin 0.9s linear infinite; }
 .rule-app .send-button {
@@ -420,36 +405,6 @@
   overflow-wrap: anywhere;
 }
 
-/* 适用条件条：保序去重后的紧凑行内标签，随内容宽度自然换行。 */
-.rule-app .conditions-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.rule-app .conditions-label {
-  color: var(--za-ink-muted);
-  font-size: 12px;
-  font-weight: 600;
-  flex: 0 0 auto;
-}
-.rule-app .conditions-list {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.rule-app .condition-tag {
-  max-width: 100%;
-  padding: 4px 10px;
-  border: 1px solid var(--za-border-hairline);
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.4;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* 其余已确认主张与无主张提示 */
 .rule-app .claims-section {
   display: flex;
@@ -628,25 +583,6 @@
 }
 .rule-app .issue--failure .issue-next-step { color: var(--za-status-danger-fg); }
 
-/* 合并后的单一「依据与原文」折叠区：条目以紧凑行高与 gap 排列，不套重边框子卡。 */
-.rule-app .fold {
-  border-top: 1px solid var(--za-border-hairline);
-  padding-top: 4px;
-}
-.rule-app .fold > summary {
-  padding: 10px 6px;
-  margin-inline: -6px;
-  color: var(--za-ink-primary);
-  user-select: none;
-}
-.rule-app .fold-heading {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.rule-app .fold-title { font-size: 14px; font-weight: 600; color: var(--za-ink-primary); }
-.rule-app .fold > summary .disclosure-chevron { color: var(--za-ink-muted); }
 .rule-app .fold-body {
   display: flex;
   flex-direction: column;
@@ -790,7 +726,6 @@
   display: flex;
   flex-direction: column;
 }
-.rule-app .original-backdrop { display: none; }
 .rule-app .original-panel {
   max-height: 100%;
   min-width: 0;
@@ -949,12 +884,6 @@
     z-index: 40;
     height: 100dvh;
     justify-content: flex-end;
-  }
-  .rule-app .original-backdrop {
-    display: block;
-    position: absolute;
-    inset: 0;
-    background: rgba(24, 26, 24, 0.42);
   }
   .rule-app .original-panel {
     position: relative;
