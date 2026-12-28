@@ -74,6 +74,7 @@ public final class DeterministicCitationVerifier {
         CROSS_COHORT_PASSAGE,
         CLAIM_COHORT_CONTAMINATION,
         UNGROUNDED_CLAUSE_REFERENCE,
+        UNSUPPORTED_NOTICE_PERIOD,
         INVALID_CLARIFICATION,
         INVALID_CONCLUSION_TYPE,
         MISSING_APPLICABILITY_CONDITION,
@@ -412,6 +413,16 @@ public final class DeterministicCitationVerifier {
                 verifyEligibility(rawClaim, verifiedCitations, userQuestion, declaredConditions, claimTag, violations);
             }
             if (!verifiedCitations.isEmpty()) {
+                Set<NoticePeriod> unmatched = planNoticePeriods(rawClaim.statement());
+                if (!unmatched.isEmpty()) {
+                    for (VerifiedCitation citation : verifiedCitations) {
+                        unmatched.removeAll(planNoticePeriods(citation.verbatimQuote()));
+                    }
+                    if (!unmatched.isEmpty()) {
+                        violations.add(new Violation(ViolationCode.UNSUPPORTED_NOTICE_PERIOD,
+                                claimTag + " 公示对象与期限须由同一句引文支撑，请分开陈述计划公布与名单公示。"));
+                    }
+                }
                 // 4) 声明年级跨年级文本污染检查：禁止在结论中夹带未经所引原文支撑的其他年级要求
                 if (declaredCohort != null && !declaredCohort.isBlank()) {
                     Matcher cohortMentions = COHORT_YEAR_PATTERN.matcher(rawClaim.statement());
@@ -461,6 +472,74 @@ public final class DeterministicCitationVerifier {
 
         boolean passed = violations.isEmpty() && !verifiedClaims.isEmpty();
         return finish(passed, parsed, passed ? List.copyOf(verifiedClaims) : List.of(), violations, startedNs);
+    }
+
+    private static final Pattern NOTICE_SUBJECT = Pattern.compile("接收计划数?|转入名额|接收名额|复试考核办法|名单");
+    private static final String NOTICE_BOUND = "至少|不少于|不低于|不得少于|至多|最多|不超过|不得超过|不多于";
+    private static final Pattern NOTICE_PERIOD = Pattern.compile(
+            "(?<negative>无需|无须|不必|禁止|不得|不用|不需要|不|未|并非|不是)?(?:进行)?"
+                    + "(?:(?<leading>" + NOTICE_BOUND + ")?(?<notice>公示)(?:期限|期|时间)?(?:为|共)?)?"
+                    + "(?:(?<bound>" + NOTICE_BOUND + ")(?:为)?)?"
+                    + "(?<count>[0-9一二三四五六七八九十]+)个?(?<unit>工作日|天|日)");
+
+    private record NoticePeriod(String subject, String negative, String bound, String count, String unit) {
+    }
+
+    private static String noticeBound(String bound) {
+        return switch (bound) {
+            case null -> "EXACT";
+            case "至少", "不少于", "不低于", "不得少于" -> "MIN";
+            case "至多", "最多", "不超过", "不得超过", "不多于" -> "MAX";
+            default -> bound;
+        };
+    }
+
+    // 仅转换规范的一至九十九，混写或不规范的数词保留原样，避免把“五六”猜成确定天数。
+    private static String noticeCount(String count) {
+        String digits = "零一二三四五六七八九";
+        if (count.matches("[一二三四五六七八九]")) {
+            return Integer.toString(digits.indexOf(count));
+        }
+        if (count.matches("[二三四五六七八九]?十[一二三四五六七八九]?")) {
+            int tens = count.startsWith("十") ? 1 : digits.indexOf(count.charAt(0));
+            int ones = count.endsWith("十") ? 0 : digits.indexOf(count.charAt(count.length() - 1));
+            return Integer.toString(10 * tens + ones);
+        }
+        return count;
+    }
+
+    // 计划公布和名单公示可能同时被引用。按句就近绑定对象，不能把另一句的期限移给计划。
+    private static Set<NoticePeriod> planNoticePeriods(String text) {
+        Set<NoticePeriod> periods = new LinkedHashSet<>();
+        for (String sentence : text.replaceAll("[\\s\\u3000\\u00A0]+", "").split("[。；！？;!?]")) {
+            if (!sentence.contains("公示")) {
+                continue;
+            }
+            Matcher subjects = NOTICE_SUBJECT.matcher(sentence);
+            Matcher durations = NOTICE_PERIOD.matcher(sentence);
+            String subject = "";
+            boolean more = subjects.find();
+            while (durations.find()) {
+                // 只绑定与公示动作直接相邻的期限，不能把同句的申请期限移给公示。
+                if (durations.group("notice") == null && !sentence.startsWith("的公示", durations.end())) {
+                    continue;
+                }
+                while (more && subjects.start() < durations.start()) {
+                    subject = subjects.group();
+                    more = subjects.find();
+                }
+                if (!subject.isEmpty() && !"名单".equals(subject)) {
+                    String leading = durations.group("leading");
+                    String bound = durations.group("bound");
+                    // 两处都有限定时保留原组合，不能任选一处而丢掉另一处约束。
+                    String limit = leading != null && bound != null ? leading + "/" + bound
+                            : noticeBound(leading != null ? leading : bound);
+                    periods.add(new NoticePeriod(subject, durations.group("negative"), limit,
+                            noticeCount(durations.group("count")), durations.group("unit")));
+                }
+            }
+        }
+        return periods;
     }
 
     private static final String ACTIONS =
@@ -532,6 +611,8 @@ public final class DeterministicCitationVerifier {
     private static final Pattern CANONICAL_GRADUATE = Pattern.compile("\\bGRADUATE\\b");
 
     private enum NegativePrerequisite {
+        RETAKE_FAILED("(?<negated>并非|非|不是|未|没有|没|不曾|不)(?:经过?|参加|进行|办理|完成)?重修"
+                + "|重修(?:考试|考核)?(?:之?后)?(?:仍然?|依然|依旧|又|还|再次)?(?:不及格|不合格|未通过|没过)"),
         NO_VIOLATION("无(?:违法违纪|违纪|学术不端|作弊)|未(?:违法违纪|违纪|作弊)"
                 + "|无(?:无故)?(?:旷课|旷考|缺考)[、及和旷课考缺\\s]*(?:违法违纪|违纪|学术不端)"),
         NO_DISCIPLINARY_SANCTION("未(?:曾)?受(?:过)?(?:任何|纪律)?处分|无(?:任何|纪律)?处分"),
@@ -545,9 +626,18 @@ public final class DeterministicCitationVerifier {
     }
 
     private static Set<NegativePrerequisite> negativePrerequisitesIn(String text) {
+        return negativePrerequisitesIn(text, "");
+    }
+
+    private static Set<NegativePrerequisite> negativePrerequisitesIn(String text, String action) {
         Set<NegativePrerequisite> prerequisites = new LinkedHashSet<>();
         for (NegativePrerequisite prerequisite : NegativePrerequisite.values()) {
-            if (prerequisite.pattern.matcher(text).find()) {
+            // 学生只看到正文，取消辅修资格时不能仅在内部条件中保留重修失败前提。
+            if (prerequisite == NegativePrerequisite.RETAKE_FAILED && !"辅修专业".equals(action)) {
+                continue;
+            }
+            Matcher match = prerequisite.pattern.matcher(text);
+            if (match.find() && (prerequisite != NegativePrerequisite.RETAKE_FAILED || match.group("negated") == null)) {
                 prerequisites.add(prerequisite);
             }
         }
@@ -639,7 +729,7 @@ public final class DeterministicCitationVerifier {
                                 && APPROVAL_STEP.matcher(clauseSlice).find()));
                 assertions.add(new EligibilityAssertion(action, denial, stages, courses,
                         retake && stages.isEmpty() && FAILURE.matcher(clauseSlice).find(), procedural,
-                        negativePrerequisitesIn(clauseSlice)));
+                        negativePrerequisitesIn(clauseSlice, action)));
             }
         }
         return assertions;
@@ -771,6 +861,13 @@ public final class DeterministicCitationVerifier {
                             && (!target.denial() || preservesExceptions(quotes, target, claim.statement()))
                             || (!target.denial() && matchesException(quotes, target, targetStages, targetCourses, condition)));
             if (!supported) {
+                if ("辅修专业".equals(target.action()) && target.denial()
+                        && !target.prerequisites().contains(NegativePrerequisite.RETAKE_FAILED)
+                        && evidence.stream().anyMatch(rule -> rule.prerequisites().contains(NegativePrerequisite.RETAKE_FAILED))) {
+                    violations.add(new Violation(ViolationCode.UNSUPPORTED_ELIGIBILITY_CONCLUSION,
+                            tag + " 请在取消辅修专业资格的正文中保留引文中的重修失败条件。"));
+                    return;
+                }
                 violations.add(processGuide
                         ? new Violation(ViolationCode.INVALID_CONCLUSION_TYPE,
                                 tag + " 的流程包含未获引文直接支撑的资格决定")
