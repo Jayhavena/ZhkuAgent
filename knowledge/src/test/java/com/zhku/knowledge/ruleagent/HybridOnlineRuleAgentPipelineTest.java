@@ -52,6 +52,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -1804,8 +1806,9 @@ class HybridOnlineRuleAgentPipelineTest {
         assertThat(packed.spans().entrySet().stream().toList().getLast().getValue().text(source.content())).endsWith(exception);
     }
 
-    @Test
-    void rewritesMisattributedNoticeBeforePublishingToStudent() {
+    @ParameterizedTest
+    @ValueSource(strings = {"转专业接收计划数公示不少于3个工作日。", "各专业接收计划数需要进行不少于3个工作日的公示。"})
+    void rewritesMisattributedNoticeBeforePublishingToStudent(String unsupported) {
         RulePassage source = passage(SRC_ACADEMIC, "student_handbook_academic", "2025.9.2", List.of("ALL"), "第十一条",
                 "教务部汇总审核各专业的可接收计划数和复试考核办法等，向全校师生公布。教务部汇总复试通过名单，提交学校本科教学指导委员会审议通过后在学校网站进行公示，公示期不少于 3个工作日。", 0.93);
         RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
@@ -1815,7 +1818,7 @@ class HybridOnlineRuleAgentPipelineTest {
         RuleChatClient chat = new RuleChatClient() {
             @Override
             public ChatResponse complete(ChatRequest request) {
-                String statement = attempts.incrementAndGet() == 1 ? "转专业接收计划数公示不少于3个工作日。" : corrected;
+                String statement = attempts.incrementAndGet() == 1 ? unsupported : corrected;
                 return new ChatResponse("""
                         {"decision":"ANSWER","claims":[{"statement":"%s","conclusion_type":"PROCESS_GUIDE",
                         "applicability_condition":"","spanIds":["P1-S1","P1-S2"]}],"unaddressed_gaps":[]}
