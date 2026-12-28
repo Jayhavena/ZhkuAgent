@@ -140,20 +140,34 @@ def _validate_pair(pair, state):
         raise ValueError("仲裁映射与双评争议不符")
 
 
-def recover_pair(folder, state):
+def _verify_pair_sources(pair, state, left, right):
+    if left is None or right is None or not left.exists() or not right.exists():
+        raise ValueError("缺少原始双评回收表，拒绝恢复或锁定")
+    used = set()
+    items = state["evidence"]
+    a = collect(left, state["maps"]["A"], items, used)
+    b = collect(right, state["maps"]["B"], items, used)
+    if a != pair["A"] or b != pair["B"]:
+        raise ValueError("双评记录与原始回收表不一致，拒绝恢复")
+    return a, b
+
+
+def recover_pair(folder, state, left=None, right=None):
     pair_path = folder / "pair.json"
     sha_path = folder / "pair.sha.json"
     if not pair_path.exists():
         return None
-    if sha_path.exists():
-        pair = checked(pair_path, read(sha_path))
-        _validate_pair(pair, state)
-    else:
-        pair = read(pair_path)
-        _validate_pair(pair, state)
-        # 仅在 pair.json 结构合法且与冻结批次一致时补写摘要，绝不重置既有映射。
+    sha_missing = not sha_path.exists()
+    pair = read(pair_path) if sha_missing else checked(pair_path, read(sha_path))
+    _validate_pair(pair, state)
+    needs_c = bool(pair["mapping"]) and not (folder / "C.json").exists()
+    needs_lock = not pair["mapping"] and not (folder / "locked.json").exists()
+    # 缺失摘要、缺失 C 表或待锁定前必须重验原始独立 A/B 回收表，绝不重新信任可能被篡改的 pair。
+    if sha_missing or needs_c or needs_lock:
+        _verify_pair_sources(pair, state, left, right)
+    if sha_missing:
         write(sha_path, digest(pair))
-    if pair["mapping"] and not (folder / "C.json").exists():
+    if needs_c:
         write_form(folder / "C.json", build_form(pair["mapping"], state["evidence"]))
     return pair
 
@@ -164,12 +178,8 @@ def compare(folder, left, right):
         raise ValueError("双评已收取，禁止覆盖")
     items = state["evidence"]
     if (folder / "pair.json").exists():
-        pair = recover_pair(folder, state)
-        used = set()
-        a = collect(left, state["maps"]["A"], items, used)
-        b = collect(right, state["maps"]["B"], items, used)
-        if a != pair["A"] or b != pair["B"]:
-            raise ValueError("双评已收取，禁止覆盖")
+        pair = recover_pair(folder, state, left, right)
+        _verify_pair_sources(pair, state, left, right)
         if pair["mapping"]:
             return dict(status="WAITING_FOR_ARBITRATION", disputed=len(pair["mapping"]))
         return finish(folder, None)

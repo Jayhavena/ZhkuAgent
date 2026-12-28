@@ -70,7 +70,7 @@ class Desk:
         folder = self.folder
         state = checked(folder / "private.json", self.freeze)
         maps = dict(state["maps"])
-        pair = recover_pair(folder, state)
+        pair = recover_pair(folder, state, folder / "return-A.json", folder / "return-B.json")
         if pair and pair["mapping"]:
             maps["C"] = pair["mapping"]
 
