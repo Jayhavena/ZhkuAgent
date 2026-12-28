@@ -15,6 +15,11 @@ import java.util.UUID;
 public interface NoticeEvidenceGroupPort {
     NoticeEvidenceGroupPort PASSTHROUGH = passages -> passages;
 
+    record Scope(String cohort, String family) {}
+
+    /** 仅返回有效索引的适用条件，不在对象未确认时读取正文。 */
+    default List<Scope> scopes() { return List.of(); }
+
     List<RulePassage> requireCompleteGroups(List<RulePassage> passages);
 
     /**

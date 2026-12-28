@@ -369,6 +369,13 @@ public final class HybridOnlineRuleAgentPipeline {
             String contextualQuestion = input.options().contextualize(input.question());
             String effectiveQuery = buildEffectiveQuery(contextualQuestion, mergedConditions,
                     reRetrieved || !input.options().defaults().isEmpty());
+            int approxClarifications = Math.max(0, (int) ((input.version() - 2) / 2));
+            if (approxClarifications < RuleAgentContract.DEFAULT_BUDGET.maxClarificationTurns()) {
+                var missing = NoticeScopePrompt.ask(contextualQuestion, mergedConditions, noticeEvidenceGroups);
+                if (missing.isPresent()) {
+                    return completeSlotClarification(context, input, missing.get(), turn, auditDetail, preAudits, runnerEvents);
+                }
+            }
             RuleRetrievalRequest retrievalRequest = new RuleRetrievalRequest(
                     effectiveQuery,
                     declaredCohort,
@@ -533,7 +540,7 @@ public final class HybridOnlineRuleAgentPipeline {
 
             // 自动子问和技能补查共享次数上限。先做确定性门控，补查改变候选后再次检查，
             // 不能让模型通过另一个检索入口绕过版本或适用条件确认。
-            int approxClarifications = Math.max(0, (int) ((input.version() - 2) / 2));
+
             var supplements = retrieveSupplementary(retrievalRequest, retrievalResult, passages,
                     subquestions, mergedConditions, reRetrieved, turn, auditDetail);
             int automaticQueries = ((Number) auditDetail.get("supplementary_queries_count")).intValue();
@@ -565,7 +572,7 @@ public final class HybridOnlineRuleAgentPipeline {
                         && "UNDERGRADUATE".equals(mergedConditions.get("educationLevel"))
                         && input.question().contains("全日制本科")
                         && !input.question().contains("非全日制");
-                var noticeQuery = NoticeQuery.resolve(input.question(), declaredCohort);
+                var noticeQuery = NoticeQuery.resolve(buildEffectiveQuery(input.question(), input.userConditions(), reRetrieved), declaredCohort);
                 var level = mergedConditions.get("educationLevel");
                 var allowed = passages.stream().filter(p -> {
                     if (p.docFamilyId() != null && p.docFamilyId().startsWith(NoticeQuery.PREFIX)) {
