@@ -146,13 +146,13 @@ class PreviewIdentityCurrentConcurrencyTest {
             assertThat(maxPhysical.get()).isLessThanOrEqualTo(2);
             assertThat(repository.status().inFlight()).isZero();
 
-            // 确认真实满槽时 allowWait=false 仍保持快速失败，不被交接重试变成排队等待。
+            // 确认真实满槽时 allowWait=false 的写操作仍保持快速失败，不被交接重试变成排队等待。
             blockOnConnect.set(true);
             var hold1 = callers.submit(() -> repository.renewPersistent(digest));
             var hold2 = callers.submit(() -> { repository.requirePersistent(digest, A); return null; });
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
             long began = System.nanoTime();
-            assertThatThrownBy(() -> repository.renewPersistent(digest))
+            assertThatThrownBy(() -> repository.revokePersistent(digest))
                     .isInstanceOf(PreviewIdentityRepository.Failure.class)
                     .extracting(e -> ((PreviewIdentityRepository.Failure) e).code())
                     .isEqualTo(PreviewIdentityRepository.Code.IDENTITY_UNAVAILABLE);
@@ -180,7 +180,7 @@ class PreviewIdentityCurrentConcurrencyTest {
         var entered = new CountDownLatch(2);
         var release = new CountDownLatch(1);
         DataSource stub = handoffStubDataSource(physical, maxPhysical, blockOnConnect, entered, release);
-        var callers = Executors.newFixedThreadPool(36);
+        var callers = Executors.newFixedThreadPool(38);
         var repository = new PreviewIdentityRepository(stub);
         try {
             String digest = "b".repeat(64);
@@ -190,14 +190,16 @@ class PreviewIdentityCurrentConcurrencyTest {
 
             var waiter = callers.submit(() -> { repository.requirePersistent(digest, A); return true; });
             var slideWaiter = callers.submit(() -> repository.slidePersistent(digest, A));
+            var renewWaiter = callers.submit(() -> repository.renewPersistent(digest).isPresent());
             assertThatThrownBy(() -> waiter.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             assertThatThrownBy(() -> slideWaiter.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            assertThatThrownBy(() -> renewWaiter.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
 
-            // 填满剩余 30 个等待名额，验证真实过载时第 33 个等待者仍快速拒绝。
-            var extraWaiters = new ArrayList<Future<Boolean>>(30);
+            // 填满剩余 29 个等待名额，验证真实过载时第 33 个等待者（含 renewPersistent）仍快速拒绝。
+            var extraWaiters = new ArrayList<Future<Boolean>>(29);
             var extraThreads = ConcurrentHashMap.<Thread>newKeySet();
-            var extraReady = new CountDownLatch(30);
-            for (int i = 0; i < 30; i++) {
+            var extraReady = new CountDownLatch(29);
+            for (int i = 0; i < 29; i++) {
                 extraWaiters.add(callers.submit(() -> {
                     extraThreads.add(Thread.currentThread());
                     extraReady.countDown();
@@ -211,7 +213,7 @@ class PreviewIdentityCurrentConcurrencyTest {
                 Thread.sleep(1);
             }
             long began = System.nanoTime();
-            assertThatThrownBy(() -> repository.requirePersistent(digest, A))
+            assertThatThrownBy(() -> repository.renewPersistent(digest))
                     .isInstanceOf(PreviewIdentityRepository.Failure.class)
                     .extracting(e -> ((PreviewIdentityRepository.Failure) e).code())
                     .isEqualTo(PreviewIdentityRepository.Code.IDENTITY_UNAVAILABLE);
@@ -223,6 +225,7 @@ class PreviewIdentityCurrentConcurrencyTest {
             assertThat(hold2.get(2250, TimeUnit.MILLISECONDS)).isTrue();
             assertThat(waiter.get(2250, TimeUnit.MILLISECONDS)).isTrue();
             assertThat(slideWaiter.get(2250, TimeUnit.MILLISECONDS)).isTrue();
+            assertThat(renewWaiter.get(2250, TimeUnit.MILLISECONDS)).isTrue();
             for (var extra : extraWaiters) {
                 assertThat(extra.get(2250, TimeUnit.MILLISECONDS)).isTrue();
             }
