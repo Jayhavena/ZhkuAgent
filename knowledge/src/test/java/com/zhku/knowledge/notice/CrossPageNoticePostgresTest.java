@@ -1,0 +1,252 @@
+package com.zhku.knowledge.notice;
+
+import com.zhku.knowledge.governance.CandidateEditCommand;
+import com.zhku.knowledge.governance.CandidateReviewService;
+import com.zhku.knowledge.governance.CandidateReviewStatus;
+import com.zhku.knowledge.governance.JdbcKnowledgeGovernanceRepository;
+import com.zhku.knowledge.governance.KnowledgeCandidate;
+import com.zhku.knowledge.governance.KnowledgeGovernancePublisher;
+import com.zhku.knowledge.governance.KnowledgeSubmission;
+import com.zhku.knowledge.governance.KnowledgeSubmissionStatus;
+import com.zhku.knowledge.publication.ReviewedKnowledgePublisher;
+import com.zhku.knowledge.retrieval.CourseNoticeIndex;
+import com.zhku.knowledge.retrieval.EmbeddingClient;
+import com.zhku.knowledge.retrieval.EmbeddingProfile;
+import com.zhku.knowledge.retrieval.ProfileStatus;
+import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
+import com.zhku.knowledge.ruleagent.RuleAgentOnlineSupport;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+import static com.zhku.knowledge.notice.NoticeScope.Category.COMMON;
+import static com.zhku.knowledge.notice.NoticeScope.Category.MAJOR_ELECTIVE;
+import static com.zhku.knowledge.notice.NoticeScope.Category.PUBLIC_ELECTIVE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * 隔离 PostgreSQL + pgvector 下的跨页选课通知回归测试。
+ *
+ * <p>仅在显式提供 {@code ZHKU_B2_PG_URL} 时执行，避免离线或无库环境误跑或污染既有共享库。</p>
+ */
+class CrossPageNoticePostgresTest {
+
+    private static final int DIM = 1024;
+    private static final String PROFILE_ID = "b2-cross-page-stub";
+    private static final String CHUNKING = "b2-v1";
+    private static final List<String> ALL_COHORTS = List.of("2023", "2024", "2025", "2026");
+
+    @Test
+    void publishesVerifiesAndGuardsCrossPageEvidenceGroupOnRealPostgres() throws Exception {
+        String url = System.getenv("ZHKU_B2_PG_URL");
+        String user = System.getenv("ZHKU_B2_PG_USER");
+        String password = System.getenv("ZHKU_B2_PG_PASSWORD");
+        Assumptions.assumeTrue(url != null && !url.isBlank(), "ZHKU_B2_PG_URL not set; skipping PG integration test");
+        Assumptions.assumeTrue(url.contains("127.0.0.1") && url.endsWith("/zhkuagent_rulecheck_e2e"),
+                "Refusing non-isolated database URL");
+
+        var ds = new DriverManagerDataSource(url, user, password);
+        var flyway = Flyway.configure()
+                .dataSource(ds)
+                .locations("classpath:db/migration")
+                .cleanDisabled(true)
+                .load();
+        var migrated = flyway.migrate();
+        assertThat(migrated.success).isTrue();
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("37");
+
+        // 确保向量配置档存在且为 ACTIVE（纯确定性本地替身向量，不调外部 API）。
+        try (var c = ds.getConnection(); var s = c.createStatement()) {
+            s.execute("""
+                    UPDATE embedding_profile SET status = 'RETIRED' WHERE status = 'ACTIVE' AND profile_id <> '%s'
+                    """.formatted(PROFILE_ID));
+            s.execute("""
+                    INSERT INTO embedding_profile (profile_id, provider, model, dimensions, status, activated_at)
+                    VALUES ('%s', 'local-stub', 'stub-1024', %d, 'ACTIVE', CURRENT_TIMESTAMP)
+                    ON CONFLICT (profile_id) DO UPDATE SET status = 'ACTIVE', activated_at = CURRENT_TIMESTAMP
+                    """.formatted(PROFILE_ID, DIM));
+        }
+        var profile = new EmbeddingProfile(PROFILE_ID, "local-stub", "stub-1024", DIM, ProfileStatus.ACTIVE);
+        EmbeddingClient stubClient = new EmbeddingClient() {
+            @Override
+            public int dimensions() { return DIM; }
+            @Override
+            public float[] embed(String text) {
+                float[] v = new float[DIM];
+                v[0] = 1.0f;
+                return v;
+            }
+        };
+
+        var govRepo = new JdbcKnowledgeGovernanceRepository(ds);
+        var review = new CandidateReviewService(govRepo, Clock.systemUTC());
+        var noticeIndex = new CourseNoticeIndex(ds, profile, CHUNKING, stubClient);
+        var govPublisher = new KnowledgeGovernancePublisher(govRepo, new ReviewedKnowledgePublisher(ds),
+                Clock.systemUTC(), () -> noticeIndex);
+        var noticeRepo = new JdbcNoticeRepository(ds);
+        var noticePublisher = new NoticeGovernancePublisher(govRepo, govPublisher, noticeRepo, true);
+
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Instant validFrom = now.minusSeconds(3600);
+        Instant validTo = now.plusSeconds(86400 * 30L);
+        String checksum = "a".repeat(64);
+        String term = "2026-2027-2";
+
+        // 1) 反例：跨页组绑定非相邻物理页（第 2 页与第 4 页）必须被拒绝。
+        var nonAdjSub = createSubmission(govRepo, checksum, now, "【用户提供，未经独立官网核验】合成非相邻页测试");
+        var nonAdjP2 = createAndApprove(govRepo, review, nonAdjSub.id(), 2, "合成前半句所有课程安", "第2页", now);
+        var nonAdjP4 = createAndApprove(govRepo, review, nonAdjSub.id(), 4, "排以最终课表为准。", "第4页", now);
+        var badGroup = UUID.randomUUID();
+        var badCmd = new NoticePublicationCommand(
+                new AcademicTerm(term), validFrom, validTo, null,
+                List.of(
+                        ruleFact(nonAdjP2.id(), COMMON, ALL_COHORTS, new NoticeScope.Continuation(badGroup, 1, 2)),
+                        ruleFact(nonAdjP4.id(), COMMON, ALL_COHORTS, new NoticeScope.Continuation(badGroup, 2, 2))),
+                new NoticeEvidenceOrigin(NoticeEvidenceChannel.USER_PROVIDED, null, "教务部", "用户提供，未经独立官网核验", checksum));
+        assertThatThrownBy(() -> noticePublisher.publish(nonAdjSub.id(), badCmd))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("相邻物理页");
+
+        // 2) 正例：同源相邻页（第 2 页与第 3 页）+ 同学期分年级/课型时段共存发布并回读。
+        String validChecksum = "b".repeat(64);
+        var sub = createSubmission(govRepo, validChecksum, now, "【用户提供，未经独立官网核验】合成跨页课表测试");
+        var cSlot25 = createAndApprove(govRepo, review, sub.id(), 1, "2025级公选课正选时段合成示例", "PDF 第 1 页", now);
+        var cMajor = createAndApprove(govRepo, review, sub.id(), 1, "专业选修课正选时段合成示例", "PDF 第 1 页", now);
+        var cCredit25 = createAndApprove(govRepo, review, sub.id(), 2, "2025级公选学分规则合成示例", "PDF 第 2 页", now);
+        var cP2 = createAndApprove(govRepo, review, sub.id(), 2,
+                "6.全体学生须在选课结束后及时查看个人课表，建议于2027年2月20日起打印最终版课表，所有课程安",
+                "PDF 第 2 页，第6条", now);
+        var cP3 = createAndApprove(govRepo, review, sub.id(), 3,
+                "排以教务系统最终发布的课表为准。",
+                "PDF 第 3 页，第6条（续）", now);
+
+        var groupId = UUID.randomUUID();
+        var cmd = new NoticePublicationCommand(
+                new AcademicTerm(term), validFrom, validTo, null,
+                List.of(
+                        new NoticeFact(NoticeFactType.COURSE_SELECTION, now.minusSeconds(1800), now.plusSeconds(1800),
+                                null, true, true, new NoticeScope(cSlot25.id(), PUBLIC_ELECTIVE, List.of("2025"))),
+                        new NoticeFact(NoticeFactType.COURSE_SELECTION, now.minusSeconds(1800), now.plusSeconds(1800),
+                                null, true, true, new NoticeScope(cMajor.id(), MAJOR_ELECTIVE, ALL_COHORTS)),
+                        ruleFact(cCredit25.id(), PUBLIC_ELECTIVE, List.of("2025"), null),
+                        ruleFact(cP2.id(), COMMON, ALL_COHORTS, new NoticeScope.Continuation(groupId, 1, 2)),
+                        ruleFact(cP3.id(), COMMON, ALL_COHORTS, new NoticeScope.Continuation(groupId, 2, 2))),
+                new NoticeEvidenceOrigin(NoticeEvidenceChannel.USER_PROVIDED, null, "教务部", "用户提供，未经独立官网核验", validChecksum));
+
+        var published = noticePublisher.publish(sub.id(), cmd);
+        assertThat(published.notice().facts()).hasSize(5);
+
+        // 回读事实保留独立页码与跨页关联。
+        var loaded = noticeRepo.listNotices().stream()
+                .filter(n -> n.noticeId().equals(published.notice().noticeId()))
+                .findFirst().orElseThrow();
+        var loadedGroup = loaded.facts().stream()
+                .filter(f -> f.scope().continuation() != null)
+                .toList();
+        assertThat(loadedGroup).hasSize(2);
+        assertThat(loadedGroup.get(0).scope().continuation()).isEqualTo(new NoticeScope.Continuation(groupId, 1, 2));
+        assertThat(loadedGroup.get(1).scope().continuation()).isEqualTo(new NoticeScope.Continuation(groupId, 2, 2));
+
+        // 核对底层 chunk 仍保持独立物理页码（2 和 3）。
+        UUID p2ChunkId;
+        UUID p3ChunkId;
+        String p2Checksum;
+        try (var c = ds.getConnection(); var ps = c.prepareStatement("""
+                SELECT id, page_number, content_checksum FROM knowledge_chunk
+                WHERE source_id = ? AND notice_candidate_id IN (?, ?)
+                ORDER BY page_number ASC
+                """)) {
+            ps.setObject(1, published.sourceId());
+            ps.setObject(2, cP2.id());
+            ps.setObject(3, cP3.id());
+            try (var rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                p2ChunkId = rs.getObject(1, UUID.class);
+                assertThat(rs.getInt(2)).isEqualTo(2);
+                p2Checksum = rs.getString(3).toLowerCase();
+                assertThat(rs.next()).isTrue();
+                p3ChunkId = rs.getObject(1, UUID.class);
+                assertThat(rs.getInt(2)).isEqualTo(3);
+                assertThat(rs.next()).isFalse();
+            }
+        }
+
+        // 3) 查询期完整性守卫：仅命中第 2 页时自动补齐相邻第 3 页；顺序固定为 [第2页, 第3页]。
+        var guard = RuleAgentOnlineSupport.jdbcNoticeEvidenceGroupPort(ds);
+        RulePassage onlyP2 = new RulePassage(
+                p2ChunkId, p2ChunkId, published.sourceId(), sub.title(),
+                "course_notice:" + term + ":COMMON:GENERAL_RULE", "test-v1", ALL_COHORTS,
+                null, null, "PDF 第 2 页，第6条", 2, cP2.editedText(), cP2.editedText(), p2Checksum,
+                0.95, null, null, null);
+        var expanded = guard.requireCompleteGroups(List.of(onlyP2));
+        assertThat(expanded).hasSize(2);
+        assertThat(expanded.get(0).chunkId()).isEqualTo(p2ChunkId);
+        assertThat(expanded.get(0).pageNumber()).isEqualTo(2);
+        assertThat(expanded.get(1).chunkId()).isEqualTo(p3ChunkId);
+        assertThat(expanded.get(1).pageNumber()).isEqualTo(3);
+
+        // 4) 查询期反例 A：第 3 页失效后，仅存的第 2 页必须整组丢弃，禁止凭半句推断。
+        try (var c = ds.getConnection(); var ps = c.prepareStatement(
+                "UPDATE knowledge_chunk SET effective_status = 'SUPERSEDED' WHERE id = ?")) {
+            ps.setObject(1, p3ChunkId);
+            ps.executeUpdate();
+        }
+        assertThat(guard.requireCompleteGroups(List.of(onlyP2))).isEmpty();
+
+        // 恢复第 3 页，测试反例 B：通知过期后必须整组丢弃。
+        try (var c = ds.getConnection(); var s = c.createStatement()) {
+            s.executeUpdate("UPDATE knowledge_chunk SET effective_status = 'ACTIVE' WHERE id = '" + p3ChunkId + "'");
+            s.executeUpdate("UPDATE official_notice SET valid_to = CURRENT_TIMESTAMP - INTERVAL '1 hour' WHERE id = '"
+                    + published.notice().noticeId() + "'");
+        }
+        assertThat(guard.requireCompleteGroups(List.of(onlyP2))).isEmpty();
+
+        // 恢复有效期，测试反例 C：关闭学生可见性（模拟撤回）后必须整组丢弃。
+        try (var c = ds.getConnection(); var s = c.createStatement()) {
+            s.executeUpdate("UPDATE official_notice SET valid_to = CURRENT_TIMESTAMP + INTERVAL '30 days' WHERE id = '"
+                    + published.notice().noticeId() + "'");
+            s.executeUpdate("UPDATE knowledge_source SET visibility_scope = 'INTERNAL_ONLY' WHERE id = '"
+                    + published.sourceId() + "'");
+        }
+        assertThat(guard.requireCompleteGroups(List.of(onlyP2))).isEmpty();
+    }
+
+    private static NoticeFact ruleFact(UUID candidateId, NoticeScope.Category category, List<String> cohorts,
+                                       NoticeScope.Continuation cont) {
+        return new NoticeFact(category == PUBLIC_ELECTIVE ? NoticeFactType.CREDIT_RULE : NoticeFactType.GENERAL_RULE,
+                null, null, null, false, false, new NoticeScope(candidateId, category, cohorts, cont));
+    }
+
+    private static KnowledgeSubmission createSubmission(JdbcKnowledgeGovernanceRepository repo, String checksum,
+                                                        Instant now, String title) {
+        var sub = new KnowledgeSubmission(
+                UUID.randomUUID(), "OFFICIAL_NOTICE", "COURSE_SELECTION_NOTICES",
+                title, "test-v1", "合成隔离测试来源", null,
+                String.join("、", ALL_COHORTS) + "级本科生",
+                null, false, null, false,
+                "synthetic-" + UUID.randomUUID() + ".pdf", "synthetic.pdf", checksum.toUpperCase(),
+                KnowledgeSubmissionStatus.EXTRACTED, "仅供本机隔离验收。", now, now);
+        repo.createSubmission(sub);
+        return sub;
+    }
+
+    private static KnowledgeCandidate createAndApprove(JdbcKnowledgeGovernanceRepository repo,
+                                                       CandidateReviewService review, UUID submissionId,
+                                                       int page, String text, String locator, Instant now) {
+        var candidate = new KnowledgeCandidate(
+                UUID.randomUUID(), submissionId, page, page, text, text,
+                "合成片段-p" + page, locator, CandidateReviewStatus.PENDING_REVIEW, null, null, now, now);
+        repo.saveCandidates(submissionId, List.of(candidate));
+        review.update(candidate.id(), new CandidateEditCommand(page, page, text, "合成片段-p" + page, locator));
+        return review.approve(candidate.id(), "合成审核通过");
+    }
+}

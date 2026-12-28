@@ -176,9 +176,12 @@ public class RuleAgentOnlineHttpConfiguration {
             CrossReferenceLookupPort crossRefLookup = dataSource == null
                     ? CrossReferenceLookupPort.NOOP
                     : RuleAgentOnlineSupport.jdbcCrossReferenceLookup(dataSource);
+            var noticeEvidenceGroups = dataSource == null
+                    ? com.zhku.knowledge.ruleagent.NoticeEvidenceGroupPort.PASSTHROUGH
+                    : RuleAgentOnlineSupport.jdbcNoticeEvidenceGroupPort(dataSource);
             return new HybridOnlineRuleAgentFactory(
                     retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator,
-                    callBudget, tokenBudget, crossRefLookup);
+                    callBudget, tokenBudget, crossRefLookup, noticeEvidenceGroups);
         }
 
         @Bean

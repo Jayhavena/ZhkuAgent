@@ -466,6 +466,9 @@
                     </select></label>
                     <label hidden>办理开始（北京时间）<input class="fact-start" type="datetime-local"></label>
                     <label hidden>办理结束（北京时间）<input class="fact-end" type="datetime-local"></label>
+                    <label>跨页组编号（可选 UUID）<input class="fact-group" placeholder="单页留空；跨页同句填相同 UUID"></label>
+                    <label>跨页段序（可选）<input class="fact-part-index" type="number" min="1" max="8" placeholder="1"></label>
+                    <label>跨页总段数（可选）<input class="fact-part-count" type="number" min="2" max="8" placeholder="2"></label>
                 </fieldset>
             </template>
             <label>办理事项<select id="notice-fact-type"><option value="COURSE_SELECTION">选课</option><option value="COURSE_WITHDRAWAL">退改选</option><option value="COURSE_SUPPLEMENT">补选</option><option value="COURSE_CHANGE">改选</option></select></label>
@@ -668,11 +671,21 @@
         const timed = type === "COURSE_SELECTION";
         const startsAt = timed ? toBeijingInstant(value("start")) : null;
         const endsAt = timed ? toBeijingInstant(value("end")) : null;
+        const groupId = value("group");
+        const partIndex = value("part-index");
+        const partCount = value("part-count");
         if (!type || !category || cohorts.some(year => !/^20[0-9]{2}$/.test(year)) || (timed && (!startsAt || !endsAt))) {
             throw new Error("请逐条核对课型、适用年级和办理时段。");
         }
+        let continuation = null;
+        if (groupId || partIndex || partCount) {
+            if (!groupId || !partIndex || !partCount) {
+                throw new Error("跨页组编号、段序和总段数必须同时填写或同时留空。");
+            }
+            continuation = { groupId, partIndex: Number(partIndex), partCount: Number(partCount) };
+        }
         return {type, startsAt, endsAt, startsAtConfirmed: timed, endsAtConfirmed: timed,
-            scope: {candidateId: row.dataset.candidate, category, cohorts}};
+            scope: {candidateId: row.dataset.candidate, category, cohorts, continuation}};
     }
     function noticePublicationPayload() {
         const value = key => document.querySelector("#notice-" + key).value.trim();

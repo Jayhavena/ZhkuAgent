@@ -278,22 +278,32 @@ public final class JdbcNoticeRepository implements NoticeRepository {
     private static void insertScopedFacts(Connection connection, PublishedNotice notice) throws SQLException {
         try (var insert = connection.prepareStatement("""
                 INSERT INTO official_notice_scoped_fact
-                    (notice_id,chunk_id,category,fact_type,starts_at,ends_at,official_entry_url)
-                SELECT ?, id, ?, ?, ?, ?, ? FROM knowledge_chunk
+                    (notice_id,chunk_id,category,fact_type,starts_at,ends_at,official_entry_url,
+                     evidence_group_id,evidence_part_index,evidence_part_count)
+                SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ? FROM knowledge_chunk
                 WHERE source_id = ? AND notice_candidate_id = ? AND applicable_cohorts = ?
                 """)) {
             for (var fact : notice.facts()) {
+                var cont = fact.scope().continuation();
                 insert.setObject(1, notice.noticeId());
                 insert.setString(2, fact.scope().category().name());
                 insert.setString(3, fact.type().name());
                 insert.setTimestamp(4, fact.startsAt() == null ? null : Timestamp.from(fact.startsAt()));
                 insert.setTimestamp(5, fact.endsAt() == null ? null : Timestamp.from(fact.endsAt()));
                 insert.setString(6, fact.officialEntryUrl());
-                insert.setObject(7, notice.sourceId());
-                insert.setObject(8, fact.scope().candidateId());
+                insert.setObject(7, cont == null ? null : cont.groupId());
+                if (cont == null) {
+                    insert.setNull(8, java.sql.Types.INTEGER);
+                    insert.setNull(9, java.sql.Types.INTEGER);
+                } else {
+                    insert.setInt(8, cont.partIndex());
+                    insert.setInt(9, cont.partCount());
+                }
+                insert.setObject(10, notice.sourceId());
+                insert.setObject(11, fact.scope().candidateId());
                 var cohorts = connection.createArrayOf("text", fact.scope().cohorts().toArray());
                 try {
-                    insert.setArray(9, cohorts);
+                    insert.setArray(12, cohorts);
                     if (insert.executeUpdate() != 1) throw new IllegalStateException("通知事实与审核摘录不一致");
                 } finally {
                     cohorts.free();
@@ -313,9 +323,14 @@ public final class JdbcNoticeRepository implements NoticeRepository {
             var facts = new ArrayList<NoticeFact>();
             try (var rows = statement.executeQuery()) {
                 while (rows.next()) {
+                    UUID groupId = rows.getObject("evidence_group_id", UUID.class);
+                    NoticeScope.Continuation cont = groupId == null ? null
+                            : new NoticeScope.Continuation(groupId,
+                                    rows.getInt("evidence_part_index"),
+                                    rows.getInt("evidence_part_count"));
                     var scope = new NoticeScope(rows.getObject("notice_candidate_id", UUID.class),
                             NoticeScope.Category.valueOf(rows.getString("category")),
-                            List.of((String[]) rows.getArray("applicable_cohorts").getArray()));
+                            List.of((String[]) rows.getArray("applicable_cohorts").getArray()), cont);
                     var type = NoticeFactType.valueOf(rows.getString("fact_type"));
                     facts.add(new NoticeFact(type,
                             type.requiresWindow() ? instantOf(rows, "starts_at") : null,

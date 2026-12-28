@@ -126,6 +126,32 @@ class HybridOnlineRuleAgentPipelineTest {
     }
 
     @Test
+    void incompleteCrossPageNoticeGroupNeverReachesChat() throws Exception {
+        RulePassage half = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", "6.合成跨页课表条款前半句，所有课程安", 0.92);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(half), List.of(), true, true, true, false, null), 1L, 1L);
+        RuleChatClient chat = new RuleChatClient() {
+            public ChatResponse complete(ChatRequest request) { throw new AssertionError("incomplete cross-page group must not reach model"); }
+            public String model() { return "stub"; }
+        };
+        NoticeEvidenceGroupPort incompleteGuard = passages -> List.of();
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, HybridOnlinePipelineConfig.defaults(),
+                "stub-embedding", "stub-rerank", e -> true,
+                RuleAgentProviderCallBudget.unlimited(), RuleAgentTokenBudget.unlimited(),
+                com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort.NOOP, incompleteGuard);
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var ticket = store.create(owner, new CreateTask("2025级什么时候打印最终版课表？", UUID.randomUUID()));
+            drainQueue();
+            var snapshot = store.snapshot(owner, ticket.taskId());
+            assertThat(snapshot.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+            assertThat(snapshot.result().items().getFirst().claims()).isEmpty();
+            assertThat(snapshot.result().evidence()).isEmpty();
+        }
+    }
+
+    @Test
     void versionConflictPreLlmInterceptionResumesWithForcedReRetrieveAndAuditTrail() throws Exception {
         RulePassage p2022 = passage(
                 SRC_2022, "cohort_credit_policy", "2022.9.1", List.of("2022"), "第三十一条",

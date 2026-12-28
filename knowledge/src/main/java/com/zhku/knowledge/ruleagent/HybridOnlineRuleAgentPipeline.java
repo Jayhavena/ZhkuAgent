@@ -179,6 +179,7 @@ public final class HybridOnlineRuleAgentPipeline {
     private final RuleAgentProviderCallBudget callBudget;
     private final RuleAgentTokenBudget tokenBudget;
     private final CrossReferenceLookupPort crossReferenceLookup;
+    private final NoticeEvidenceGroupPort noticeEvidenceGroups;
 
     public HybridOnlineRuleAgentPipeline(
             RuleRetrievalPort retriever,
@@ -227,6 +228,21 @@ public final class HybridOnlineRuleAgentPipeline {
             RuleAgentTokenBudget tokenBudget,
             CrossReferenceLookupPort crossReferenceLookup
     ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName,
+                callBudget, tokenBudget, crossReferenceLookup, NoticeEvidenceGroupPort.PASSTHROUGH);
+    }
+
+    public HybridOnlineRuleAgentPipeline(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            RuleAgentProviderCallBudget callBudget,
+            RuleAgentTokenBudget tokenBudget,
+            CrossReferenceLookupPort crossReferenceLookup,
+            NoticeEvidenceGroupPort noticeEvidenceGroups
+    ) {
         this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.tokenBudget = Objects.requireNonNull(tokenBudget, "tokenBudget 不能为空");
         this.retriever = Objects.requireNonNull(retriever, "retriever 不能为空");
@@ -235,6 +251,8 @@ public final class HybridOnlineRuleAgentPipeline {
         this.embeddingModelName = Objects.requireNonNull(embeddingModelName, "embeddingModelName 不能为空");
         this.rerankModelName = Objects.requireNonNull(rerankModelName, "rerankModelName 不能为空");
         this.crossReferenceLookup = crossReferenceLookup == null ? CrossReferenceLookupPort.NOOP : crossReferenceLookup;
+        this.noticeEvidenceGroups = noticeEvidenceGroups == null
+                ? NoticeEvidenceGroupPort.PASSTHROUGH : noticeEvidenceGroups;
         if (this.chatClient.maxOutputTokens() > 0
                 && this.config.reservedOutputTokens() < this.chatClient.maxOutputTokens()) {
             throw new IllegalArgumentException(
@@ -566,6 +584,18 @@ public final class HybridOnlineRuleAgentPipeline {
                     }
                     passages = allowed;
                     retrievalResult = withEvidence(retrievalResult, allowed, retrievalResult.versionConflicts());
+                }
+                // 跨页同句拆分为独立单页片段，缺任一段不得送入模型推断。
+                var completePassages = noticeEvidenceGroups.requireCompleteGroups(passages);
+                if (!completePassages.equals(passages)) {
+                    if (completePassages.isEmpty()) {
+                        return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH,
+                                "跨页通知证据不完整，暂不能据此推断结论，请核对原文。",
+                                "NOTICE_EVIDENCE_INCOMPLETE", 0, 1, false, turn, verifierAttempts, verifierPassed,
+                                failSafeTriggered, failSafeCode, auditDetail, preAudits, runnerEvents);
+                    }
+                    passages = completePassages;
+                    retrievalResult = withEvidence(retrievalResult, completePassages, retrievalResult.versionConflicts());
                 }
 
                 long analyzeStartNs = System.nanoTime();

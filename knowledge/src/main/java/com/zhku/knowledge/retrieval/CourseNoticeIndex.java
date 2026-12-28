@@ -78,6 +78,7 @@ public record CourseNoticeIndex(DataSource dataSource, EmbeddingProfile profile,
             } finally {
                 years.free();
             }
+            var groups = new java.util.HashMap<UUID, java.util.List<java.util.Map.Entry<Integer, Integer>>>();
             for (int i = 0; i < approved.size(); i++) {
                 var candidate = approved.get(i);
                 var fact = facts.get(candidate.id());
@@ -85,6 +86,11 @@ public record CourseNoticeIndex(DataSource dataSource, EmbeddingProfile profile,
                         || candidate.startPageNumber() != candidate.endPageNumber()
                         || !candidate.rawText().contains(candidate.editedText())) {
                     throw new IllegalArgumentException("每条事实必须绑定本通知已通过的单页连续摘录");
+                }
+                if (fact.scope().continuation() != null) {
+                    var cont = fact.scope().continuation();
+                    groups.computeIfAbsent(cont.groupId(), ignored -> new java.util.ArrayList<>())
+                            .add(java.util.Map.entry(cont.partIndex(), candidate.startPageNumber()));
                 }
                 var cohorts = connection.createArrayOf("text", fact.scope().cohorts().toArray());
                 try {
@@ -98,6 +104,15 @@ public record CourseNoticeIndex(DataSource dataSource, EmbeddingProfile profile,
                     if (chunkUpdate.executeUpdate() != 1) throw new IllegalStateException("通知片段与审核证据不符");
                 } finally {
                     cohorts.free();
+                }
+            }
+            // 仅允许同一来源的严格相邻物理页组成跨页证据组，禁止跳页或同页冒充跨页。
+            for (var entries : groups.values()) {
+                entries.sort(java.util.Comparator.comparingInt(java.util.Map.Entry::getKey));
+                for (int k = 1; k < entries.size(); k++) {
+                    if (entries.get(k - 1).getValue() + 1 != entries.get(k).getValue()) {
+                        throw new IllegalArgumentException("跨页证据组必须来自同一来源的相邻物理页");
+                    }
                 }
             }
         }
