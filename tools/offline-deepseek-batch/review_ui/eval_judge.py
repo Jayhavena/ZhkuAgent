@@ -157,6 +157,16 @@ def validate(raw, item):
             or (decision["rating"] == "PASS" and not all(coverage))
             or PRIVATE.search(decision["note"]) or CONTACT.search(decision["note"])):
         raise ValueError("评审依据无效")
+    # 明确错误、遗漏或终态越界须判 FAIL，不得归入 UNJUDGEABLE；未知证据保留 null 契约。
+    allowed = item.get("allowedOutcomes")
+    has_explicit_failure = (
+        bool(decision["tags"])
+        or any(x is False for x in decision["support"])
+        or any(x is False for x in coverage)
+        or (bool(allowed) and decision["outcome"] not in allowed)
+    )
+    if decision["rating"] == "UNJUDGEABLE" and has_explicit_failure:
+        raise ValueError("存在明确错误、遗漏或终态越界时须判 FAIL，不得标为 UNJUDGEABLE")
     return dict(decision, coverage=coverage)
 
 

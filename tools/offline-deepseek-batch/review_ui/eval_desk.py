@@ -5,7 +5,7 @@ import secrets
 from math import ceil
 from statistics import median
 
-from eval_adjudicate import compare, finish, freeze_batch, snapshot
+from eval_adjudicate import _verify_pair_sources, compare, finish, freeze_batch, recover_pair, snapshot
 from eval_judge import CONTACT, PRIVATE, validate
 from eval_metrics import OUTCOMES, TAGS
 from eval_storage import checked, now, read, write
@@ -70,13 +70,9 @@ class Desk:
         folder = self.folder
         state = checked(folder / "private.json", self.freeze)
         maps = dict(state["maps"])
-        pair = None
-        if (folder / "pair.json").exists():
-            pair = checked(folder / "pair.json", read(folder / "pair.sha.json"))
-            if pair["freeze"] != self.freeze:
-                raise ValueError("批次发生变化")
-            if pair["mapping"]:
-                maps["C"] = pair["mapping"]
+        pair = recover_pair(folder, state, folder / "return-A.json", folder / "return-B.json")
+        if pair and pair["mapping"]:
+            maps["C"] = pair["mapping"]
 
         # 盲号是随机凭证，不接受客户端提供的角色、题号、原文或文件路径。
         tokens = data.get("tokens")
@@ -135,11 +131,15 @@ class Desk:
                 except ValueError as exc:
                     raise ValueError(f"第 {i} 题 · {exc}") from None
                 rows.append(dict(token=token, evidence=items[cid], **row))
+            if role == "C":
+                # 仲裁锁定前须核对原始独立 A/B 回收表，缺失或不一致时拒绝锁定。
+                _verify_pair_sources(pair, state, folder / "return-A.json", folder / "return-B.json")
             doc.update(submitted=True, submittedAt=now(), timing=timing(rows))
             write(folder / f"return-{role}.json", dict(reviewer=name, rows=rows))
             write(form_path, doc)
         # 持久化后再汇合。若进程中断，下次打开已提交表可继续未完成的汇合。
         if role == "C":
+            _verify_pair_sources(pair, state, folder / "return-A.json", folder / "return-B.json")
             finish(folder, folder / "return-C.json")
         elif all((folder / f"desk-{r}.json").exists() and read(folder / f"desk-{r}.json")["submitted"]
                  for r in ("A", "B")):

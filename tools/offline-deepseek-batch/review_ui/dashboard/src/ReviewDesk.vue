@@ -34,7 +34,10 @@ function missing(r){
   if(!d.outcome) return '请选择实际回答方式'
   if(!d.rating) return '请选择整题结论'
   if(d.tags.length && d.rating!=='FAIL') return '命中风险时须判失败'
-  if(d.rating==='PASS' && (![...d.support,...d.coverage].every(x=>x===true) || !r.evidence.allowedOutcomes.includes(d.outcome))) return '支撑、覆盖或回答方式不满足通过条件'
+  const items=[...d.support,...d.coverage]
+  const outOfRange=r.evidence.allowedOutcomes.length>0 && !r.evidence.allowedOutcomes.includes(d.outcome)
+  if(d.rating==='UNJUDGEABLE' && (items.includes(false) || outOfRange)) return '存在明确错误、遗漏或回答方式越界时须判失败，不可归入无法判断'
+  if(d.rating==='PASS' && (!items.every(x=>x===true) || outOfRange)) return '支撑、覆盖或回答方式不满足通过条件'
   if(!d.note.trim()) return '请简述判定依据'
   return ''
 }

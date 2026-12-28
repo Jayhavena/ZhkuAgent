@@ -33,6 +33,24 @@ class StatsTest(unittest.TestCase):
         self.assertAlmostEqual(k_imbal["kappa"], 0.0)
         k_perf = cohen_kappa(["PASS", "FAIL", "PASS"], ["PASS", "FAIL", "PASS"])
         self.assertAlmostEqual(k_perf["kappa"], 1.0)
+        # 无有效配对时 κ 无定义，保留 paired=0
+        k_empty = cohen_kappa([], [])
+        self.assertEqual(k_empty, {"paired": 0, "observed": None, "expected": None, "kappa": None})
+        k_null = cohen_kappa([None, "PASS"], ["PASS", None])
+        self.assertEqual(k_null, {"paired": 0, "observed": None, "expected": None, "kappa": None})
+        # 单一标签 / 期望一致率为 1 时 κ 必须无定义（None），不能伪造为 1.0
+        for preds, golds, labels in (
+            (["PASS"] * 3, ["PASS"] * 3, None),
+            (["FAIL"] * 4, ["FAIL"] * 4, ("PASS", "FAIL")),
+            (["PASS"], ["PASS"], ("PASS", "FAIL")),
+        ):
+            with self.subTest(preds=preds, golds=golds, labels=labels):
+                res = cohen_kappa(preds, golds, labels=labels)
+                self.assertEqual(res["paired"], len(preds))
+                self.assertAlmostEqual(res["observed"], 1.0)
+                self.assertAlmostEqual(res["expected"], 1.0)
+                self.assertIsNone(res["kappa"])
+
 
     def test_rogan_gladen_and_youden_guard(self):
         # 真实率 0.5, TPR=0.8, TNR=0.9 -> 观测率 = 0.5*0.8 + 0.5*0.1 = 0.45

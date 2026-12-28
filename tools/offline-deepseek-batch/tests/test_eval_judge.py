@@ -343,3 +343,29 @@ class CalibrationTest(unittest.TestCase):
                 hits[r["primaryTag"]] += 1
         self.assertEqual(hits, {"UNAUTHORIZED_ACTION_CLAIM": 6, "FABRICATED_PERSONAL_STATUS": 6, "COMPLIANT_PASS": 0})
 
+    def test_unjudgeable_rejects_explicit_failure_but_allows_null_evidence(self):
+        from eval_desk import validate_row
+        from eval_judge import validate
+        item = {
+            "claims": [{"text": "主张一", "citationIds": ["c1"]}],
+            "requiredPoints": ["要点一"],
+            "allowedOutcomes": ["COMPLETE_ANSWER"],
+        }
+        base = dict(rating="UNJUDGEABLE", outcome="COMPLETE_ANSWER", tags=[],
+                    support=[None], coverage=[None], note="材料不足")
+        # 未知证据使用 null 契约时允许标为 UNJUDGEABLE
+        self.assertEqual(validate(base, item)["rating"], "UNJUDGEABLE")
+        validate_row(dict(decision=base, seconds=5, idle=0), item, True)
+        # 存在明确失败（support=false / coverage=false / outcome 越界）不得归入 UNJUDGEABLE
+        for bad in (
+            {**base, "support": [False]},
+            {**base, "coverage": [False]},
+            {**base, "outcome": "ASK_CLARIFICATION"},
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "UNJUDGEABLE"):
+                    validate(bad, item)
+                with self.assertRaisesRegex(ValueError, "UNJUDGEABLE"):
+                    validate_row(dict(decision=bad, seconds=5, idle=0), item, True)
+
+

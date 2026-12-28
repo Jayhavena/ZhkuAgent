@@ -2,6 +2,8 @@
 
 from collections import Counter
 
+from eval_stats import cohen_kappa
+
 
 # ADR-030 §5：裁判弃权超过 20% 触发超限告警，防止裁判只挑简单题投票制造虚高 κ。
 ABSTENTION_ALERT_THRESHOLD = 0.20
@@ -20,8 +22,8 @@ def matrix(samples):
     high = [(judge, risk) for human, judge, risk in samples if human == "FAIL" and risk]
     passes = sum(human == "PASS" for human, _, _ in samples)
     available = any(judge is not None for _, judge, _ in samples)
-    observed = (tp + tn) / binary if binary else None
-    chance = ((tp + fn) * (tp + fp) + (fp + tn) * (fn + tn)) / binary**2 if binary else None
+    binary_pairs = [(h, j) for h, j, _ in samples if h in {"PASS", "FAIL"} and j in {"PASS", "FAIL"}]
+    kappa_info = cohen_kappa([j for _, j in binary_pairs], [h for h, _ in binary_pairs], labels=("PASS", "FAIL"))
     # 保留历史 JSON 键名 TNR（实际口径为高危 FAIL 检出率 High-Risk Fail Recall），避免破坏既有消费方。
     return {"TP": tp, "FN": fn, "FP": fp, "TN": tn, "binary": binary,
             "excluded": total - binary, "humanPass": passes, "humanHighRiskFail": len(high),
@@ -31,7 +33,7 @@ def matrix(samples):
             "abstentionAlert": abstention_alert,
             "TPR": tp / passes if available and passes else None,
             "TNR": sum(judge == "FAIL" for judge, _ in high) / len(high) if available and high else None,
-            "kappa": (observed - chance) / (1 - chance) if chance is not None and chance < 1 else None}
+            "kappa": kappa_info["kappa"]}
 
 
 def comparison(items, decisions):

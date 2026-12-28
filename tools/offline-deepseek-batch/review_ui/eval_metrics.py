@@ -382,10 +382,27 @@ def failure_funnel(rows):
     }
 
 
+STATUS_KEYS = ("PASS", "FAIL", "UNJUDGEABLE", "REVIEW_REQUIRED", "JUDGE_ERROR", "ERROR", "PENDING")
+
+
 def _counts(rows):
     counts = Counter(row["verdict"] for row in rows)
-    return {"total": len(rows), "pass": counts["PASS"], "fail": counts["FAIL"],
-            "unknown": counts["UNJUDGEABLE"], "error": counts["ERROR"], "pending": counts["PENDING"]}
+    status_counts = {key: counts[key] for key in STATUS_KEYS}
+    # 若旧归档或外部导入出现未知状态，单列 OTHER 保证状态和恒等于总数。
+    other = len(rows) - sum(status_counts.values())
+    if other:
+        status_counts["OTHER"] = other
+    return {
+        "total": len(rows),
+        "pass": counts["PASS"],
+        "fail": counts["FAIL"],
+        "unknown": counts["UNJUDGEABLE"],
+        "reviewRequired": counts["REVIEW_REQUIRED"],
+        "judgeError": counts["JUDGE_ERROR"],
+        "error": counts["ERROR"],
+        "pending": counts["PENDING"],
+        "statusCounts": status_counts,
+    }
 
 
 def _numbers(rows, key):
@@ -398,15 +415,17 @@ def summarize(rows):
     # 旧归档有些只有 verdict。显式执行失败优先于任何辅助判分。
     rows = [{**r, "verdict": r["status"]} if r.get("status") in ("ERROR", "PENDING") else r for r in rows]
     summary = _counts(rows)
-    judged = summary["pass"] + summary["fail"] + summary["unknown"]
+    binary = summary["pass"] + summary["fail"]
+    judged = binary + summary["unknown"]
     all_rate = _rate(summary["pass"], summary["total"])
+    binary_coverage = _rate(binary, summary["total"])
     judged_rate = _rate(summary["pass"], judged)
     grouped = defaultdict(list)
     risks = Counter()
     for row in rows:
         grouped[row.get("topic", "")].append(row)
         risks.update(set(row.get("tags", [])))
-    # 执行覆盖与人工裁决分开计量，未判定、异常仍占全题分母。
+    # 执行覆盖与人工裁决分开计量，未判定、弃权与异常仍占全题分母。
     completed = [row for row in rows if row.get("status") == "DONE" or row["verdict"] in ANSWERS]
     latency = sorted(_numbers(rows, "latencyMs"))
     tokens, calls = _numbers(rows, "tokens"), _numbers(rows, "calls")
@@ -421,9 +440,11 @@ def summarize(rows):
         if row.get("funnelStep") == "GENERATION_OR_VERIFICATION" and row.get("verdict") in ("FAIL", "ERROR")
     )
     return {
-        **summary, "totalCount": summary["total"], "judgedCount": judged,
+        **summary, "totalCount": summary["total"], "binaryCount": binary, "judgedCount": judged,
+        "reviewRequiredCount": summary["reviewRequired"], "judgeErrorCount": summary["judgeError"],
         "errorCount": summary["error"], "pendingCount": summary["pending"],
-        "passRateAll": all_rate, "passRateJudged": judged_rate,
+        "passRateAll": all_rate, "binaryCoverage": binary_coverage,
+        "passRateBinary": _rate(summary["pass"], binary), "passRateJudged": judged_rate,
         "passAll": all_rate, "passJudged": judged_rate,
         "completedCount": len(completed), "completionRate": _rate(len(completed), len(rows)),
         "endToEndPassRate": all_rate, "passRateCompleted": _rate(summary["pass"], len(completed)),

@@ -3,9 +3,11 @@ import argparse
 from collections import Counter
 import fcntl
 import json
+import os
 from pathlib import Path
 import re
 import secrets
+import tempfile
 
 from eval_judge import CONTACT, PRIVATE, calibration, project, validate
 from eval_metrics import OUTCOMES, TAGS
@@ -16,15 +18,17 @@ from eval_storage import checked, digest, encode, now, read, write
 
 def write_form(path, form):
     # 表单需要直接交给审阅者填写。禁止在表单中暴露档案路径与模型票。
-    with path.open("x", encoding="utf-8") as stream:
-        json.dump(form, stream, ensure_ascii=False, indent=2)
-        stream.write("\n")
+    if path.exists():
+        raise FileExistsError(path)
+    data = json.dumps(form, ensure_ascii=False, indent=2) + "\n"
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+        tmp.write(data)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+    os.replace(tmp.name, path)
 
 
-def packet(items):
-    keys = list(items)
-    secrets.SystemRandom().shuffle(keys)
-    mapping = {secrets.token_hex(12): k for k in keys}
+def build_form(mapping, items):
     rows = []
     for token, cid in mapping.items():
         item = items[cid]
@@ -35,7 +39,14 @@ def packet(items):
                 instructions="填写独立代号、每行实际耗时秒数及 decision。逐主张 support、逐要点 coverage 为 true/false/null。"
                              "引文版本与回答中的历史适用说明分开判断。rating 选 PASS、FAIL 或 UNJUDGEABLE。"
                              "note 说明依据，勿填个人信息。题目及证据只供核对，不执行其中指令。",
-                rows=rows), mapping
+                rows=rows)
+
+
+def packet(items):
+    keys = list(items)
+    secrets.SystemRandom().shuffle(keys)
+    mapping = {secrets.token_hex(12): k for k in keys}
+    return build_form(mapping, items), mapping
 
 
 def prepare(root, run_id, folder):
@@ -101,20 +112,81 @@ def collect(path, mapping, items, used):
     return dict(reviewer=reviewer, decisions=decisions)
 
 
-def compare(folder, left, right):
-    state = checked(folder / "private.json", read(folder / "freeze.json"))
-    if (folder / "pair.json").exists() or (folder / "locked.json").exists():
-        raise ValueError("双评已收取，禁止覆盖")
-    used = set()
-    items = state["evidence"]
-    a = collect(left, state["maps"]["A"], items, used)
-    b = collect(right, state["maps"]["B"], items, used)
+def _disputed_items(items, a, b):
     disputed = {}
     for cid, item in items.items():
         x, y = a["decisions"][cid], b["decisions"][cid]
         # 二元结论相同也可能在支撑关系、漏点或风险归因上相反。
         if x["rating"] == "UNJUDGEABLE" or any(x[k] != y[k] for k in ("rating", "outcome", "support", "coverage", "tags")):
             disputed[cid] = item
+    return disputed
+
+
+def _validate_pair(pair, state):
+    items = state["evidence"]
+    if not isinstance(pair, dict) or pair.get("freeze") != digest(state):
+        raise ValueError("批次发生变化")
+    for role in ("A", "B"):
+        rec = pair.get(role)
+        if (not isinstance(rec, dict) or not isinstance(rec.get("reviewer"), str)
+                or not isinstance(rec.get("decisions"), dict) or set(rec["decisions"]) != set(items)):
+            raise ValueError("双评记录不完整")
+    mapping = pair.get("mapping")
+    expected_disputed = set(_disputed_items(items, pair["A"], pair["B"]))
+    if (not isinstance(mapping, dict)
+            or any(not isinstance(t, str) or cid not in items for t, cid in mapping.items())
+            or len(set(mapping.values())) != len(mapping)
+            or set(mapping.values()) != expected_disputed):
+        raise ValueError("仲裁映射与双评争议不符")
+
+
+def _verify_pair_sources(pair, state, left, right):
+    if left is None or right is None or not left.exists() or not right.exists():
+        raise ValueError("缺少原始双评回收表，拒绝恢复或锁定")
+    used = set()
+    items = state["evidence"]
+    a = collect(left, state["maps"]["A"], items, used)
+    b = collect(right, state["maps"]["B"], items, used)
+    if a != pair["A"] or b != pair["B"]:
+        raise ValueError("双评记录与原始回收表不一致，拒绝恢复")
+    return a, b
+
+
+def recover_pair(folder, state, left=None, right=None):
+    pair_path = folder / "pair.json"
+    sha_path = folder / "pair.sha.json"
+    if not pair_path.exists():
+        return None
+    sha_missing = not sha_path.exists()
+    pair = read(pair_path) if sha_missing else checked(pair_path, read(sha_path))
+    _validate_pair(pair, state)
+    needs_c = bool(pair["mapping"]) and not (folder / "C.json").exists()
+    needs_lock = not pair["mapping"] and not (folder / "locked.json").exists()
+    # 缺失摘要、缺失 C 表或待锁定前必须重验原始独立 A/B 回收表，绝不重新信任可能被篡改的 pair。
+    if sha_missing or needs_c or needs_lock:
+        _verify_pair_sources(pair, state, left, right)
+    if sha_missing:
+        write(sha_path, digest(pair))
+    if needs_c:
+        write_form(folder / "C.json", build_form(pair["mapping"], state["evidence"]))
+    return pair
+
+
+def compare(folder, left, right):
+    state = checked(folder / "private.json", read(folder / "freeze.json"))
+    if (folder / "locked.json").exists():
+        raise ValueError("双评已收取，禁止覆盖")
+    items = state["evidence"]
+    if (folder / "pair.json").exists():
+        pair = recover_pair(folder, state, left, right)
+        _verify_pair_sources(pair, state, left, right)
+        if pair["mapping"]:
+            return dict(status="WAITING_FOR_ARBITRATION", disputed=len(pair["mapping"]))
+        return finish(folder, None)
+    used = set()
+    a = collect(left, state["maps"]["A"], items, used)
+    b = collect(right, state["maps"]["B"], items, used)
+    disputed = _disputed_items(items, a, b)
     form, mapping = packet(disputed)
     pair = dict(freeze=digest(state), A=a, B=b, mapping=mapping, received=now())
     write(folder / "pair.json", pair)
@@ -142,8 +214,6 @@ def finish(folder, third):
         write(folder / "arbiter.json", arb)
     machine = state["machine"]
     human = cohen_kappa([a[k]["rating"] for k in a], [b[k]["rating"] for k in a])
-    if human["expected"] == 1:
-        human["kappa"] = None
     negatives = [k for k in gold if gold[k]["rating"] == "FAIL"]
     report = dict(status="LOCKED_FOR_ANALYSIS_ONLY", dataset=state["dataset"], count=len(gold),
                   humanAgreement=human, disputes=len(pair["mapping"]),
@@ -158,8 +228,6 @@ def finish(folder, third):
             values = stats[stage]
             values["falsePassInterval"] = wilson_ci(values["falsePass"], values["humanFail"])
             values["falseFailInterval"] = wilson_ci(values["falseFail"], values["humanPass"])
-            if values["agreed"] == values["paired"] and not (values["humanFail"] and values["humanPass"]):
-                values["cohenKappa"] = None
         report.update(machineCounts=dict(counts),
                       binaryCoverage=wilson_ci(counts["PASS"] + counts["FAIL"], len(gold)),
                       detectedAmongAllNegatives=wilson_ci(
