@@ -216,6 +216,57 @@ class BlindFileFlow(unittest.TestCase):
             self.assertTrue((folder / "pair.sha.json").exists())
             self.assertTrue((folder / "locked.json").exists())
 
+    def test_arbitration_lock_rejects_missing_or_inconsistent_returns(self):
+        from eval_desk import Desk
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "arb-missing-returns"
+            item = dict(question="测试题", answer="演练回答", claims=[], citations=[], reference=[],
+                        allowedOutcomes=["COMPLETE_ANSWER"], requiredPoints=["甲"], forbiddenTraps=[])
+            freeze_batch(folder, dict(dataset="SIMULATION", source="fixture", maps={}, evidence={"hidden": item},
+                                      machine={"hidden": dict(rating="REVIEW_REQUIRED", suggestion="REVIEW_REQUIRED")}))
+
+            def fill(role, name, rating, coverage, seconds):
+                path = folder / (role + ".json")
+                form = read(path)
+                form["reviewer"] = name
+                form["rows"][0].update(seconds=seconds, decision=dict(
+                    rating=rating, outcome="COMPLETE_ANSWER", tags=[], note="核验依据", support=[], coverage=coverage))
+                write(path, form)
+                return path
+
+            a = fill("A", "rev_a", "UNJUDGEABLE", [None], 6)
+            b = fill("B", "rev_b", "FAIL", [False], 7)
+            write(folder / "return-A.json", read(a))
+            write(folder / "return-B.json", read(b))
+            self.assertEqual(compare(folder, a, b)["status"], "WAITING_FOR_ARBITRATION")
+            c = fill("C", "rev_c", "PASS", [True], 8)
+            tokens_c = [r["token"] for r in read(c)["rows"]]
+            desk = Desk(folder)
+            opened = desk.route("/api/eval/desk/open", dict(tokens=tokens_c, reviewer="rev_c"))
+            row = dict(decision=read(c)["rows"][0]["decision"], seconds=8, idle=0)
+            saved = desk.route("/api/eval/desk/save", dict(tokens=tokens_c, reviewer="rev_c",
+                                                           index=0, version=opened["version"], row=row))
+
+            # 1) 原始 return-A.json 缺失：C 提交仲裁时不得锁定
+            (folder / "return-A.json").unlink()
+            with self.assertRaisesRegex(ValueError, "原始"):
+                desk.route("/api/eval/desk/submit", dict(tokens=tokens_c, reviewer="rev_c", version=saved["version"]))
+            self.assertFalse((folder / "locked.json").exists())
+
+            # 2) return-A.json 内容被篡改（不一致）：C 提交仲裁时不得锁定
+            bad_a = read(a)
+            bad_a["rows"][0]["seconds"] = 99
+            write(folder / "return-A.json", bad_a)
+            with self.assertRaisesRegex(ValueError, "不一致"):
+                desk.route("/api/eval/desk/submit", dict(tokens=tokens_c, reviewer="rev_c", version=saved["version"]))
+            self.assertFalse((folder / "locked.json").exists())
+
+            # 3) 恢复一致的 return-A.json 后，C 可完成仲裁锁定
+            write(folder / "return-A.json", read(a))
+            out = desk.route("/api/eval/desk/submit", dict(tokens=tokens_c, reviewer="rev_c", version=saved["version"]))
+            self.assertTrue(out["submitted"])
+            self.assertTrue((folder / "locked.json").exists())
+
     def test_compare_recovers_agreed_pair_before_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "crash-agreed"
