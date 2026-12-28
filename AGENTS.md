@@ -39,3 +39,4 @@
 
 - 领域上下文与 ADR 冲突原则：[docs/agents/domain.md](docs/agents/domain.md)
 - Issue / Wayfinder 协作与 API 暗坑：[docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)
+- 按[改动验收矩阵](docs/agents/verification.md)核对真实入口和后续轮，记录未验边界。机械检查复用[仓库护栏](knowledge/scripts/verify_repo_guardrails.py)与[现有 CI](.github/workflows/agent-eval-chain.yml)。
