@@ -9,6 +9,8 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -133,6 +135,21 @@ public final class JdbcNoticeRepository implements NoticeRepository {
         }
     }
 
+    private record Coverage(NoticeFactType type, NoticeScope.Category category, String cohort) { }
+
+    // 年级并集相同仍可能漏掉某一课型或办理事项。允许换页、换候选编号及调整时段，
+    // 不允许在普通更正中增减各年级的事实数。旧格式仍按原投稿范围判断。
+    private static Map<Coverage, Integer> coverage(List<NoticeFact> facts) {
+        Map<Coverage, Integer> counts = new HashMap<>();
+        for (var fact : facts) {
+            if (fact.scope() == null) continue;
+            for (var cohort : fact.scope().cohorts()) {
+                counts.merge(new Coverage(fact.type(), fact.scope().category(), cohort), 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
     private static List<UUID> lockAndSupersedeCurrent(
             Connection connection,
             PublishedNotice replacement
@@ -171,7 +188,11 @@ public final class JdbcNoticeRepository implements NoticeRepository {
                                 || now.isBefore(replacement.validFrom()) || !now.isBefore(replacement.validTo()))) {
                         throw new IllegalArgumentException("替代通知尚未生效、已过期或来源未公开，不能替代当前有效通知");
                     }
-                    replacedIds.add(result.getObject(1, UUID.class));
+                    UUID previousId = result.getObject(1, UUID.class);
+                    if (!coverage(factsFor(connection, previousId)).equals(coverage(replacement.facts()))) {
+                        throw new IllegalArgumentException("年级、课型或事项覆盖有变化，不能直接替代当前通知");
+                    }
+                    replacedIds.add(previousId);
                 }
             }
         }
