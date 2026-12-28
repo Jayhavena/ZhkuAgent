@@ -23,6 +23,7 @@ public final class StudentProfilePolicy {
     private static final Pattern MENTIONS_YEAR = Pattern.compile(YEAR_HINT);
     private static final Pattern MENTIONS_LEVEL = Pattern.compile(LEVEL_HINT);
 
+    private static final Pattern COURSE_TITLE = Pattern.compile("《[\\p{L}0-9Ⅰ-Ⅻ·]{1,40}》");
     private static final Pattern OTHER_PERSON = Pattern.compile(
             "(?:帮|替|代).{0,12}(?:问|咨询)|代人|同学|朋友|室友|舍友|学[长姐弟妹]|别人|他人|"
                     + "亲戚|家人|家长|哥哥|弟弟|姐姐|妹妹|儿子|女儿|孩子|我(?:的)?[哥弟姐妹]|(?<!其)[他她]");
@@ -94,7 +95,20 @@ public final class StudentProfilePolicy {
         if (profile.levels.size() > 1) comparative.add(LEVEL);
         // “替弟弟问24级能补考吗”指定了查询年级，“我是24级，替弟弟问”只说明了提问者的年级。
         if (OTHER_PERSON.matcher(profile.text).find() && SELF_MENTION.matcher(profile.text).find()) return;
-        if (!UNRELIABLE.matcher(profile.text).find() && !COMPARISON.matcher(profile.text).find()) {
+        String scope = profile.text;
+        // 只在当前检索提取条件时区分课程标题和身份引语。记忆读写仍对原句执行完整保护。
+        if (profile.cohorts.size() == 1 && profile.levels.size() <= 1
+                && scope.matches(".*(公选课|专业选修|公共选修|通识选修).*")
+                && !HYPOTHETICAL.matcher(scope).find() && !OTHER_PERSON.matcher(scope).find()) {
+            scope = COURSE_TITLE.matcher(scope).replaceAll(match -> {
+                String title = match.group();
+                return MENTIONS_YEAR.matcher(title).find() || MENTIONS_LEVEL.matcher(title).find()
+                        || title.contains("入学") ? title : "课程";
+            });
+            // 独立分句询问各年级是否共用时段，不将其解释为多个已声明的年级。
+            scope = scope.replaceAll("([,。!?;])不同年级(?=是否|是|都|统一)", "$1年级");
+        }
+        if (!UNRELIABLE.matcher(scope).find() && !COMPARISON.matcher(scope).find()) {
             profile.addSingleValues(declared);
         }
     }
