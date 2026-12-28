@@ -623,10 +623,16 @@ public final class HybridOnlineRuleAgentPipeline {
                 packed = packEvidence(input, mergedConditions, labeledPassages, subquestions, labelGroups.keySet());
                 prompt = buildUserPrompt(input, mergedConditions, labeledPassages, packed.spans(), "", labelGroups);
                 if (prompt.ledger().overBudgetAfterEviction()) break;
+                // SkillToolLoop 会按前 8 条及字符窗口截断原始 passages。无论跨页组是否被 TopK 淘汰、
+                // 还是已有规划循环在后续补查中才引入，只要当前 passages 含跨页组，均安全结束规划补查以免传出半组。
+                if (!noticeGroupByChunk.isEmpty()) {
+                    if (turn.loop != null) {
+                        turn.loop.finishWithoutPlanning();
+                    }
+                    break;
+                }
                 if (turn.loop == null) {
-                    // SkillToolLoop 会按前 8 条及字符窗口截断规划证据，含跨页组时跳过规划补查以免拆散整组语义。
-                    if (!labelGroups.isEmpty()
-                            || (trace != null && trace.retrievalOnly())
+                    if ((trace != null && trace.retrievalOnly())
                             || Boolean.TRUE.equals(auditDetail.get("supplementary_degraded"))) break;
                     boolean skillEligible = !input.options().skill().isEmpty()
                             && SkillToolLoop.eligible(config, contextualQuestion, subquestions.size());

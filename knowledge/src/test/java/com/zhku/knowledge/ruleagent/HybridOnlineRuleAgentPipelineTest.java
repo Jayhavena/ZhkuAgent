@@ -437,6 +437,176 @@ class HybridOnlineRuleAgentPipelineTest {
     }
 
     @Test
+    void topKEvictedCrossPageGroupNeverReachesPlannerChatRequest() throws Exception {
+        UUID groupId = UUID.randomUUID();
+        List<RulePassage> passages = new ArrayList<>();
+        // 前 7 条为单页普通片段；跨页组 g1 位于第 8 位（下标 7），g2 位于第 9 位（下标 8）。
+        // topK=2 使 labelGroups 为空（跨页组被 TopK 整组淘汰），而 SkillToolLoop 按前 8 条截断时会只留下 g1！
+        for (int i = 1; i <= 7; i++) {
+            passages.add(passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                    "notice-v1", List.of("2025"), "课表",
+                    i + ".合成单页条款，参见《合成办法》第十条。", 0.99 - i * 0.001));
+        }
+        RulePassage g1 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", "9.合成跨页第一段文字，不得作为半组传给规划模型。", 0.85);
+        RulePassage g2 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", "排以合成跨页第二段最终规定为准。", 0.84);
+        passages.add(g1);
+        passages.add(g2);
+        Map<UUID, UUID> groups = Map.of(g1.chunkId(), groupId, g2.chunkId(), groupId);
+        NoticeEvidenceGroupPort port = new NoticeEvidenceGroupPort() {
+            @Override public List<RulePassage> requireCompleteGroups(List<RulePassage> p) { return p; }
+            @Override public Map<UUID, UUID> groupIds(List<RulePassage> p) { return groups; }
+        };
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(passages, List.of(), true, true, true, false, null), 1L, 1L);
+        var targetChunk = UUID.randomUUID();
+        var crossRef = new com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort() {
+            @Override public List<ClauseTarget> resolveTargets(ClauseLookupRequest request) {
+                return List.of(new ClauseTarget(targetChunk, "合成办法", "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                        "notice-v1", "第十条", "合成办法 > 第十条"));
+            }
+            @Override public List<RulePassage> fetchClause(ClauseFetchRequest request) {
+                return List.of();
+            }
+            @Override public java.util.Set<String> listKnownRegulationRoots(String docFamilyId) {
+                return java.util.Set.of("合成办法");
+            }
+        };
+        List<RuleChatClient.ChatRequest> requests = new ArrayList<>();
+        AtomicInteger plannerCalls = new AtomicInteger();
+        RuleChatClient chat = new RuleChatClient() {
+            public ChatResponse complete(ChatRequest request) {
+                requests.add(request);
+                if (request.userPrompt().contains("available_refs")) {
+                    plannerCalls.incrementAndGet();
+                    return new ChatResponse("{\"action\":\"finish\"}", "stub", TokenUsage.ZERO, 1L, "stop");
+                }
+                return new ChatResponse("{\"decision\":\"ABSTAIN\",\"claims\":[],\"unaddressed_gaps\":[],\"abstain_reason\":\"test\"}",
+                        "stub", TokenUsage.ZERO, 1L, "stop");
+            }
+            public String model() { return "stub"; }
+        };
+        var base = HybridOnlinePipelineConfig.defaults();
+        var cfg = new HybridOnlinePipelineConfig(
+                base.abstainRerankThreshold(), base.minPassageRerankScore(), base.candidateLimit(),
+                2, 1, base.catalogueVersion(), base.defaultReferenceRevision(),
+                base.qualificationPublishingConstraintEnabled(), true,
+                2, false, base.maxPackedEvidenceChars(),
+                base.rerankRelativeDropRatio(), base.rrfFallbackRelativeFloor(), base.rrfFallbackMaxPassages(),
+                base.maxTotalPromptTokens(), base.reservedOutputTokens(), true,
+                base.abstainGrayZoneMinTop1(), base.abstainGrayZoneMinTop2(), true);
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, cfg,
+                "stub-embedding", "stub-rerank", e -> true,
+                RuleAgentProviderCallBudget.unlimited(), RuleAgentTokenBudget.unlimited(),
+                crossRef, port);
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            store.create(owner, new CreateTask("2025级什么时候打印最终版课表？", UUID.randomUUID()));
+            drainQueue();
+            for (var req : requests) {
+                boolean hasG1 = req.userPrompt().contains("合成跨页第一段文字");
+                boolean hasG2 = req.userPrompt().contains("合成跨页第二段最终规定");
+                assertThat(hasG1)
+                        .as("ChatRequest must never contain half of a cross-page group (g1 without g2)")
+                        .isEqualTo(hasG2);
+            }
+            assertThat(plannerCalls.get()).isZero();
+        }
+    }
+
+    @Test
+    void existingPlannerLoopStopsWhenSupplementIntroducesCrossPageGroup() throws Exception {
+        UUID groupId = UUID.randomUUID();
+        List<RulePassage> initial = new ArrayList<>();
+        for (int i = 1; i <= 7; i++) {
+            initial.add(passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                    "notice-v1", List.of("2025"), "课表",
+                    i + ".合成初始单页条款，参见《合成办法》第十条。", 0.99 - i * 0.001));
+        }
+        RulePassage g1 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", "9.合成补查跨页第一段，不得作为半组进入规划。", 0.98);
+        RulePassage g2 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", "排以合成补查跨页第二段为准。", 0.97);
+        Map<UUID, UUID> groups = Map.of(g1.chunkId(), groupId, g2.chunkId(), groupId);
+        // 初始 7 条无跨页组；补查带回 g1+g2 后，若继续走已有规划循环则会把 g1 放在第 8 位而 g2 截掉！
+        NoticeEvidenceGroupPort port = new NoticeEvidenceGroupPort() {
+            @Override public List<RulePassage> requireCompleteGroups(List<RulePassage> p) { return p; }
+            @Override public Map<UUID, UUID> groupIds(List<RulePassage> p) {
+                return p.stream().anyMatch(x -> groups.containsKey(x.chunkId())) ? groups : Map.of();
+            }
+        };
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(initial, List.of(), true, true, true, false, null), 1L, 1L);
+        var crossRef = new com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort() {
+            @Override public List<ClauseTarget> resolveTargets(ClauseLookupRequest request) {
+                return List.of(new ClauseTarget(g1.chunkId(), "合成办法", "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                        "notice-v1", "第十条", "合成办法 > 第十条"));
+            }
+            @Override public List<RulePassage> fetchClause(ClauseFetchRequest request) {
+                return List.of(g1, g2);
+            }
+            @Override public java.util.Set<String> listKnownRegulationRoots(String docFamilyId) {
+                return java.util.Set.of("合成办法");
+            }
+        };
+        List<RuleChatClient.ChatRequest> requests = new ArrayList<>();
+        AtomicInteger plannerCalls = new AtomicInteger();
+        RuleChatClient chat = new RuleChatClient() {
+            public ChatResponse complete(ChatRequest request) {
+                requests.add(request);
+                if (request.userPrompt().contains("available_refs")) {
+                    int call = plannerCalls.incrementAndGet();
+                    if (call == 1) {
+                        String refId;
+                        try {
+                            var refNode = JSON.readTree(request.userPrompt()).path("available_refs");
+                            refId = refNode.isArray() && !refNode.isEmpty()
+                                    ? refNode.get(0).path("ref").asText() : "";
+                        } catch (Exception ex) {
+                            throw new IllegalStateException(ex);
+                        }
+                        return new ChatResponse("{\"action\":\"follow\",\"ref\":\"" + refId + "\"}",
+                                "stub", TokenUsage.ZERO, 1L, "stop");
+                    }
+                    return new ChatResponse("{\"action\":\"finish\"}", "stub", TokenUsage.ZERO, 1L, "stop");
+                }
+                return new ChatResponse("{\"decision\":\"ABSTAIN\",\"claims\":[],\"unaddressed_gaps\":[],\"abstain_reason\":\"test\"}",
+                        "stub", TokenUsage.ZERO, 1L, "stop");
+            }
+            public String model() { return "stub"; }
+        };
+        var base = HybridOnlinePipelineConfig.defaults();
+        var cfg = new HybridOnlinePipelineConfig(
+                base.abstainRerankThreshold(), base.minPassageRerankScore(), base.candidateLimit(),
+                4, 1, base.catalogueVersion(), base.defaultReferenceRevision(),
+                base.qualificationPublishingConstraintEnabled(), true,
+                2, false, base.maxPackedEvidenceChars(),
+                base.rerankRelativeDropRatio(), base.rrfFallbackRelativeFloor(), base.rrfFallbackMaxPassages(),
+                base.maxTotalPromptTokens(), base.reservedOutputTokens(), true,
+                base.abstainGrayZoneMinTop1(), base.abstainGrayZoneMinTop2(), true);
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, cfg,
+                "stub-embedding", "stub-rerank", e -> true,
+                RuleAgentProviderCallBudget.unlimited(), RuleAgentTokenBudget.unlimited(),
+                crossRef, port);
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            store.create(owner, new CreateTask("2025级什么时候打印最终版课表？", UUID.randomUUID()));
+            drainQueue();
+            assertThat(plannerCalls.get())
+                    .as("Expected initial single-page planner call before supplement introduced cross-page group")
+                    .isEqualTo(1);
+            for (var req : requests) {
+                boolean hasG1 = req.userPrompt().contains("合成补查跨页第一段");
+                boolean hasG2 = req.userPrompt().contains("合成补查跨页第二段");
+                assertThat(hasG1)
+                        .as("Planner/answer ChatRequest must never contain half of a cross-page group (g1 without g2)")
+                        .isEqualTo(hasG2);
+            }
+        }
+    }
+
+    @Test
     void versionConflictPreLlmInterceptionResumesWithForcedReRetrieveAndAuditTrail() throws Exception {
         RulePassage p2022 = passage(
                 SRC_2022, "cohort_credit_policy", "2022.9.1", List.of("2022"), "第三十一条",
