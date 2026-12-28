@@ -15,9 +15,16 @@ public final class RuleCheckOriginalEvidenceService {
     }
     @FunctionalInterface public interface Reader {Optional<RuleCheckLocatedEvidence> read(UUID sourceId,UUID chunkId);}
     private final Reader reader;
+    private final Reader courseNoticeReader;
     private final String referenceRevision;
     private final Set<String> allowedHosts;
     public RuleCheckOriginalEvidenceService(Reader reader,String referenceRevision,Set<String> allowedHosts) {
+        this(reader,referenceRevision,allowedHosts,null);
+    }
+    /** 非默认版本仅使用额外限定通知类型、范围和当前资格的读取器。 */
+    public RuleCheckOriginalEvidenceService(Reader reader,String referenceRevision,Set<String> allowedHosts,
+                                            Reader courseNoticeReader) {
+        this.courseNoticeReader=courseNoticeReader;
         this.reader=Objects.requireNonNull(reader);
         if(referenceRevision==null||referenceRevision.isBlank())throw new IllegalArgumentException("原文引用版本必须固定");
         this.referenceRevision=referenceRevision;
@@ -31,11 +38,14 @@ public final class RuleCheckOriginalEvidenceService {
     }
     public Result locate(RuleCheckVerifiedExcerpt reference) {
         if(reference==null||reference.citationId()==null||reference.citationId().isBlank()||reference.sourceId()==null||reference.chunkId()==null
-                ||!referenceRevision.equals(reference.revision())||reference.checksum()==null||!reference.checksum().matches("[0-9a-fA-F]{64}")
+                ||reference.revision()==null||reference.revision().isBlank()||reference.revision().length()>128
+                ||reference.checksum()==null||!reference.checksum().matches("[0-9a-fA-F]{64}")
                 ||reference.text()==null||reference.text().isBlank()||reference.startInclusive()<0||reference.endExclusive()<=reference.startInclusive()
                 ||(long)reference.endExclusive()-reference.startInclusive()!=reference.text().length())return refused(Code.INVALID_REFERENCE);
         try {
-            var found=reader.read(reference.sourceId(),reference.chunkId());
+            Reader selected=referenceRevision.equals(reference.revision()) ? reader : courseNoticeReader;
+            if(selected==null)return refused(Code.INVALID_REFERENCE);
+            var found=selected.read(reference.sourceId(),reference.chunkId());
             if(found==null||found.isEmpty()||found.get().snapshot()==null)return refused(Code.UNAVAILABLE);
             var row=found.get();var snapshot=row.snapshot();
             if(!snapshot.eligible()||!reference.sourceId().equals(snapshot.sourceId())||!reference.chunkId().equals(snapshot.chunkId())
