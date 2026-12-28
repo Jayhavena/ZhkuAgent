@@ -98,6 +98,32 @@ class HybridOnlineRuleAgentPipelineTest {
     }
 
     @Test
+    void singleCohortNoticeNeverReachesChatForMismatchedOrPersonalQuestions() throws Exception {
+        RulePassage notice = passage(SRC_ACADEMIC, com.zhku.knowledge.retrieval.CourseNoticeIndex.FAMILY,
+                "synthetic", List.of("2026"), "选课", "2026级全日制本科生选课截止时间为1月6日。", 0.93);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(notice), List.of(), true, true, true, false, null), 1L, 1L);
+        RuleChatClient chat = new RuleChatClient() {
+            public ChatResponse complete(ChatRequest request) { throw new AssertionError("unexpected model call"); }
+            public String model() { return "stub"; }
+        };
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, HybridOnlinePipelineConfig.defaults(),
+                "stub-embedding", "stub-rerank");
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            for (String question : List.of("2025级全日制本科生的选课截止时间是什么时候？", "2026级研究生选课截止时间是什么时候？",
+                    "2026级全日制本科生，我的选课报名是否成功？", "选课截止时间是什么时候？")) {
+                var ticket = store.create(owner, new CreateTask(question, UUID.randomUUID()));
+                drainQueue();
+                var snapshot = store.snapshot(owner, ticket.taskId());
+                assertThat(snapshot.taskStatus()).isEqualTo(TaskStatus.RESOLVED);
+                assertThat(snapshot.result().items().getFirst().claims()).isEmpty();
+                assertThat(snapshot.result().evidence()).isEmpty();
+            }
+        }
+    }
+
+    @Test
     void versionConflictPreLlmInterceptionResumesWithForcedReRetrieveAndAuditTrail() throws Exception {
         RulePassage p2022 = passage(
                 SRC_2022, "cohort_credit_policy", "2022.9.1", List.of("2022"), "第三十一条",

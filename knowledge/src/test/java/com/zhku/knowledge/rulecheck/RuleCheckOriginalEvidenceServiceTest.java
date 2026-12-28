@@ -15,6 +15,17 @@ class RuleCheckOriginalEvidenceServiceTest {
     RuleCheckLocatedEvidence located(RuleCheckEvidenceSnapshot snapshot,String url){return new RuleCheckLocatedEvidence(snapshot,"合成手册",url,"合成第1条",76,"合成章节");}
     RuleCheckVerifiedExcerpt quote(String text,int start,int end){return new RuleCheckVerifiedExcerpt("round-citation",source,chunk,"v1",sha(text),start,end,text.substring(start,end));}
     RuleCheckOriginalEvidenceService service(RuleCheckLocatedEvidence row){return new RuleCheckOriginalEvidenceService((s,c)->Optional.of(row),"v1",Set.of("official.example"));}
+    @Test void nonDefaultRevisionRequiresDedicatedNoticeReaderAndExactCurrentVersion() {
+        var citation=quote(TEXT,6,12);
+        RuleCheckOriginalEvidenceService.Reader denied=(s,c)->{throw new AssertionError("unexpected handbook fallback");};
+        var fixed=new RuleCheckOriginalEvidenceService(denied,"handbook",Set.of());
+        assertThat(fixed.locate(citation).code()).isEqualTo(INVALID_REFERENCE);
+        for(String revision:List.of("v1","v2")) {
+            var row=located(snapshot(revision,sha(TEXT),TEXT,true),null);
+            var notices=new RuleCheckOriginalEvidenceService(denied,"handbook",Set.of(),(s,c)->Optional.of(row));
+            assertThat(notices.locate(citation).code()).isEqualTo(revision.equals("v1")?FOUND:REFERENCE_CHANGED);
+        }
+    }
     @Test void returnsCurrentMetadataAndQuoteOffsetsWithoutInventingPageKind() {
         var result=service(located(snapshot("v1",sha(TEXT),TEXT,true),"https://official.example/manual.pdf")).locate(quote(TEXT,6,12));
         assertThat(result.code()).isEqualTo(FOUND);var view=result.original();assertThat(view.citationId()).isEqualTo("round-citation");
