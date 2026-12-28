@@ -1,14 +1,39 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ExternalLink, RotateCw, X } from '@lucide/vue'
+import { Copy, ExternalLink, RotateCw, X } from '@lucide/vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDisclosure from '../ui/UiDisclosure.vue'
 import UiNotice from '../ui/UiNotice.vue'
 
-const props = defineProps(['state', 'originalParts', 'originalLink'])
-const emit = defineEmits(['close', 'retryOriginal'])
+const props = defineProps(['state', 'originalParts', 'originalLink', 'row', 'rows', 'roleLabels'])
+const emit = defineEmits(['close', 'retryOriginal', 'showOriginal'])
+
+const sourceHost = computed(() => props.originalLink ? new URL(props.originalLink).hostname : '')
+const copyStatus = ref('')
+watch(() => props.originalLink, () => { copyStatus.value = '' })
+async function copySource() {
+  // 仅复制原文接口允许的外部地址，不能把带凭据的原文请求地址带出页面。
+  const link = props.originalLink
+  if (!link) return
+  try {
+    await navigator.clipboard.writeText(link)
+    if (link === props.originalLink) copyStatus.value = '已复制原件地址'
+  } catch {
+    if (link === props.originalLink) copyStatus.value = '复制失败，请长按或右键复制链接'
+  }
+}
 
 const panelEl = ref(null)
+const narrow = ref(false)
+const wholeContext = computed(() => !props.originalParts.before && !props.originalParts.after)
+// 同一来源可以有多个不同跨度。只展示与本次凭据对应的原始文本，不通过查找近似句子补定位。
+const mismatch = computed(() => {
+  const e = props.row?.evidence
+  const o = props.state.original
+  return !!o && (!e || e.sourceId !== o.sourceId || e.chunkId !== o.chunkId || e.revision !== o.revision ||
+    e.startInclusive !== o.quoteStartInclusive || e.endExclusive !== o.quoteEndExclusive ||
+    props.originalParts.quote !== e.quote)
+})
 const hasLongMeta = computed(() => {
   const original = props.state?.original
   if (!original) return false
@@ -38,29 +63,55 @@ watch(() => props.state?.original, value => {
   if (value) revealHighlight()
 }, { immediate: true, flush: 'post' })
 
-function onKeydown(event) {
-  if (event.key === 'Escape') emit('close')
+let media
+function syncPanel() {
+  narrow.value = media.matches
+  nextTick(() => {
+    const panel = panelEl.value
+    if (!panel) return
+    if (narrow.value && !panel.open) panel.showModal()
+    panel.querySelector('.original-close')?.focus({ preventScroll: true })
+    revealHighlight()
+  })
 }
-onMounted(() => { document.addEventListener('keydown', onKeydown) })
-onUnmounted(() => { document.removeEventListener('keydown', onKeydown) })
+function onKeydown(event) {
+  if (!narrow.value && event.key === 'Escape' && !event.defaultPrevented) emit('close')
+}
+onMounted(() => {
+  media = window.matchMedia('(max-width: 1023px)')
+  syncPanel()
+  media.addEventListener('change', syncPanel)
+  document.addEventListener('keydown', onKeydown)
+})
+onUnmounted(() => {
+  media?.removeEventListener('change', syncPanel)
+  document.removeEventListener('keydown', onKeydown)
+})
 </script>
 
 <template>
   <div class="original-layer">
-    <div class="original-backdrop" aria-hidden="true" @click="$emit('close')"></div>
-    <aside ref="panelEl" class="original-panel" aria-label="原文核对" aria-live="polite" data-testid="original-panel">
+    <!-- 窄屏使用原生模态对话框隔离背景焦点，宽屏保留与回答并排核对。 -->
+    <component :is="narrow ? 'dialog' : 'aside'" ref="panelEl" class="original-panel" aria-label="原文核对"
+      data-testid="original-panel" @cancel.prevent="$emit('close')"
+      @click.self="narrow && $event.clientY < panelEl.getBoundingClientRect().top && $emit('close')">
       <header class="original-header">
-        <h2>来源核对 · 原文</h2>
-        <UiButton variant="secondary" size="sm" class="original-close" data-testid="close-original" @click="$emit('close')">
-          <X :size="14" aria-hidden="true" />关闭
+        <h2>原文依据</h2>
+        <UiButton variant="ghost" size="icon" class="original-close" title="关闭原文" aria-label="关闭原文" data-testid="close-original" @click="$emit('close')">
+          <X :size="18" aria-hidden="true" />
         </UiButton>
       </header>
-      <div class="original-body">
+      <div class="original-body" aria-live="polite">
+        <div v-if="rows?.length > 1" class="source-switch" role="group" aria-label="切换依据">
+          <UiButton v-for="entry in rows" :key="entry.evidence.id" variant="ghost" size="icon"
+            :aria-label="'依据 ' + entry.index" :aria-pressed="entry === row"
+            @click="$emit('showOriginal', { id: entry.evidence.id })">{{ entry.index }}</UiButton>
+        </div>
         <p v-if="state.originalBusy" class="inline-status-notice original-status" role="status">
           <span class="breath-dot" aria-hidden="true"></span>
           <span>正在核对当前原文…</span>
         </p>
-        <template v-else-if="state.original">
+        <template v-else-if="state.original && !mismatch">
           <h3 class="original-title" :title="state.original.title || undefined">{{ state.original.title || '来源标题未记录' }}</h3>
           <!-- 定位信息只用服务端返回的字段：条款定位、章节标题、记录页码；
                后端没有段落索引时不编造“第 N 段”，页码未记录时如实说明。 -->
@@ -94,11 +145,13 @@ onUnmounted(() => { document.removeEventListener('keydown', onKeydown) })
               <template v-if="state.original.sectionTitle"><dt>条款标题</dt><dd>{{ state.original.sectionTitle }}</dd></template>
             </dl>
           </UiDisclosure>
-          <blockquote class="original-text" data-testid="original-text">{{ originalParts.before }}<mark data-testid="original-mark">{{ originalParts.quote }}</mark>{{ originalParts.after }}</blockquote>
+          <p class="source-guide">{{ row.roles.map(role => roleLabels[role] || role).join(' · ') }}
+            · {{ wholeContext ? '整段为返回的引文' : '高亮为本次引文' }}</p>
+          <blockquote :class="{ 'whole-context': wholeContext }" class="original-text" data-testid="original-text">{{ originalParts.before }}<mark data-testid="original-mark">{{ originalParts.quote }}</mark>{{ originalParts.after }}</blockquote>
           <div v-if="originalLink" class="original-actions">
             <UiButton
               as="a"
-              variant="secondary"
+              variant="ghost"
               size="sm"
               class="original-link"
               :href="originalLink"
@@ -107,8 +160,12 @@ onUnmounted(() => { document.removeEventListener('keydown', onKeydown) })
               referrerpolicy="no-referrer"
               data-testid="original-link"
             >
-              <ExternalLink :size="14" aria-hidden="true" />打开原件
+              <ExternalLink :size="14" aria-hidden="true" /><span>{{ state.original.title || '打开原件' }}<small>{{ sourceHost }}</small></span>
             </UiButton>
+            <UiButton variant="ghost" size="sm" class="copy-source" @click="copySource">
+              <Copy :size="14" aria-hidden="true" />复制地址
+            </UiButton>
+            <span v-if="copyStatus" role="status">{{ copyStatus }}</span>
           </div>
           <UiDisclosure v-if="state.original.unknownItems.length" class="original-notes" data-testid="original-notes">
             <template #summary>
@@ -122,9 +179,9 @@ onUnmounted(() => { document.removeEventListener('keydown', onKeydown) })
         <UiNotice v-else-if="state.evidenceUnavailable" variant="warn" role="alert" class="original-unavailable">
           原文资格或版本已变化。请重新查证后再查看依据。
         </UiNotice>
-        <UiNotice v-else-if="state.originalError" variant="danger" role="alert" class="original-retry flex-wrap items-center" data-testid="original-error">
+        <UiNotice v-else-if="state.originalError || mismatch" variant="danger" role="alert" class="original-retry flex-wrap items-center" data-testid="original-error">
           <!-- 原文取回失败只影响原文本身：重试针对原文，不引导用户重新查询任务。 -->
-          <span class="original-unavailable">{{ state.originalError }}</span>
+          <span class="original-unavailable">{{ mismatch ? '返回的原文与引用不符，请重试。' : state.originalError }}</span>
           <template #action>
             <UiButton variant="secondary" size="sm" data-testid="retry-original" :disabled="state.originalBusy" @click="$emit('retryOriginal')">
               <RotateCw :size="14" aria-hidden="true" />重试原文
@@ -135,6 +192,6 @@ onUnmounted(() => { document.removeEventListener('keydown', onKeydown) })
           原文正在加载，或暂时无法读取。可以稍后重试查证。
         </UiNotice>
       </div>
-    </aside>
+    </component>
   </div>
 </template>

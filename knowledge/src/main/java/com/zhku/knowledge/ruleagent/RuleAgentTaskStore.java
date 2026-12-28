@@ -1123,7 +1123,10 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                     try (var ignored = deadline.start()) {
                         RuleAgentRunDeadline.checkActive();
                         Work work = resolveOrOpenWork(ticket.owner(), ticket.taskId(), ticket.context());
-                        PreWorkCheck beforeRun = checkPreWorkState(ticket, claimed);
+                        PreWorkCheck beforeRun;
+                        try (var read = deadline.preWorkRead()) {
+                            beforeRun = checkPreWorkState(ticket, claimed);
+                        }
                         if (beforeRun == PreWorkCheck.LEASE_LOST) {
                             leaseLost = true;
                         } else if (beforeRun == PreWorkCheck.CANCELLED) {

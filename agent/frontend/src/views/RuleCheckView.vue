@@ -9,6 +9,7 @@ import RuleWelcome from '../components/rule-check/RuleWelcome.vue'
 import RuleComposer from '../components/rule-check/RuleComposer.vue'
 import RuleAnswer from '../components/rule-check/RuleAnswer.vue'
 import RuleOriginal from '../components/rule-check/RuleOriginal.vue'
+import UiPopover from '../components/ui/UiPopover.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
@@ -63,13 +64,21 @@ const answerKind = computed(() => {
   if (result.value?.coverage === 'PARTIAL') return 'partial'
   return 'unknown'
 })
+// 主张编号仅在子问题内唯一，不能因跨题重号而漏掉条件或依据。
+// 只在同一子问题的连续主张间省去重复条件，不将不同范围合成整篇回答的前提。
+const claimRows = computed(() => (result.value?.items || []).flatMap(item => {
+  let previous = ''
+  return item.claims.map(claim => {
+    const entries = Object.entries(claim.when || {})
+    const key = JSON.stringify(entries.sort(([a], [b]) => a.localeCompare(b)))
+    const condition = entries.length && previous !== key ? conditionSummary(claim.when) : ''
+    previous = key
+    return { item, claim, condition }
+  })
+}))
 // 结论优先：有已发布 claim 时，标题直接用第一条 claim 的原文，而不是“查证结果”这类状态词。
 // 标题只是把已发布内容提前展示，不生成新结论；没有 claim 时仍回到描述状态的中性标题。
-const leadClaim = computed(() => {
-  if (!result.value) return null
-  for (const item of result.value.items) if (item.claims.length) return { item, claim: item.claims[0] }
-  return null
-})
+const leadClaim = computed(() => claimRows.value[0])
 const usesConclusionTitle = computed(() =>
   !!leadClaim.value && (answerKind.value === 'complete' || answerKind.value === 'partial'))
 const answerTitle = computed(() => usesConclusionTitle.value
@@ -82,12 +91,7 @@ const answerTitle = computed(() => usesConclusionTitle.value
       partial: '目前只能确认部分内容',
       unknown: '暂时无法确认'
     })[answerKind.value])
-// 标题已经承载第一条结论，正文只列其余 claim，避免同一句话在页面上出现两次。
-const remainingClaims = computed(() => {
-  const lead = usesConclusionTitle.value ? leadClaim.value.claim.id : null
-  return (result.value?.items || []).flatMap(item =>
-    item.claims.filter(claim => claim.id !== lead).map(claim => ({ item, claim })))
-})
+const remainingClaims = computed(() => usesConclusionTitle.value ? claimRows.value.slice(1) : claimRows.value)
 const evidenceFor = (subquestionId, targetId, role) => result.value
   ? result.value.evidenceRelations
       .filter(relation => relation.subquestionId === subquestionId && relation.targetId === targetId && relation.role === role)
@@ -175,25 +179,7 @@ const evidenceRows = computed(() => {
   }))
 })
 const evidenceIndex = evidenceId => evidenceRows.value.find(row => row.evidence.id === evidenceId)?.index || 1
-// 只有点过行内引用才高亮对应依据，展开默认列表时各条依据保持同一层级。
-const selectedEvidenceId = ref('')
-// 汇总所有已发布主张（含标题主结论）的适用条件，忽略键顺序并保留首次出现顺序，
-// 避免多条主张共享相同条件时在页面中重复堆砌。
-const distinctConditions = computed(() => {
-  if (!result.value) return []
-  const conditions = []
-  const seenConditions = new Set()
-  for (const item of result.value.items) {
-    for (const claim of item.claims) {
-      if (!Object.keys(claim.when || {}).length) continue
-      const key = JSON.stringify(Object.entries(claim.when).sort(([a], [b]) => a.localeCompare(b)))
-      if (seenConditions.has(key)) continue
-      seenConditions.add(key)
-      conditions.push(conditionSummary(claim.when))
-    }
-  }
-  return conditions
-})
+const selectedRow = computed(() => evidenceRows.value.find(row => row.evidence.originalToken === state.originalToken))
 
 function conditionName(key) {
   if (key === 'courseType') return '课程类型'
@@ -204,6 +190,9 @@ function conditionName(key) {
   return '适用条件'
 }
 function conditionSummary(conditions) {
+  if (Object.keys(conditions).length === 1 && ['PUBLIC', 'PROFESSIONAL'].includes(conditions.courseType)) {
+    return '适用于' + ruleCheckConditionLabel('courseType', conditions.courseType) + '。'
+  }
   return Object.entries(conditions || {})
     .map(([key, value]) => conditionName(key) + '：' + ruleCheckConditionLabel(key, value))
     .join('；')
@@ -211,8 +200,6 @@ function conditionSummary(conditions) {
 
 watch(() => state.snapshot, () => {
   choice.value = ''
-  // 新一轮结果可能不再包含上一轮选中的依据，必须清掉，否则引用定位会指向已消失的证据。
-  selectedEvidenceId.value = ''
 })
 watch(() => session.state.epoch, () => {
   question.value = ''
@@ -294,7 +281,10 @@ async function submitQuestion() {
   await pending
 }
 function useExample(value) {
-  if (!composerDisabled.value) question.value = value
+  if (composerDisabled.value) return
+  if (question.value.trim() && question.value !== value && !window.confirm('用示例替换正在编辑的问题？')) return
+  question.value = value
+  nextTick(() => appEl.value?.querySelector('#question-home')?.focus())
 }
 function newQuestion(prefill) {
   if (active.value || state.pending || state.busy) return
@@ -303,18 +293,42 @@ function newQuestion(prefill) {
   // 依据变化后的重查保留原问题：预填输入框由用户确认提交，仍走 start() 生成新 clientRequestId。
   question.value = typeof prefill === 'string' ? prefill : ''
   choice.value = ''
+  nextTick(() => appEl.value?.querySelector('#question-home')?.focus())
 }
 async function retryOriginal() {
   if (state.originalToken) await flow.openOriginal(state.originalToken)
 }
-// 行内引用：先选中该条依据，让「证据详情」显示对应内容，再按需打开原文。
-// 选中状态只影响展示，不改变任何业务状态，也不会自动发起原文请求（原文由用户显式点击触发）。
-const evidenceFocusToken = ref(0)
-function focusEvidence(evidenceId) {
-  selectedEvidenceId.value = evidenceId
-  // 计数器让子组件每次都响应“用户点了引用”，即使连续点同一条也能重新展开。
-  evidenceFocusToken.value += 1
+// 只在用户点按时从当前快照取凭据。关闭或被撤回时，不把旧任务的焦点带到新任务。
+let returnPoint
+function showOriginal({ id, trigger }) {
+  const row = evidenceRows.value.find(item => item.evidence.id === id)
+  if (!row) return
+  if (trigger) {
+    const scroll = appEl.value.querySelector('.conversation-scroll')
+    returnPoint = { trigger, scroll, top: scroll.scrollTop }
+  }
+  flow.openOriginal(row.evidence.originalToken)
 }
+watch(originalOpen, async open => {
+  if (open) {
+    await nextTick()
+    returnPoint?.trigger.scrollIntoView({ block: 'nearest' })
+    return
+  }
+  const point = returnPoint
+  returnPoint = null
+  await nextTick()
+  if (state.evidenceUnavailable) {
+    appEl.value?.querySelector('.notice-banner button')?.focus()
+  } else if (point?.trigger.isConnected) {
+    point.scroll.scrollTop = point.top
+    point.trigger.focus({ preventScroll: true })
+    if (point.trigger.getBoundingClientRect().top < point.scroll.getBoundingClientRect().top ||
+        point.trigger.getBoundingClientRect().bottom > point.scroll.getBoundingClientRect().bottom) {
+      point.trigger.scrollIntoView({ block: 'nearest' })
+    }
+  }
+})
 
 const appEl = ref(null)
 // 移动端消息区可能比整块澄清面板矮：进入澄清时把面板（含“确认并继续”）滚进可见范围。
@@ -345,8 +359,8 @@ watch(
 </script>
 
 <template>
-  <main ref="appEl" class="rule-app za-shell" :class="{ 'rule-app--conversation': hasConversation && student }">
-    <RuleHeader :actor="session.state.actor" :identity-busy="session.state.identityBusy" :can-ask-new="hasConversation && student" :new-question-disabled="authChecking || state.busy || !!state.pending || active" :recent-tasks="student ? state.recent : []" :recent-disabled="state.busy || !!state.pending || active || session.state.identityBusy" @resume="flow.resume" @logout="logout" @new-question="newQuestion" />
+  <main ref="appEl" class="rule-app za-shell" :class="{ 'chat-page': student, 'rule-app--conversation': hasConversation && student }">
+    <RuleHeader :chat="student" :actor="session.state.actor" :identity-busy="session.state.identityBusy" :can-ask-new="hasConversation && student" :new-question-disabled="authChecking || state.busy || !!state.pending || active" :recent-tasks="student ? state.recent : []" :recent-disabled="state.busy || !!state.pending || active || session.state.identityBusy" @resume="flow.resume" @logout="logout" @new-question="newQuestion" />
 
     <UiNotice v-if="student && state.error && !hasConversation" as="p" class="shell-notice" variant="danger" role="alert">{{ state.error }}</UiNotice>
 
@@ -382,18 +396,18 @@ watch(
             :active="active" :identity-busy="session.state.identityBusy"
             :answer-kind="answerKind" :answer-status="answerStatus" :answer-title="answerTitle"
             :lead-claim="usesConclusionTitle ? leadClaim : null" :remaining-claims="remainingClaims"
-            :claim-citations="claimCitations" :evidence-index="evidenceIndex" :distinct-conditions="distinctConditions"
-            :evidence-rows="evidenceRows" :selected-evidence-id="selectedEvidenceId"
+            :claim-citations="claimCitations" :evidence-index="evidenceIndex"
+            :evidence-rows="evidenceRows" :selected-evidence-id="selectedRow?.evidence.id"
             :role-labels="roleLabels" :terminal="terminal" :has-processing-failure="hasProcessingFailure"
             :issue-labels="issueLabels" :waiting-for-clarification="waitingForClarification"
-            :next-condition="nextCondition" :evidence-focus-token="evidenceFocusToken"
+            :next-condition="nextCondition"
             @cancel="flow.cancel" @recover="flow.recover" @abandon="flow.abandonPending"
             @refresh="flow.refresh" @new-question="newQuestion" @clarify="flow.clarify"
-            @show-original="flow.openOriginal" @focus-evidence="focusEvidence"
+            @show-original="showOriginal"
             @submit-feedback="({ rating, reason }) => flow.submitFeedback(rating, reason)"
           >
-            <template #context>
-              <TaskContext v-if="taskContext" :context="taskContext" :skills="skills" />
+            <template v-if="taskContext" #context>
+              <TaskContext :context="taskContext" :skills="skills" />
             </template>
             <template #memory>
               <div v-if="suggestion || saveMessage" class="flex items-center flex-wrap gap-2 text-[13px] text-ink-secondary" data-testid="memory-suggestion">
@@ -409,16 +423,26 @@ watch(
           </RuleAnswer>
         </div>
 
-        <RuleComposer v-if="!hasClarificationForm" v-model:question="question" :follow-up="canFollowUp && followUp" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :evidence-unavailable="state.evidenceUnavailable" :terminal="terminal" @submit="submitQuestion">
+        <RuleComposer v-if="!hasClarificationForm" v-model:question="question" :busy="state.busy" :follow-up="canFollowUp && followUp" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :evidence-unavailable="state.evidenceUnavailable" :terminal="terminal" @submit="submitQuestion">
           <QuestionOptions v-model:follow-up="followUp" :can-follow-up="canFollowUp" v-model:choices="choices" v-model:skill="skill" :memory="memory" :skills="skills" :disabled="composerDisabled" />
         </RuleComposer>
       </div>
 
-      <RuleOriginal v-if="originalOpen" :state="state" :original-parts="originalParts" :original-link="originalLink" @close="flow.closeOriginal" @retry-original="retryOriginal" />
+      <RuleOriginal v-if="originalOpen" :state="state"
+        :row="selectedRow" :rows="evidenceRows" :role-labels="roleLabels" @show-original="showOriginal"
+        :original-parts="originalParts" :original-link="originalLink" @close="flow.closeOriginal" @retry-original="retryOriginal" />
     </section>
 
-    <footer class="app-footer">ZhkuAgent 是校园规则查证辅助工具，不替代学校部门的正式认定或办理。</footer>
+    <footer class="app-footer">
+      <UiPopover aria-label="使用说明">
+        <template #trigger>
+          <button type="button" class="usage-note">仅供参考，以学校正式认定为准</button>
+        </template>
+        ZhkuAgent 是校园规则查证辅助工具，不替代学校部门的正式认定或办理。
+      </UiPopover>
+    </footer>
   </main>
 </template>
 
 <style src="../styles/rule-check.css"></style>
+<style src="../styles/student-chat.css"></style>

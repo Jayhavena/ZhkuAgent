@@ -10,7 +10,9 @@ export function createRuleAuthGuard({ session, client }) {
     try { await client.me() }
     catch (error) {
       if (error.code === 'STALE_RESPONSE' || error.code === 'AUTH_TRANSITION') return false
-      return { path: '/login', query: { return: safeRuleReturn(to.fullPath) } }
+      const query = { return: safeRuleReturn(to.fullPath) }
+      if (error.status === 503 && error.code === 'IDENTITY_UNAVAILABLE') query.identityBusy = '1'
+      return { path: '/login', query }
     }
   }
 }

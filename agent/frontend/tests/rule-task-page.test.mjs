@@ -13,8 +13,10 @@ const data=JSON.parse(await readFile(new URL('../../../knowledge/src/test/resour
 async function render(snapshot=null,actor={role:'USER'},extra={},session={},simulated=false,httpFixture=false){const app=createSSRApp(Page),router=createRouter({history:createMemoryHistory(),routes:[{path:'/rules',component:{render:()=>null}}]});app.use(router);await router.push('/rules');await router.isReady();app.provide('rule-task-runtime',{simulated,httpFixture,session:{state:{actor,epoch:0,identityBusy:false,...session}},client:{},workflow:{state:{snapshot,ticket:snapshot?{taskId:snapshot.taskId}:null,question:'合成问题',busy:false,polling:false,error:'',...extra},reset(){},dispose(){}}});return renderToString(app)}
 
 test('inaccessible restored task explains failure even when no conversation remains',async()=>{
-  const html=await render(null,{role:'USER'},{question:'',error:'这条任务已过期或不可访问，请新建查证。',recent:[]})
-  assert.match(html,/这条任务已过期或不可访问，请新建查证。/)
+  const html=await render(null,{role:'USER'},{question:'',error:'本次登录无法恢复这条查证，请重新提问。',recent:[]})
+  assert.match(html,/本次登录无法恢复这条查证，请重新提问。/)
+  assert.match(html, /data-testid="question-home"/)
+  assert.doesNotMatch(html, /data-testid="follow-up"/)
   assert.match(html,/role="alert"/)
 })
 test('fixed simulation scope is visible before login and does not claim general answers',async()=>{
@@ -66,7 +68,7 @@ test('active clarification hides only the clarification issue in a mixed result'
   }
 })
 test('identity uncertainty and task receipt uncertainty provide explicit recovery',async()=>{assert.match(await render(null,{role:'USER'},{pending:{action:'CREATE'},error:'受理结果尚未确认'}),/查询原请求/);assert.match(await render(null,{role:'USER'},{ticket:{taskId:'x'},error:'任务查询未确认'}),/继续查询/);assert.doesNotMatch(await render(null,{role:'MAINTAINER'}),/<textarea/)} )
-test('rules are escaped and only related evidence is rendered after explanations',async()=>{const s=structuredClone(data.snapshots[0].value);s.result.items[0].claims[0].text='<script>evil()</script>';const html=await render(s);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);assert.ok(html.indexOf('能确认')<html.indexOf('依据与原文'))})
+test('rules are escaped and only related evidence is rendered after explanations',async()=>{const s=structuredClone(data.snapshots[0].value);s.result.items[0].claims[0].text='<script>evil()</script>';const html=await render(s);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);assert.ok(html.indexOf('能确认')<html.indexOf('查证详情'))})
 
 test('another window changing identity is explained and restores no old result',async()=>{
   // 其他窗口退出/换身份后本窗口只剩登录态与说明，不能停留在此前的任务或已发布结论上。
@@ -93,10 +95,15 @@ test('frozen T05 processing reasons and five simulated attempts preserve safe pa
 
 test('minimal student home centers one prompt and avoids a permanent evidence panel', async () => {
   const html = await render(null, { role: 'USER' }, { question: '' })
-  // 首页按 V3：一句话主张 + 直接提问的输入框 + 输入框内的自然语言提示 + 三条例题。
-  assert.match(html, /校园规则，直接问。/)
+  // 首页按 V3：一句话主张 + 直接提问的输入框 + 输入框内的自然语言提示 + 两条例题与更多入口。
+  assert.match(html, /今天想问点什么？/)
+  assert.match(html, /查校园规章，核对原文依据。/)
+  assert.match(html, /aria-controls="chat-sidebar"/)
+  assert.match(html, /aria-controls="chat-sidebar" aria-expanded="false"/)
   assert.doesNotMatch(html, /自然语言提问即可/)
   assert.match(html, /试试这样问/)
+  assert.equal((html.match(/<button[^>]*example-prompt-chip[^>]*>/g) || []).filter(tag => !tag.includes('display:none')).length, 2)
+  assert.match(html, /更多示例/)
   assert.match(html, /class="composer composer--hero"/)
   assert.doesNotMatch(html, /original-panel/)
   assert.doesNotMatch(html, /Trace|toolStepCount|modelAttemptCount|PROCESSING_FAILURE/)
@@ -110,12 +117,23 @@ test('answer renders one merged collapsed evidence fold and keeps original hidde
   assert.doesNotMatch(html, /data-testid="fold-explanation"/)
   assert.doesNotMatch(html, /data-testid="fold-sources"/)
   assert.match(html, /data-testid="fold-evidence"/)
-  assert.match(html, /依据与原文（1 条）/)
+  const summary = html.match(/data-testid="fold-evidence"><summary[^>]*>([\s\S]*?)<\/summary>/)?.[1]
+  assert.match(summary, /查证详情/)
+  assert.match(summary, /收起详情/)
+  assert.doesNotMatch(summary, /svg|查看原文|与原文/)
   assert.match(html, /data-testid="evidence-audit"/)
   assert.match(html, /校验详情/)
   assert.doesNotMatch(html, /evidence-panel--selected/)
   assert.doesNotMatch(html, /<details[^>]*\sopen/)
   assert.doesNotMatch(html, /class="original-panel"/)
+})
+
+test('non-claim sources remain discoverable without implying support for a claim', async () => {
+  const html = await render(data.snapshots.find(row => row.name === 'conflict-only-blocks-related-item').value)
+  assert.match(html, /查证详情与原文/)
+  assert.equal(html.match(/data-testid="inline-ref"/g)?.length, 1)
+  assert.equal(html.match(/data-testid="open-original"/g)?.length, 3)
+  assert.match(html, /与其他依据冲突/)
 })
 
 test('zero-evidence results omit empty evidence folds while keeping no-claim and gap next-step', async () => {
@@ -166,14 +184,17 @@ test('submitted feedback collapses to a concise confirmation', async () => {
 
 test('header exposes new-question only in conversation and keeps the identity panel closed by default', async () => {
   const home = await render(null, { role: 'USER' }, { question: '' })
-  assert.doesNotMatch(home, />新提问</)
-  assert.match(home, /aria-label="账号信息：学生查证身份"/)
+  assert.doesNotMatch(home, /data-testid="new-question"/)
+  assert.match(home, /class="sidebar-account"[\s\S]*?aria-label="账号信息：学生查证身份"[\s\S]*?<\/dialog>/)
+  assert.equal(home.split('data-testid="identity-button"').length - 1, 1)
+  const locked = await render(null, { role: 'USER' }, { question: '' }, { identityBusy: true })
+  assert.match(locked, /data-testid="identity-button"[^>]*disabled/)
   const conversation = await render(data.snapshots.find(x => x.name === 'complete').value)
-  assert.match(conversation, />新提问<\/button>/)
+  assert.match(conversation, /data-testid="new-question"[^>]*aria-label="新提问"[^>]*><svg[^>]*lucide-square-pen/)
   // 身份入口默认收起：退出动作只应在用户主动打开面板后出现，不常驻顶部。
   assert.doesNotMatch(conversation, /退出登录/)
   const busy = await render(null, { role: 'USER' }, { pending: { action: 'CREATE' } })
-  assert.match(busy, /<button[^>]*disabled[^>]*>新提问<\/button>/)
+  assert.match(busy, /data-testid="new-question"[^>]*disabled[^>]*><svg[^>]*lucide-square-pen/)
 })
 
 test('conversation keeps composer in a bottom dock and scrolls only the answer area', async () => {
@@ -181,14 +202,14 @@ test('conversation keeps composer in a bottom dock and scrolls only the answer a
   assert.match(complete, /class="conversation-scroll"/)
   assert.match(complete, /class="composer-bottom"/)
   assert.match(complete, /class="composer composer--bottom"/)
-  assert.match(complete, /class="composer-note"/)
+  assert.match(complete, /id="follow-up-note" class="visually-hidden"/)
   assert.match(complete, /新问题将独立查证，不会自动沿用上一题条件。/)
   const waitingSnapshot = data.snapshots.find(x => x.name === 'partial-and-clarification').value
   const waiting = await render(waitingSnapshot)
   assert.match(waiting, /data-testid="clarification-form"/)
   assert.match(waiting, /改问其他问题/)
   assert.doesNotMatch(waiting, /class="composer-bottom"|id="question-next"|class="composer-note"/)
-  assert.match(waiting, /不替代学校部门的正式认定或办理。/)
+  assert.match(waiting, /仅供参考，以学校正式认定为准/)
   const withoutCondition = structuredClone(waitingSnapshot)
   for (const item of withoutCondition.result.items) item.clarification = []
   const fallback = await render(withoutCondition)
@@ -239,10 +260,10 @@ test('follow-up is explicit and its composer explains what will be carried over'
   const { default: Options } = await server.ssrLoadModule('/src/components/rule-check/QuestionOptions.vue')
   const { default: Composer } = await server.ssrLoadModule('/src/components/rule-check/RuleComposer.vue')
   const renderOptions = canFollowUp => renderToString(createSSRApp(Options, { skills: [], canFollowUp, followUp: false }))
-  assert.doesNotMatch(await renderOptions(false), /接着上一题/)
+  assert.doesNotMatch(await renderOptions(false), /追问上题/)
   const enabled = await renderOptions(true)
   assert.match(enabled, /data-testid="follow-up"[^>]*aria-describedby="follow-up-note"/)
-  assert.match(enabled, /接着上一题/)
+  assert.match(enabled, /追问上题/)
   assert.doesNotMatch(enabled, /\schecked/)
   const joined = await renderToString(createSSRApp(Composer, { question: '', terminal: true, followUp: true }))
   assert.match(joined, /id="follow-up-note"/)
@@ -316,7 +337,7 @@ test('no conditions or issues omits the condition strip without fabricating expl
   assert.doesNotMatch(html, /data-testid="fold-explanation"/)
 })
 
-test('condition strip keeps first-seen distinct condition sets including the title claim without repetition', async () => {
+test('each condition follows its own claim and adjacent equal conditions are shown once', async () => {
   const snapshot = structuredClone(data.snapshots.find(row => row.name === 'complete').value)
   const item = snapshot.result.items[0]
   const lead = item.claims[0]
@@ -326,15 +347,29 @@ test('condition strip keeps first-seen distinct condition sets including the tit
     { ...lead, id: 'c-distinct', text: '第三条主张', when: { courseType: 'PROFESSIONAL', grade: '2025' } }
   )
   const html = await render(snapshot)
-  const bar = html.match(/<div[^>]*data-testid="answer-conditions"[^>]*>[\s\S]*?<\/div>/)?.[0]
-  assert.ok(bar)
-  const tags = [...bar.replace(/<!--.*?-->/g, '').matchAll(/data-testid="condition-tag">([^<]+)</g)].map(match => match[1])
+  const tags = [...html.matchAll(/data-testid="condition-tag">([^<]+)</g)].map(match => match[1])
+  assert.ok(html.indexOf(lead.text) < html.indexOf(tags[0]))
+  assert.ok(html.indexOf(tags[0]) < html.indexOf('第二条主张'))
+  assert.ok(html.indexOf('第三条主张') < html.indexOf(tags[1]))
   assert.deepEqual(tags, [
     '课程类型：公共选修课；年级：2025',
     '课程类型：专业选修课；年级：2025'
   ])
   assert.equal(html.split('课程类型：公共选修课；年级：2025').length - 1, 1)
   assert.equal(html.split('课程类型：专业选修课；年级：2025').length - 1, 1)
+})
+
+test('a repeated claim id in another question retains its own text, conditions and reference', async () => {
+  const snapshot = structuredClone(data.snapshots.find(row => row.name === 'complete').value)
+  const item = structuredClone(snapshot.result.items[0])
+  item.id = 'another'
+  item.claims[0].text = '另一子问题的结论'
+  item.claims[0].when = { courseType: 'PROFESSIONAL' }
+  snapshot.result.items.push(item)
+  snapshot.result.evidence.push({ ...snapshot.result.evidence[0], id: 'another-source' })
+  snapshot.result.evidenceRelations.push({ ...snapshot.result.evidenceRelations[0], subquestionId: item.id, evidenceId: 'another-source' })
+  const html = await render(snapshot)
+  assert.match(html.replace(/<!--.*?-->/g, ''), /另一子问题的结论[^<]*<button[^>]*aria-label="依据 2：核对原文"[\s\S]*?适用于专业选修课。/)
 })
 
 test('original panel is mounted only while the workflow holds an original token', async () => {
@@ -404,17 +439,19 @@ test('original eligibility change keeps the withdraw message without a retry but
 
 test('original panel collapses unknown items by default and preserves safe link attributes', async () => {
   const snapshot = data.snapshots.find(row => row.name === 'complete').value
+  const e = snapshot.result.evidence[0]
   const safeOriginal = {
+    sourceId: e.sourceId, chunkId: e.chunkId,
     title: '学生手册（2025版）',
-    revision: '2025.9.2',
+    revision: e.revision,
     sourceLocator: '第三章 第十二条',
     sectionTitle: '选课要求',
     pageNumberKind: 'RECORDED_SOURCE_PAGE',
     recordedPageNumber: 12,
-    contextText: '前文合成原文后文',
-    contextStartInclusive: 0,
-    quoteStartInclusive: 2,
-    quoteEndExclusive: 6,
+    contextText: e.quote + '后文',
+    contextStartInclusive: e.startInclusive,
+    quoteStartInclusive: e.startInclusive,
+    quoteEndExclusive: e.endExclusive,
     safeSourceUrl: 'https://rules.zhku.edu.cn/manual.pdf',
     unknownItems: ['记录页码的物理页与印刷页映射尚未核实']
   }
@@ -422,7 +459,13 @@ test('original panel collapses unknown items by default and preserves safe link 
     originalToken: snapshot.result.evidence[0].originalToken,
     original: safeOriginal
   })
-  assert.match(safeHtml, /data-testid="original-mark">合成原文<\/mark>/)
+  assert.ok(safeHtml.includes('data-testid="original-mark">' + e.quote + '</mark>'))
+  assert.doesNotMatch(safeHtml, /data-testid="evidence-quote"/)
+  const mismatch = await render(snapshot, { role: 'USER' }, {
+    originalToken: e.originalToken, original: { ...safeOriginal, contextText: '错误原文' }
+  })
+  assert.match(mismatch, /data-testid="retry-original"/)
+  assert.doesNotMatch(mismatch, /错误原文|data-testid="original-mark"/)
   assert.match(safeHtml, /data-testid="original-page">第 12 页<\/dd>/)
   assert.match(safeHtml, /rel="noopener noreferrer"/)
   assert.match(safeHtml, /referrerpolicy="no-referrer"/)
@@ -464,15 +507,16 @@ test('active task shows honest waiting and stop action without fake progress or 
   assert.doesNotMatch(stopping, /已等待|通常需几秒/)
 })
 
-test('recent tasks render a collapsed counted header trigger only when records exist', async () => {
+test('chat keeps one history entry point even when records exist', async () => {
   assert.doesNotMatch(await render(), /data-testid="recent-tasks"/)
   const html = await render(null, { role: 'USER' }, {
     busy: true,
     recent: [{ taskId: 'a', preview: '题目摘要' }, { taskId: 'b' }],
   })
-  assert.match(html, /data-testid="recent-trigger"[^>]*aria-expanded="false"[^>]*disabled/)
-  assert.match(html, /最近查证 <span class="recent-count">2<\/span>/)
-  assert.doesNotMatch(html, /题目摘要|仅恢复本标签页约/)
+  assert.doesNotMatch(html, /data-testid="recent-trigger"/)
+  assert.match(html, /aria-label="打开侧栏"/)
+  // 闭合的移动侧栏也不能提前渲染问题摘要。
+  assert.doesNotMatch(html, /题目摘要|本次登录仅在此标签页暂存/)
 })
 
 test('recent previews are memory-only and disappear on withdrawal, reload and identity change', async () => {
@@ -509,12 +553,6 @@ test('recent previews are memory-only and disappear on withdrawal, reload and id
     question: returned.state.question, ticket: returned.state.ticket, recent: returned.state.recent
   })
   assert.ok(restoredHtml.includes(`data-testid="question-heading" title="${question}">${question}</p>`))
-  // 下拉菜单按字素簇截断：保留组合 emoji 与国旗完整字素，超长加省略号。
-  const { formatRecentPreview } = await server.ssrLoadModule('/src/components/rule-check/RuleHeader.vue')
-  assert.equal(formatRecentPreview(question), '🔎abcdefghijklmno…')
-  assert.equal(formatRecentPreview('一二三四五六七八九十甲乙丙丁戊👩‍🎓后'), '一二三四五六七八九十甲乙丙丁戊👩‍🎓…')
-  assert.equal(formatRecentPreview('一二三四五六七八九十甲乙丙丁戊🇨🇳后'), '一二三四五六七八九十甲乙丙丁戊🇨🇳…')
-  assert.equal(formatRecentPreview('公共选修课有什么学分要求？'), '公共选修课有什么学分要求？')
   const reloadedSession = createControlledSession()
   reloadedSession.state.actor = actor
   const reloaded = makeFlow(reloadedSession)
@@ -611,17 +649,19 @@ test('workbench, composer and original panel use Lucide SVG icons, native disclo
   assert.doesNotMatch(homeHtml, />↑</)
 
   const snapshot = data.snapshots.find(row => row.name === 'complete').value
+  const e = snapshot.result.evidence[0]
   const safeOriginal = {
+    sourceId: e.sourceId, chunkId: e.chunkId,
     title: '学生手册（2025版）',
-    revision: '2025.9.2',
+    revision: e.revision,
     sourceLocator: '第三章 第十二条',
     sectionTitle: '选课要求',
     pageNumberKind: 'RECORDED_SOURCE_PAGE',
     recordedPageNumber: 12,
-    contextText: '前文合成原文后文',
-    contextStartInclusive: 0,
-    quoteStartInclusive: 2,
-    quoteEndExclusive: 6,
+    contextText: e.quote + '后文',
+    contextStartInclusive: e.startInclusive,
+    quoteStartInclusive: e.startInclusive,
+    quoteEndExclusive: e.endExclusive,
     safeSourceUrl: 'https://rules.zhku.edu.cn/manual.pdf',
     unknownItems: ['页码映射待核实']
   }
@@ -690,4 +730,56 @@ test('520px rules protect header, touch targets and both bottom safe areas', asy
   const safeArea = /calc\(\d+px \+ env\(safe-area-inset-bottom, 0px\)\)/
   assert.match(style('.original-panel').padding, safeArea)
   assert.match(mobile.get('body.rule-check-page .rule-app.rule-app--conversation')['padding-bottom'], safeArea)
+})
+
+test('strict table and list syntax stays inside one published claim and preserves numeric strings', async () => {
+  const snapshot = structuredClone(data.snapshots.find(x => x.name === 'complete').value)
+  snapshot.result.items[0].claims[0].text = [
+    '## 办理说明', '1. **核对**材料', '2. 确认时间', '', '- 注意期限', '- 以通知为准', '',
+    '| 场次 | 时长（分钟） | 备注 |', '| --- | ---: | :---: |', '| A | 09.50 | |', '| B | -12 | 未知 |'
+  ].join('\n')
+  const html = await render(snapshot)
+  assert.match(html, /<h4>.*办理说明.*<\/h4>/)
+  assert.match(html, /<ol>.*<strong>核对<\/strong>.*<\/ol>.*<ul>.*<\/ul>/)
+  assert.equal(html.match(/scope="col"/g).length, 3)
+  assert.match(html, /<td style="text-align:right;">09.50<\/td><td style="text-align:center;"><\/td>/)
+  assert.match(html, /-12<\/td>.*未知<\/td>/)
+  assert.equal(html.match(/data-testid="inline-ref"/g).length, 1)
+  assert.ok(html.indexOf('</table>') < html.indexOf('data-testid="inline-ref"'))
+})
+
+test('ambiguous syntax stays literal, including mismatched columns and nonsequential steps', async () => {
+  const { answerBlocks } = await import('../src/components/rule-check/answer-blocks.js')
+  for (const text of ['A | B\n1 | 2', '| A | B |\n| --- | --- |\n| 1 | 2 | 3 |',
+    '| | B |\n| --- | --- |\n| 1 | 2 |', '| A | B |\n| --- | --- |\n| 1 |',
+    '1. 甲\n3. 乙', '02. 甲\n03. 乙', '<b>甲</b>', '[登录](javascript:alert(1))']) {
+    assert.deepEqual(answerBlocks(text), [{ kind: 'plain', text }])
+  }
+})
+
+test('claim URLs and markup cannot mint an external action or fetch third-party resources', async () => {
+  const snapshot = structuredClone(data.snapshots.find(x => x.name === 'complete').value)
+  const claim = snapshot.result.items[0].claims[0]
+  claim.text = 'https://rules.zhku.edu.cn/manual.pdf'
+  const html = await render(snapshot)
+  assert.match(html, /网址未核实/)
+  assert.ok(html.includes(claim.text))
+  assert.doesNotMatch(html, /href="https:|data-testid="original-link"/)
+  for (const text of ['<img src="https://example.invalid/a">', '[官网](javascript:alert(1))', 'data:text/html,<svg onload="alert(1)">']) {
+    claim.text = text
+    const escaped = await render(snapshot)
+    assert.doesNotMatch(escaped, /<img |<svg onload|href="(?:data:|javascript:|https:)/)
+  }
+})
+
+test('a gap stays before the next item even when the first claim belongs to that later item', async () => {
+  const snapshot = structuredClone(data.snapshots.find(x => x.name === 'partial-and-data-gap').value)
+  const [confirmed, missing] = snapshot.result.items
+  snapshot.result.items.reverse()
+  const html = await render(snapshot)
+  const message = html.indexOf(missing.issues[0].message)
+  const next = html.indexOf(missing.issues[0].nextStep)
+  const claim = html.indexOf(confirmed.claims[0].text)
+  assert.ok(message >= 0 && message < next && next < claim && claim < html.indexOf('data-testid="inline-ref"'))
+  assert.equal(html.match(/class="answer-item"/g).length, 2)
 })

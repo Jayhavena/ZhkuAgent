@@ -4,6 +4,7 @@ import { cn } from '../../lib/cn.js'
 
 defineOptions({ inheritAttrs: false })
 defineProps({
+  inline: Boolean,
   align: { type: String, default: 'end' },
   width: { type: String, default: '320px' },
 })
@@ -15,7 +16,8 @@ const open = defineModel('open', { type: Boolean, default: undefined })
   <PopoverRoot v-model:open="open">
     <!-- as-child 让 Radix 接管同一个原生按钮的 ARIA 状态与焦点，避免嵌套按钮。 -->
     <PopoverTrigger as-child><slot name="trigger" /></PopoverTrigger>
-    <PopoverPortal>
+    <!-- 原生模态抽屉外的浮层无法接收焦点，抽屉内的菜单需留在原 DOM 中。 -->
+    <PopoverPortal :disabled="inline">
       <PopoverContent v-bind="{ ...$attrs, class: cn(panel, $attrs.class) }" :align="align" :side-offset="8" :collision-padding="12"
         :style="{ '--za-popover-width': width }">
         <slot />

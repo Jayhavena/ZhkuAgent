@@ -17,6 +17,8 @@ const route = useRoute(), router = useRouter()
 const mode = computed(() => route.meta.accountMode)
 const username = ref(''), password = ref(''), confirmPassword = ref(''), currentPassword = ref(''), inviteCode = ref('')
 const remember = ref(true), busy = ref(false), message = ref(''), loginUnconfirmed = ref(false)
+const identityHint = '暂时无法核对登录状态，请稍后重试。'
+if (mode.value === 'login' && route.query.identityBusy === '1') message.value = identityHint
 const account = ref(null)
 const supportsMemory = !['simulated', 'http-fixture'].includes(import.meta.env.VITE_DEMO_MODE)
 const DEFAULT_REGISTER_POLICY = { inviteCodeRequired: false, minPasswordLength: 16 }
@@ -107,6 +109,8 @@ async function submit() {
   } catch (error) {
     if (alive && mode.value === 'account' && !session.state.actor) {
       await router.replace({ path: '/login', query: { return: '/rules', ...(error.code === 'NETWORK_UNAVAILABLE' || error.code === 'BAD_RESPONSE' ? { changeUnknown: '1' } : {}) } })
+    } else if (alive && mode.value === 'login' && error.status === 503 && error.code === 'IDENTITY_UNAVAILABLE') {
+      message.value = identityHint
     } else if (alive && error.code !== 'STALE_RESPONSE') {
       if (mode.value === 'login' && (error.code === 'NETWORK_UNAVAILABLE' || error.code === 'BAD_RESPONSE')) loginUnconfirmed.value = true
       message.value = error.code === 'NETWORK_UNAVAILABLE' || error.code === 'BAD_RESPONSE'
@@ -126,7 +130,7 @@ async function checkLogin() {
   try { await api.me(); loginUnconfirmed.value = false; if (alive) await router.replace(safeRuleReturn(route.query.return)) }
   catch (error) {
     if (alive && error.status === 401) { loginUnconfirmed.value = false; message.value = '当前未登录，请重试。' }
-    else if (alive) message.value = '暂时无法核对登录状态，请稍后重试。'
+    else if (alive) message.value = identityHint
   } finally { if (alive) busy.value = false }
 }
 async function logout() {
@@ -148,6 +152,7 @@ async function logout() {
     </RuleHeader>
     <div class="account-card">
       <h1>{{ mode === 'login' ? '登录规则查证' : mode === 'register' ? '注册账号' : '账号信息' }}</h1>
+      <p v-if="mode === 'login'" class="field-hint">重新登录后无法恢复上次的查证，请重新提问。</p>
       <UiNotice v-if="route.query.registered" variant="ok">注册成功，请登录。</UiNotice>
       <UiNotice v-if="route.query.changed" variant="ok">密码已修改，请重新登录。</UiNotice>
       <UiNotice v-if="route.query.changeUnknown" variant="warn">修改结果尚未确认，请尝试登录以核对，不要重复提交。</UiNotice>
