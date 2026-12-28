@@ -1,7 +1,7 @@
 package com.zhku.knowledge.notice;
 
 import java.time.Instant;
-import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -39,16 +39,37 @@ public record NoticePublicationCommand(
         if (facts.isEmpty()) {
             throw new IllegalArgumentException("通知至少需要一项已确认办理事实");
         }
-        // 现有办理事实没有年级或课程类别键，多个同类窗口不能由读取端任取其一。
-        var seen = EnumSet.noneOf(NoticeFactType.class);
-        for (var fact : facts) {
-            if (!seen.add(fact.type())) {
-                throw new IllegalArgumentException("同类办理事项存在多个时间段，当前无法安全区分适用对象");
+        boolean scoped = facts.getFirst().scope() != null;
+        var bound = new HashSet<java.util.UUID>();
+        for (int i = 0; i < facts.size(); i++) {
+            var fact = facts.get(i);
+            if (scoped != (fact.scope() != null) || scoped && !bound.add(fact.scope().candidateId())) {
+                throw new IllegalArgumentException("通知事实必须逐条对应不同的审核片段，不得混用旧格式");
             }
-            if (fact.startsAt().isBefore(validFrom) || fact.endsAt().isAfter(validTo)) {
+            if (fact.type().requiresWindow()
+                    && (fact.startsAt().isBefore(validFrom) || fact.endsAt().isAfter(validTo))) {
                 throw new IllegalArgumentException("办理时间超出通知有效期");
             }
+            for (var prior : facts.subList(0, i)) {
+                if (prior.type() != fact.type()) continue;
+                if (!scoped) throw new IllegalArgumentException("同类多时段须明确适用对象");
+                if (!prior.scope().intersects(fact.scope())) continue;
+                // 学期规则没有办理时钟；同一对象的不同规则可并存，办理窗口为左闭右开。
+                if (fact.type().requiresWindow() && prior.startsAt().isBefore(fact.endsAt())
+                        && fact.startsAt().isBefore(prior.endsAt())) {
+                    throw new IllegalArgumentException("同一对象与课型的办理时段重叠");
+                }
+            }
         }
+    }
+
+    public List<String> cohorts() {
+        return facts.stream().map(NoticeFact::scope).filter(Objects::nonNull)
+                .flatMap(s -> s.cohorts().stream()).distinct().sorted().toList();
+    }
+
+    public String audience() {
+        return String.join("、", cohorts()) + "级本科生";
     }
 
     private static String requireHttpsUrl(String value, String message) {
