@@ -183,6 +183,67 @@ class KnowledgeTestLayerContractTest {
     }
 
     @Test
+    void postgresMigrationCallsRequireClassTag() {
+        UNITS.forEach((path, unit) -> assertThat(missingTempDbTags(unit))
+                .as("临时库测试缺少类级 tempdb 标签 %s", path).isEmpty());
+    }
+
+    // 真实迁移入口不依赖测试命名。只认项目的显式调用，不能按 JDBC URL、注释或 DataSource 推断。
+    private static boolean migratesPostgres(CompilationUnitTree unit, ClassTree type) {
+        String helper = "com.zhku.knowledge.ZhkuFlywayTestSupport";
+        boolean samePackage = "com.zhku.knowledge".equals(String.valueOf(unit.getPackageName()));
+        var targets = new java.util.HashSet<>(Set.of(helper + ".migrate"));
+        if (samePackage) targets.add("ZhkuFlywayTestSupport.migrate");
+        for (var entry : unit.getImports()) {
+            String name = entry.getQualifiedIdentifier().toString();
+            if (name.equals(helper) || name.equals("com.zhku.knowledge.*")) targets.add("ZhkuFlywayTestSupport.migrate");
+            if (entry.isStatic() && (name.equals(helper + ".migrate") || name.equals(helper + ".*"))) {
+                targets.add("migrate");
+            }
+        }
+        var found = new AtomicBoolean();
+        new TreeScanner<Void, Void>() {
+            @Override public Void visitMethodInvocation(MethodInvocationTree call, Void unused) {
+                if (targets.contains(call.getMethodSelect().toString())) found.set(true);
+                return super.visitMethodInvocation(call, unused);
+            }
+        }.scan(type, null);
+        return found.get();
+    }
+
+    @Test
+    void directMigrationNeedsClassTagEvenWithoutTempDbInName() throws Exception {
+        var compiler = ToolProvider.getSystemJavaCompiler();
+        try (var manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
+            var file = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Fixture.java"),
+                    JavaFileObject.Kind.SOURCE) {
+                @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+                    return """
+                            import static com.zhku.knowledge.ZhkuFlywayTestSupport.migrate;
+                            class NewTest { @Test void run() { migrate(url,user,password); } }
+                            @Tag("tempdb") class TaggedTest { @Test void run() { migrate(url,user,password); } }
+                            class LocalTest {
+                                // ZhkuFlywayTestSupport.migrate(url,user,password)
+                                @Test void run() { DriverManager.getConnection("jdbc:h2:mem:demo"); mock.migrate(); }
+                            }
+                            """;
+                }
+            };
+            var task = (JavacTask) compiler.getTask(null, manager, null, List.of("-proc:none"), null, List.of(file));
+            var unit = task.parse().iterator().next();
+            assertThat(missingTempDbTags(unit)).containsExactly("NewTest");
+        }
+    }
+
+    private static List<String> missingTempDbTags(CompilationUnitTree unit) {
+        return unit.getTypeDecls().stream().filter(ClassTree.class::isInstance).map(ClassTree.class::cast)
+                .filter(type -> type.getSimpleName().toString().matches("Test.*|.*(?:Test|Tests|TestCase)"))
+                .filter(type -> !tags(unit, type.getModifiers()).contains(TestLayers.TEMPDB))
+                .filter(type -> migratesPostgres(unit, type))
+                .map(type -> type.getSimpleName().toString()).toList();
+    }
+
+    @Test
     void providerConditionsRequireAnOnlineTag() {
         UNITS.forEach((path, unit) -> new TreeScanner<Void, Boolean>() {
             @Override
