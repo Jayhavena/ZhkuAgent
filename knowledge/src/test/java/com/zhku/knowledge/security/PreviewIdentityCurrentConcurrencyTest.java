@@ -146,13 +146,13 @@ class PreviewIdentityCurrentConcurrencyTest {
             assertThat(maxPhysical.get()).isLessThanOrEqualTo(2);
             assertThat(repository.status().inFlight()).isZero();
 
-            // 确认真实满槽时 allowWait=false 仍保持快速失败，不被交接重试变成排队等待。
+            // 确认真实满槽时 allowWait=false 的写操作仍保持快速失败，不被交接重试变成排队等待。
             blockOnConnect.set(true);
             var hold1 = callers.submit(() -> repository.renewPersistent(digest));
             var hold2 = callers.submit(() -> { repository.requirePersistent(digest, A); return null; });
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
             long began = System.nanoTime();
-            assertThatThrownBy(() -> repository.renewPersistent(digest))
+            assertThatThrownBy(() -> repository.revokePersistent(digest))
                     .isInstanceOf(PreviewIdentityRepository.Failure.class)
                     .extracting(e -> ((PreviewIdentityRepository.Failure) e).code())
                     .isEqualTo(PreviewIdentityRepository.Code.IDENTITY_UNAVAILABLE);
@@ -160,6 +160,76 @@ class PreviewIdentityCurrentConcurrencyTest {
             release.countDown();
             assertThat(hold1.get(2250, TimeUnit.MILLISECONDS)).isPresent();
             assertThat(hold2.get(2250, TimeUnit.MILLISECONDS)).isNull();
+        } finally {
+            release.countDown();
+            repository.close(Duration.ofSeconds(2));
+            callers.shutdownNow();
+            assertThat(callers.awaitTermination(2, TimeUnit.SECONDS)).isTrue();
+        }
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (repository.status().liveThreads() != 0 && System.nanoTime() < until) Thread.sleep(1);
+        assertThat(repository.status().liveThreads()).isZero();
+        assertThat(repository.status().inFlight()).isZero();
+        assertThat(physical).hasValue(0);
+    }
+
+    @Test void persistentCheckAndSlideWaitBoundedlyAndFailWhenQueueFull() throws Exception {
+        var physical = new AtomicInteger();
+        var maxPhysical = new AtomicInteger();
+        var blockOnConnect = new AtomicBoolean(true);
+        var entered = new CountDownLatch(2);
+        var release = new CountDownLatch(1);
+        DataSource stub = handoffStubDataSource(physical, maxPhysical, blockOnConnect, entered, release);
+        var callers = Executors.newFixedThreadPool(38);
+        var repository = new PreviewIdentityRepository(stub);
+        try {
+            String digest = "b".repeat(64);
+            var hold1 = callers.submit(() -> { repository.requirePersistent(digest, A); return null; });
+            var hold2 = callers.submit(() -> repository.slidePersistent(digest, A));
+            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+
+            var waiter = callers.submit(() -> { repository.requirePersistent(digest, A); return true; });
+            var slideWaiter = callers.submit(() -> repository.slidePersistent(digest, A));
+            var renewWaiter = callers.submit(() -> repository.renewPersistent(digest).isPresent());
+            assertThatThrownBy(() -> waiter.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            assertThatThrownBy(() -> slideWaiter.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            assertThatThrownBy(() -> renewWaiter.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+
+            // 填满剩余 29 个等待名额，验证真实过载时第 33 个等待者（含 renewPersistent）仍快速拒绝。
+            var extraWaiters = new ArrayList<Future<Boolean>>(29);
+            var extraThreads = ConcurrentHashMap.<Thread>newKeySet();
+            var extraReady = new CountDownLatch(29);
+            for (int i = 0; i < 29; i++) {
+                extraWaiters.add(callers.submit(() -> {
+                    extraThreads.add(Thread.currentThread());
+                    extraReady.countDown();
+                    repository.requirePersistent(digest, A);
+                    return true;
+                }));
+            }
+            assertThat(extraReady.await(2, TimeUnit.SECONDS)).isTrue();
+            long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(425);
+            while (extraThreads.stream().anyMatch(t -> t.getState() != Thread.State.TIMED_WAITING) && System.nanoTime() < until) {
+                Thread.sleep(1);
+            }
+            long began = System.nanoTime();
+            assertThatThrownBy(() -> repository.renewPersistent(digest))
+                    .isInstanceOf(PreviewIdentityRepository.Failure.class)
+                    .extracting(e -> ((PreviewIdentityRepository.Failure) e).code())
+                    .isEqualTo(PreviewIdentityRepository.Code.IDENTITY_UNAVAILABLE);
+            assertThat(Duration.ofNanos(System.nanoTime() - began)).isLessThan(Duration.ofMillis(425));
+
+            blockOnConnect.set(false);
+            release.countDown();
+            assertThat(hold1.get(2250, TimeUnit.MILLISECONDS)).isNull();
+            assertThat(hold2.get(2250, TimeUnit.MILLISECONDS)).isTrue();
+            assertThat(waiter.get(2250, TimeUnit.MILLISECONDS)).isTrue();
+            assertThat(slideWaiter.get(2250, TimeUnit.MILLISECONDS)).isTrue();
+            assertThat(renewWaiter.get(2250, TimeUnit.MILLISECONDS)).isTrue();
+            for (var extra : extraWaiters) {
+                assertThat(extra.get(2250, TimeUnit.MILLISECONDS)).isTrue();
+            }
+            assertThat(maxPhysical.get()).isLessThanOrEqualTo(2);
         } finally {
             release.countDown();
             repository.close(Duration.ofSeconds(2));
