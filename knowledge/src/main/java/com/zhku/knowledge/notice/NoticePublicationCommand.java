@@ -1,6 +1,7 @@
 package com.zhku.knowledge.notice;
 
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -37,6 +38,16 @@ public record NoticePublicationCommand(
         facts = List.copyOf(Objects.requireNonNull(facts, "通知事实不能为空"));
         if (facts.isEmpty()) {
             throw new IllegalArgumentException("通知至少需要一项已确认办理事实");
+        }
+        // 现有办理事实没有年级或课程类别键，多个同类窗口不能由读取端任取其一。
+        var seen = EnumSet.noneOf(NoticeFactType.class);
+        for (var fact : facts) {
+            if (!seen.add(fact.type())) {
+                throw new IllegalArgumentException("同类办理事项存在多个时间段，当前无法安全区分适用对象");
+            }
+            if (fact.startsAt().isBefore(validFrom) || fact.endsAt().isAfter(validTo)) {
+                throw new IllegalArgumentException("办理时间超出通知有效期");
+            }
         }
     }
 
