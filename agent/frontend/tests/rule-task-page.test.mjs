@@ -516,7 +516,7 @@ test('chat keeps one history entry point even when records exist', async () => {
   assert.doesNotMatch(html, /data-testid="recent-trigger"/)
   assert.match(html, /aria-label="打开侧栏"/)
   // 闭合的移动侧栏也不能提前渲染问题摘要。
-  assert.doesNotMatch(html, /题目摘要|仅恢复本标签页约/)
+  assert.doesNotMatch(html, /题目摘要|本次登录仅在此标签页暂存/)
 })
 
 test('recent previews are memory-only and disappear on withdrawal, reload and identity change', async () => {
@@ -553,12 +553,6 @@ test('recent previews are memory-only and disappear on withdrawal, reload and id
     question: returned.state.question, ticket: returned.state.ticket, recent: returned.state.recent
   })
   assert.ok(restoredHtml.includes(`data-testid="question-heading" title="${question}">${question}</p>`))
-  // 下拉菜单按字素簇截断：保留组合 emoji 与国旗完整字素，超长加省略号。
-  const { formatRecentPreview } = await server.ssrLoadModule('/src/components/rule-check/RuleHeader.vue')
-  assert.equal(formatRecentPreview(question), '🔎abcdefghijklmno…')
-  assert.equal(formatRecentPreview('一二三四五六七八九十甲乙丙丁戊👩‍🎓后'), '一二三四五六七八九十甲乙丙丁戊👩‍🎓…')
-  assert.equal(formatRecentPreview('一二三四五六七八九十甲乙丙丁戊🇨🇳后'), '一二三四五六七八九十甲乙丙丁戊🇨🇳…')
-  assert.equal(formatRecentPreview('公共选修课有什么学分要求？'), '公共选修课有什么学分要求？')
   const reloadedSession = createControlledSession()
   reloadedSession.state.actor = actor
   const reloaded = makeFlow(reloadedSession)

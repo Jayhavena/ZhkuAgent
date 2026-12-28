@@ -1,20 +1,6 @@
-<script>
-const graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
-  ? new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
-  : null
-
-// 只截断下拉菜单文案，恢复后仍能显示完整原题；按字素簇切分，避免拆断组合 emoji 或国旗序列。
-export function formatRecentPreview(preview, limit = 16) {
-  const graphemes = graphemeSegmenter
-    ? Array.from(graphemeSegmenter.segment(preview), part => part.segment)
-    : Array.from(preview)
-  return graphemes.length > limit ? graphemes.slice(0, limit).join('') + '…' : preview
-}
-</script>
-
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { BookOpen, PanelLeft, SquarePen, Ellipsis, X, ChevronDown, History, LogOut, User, UserRoundCog } from '@lucide/vue'
+import { BookOpen, PanelLeft, SquarePen, Ellipsis, X, ChevronDown, LogOut, User, UserRoundCog } from '@lucide/vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiPopover from '../ui/UiPopover.vue'
@@ -78,13 +64,11 @@ function startNew() {
 }
 function resume(taskId) {
   if (!wide.value) drawer.value?.close()
-  setMenu('recent', false)
   emit('resume', taskId)
 }
 const roleLabel = computed(() => props.actor?.role === 'USER' ? '学生查证身份' : '维护者身份')
 
 watch(() => props.actor?.userId, () => { openMenu.value = null })
-watch(() => recentEntries.value.length, count => { if (!count) setMenu('recent', false) })
 // 菜单和原生抽屉不能同时消费 Escape。先关菜单并将焦点交回账号入口。
 function onSidebarEscape(event) {
   if (openMenu.value !== 'identity') return
@@ -158,25 +142,6 @@ function logout() {
     </RouterLink>
     <div class="header-actions">
       <slot />
-      <div v-if="!chat && recentEntries.length" class="recent-menu" data-testid="recent-tasks">
-        <UiPopover :open="openMenu === 'recent'" class="recent-popover" aria-label="最近查证" @update:open="setMenu('recent', $event)">
-          <template #trigger>
-            <UiButton class="header-button recent-trigger" size="sm" variant="secondary" data-testid="recent-trigger"
-              :aria-expanded="openMenu === 'recent'" :disabled="recentDisabled">
-              <History :size="15" aria-hidden="true" />最近查证 <span class="recent-count">{{ recentEntries.length }}</span>
-            </UiButton>
-          </template>
-          <ul class="recent-list">
-            <li v-for="entry in recentEntries" :key="entry.taskId">
-              <UiButton size="sm" variant="ghost" class="recent-entry" :title="entry.preview" :disabled="recentDisabled" @click="resume(entry.taskId)">
-                <History :size="14" aria-hidden="true" />
-                {{ entry.preview ? formatRecentPreview(entry.preview) : '查证记录 · ' + time.format(entry.recordedAt) }}
-              </UiButton>
-            </li>
-          </ul>
-          <p class="recent-hint">仅限本次登录在此标签页约 15 分钟内的查证。退出或换账号后，需重新提问。</p>
-        </UiPopover>
-      </div>
       <UiButton v-if="canAskNew && !(wide && expanded)" class="header-button new-question-button" size="icon" variant="ghost"
         data-testid="new-question" aria-label="新提问" title="新提问" :disabled="newQuestionDisabled" @click="startNew">
         <SquarePen :size="19" aria-hidden="true" />
