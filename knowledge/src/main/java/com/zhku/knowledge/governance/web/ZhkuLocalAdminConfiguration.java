@@ -128,10 +128,15 @@ public class ZhkuLocalAdminConfiguration {
     NoticeGovernancePublisher zhkuLocalAdminNoticePublisher(
             KnowledgeGovernanceRepository repository,
             KnowledgeGovernancePublisher publisher,
-            JdbcNoticeRepository noticeRepository
+            JdbcNoticeRepository noticeRepository,
+            DriverManagerDataSource dataSource,
+            @Value("${zhku.local-admin.notice-index.isolated-user-pdf:false}") boolean isolatedUserPdf
     ) {
+        String url = dataSource.getUrl();
+        boolean isolated = isolatedUserPdf && url != null
+                && url.matches("jdbc:postgresql://127[.]0[.]0[.]1:[0-9]{4,5}/zhkuagent_rulecheck_e2e");
         return new NoticeGovernancePublisher(
-                repository, publisher, noticeRepository
+                repository, publisher, noticeRepository, isolated
         );
     }
 

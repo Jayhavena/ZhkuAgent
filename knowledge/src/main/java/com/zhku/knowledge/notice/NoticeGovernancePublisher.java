@@ -21,11 +21,20 @@ public final class NoticeGovernancePublisher {
     private final KnowledgeGovernancePublisher governancePublisher;
     private final JdbcNoticeRepository noticeRepository;
 
+    private final boolean isolatedUserPdf;
+
+    public NoticeGovernancePublisher(KnowledgeGovernanceRepository repository,
+                                     KnowledgeGovernancePublisher publisher, JdbcNoticeRepository notices) {
+        this(repository, publisher, notices, false);
+    }
+
     public NoticeGovernancePublisher(
             KnowledgeGovernanceRepository governanceRepository,
             KnowledgeGovernancePublisher governancePublisher,
-            JdbcNoticeRepository noticeRepository
+            JdbcNoticeRepository noticeRepository,
+            boolean isolatedUserPdf
     ) {
+        this.isolatedUserPdf = isolatedUserPdf;
         this.governanceRepository = Objects.requireNonNull(
                 governanceRepository, "资料治理仓储不能为空"
         );
@@ -45,6 +54,9 @@ public final class NoticeGovernancePublisher {
         Objects.requireNonNull(command, "通知发布信息不能为空");
         KnowledgeSubmission submission = governanceRepository.findSubmission(submissionId)
                 .orElseThrow(() -> new IllegalArgumentException("资料投稿不存在"));
+        if (command.origin().channel() == NoticeEvidenceChannel.USER_PROVIDED && !isolatedUserPdf) {
+            throw new IllegalArgumentException("用户材料仅限显式开启的本机隔离验收库");
+        }
         requireOfficialNoticeSubmission(submission, command);
 
         return governancePublisher.publishWithPublicationTransaction(
@@ -99,7 +111,12 @@ public final class NoticeGovernancePublisher {
             // 防止管理员把已审核 PDF 快照与另一条网页链接拼接，破坏来源可追溯性。
             throw new IllegalArgumentException("通知官方链接必须与已审核投稿来源一致");
         }
-        if (command.origin().channel() == NoticeEvidenceChannel.INTERNAL_OFFICIAL
+        if (command.origin().channel() == NoticeEvidenceChannel.USER_PROVIDED
+                && (command.cohorts().isEmpty() || !submission.title().startsWith("【用户提供，未经独立官网核验】")
+                || !submission.contentChecksum().equalsIgnoreCase(command.origin().materialReference()))) {
+            throw new IllegalArgumentException("用户材料必须标明来源并核对原件摘要");
+        }
+        if (command.origin().channel() != NoticeEvidenceChannel.PUBLIC_WEB
                 && submission.sourceUrl() != null) throw new IllegalArgumentException("校内正式材料投稿不应填写虚构官网链接");
     }
 }

@@ -55,6 +55,10 @@ public final class JdbcNoticeRepository implements NoticeRepository {
             throws SQLException {
         Objects.requireNonNull(connection, "数据库连接不能为空");
         validatePublishedStudentVisibleNotice(notice);
+        if (notice.officialSnapshot().origin().channel() == NoticeEvidenceChannel.USER_PROVIDED
+                && !"zhkuagent_rulecheck_e2e".equals(connection.getCatalog())) {
+            throw new IllegalArgumentException("用户材料仅限隔离验收库");
+        }
         List<UUID> replacedIds = lockAndSupersedeCurrent(connection, notice);
         insertNotice(connection, notice);
         insertFacts(connection, notice);

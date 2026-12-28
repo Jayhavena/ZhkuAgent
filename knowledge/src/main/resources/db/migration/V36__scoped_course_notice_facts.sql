@@ -19,3 +19,13 @@ CREATE TABLE official_notice_scoped_fact (
             AND starts_at IS NULL AND ends_at IS NULL)
     )
 );
+
+-- 隔离验收的用户提供材料不冒充官网或已认证的校内分发渠道。
+ALTER TABLE official_notice DROP CONSTRAINT ck_official_notice_evidence_origin;
+ALTER TABLE official_notice ADD CONSTRAINT ck_official_notice_evidence_origin CHECK (
+    (evidence_channel = 'PUBLIC_WEB' AND official_url IS NOT NULL)
+    OR (evidence_channel IN ('INTERNAL_OFFICIAL','USER_PROVIDED') AND official_url IS NULL
+        AND issuing_unit IS NOT NULL AND issuing_unit <> ''
+        AND delivery_channel IS NOT NULL AND delivery_channel <> ''
+        AND material_reference IS NOT NULL AND material_reference <> '')
+);
