@@ -138,7 +138,8 @@ public final class KnowledgeGovernancePublisher {
         if (noticeIndex != null && courseNotice(submission)) {
             CourseNoticeIndex index = noticeIndex.get();
             if (index == null) throw new IllegalStateException("尚未配置选课通知专用索引，不能直接公开");
-            reviewedPublisher.publishAsIndexing(publication, submission.documentFamily(), submission.knowledgeScope());
+            reviewedPublisher.publishAsIndexing(publication, submission.documentFamily(), submission.knowledgeScope(),
+                    connection -> CourseNoticeIndex.stageAudience(connection, sourceId, submission.applicableScope()));
             return index.activate(sourceId, finish);
         }
         return reviewedPublisher.publishReplacingScope(publication, submission.documentFamily(),

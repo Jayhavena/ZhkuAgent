@@ -2,6 +2,8 @@ package com.zhku.knowledge.retrieval;
 
 import com.zhku.knowledge.publication.ReviewedKnowledgePublisher.PublicationTransactionWork;
 import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
@@ -15,6 +17,33 @@ public record CourseNoticeIndex(DataSource dataSource, EmbeddingProfile profile,
         Objects.requireNonNull(profile);
         Objects.requireNonNull(client);
         if (chunkingVersion == null || chunkingVersion.isBlank()) throw new IllegalArgumentException("缺少切分版本");
+    }
+
+    public static final String FAMILY = "course_selection_fulltime_undergraduate";
+
+    /** 只支持经审核的单一年级全日制本科生，不把自由文本和多对象通知默认为 ALL。 */
+    public static Void stageAudience(Connection connection, UUID source, String scope) throws SQLException {
+        if (!scope.matches("20[0-9]{2}级全日制本科生")) {
+            throw new IllegalArgumentException("暂仅支持单一年级全日制本科生，请核实通知适用范围");
+        }
+        try (var statement = connection.prepareStatement("""
+                WITH target AS (
+                    UPDATE knowledge_source
+                    SET applicable_cohorts = ARRAY[CAST(? AS text)], doc_family_id = ?
+                    WHERE id = ? AND publication_status = 'INDEXING' AND publication_scope = ?
+                    RETURNING id, applicable_cohorts, doc_family_id
+                )
+                UPDATE knowledge_chunk chunk
+                SET applicable_cohorts = target.applicable_cohorts, doc_family_id = target.doc_family_id
+                FROM target WHERE chunk.source_id = target.id
+                """)) {
+            statement.setString(1, scope.substring(0, 4));
+            statement.setString(2, FAMILY);
+            statement.setObject(3, source);
+            statement.setString(4, scope);
+            if (statement.executeUpdate() == 0) throw new IllegalStateException("无法暂存通知适用范围");
+        }
+        return null;
     }
 
     public <T> T activate(UUID source, PublicationTransactionWork<T> finish) {

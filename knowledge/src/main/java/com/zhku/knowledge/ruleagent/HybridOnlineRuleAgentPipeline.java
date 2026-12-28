@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.retrieval.CourseNoticeIndex;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zhku.agent.agent.runtime.AgentRunState;
@@ -534,6 +535,28 @@ public final class HybridOnlineRuleAgentPipeline {
                         if (waiting.isPresent()) return waiting.get();
                     }
                     if (trace != null) trace.effectiveRetrieval(retrievalResult);
+                }
+
+                // 选课通知只能证明办理规则。每次补查后也要校验对象，不能据此推定个人办理结果。
+                boolean personalSelection = (input.question().contains("选课") || input.question().contains("报名"))
+                        && input.question().matches("(?s).*(成功|选上|报上|选中|报名结果|选课结果|我的名额).*");
+                boolean explicitAudience = declaredCohort != null
+                        && "UNDERGRADUATE".equals(mergedConditions.get("educationLevel"))
+                        && input.question().contains("全日制本科")
+                        && !input.question().contains("非全日制");
+                var allowed = passages.stream().filter(p -> !CourseNoticeIndex.FAMILY.equals(p.docFamilyId())
+                        || (!personalSelection && explicitAudience && p.applicableCohorts().contains(declaredCohort)))
+                        .toList();
+                if (allowed.size() != passages.size()) {
+                    if (allowed.isEmpty()) {
+                        String reason = personalSelection ? "通知不含个人报名结果，请到教务系统核对选课记录。"
+                                : "请确认入学年级及是否为全日制本科生，当前不能确认该选课通知适用于您。";
+                        return completeAbstain(context, input, ReasonCode.RETRIEVAL_NO_MATCH, reason,
+                                "NOTICE_SCOPE_UNCONFIRMED", 0, 1, false, turn, verifierAttempts, verifierPassed,
+                                failSafeTriggered, failSafeCode, auditDetail, preAudits, runnerEvents);
+                    }
+                    passages = allowed;
+                    retrievalResult = withEvidence(retrievalResult, allowed, retrievalResult.versionConflicts());
                 }
 
                 long analyzeStartNs = System.nanoTime();
