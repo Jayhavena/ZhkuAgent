@@ -38,6 +38,13 @@ final class EvidenceContextPacker {
     static PackedEvidence pack(String question, List<SubquestionSpec> subquestions, Map<String, String> conditions,
                                Map<String, RulePassage> labeledPassages, Map<String, Span> allSpans,
                                int maxPackedEvidenceChars, boolean enabled) {
+        return pack(question, subquestions, conditions, labeledPassages, allSpans,
+                maxPackedEvidenceChars, enabled, Set.of());
+    }
+
+    static PackedEvidence pack(String question, List<SubquestionSpec> subquestions, Map<String, String> conditions,
+                               Map<String, RulePassage> labeledPassages, Map<String, Span> allSpans,
+                               int maxPackedEvidenceChars, boolean enabled, Set<String> protectedLabels) {
         List<Map.Entry<String, Span>> entries = new ArrayList<>(allSpans.entrySet());
         int rawChars = allSpans.values().stream().mapToInt(EvidenceContextPacker::length).sum();
         Set<String> mandatory = new HashSet<>();
@@ -45,6 +52,9 @@ final class EvidenceContextPacker {
         Set<String> passagesWithTables = new HashSet<>();
         for (var entry : entries) {
             Span span = entry.getValue();
+            if (protectedLabels != null && protectedLabels.contains(span.passageLabel())) {
+                mandatory.add(entry.getKey());
+            }
             if (PassageSpanIndexer.isMarkdownTableHeaderSpan(span.text(labeledPassages.get(span.passageLabel()).content()))) {
                 passagesWithTables.add(span.passageLabel());
             }

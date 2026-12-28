@@ -152,6 +152,167 @@ class HybridOnlineRuleAgentPipelineTest {
     }
 
     @Test
+    void crossPageGroupCrossingTopKBoundaryIsExcludedAtomicallyFromChatRequest() throws Exception {
+        UUID groupId = UUID.randomUUID();
+        RulePassage single = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", "1.合成单页独立条款，用于测试跨边界跳过逻辑。", 0.96);
+        RulePassage g1 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", "9.合成跨页第一段文字，应当整组跳过而非截断。", 0.95);
+        RulePassage g2 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", "排以合成跨页第二段最终内容为准。", 0.94);
+        Map<UUID, UUID> groups = Map.of(g1.chunkId(), groupId, g2.chunkId(), groupId);
+        NoticeEvidenceGroupPort port = new NoticeEvidenceGroupPort() {
+            @Override public List<RulePassage> requireCompleteGroups(List<RulePassage> passages) { return passages; }
+            @Override public Map<UUID, UUID> groupIds(List<RulePassage> passages) { return groups; }
+        };
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(single, g1, g2), List.of(), true, true, true, false, null), 1L, 1L);
+        List<RuleChatClient.ChatRequest> requests = new ArrayList<>();
+        RuleChatClient chat = new RuleChatClient() {
+            public ChatResponse complete(ChatRequest request) {
+                requests.add(request);
+                return new ChatResponse("{\"decision\":\"ABSTAIN\",\"claims\":[],\"unaddressed_gaps\":[],\"abstain_reason\":\"test\"}",
+                        "stub", TokenUsage.ZERO, 1L, "stop");
+            }
+            public String model() { return "stub"; }
+        };
+        var base = HybridOnlinePipelineConfig.defaults();
+        var top2 = new HybridOnlinePipelineConfig(
+                base.abstainRerankThreshold(), base.minPassageRerankScore(), base.candidateLimit(),
+                2, base.maxRewriteAttempts(), base.catalogueVersion(), base.defaultReferenceRevision(),
+                base.qualificationPublishingConstraintEnabled(), base.supplementaryRetrievalEnabled(),
+                base.maxSupplementaryQueries(), base.evidencePackingEnabled(), base.maxPackedEvidenceChars(),
+                base.rerankRelativeDropRatio(), base.rrfFallbackRelativeFloor(), base.rrfFallbackMaxPassages(),
+                base.maxTotalPromptTokens(), base.reservedOutputTokens(), base.skillLoopEnabled(),
+                base.abstainGrayZoneMinTop1(), base.abstainGrayZoneMinTop2(), base.crossRefFollowEnabled());
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, top2,
+                "stub-embedding", "stub-rerank", e -> true,
+                RuleAgentProviderCallBudget.unlimited(), RuleAgentTokenBudget.unlimited(),
+                com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort.NOOP, port);
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            store.create(owner, new CreateTask("2025级什么时候打印最终版课表？", UUID.randomUUID()));
+            drainQueue();
+            assertThat(requests).hasSize(1);
+            String prompt = requests.getFirst().userPrompt();
+            assertThat(prompt).contains("合成单页独立条款");
+            assertThat(prompt).doesNotContain("合成跨页第一段文字");
+            assertThat(prompt).doesNotContain("合成跨页第二段最终内容");
+        }
+    }
+
+    @Test
+    void crossPageGroupWithBudgetForOnlyOnePageNeverCallsModel() throws Exception {
+        UUID groupId = UUID.randomUUID();
+        String p1Text = "9.合成超长跨页第一段：" + "甲".repeat(300);
+        String p2Text = "排以合成超长跨页第二段为准：" + "乙".repeat(300);
+        RulePassage g1 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", p1Text, 0.95);
+        RulePassage g2 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", p2Text, 0.94);
+        Map<UUID, UUID> groups = Map.of(g1.chunkId(), groupId, g2.chunkId(), groupId);
+        NoticeEvidenceGroupPort port = new NoticeEvidenceGroupPort() {
+            @Override public List<RulePassage> requireCompleteGroups(List<RulePassage> passages) { return passages; }
+            @Override public Map<UUID, UUID> groupIds(List<RulePassage> passages) { return groups; }
+        };
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(g1, g2), List.of(), true, true, true, false, null), 1L, 1L);
+        AtomicInteger calls = new AtomicInteger();
+        RuleChatClient chat = new RuleChatClient() {
+            public ChatResponse complete(ChatRequest request) {
+                calls.incrementAndGet();
+                throw new AssertionError("budget fits only one page; must not send half group to model");
+            }
+            public String model() { return "stub"; }
+        };
+        // 预算严格落在“单页能放下，两页放不下”的区间。
+        var base = HybridOnlinePipelineConfig.defaults();
+        String sys = HybridOnlineRuleAgentPipeline.systemPrompt(base);
+        int onePageBudget = PromptTokenBudget.estimateTokens(sys) + 520;
+        var tight = new HybridOnlinePipelineConfig(
+                base.abstainRerankThreshold(), base.minPassageRerankScore(), base.candidateLimit(),
+                4, 1, base.catalogueVersion(), base.defaultReferenceRevision(),
+                base.qualificationPublishingConstraintEnabled(), base.supplementaryRetrievalEnabled(),
+                base.maxSupplementaryQueries(), false, base.maxPackedEvidenceChars(),
+                base.rerankRelativeDropRatio(), base.rrfFallbackRelativeFloor(), base.rrfFallbackMaxPassages(),
+                onePageBudget + 100, 100, false,
+                base.abstainGrayZoneMinTop1(), base.abstainGrayZoneMinTop2(), false);
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, tight,
+                "stub-embedding", "stub-rerank", e -> true,
+                RuleAgentProviderCallBudget.unlimited(), RuleAgentTokenBudget.unlimited(),
+                com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort.NOOP, port);
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var ticket = store.create(owner, new CreateTask("2025级什么时候打印最终版课表？", UUID.randomUUID()));
+            drainQueue();
+            assertThat(calls.get()).isZero();
+            var snapshot = store.snapshot(owner, ticket.taskId());
+            assertThat(snapshot.result().evidence()).isEmpty();
+        }
+    }
+
+    @Test
+    void partialCrossPageCitationTriggersRewriteAndNeverSendsHalfGroupOnRewriteOverBudget() throws Exception {
+        UUID groupId = UUID.randomUUID();
+        String p1Text = "9.合成跨页前半句规则，请核对示例清单内容。" + "甲".repeat(80);
+        String p2Text = "排以合成跨页后半句最终发布结果为准。" + "乙".repeat(80);
+        RulePassage g1 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", p1Text, 0.95);
+        RulePassage g2 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
+                "notice-v1", List.of("2025"), "课表", p2Text, 0.94);
+        Map<UUID, UUID> groups = Map.of(g1.chunkId(), groupId, g2.chunkId(), groupId);
+        NoticeEvidenceGroupPort port = new NoticeEvidenceGroupPort() {
+            @Override public List<RulePassage> requireCompleteGroups(List<RulePassage> passages) { return passages; }
+            @Override public Map<UUID, UUID> groupIds(List<RulePassage> passages) { return groups; }
+        };
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(g1, g2), List.of(), true, true, true, false, null), 1L, 1L);
+        List<RuleChatClient.ChatRequest> requests = new ArrayList<>();
+        RuleChatClient chat = new RuleChatClient() {
+            public ChatResponse complete(ChatRequest request) {
+                requests.add(request);
+                // 首轮故意只引用 P1-S1（半组），验证核验器拦截并触发重写。
+                String onlyHalf = """
+                        {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"","statement":"测试仅引用前半句","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                        """;
+                return new ChatResponse(onlyHalf, "stub", TokenUsage.ZERO, 1L, "stop");
+            }
+            public String model() { return "stub"; }
+        };
+        // 用真实估算算出首轮刚好容纳整组、加入重写反馈后放不下整组的预算。
+        var base = HybridOnlinePipelineConfig.defaults();
+        var labeled = Map.of("P1", g1, "P2", g2);
+        var spans = PassageSpanIndexer.index(labeled);
+        var probe = EvidencePromptAssembler.assemble(
+                new PromptTokenBudget(20000, 100), HybridOnlineRuleAgentPipeline.systemPrompt(base),
+                "2025级什么时候打印最终版课表？", Map.of("cohort", "2025"), List.of(),
+                labeled, spans, "", Map.of("P1", groupId.toString(), "P2", groupId.toString()));
+        int round1ExactLimit = (int) probe.ledger().estimatedTokens() + 5;
+        var tightRewrite = new HybridOnlinePipelineConfig(
+                base.abstainRerankThreshold(), base.minPassageRerankScore(), base.candidateLimit(),
+                4, 1, base.catalogueVersion(), base.defaultReferenceRevision(),
+                base.qualificationPublishingConstraintEnabled(), base.supplementaryRetrievalEnabled(),
+                base.maxSupplementaryQueries(), false, base.maxPackedEvidenceChars(),
+                base.rerankRelativeDropRatio(), base.rrfFallbackRelativeFloor(), base.rrfFallbackMaxPassages(),
+                round1ExactLimit + 100, 100, false,
+                base.abstainGrayZoneMinTop1(), base.abstainGrayZoneMinTop2(), false);
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, tightRewrite,
+                "stub-embedding", "stub-rerank", e -> true,
+                RuleAgentProviderCallBudget.unlimited(), RuleAgentTokenBudget.unlimited(),
+                com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort.NOOP, port);
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var ticket = store.create(owner, new CreateTask("2025级什么时候打印最终版课表？", UUID.randomUUID()));
+            drainQueue();
+            // 首轮含完整两组；重写因反馈超出整组预算直接拦截，不得发送半组作为第二轮请求。
+            assertThat(requests).hasSize(1);
+            assertThat(requests.getFirst().userPrompt()).contains("合成跨页前半句规则").contains("合成跨页后半句最终发布结果");
+            var snapshot = store.snapshot(owner, ticket.taskId());
+            assertThat(snapshot.result().items().getFirst().claims()).isEmpty();
+        }
+    }
+
+    @Test
     void versionConflictPreLlmInterceptionResumesWithForcedReRetrieveAndAuditTrail() throws Exception {
         RulePassage p2022 = passage(
                 SRC_2022, "cohort_credit_policy", "2022.9.1", List.of("2022"), "第三十一条",

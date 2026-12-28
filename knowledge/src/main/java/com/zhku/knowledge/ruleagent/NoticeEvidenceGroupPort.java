@@ -2,6 +2,8 @@ package com.zhku.knowledge.ruleagent;
 
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * 跨页选课通知证据完整性守卫。
@@ -14,4 +16,14 @@ public interface NoticeEvidenceGroupPort {
     NoticeEvidenceGroupPort PASSTHROUGH = passages -> passages;
 
     List<RulePassage> requireCompleteGroups(List<RulePassage> passages);
+
+    /**
+     * 返回当前片段所属的跨页组标识（{@code chunkId -> groupId}）。
+     *
+     * <p>下游 TopK、span packing、token 预算淘汰、重写与最终引用校验均依赖同一份分组映射，
+     * 避免在任意环节把已补齐的跨页组再次拆散成半组。</p>
+     */
+    default Map<UUID, UUID> groupIds(List<RulePassage> passages) {
+        return Map.of();
+    }
 }

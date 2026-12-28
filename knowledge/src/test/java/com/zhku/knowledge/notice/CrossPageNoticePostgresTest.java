@@ -116,18 +116,18 @@ class CrossPageNoticePostgresTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("相邻物理页");
 
-        // 2) 正例：同源相邻页（第 2 页与第 3 页）+ 同学期分年级/课型时段共存发布并回读。
+        // 2) 正例：同源相邻页（第 2 页与第 3 页，完全合成示例文本与日期）+ 同学期分年级/课型时段共存发布并回读。
         String validChecksum = "b".repeat(64);
-        var sub = createSubmission(govRepo, validChecksum, now, "【用户提供，未经独立官网核验】合成跨页课表测试");
+        var sub = createSubmission(govRepo, validChecksum, now, "【用户提供，未经独立官网核验】合成跨页示例通知");
         var cSlot25 = createAndApprove(govRepo, review, sub.id(), 1, "2025级公选课正选时段合成示例", "PDF 第 1 页", now);
         var cMajor = createAndApprove(govRepo, review, sub.id(), 1, "专业选修课正选时段合成示例", "PDF 第 1 页", now);
         var cCredit25 = createAndApprove(govRepo, review, sub.id(), 2, "2025级公选学分规则合成示例", "PDF 第 2 页", now);
         var cP2 = createAndApprove(govRepo, review, sub.id(), 2,
-                "6.全体学生须在选课结束后及时查看个人课表，建议于2027年2月20日起打印最终版课表，所有课程安",
-                "PDF 第 2 页，第6条", now);
+                "9.合成测试第9条：模拟学生须在测试时段结束后核对示例清单，建议于2099年5月18日起登录合成测试系统打印示例终稿，全部安",
+                "PDF 第 2 页，第9条（合成）", now);
         var cP3 = createAndApprove(govRepo, review, sub.id(), 3,
-                "排以教务系统最终发布的课表为准。",
-                "PDF 第 3 页，第6条（续）", now);
+                "排以合成测试系统最终发布的示例清单为准。",
+                "PDF 第 3 页，第9条（续，合成）", now);
 
         var groupId = UUID.randomUUID();
         var cmd = new NoticePublicationCommand(
@@ -140,7 +140,7 @@ class CrossPageNoticePostgresTest {
                         ruleFact(cCredit25.id(), PUBLIC_ELECTIVE, List.of("2025"), null),
                         ruleFact(cP2.id(), COMMON, ALL_COHORTS, new NoticeScope.Continuation(groupId, 1, 2)),
                         ruleFact(cP3.id(), COMMON, ALL_COHORTS, new NoticeScope.Continuation(groupId, 2, 2))),
-                new NoticeEvidenceOrigin(NoticeEvidenceChannel.USER_PROVIDED, null, "教务部", "用户提供，未经独立官网核验", validChecksum));
+                new NoticeEvidenceOrigin(NoticeEvidenceChannel.USER_PROVIDED, null, "合成测试单位", "用户提供，未经独立官网核验", validChecksum));
 
         var published = noticePublisher.publish(sub.id(), cmd);
         assertThat(published.notice().facts()).hasSize(5);
@@ -160,32 +160,63 @@ class CrossPageNoticePostgresTest {
         UUID p2ChunkId;
         UUID p3ChunkId;
         String p2Checksum;
+        UUID creditChunkId;
         try (var c = ds.getConnection(); var ps = c.prepareStatement("""
-                SELECT id, page_number, content_checksum FROM knowledge_chunk
-                WHERE source_id = ? AND notice_candidate_id IN (?, ?)
-                ORDER BY page_number ASC
+                SELECT id, page_number, content_checksum, notice_candidate_id FROM knowledge_chunk
+                WHERE source_id = ? AND notice_candidate_id IN (?, ?, ?)
+                ORDER BY page_number ASC, chunk_index ASC
                 """)) {
             ps.setObject(1, published.sourceId());
             ps.setObject(2, cP2.id());
             ps.setObject(3, cP3.id());
+            ps.setObject(4, cCredit25.id());
+            UUID foundP2 = null;
+            UUID foundP3 = null;
+            String foundP2Hash = null;
+            UUID foundCredit = null;
             try (var rs = ps.executeQuery()) {
-                assertThat(rs.next()).isTrue();
-                p2ChunkId = rs.getObject(1, UUID.class);
-                assertThat(rs.getInt(2)).isEqualTo(2);
-                p2Checksum = rs.getString(3).toLowerCase();
-                assertThat(rs.next()).isTrue();
-                p3ChunkId = rs.getObject(1, UUID.class);
-                assertThat(rs.getInt(2)).isEqualTo(3);
-                assertThat(rs.next()).isFalse();
+                while (rs.next()) {
+                    UUID cid = rs.getObject(4, UUID.class);
+                    if (cid.equals(cP2.id())) {
+                        foundP2 = rs.getObject(1, UUID.class);
+                        assertThat(rs.getInt(2)).isEqualTo(2);
+                        foundP2Hash = rs.getString(3).toLowerCase();
+                    } else if (cid.equals(cP3.id())) {
+                        foundP3 = rs.getObject(1, UUID.class);
+                        assertThat(rs.getInt(2)).isEqualTo(3);
+                    } else if (cid.equals(cCredit25.id())) {
+                        foundCredit = rs.getObject(1, UUID.class);
+                    }
+                }
+            }
+            p2ChunkId = foundP2;
+            p3ChunkId = foundP3;
+            p2Checksum = foundP2Hash;
+            creditChunkId = foundCredit;
+        }
+
+        // 2b) 直接数据库反例：V37 CHECK 必须拒绝含 SQL NULL 的半元与越界 count（2–8）。
+        try (var c = ds.getConnection(); var s = c.createStatement()) {
+            UUID badGroupId = UUID.randomUUID();
+            for (String badSql : List.of(
+                    "UPDATE official_notice_scoped_fact SET evidence_group_id = '%s', evidence_part_index = NULL, evidence_part_count = 2 WHERE chunk_id = '%s'".formatted(badGroupId, creditChunkId),
+                    "UPDATE official_notice_scoped_fact SET evidence_group_id = '%s', evidence_part_index = 1, evidence_part_count = NULL WHERE chunk_id = '%s'".formatted(badGroupId, creditChunkId),
+                    "UPDATE official_notice_scoped_fact SET evidence_group_id = '%s', evidence_part_index = NULL, evidence_part_count = NULL WHERE chunk_id = '%s'".formatted(badGroupId, creditChunkId),
+                    "UPDATE official_notice_scoped_fact SET evidence_group_id = '%s', evidence_part_index = 1, evidence_part_count = 9 WHERE chunk_id = '%s'".formatted(badGroupId, creditChunkId),
+                    "UPDATE official_notice_scoped_fact SET evidence_group_id = NULL, evidence_part_index = 1, evidence_part_count = 2 WHERE chunk_id = '%s'".formatted(creditChunkId))) {
+                assertThatThrownBy(() -> s.executeUpdate(badSql))
+                        .isInstanceOf(SQLException.class)
+                        .hasMessageContaining("ck_notice_scoped_fact_evidence_group");
             }
         }
 
-        // 3) 查询期完整性守卫：仅命中第 2 页时自动补齐相邻第 3 页；顺序固定为 [第2页, 第3页]。
+        // 3) 查询期完整性守卫：仅命中第 2 页时自动补齐相邻第 3 页；顺序固定为 [第2页, 第3页]，且返回分组映射。
         var guard = RuleAgentOnlineSupport.jdbcNoticeEvidenceGroupPort(ds);
+        var revalidator = RuleAgentOnlineSupport.jdbcEvidenceRevalidator(ds);
         RulePassage onlyP2 = new RulePassage(
                 p2ChunkId, p2ChunkId, published.sourceId(), sub.title(),
                 "course_notice:" + term + ":COMMON:GENERAL_RULE", "test-v1", ALL_COHORTS,
-                null, null, "PDF 第 2 页，第6条", 2, cP2.editedText(), cP2.editedText(), p2Checksum,
+                null, null, "PDF 第 2 页，第9条（合成）", 2, cP2.editedText(), cP2.editedText(), p2Checksum,
                 0.95, null, null, null);
         var expanded = guard.requireCompleteGroups(List.of(onlyP2));
         assertThat(expanded).hasSize(2);
@@ -193,24 +224,33 @@ class CrossPageNoticePostgresTest {
         assertThat(expanded.get(0).pageNumber()).isEqualTo(2);
         assertThat(expanded.get(1).chunkId()).isEqualTo(p3ChunkId);
         assertThat(expanded.get(1).pageNumber()).isEqualTo(3);
+        assertThat(guard.groupIds(expanded))
+                .containsEntry(p2ChunkId, groupId)
+                .containsEntry(p3ChunkId, groupId);
+        var p2Evidence = new com.zhku.knowledge.ruleagent.RuleAgentContract.Evidence(
+                "e1", published.sourceId(), p2ChunkId, "test-v1", p2Checksum, 0, cP2.editedText().length(),
+                cP2.editedText(), UUID.randomUUID());
+        assertThat(revalidator.test(p2Evidence)).isTrue();
 
-        // 4) 查询期反例 A：第 3 页失效后，仅存的第 2 页必须整组丢弃，禁止凭半句推断。
+        // 4) 查询期反例 A：第 3 页失效后，仅存的第 2 页必须整组丢弃且已存结果复核返回 false。
         try (var c = ds.getConnection(); var ps = c.prepareStatement(
                 "UPDATE knowledge_chunk SET effective_status = 'SUPERSEDED' WHERE id = ?")) {
             ps.setObject(1, p3ChunkId);
             ps.executeUpdate();
         }
         assertThat(guard.requireCompleteGroups(List.of(onlyP2))).isEmpty();
+        assertThat(revalidator.test(p2Evidence)).isFalse();
 
-        // 恢复第 3 页，测试反例 B：通知过期后必须整组丢弃。
+        // 恢复第 3 页，测试反例 B：通知过期后必须整组丢弃且复核返回 false。
         try (var c = ds.getConnection(); var s = c.createStatement()) {
             s.executeUpdate("UPDATE knowledge_chunk SET effective_status = 'ACTIVE' WHERE id = '" + p3ChunkId + "'");
             s.executeUpdate("UPDATE official_notice SET valid_to = CURRENT_TIMESTAMP - INTERVAL '1 hour' WHERE id = '"
                     + published.notice().noticeId() + "'");
         }
         assertThat(guard.requireCompleteGroups(List.of(onlyP2))).isEmpty();
+        assertThat(revalidator.test(p2Evidence)).isFalse();
 
-        // 恢复有效期，测试反例 C：关闭学生可见性（模拟撤回）后必须整组丢弃。
+        // 恢复有效期，测试反例 C：关闭学生可见性（模拟撤回）后必须整组丢弃且复核返回 false。
         try (var c = ds.getConnection(); var s = c.createStatement()) {
             s.executeUpdate("UPDATE official_notice SET valid_to = CURRENT_TIMESTAMP + INTERVAL '30 days' WHERE id = '"
                     + published.notice().noticeId() + "'");
@@ -218,6 +258,7 @@ class CrossPageNoticePostgresTest {
                     + published.sourceId() + "'");
         }
         assertThat(guard.requireCompleteGroups(List.of(onlyP2))).isEmpty();
+        assertThat(revalidator.test(p2Evidence)).isFalse();
     }
 
     private static NoticeFact ruleFact(UUID candidateId, NoticeScope.Category category, List<String> cohorts,
