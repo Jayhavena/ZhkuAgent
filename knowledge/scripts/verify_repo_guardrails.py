@@ -3,10 +3,16 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
 import sys
+
+if __package__:
+    from .validate_cases import candidate_claims_human_gold
+else:
+    from validate_cases import candidate_claims_human_gold
 
 ADR_FILENAME_RE = re.compile(r"^ADR-\d{3}-[a-z0-9-]+\.md$")
 H2_RE = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
@@ -103,7 +109,58 @@ def _has_baseline_and_candidate(metrics):
     return False
 
 
-def check_engineering_ledger(repo_root):
+def _check_review_summary(summary, path, violations, warnings):
+    # 仅识别 eval_metrics.summarize 的双分母结构。历史台账中的 pass 也可能是比例。
+    if not isinstance(summary, dict) or not {"totalCount", "judgedCount"} <= summary.keys():
+        return
+    required = {"totalCount", "judgedCount", "pendingCount", "errorCount", "pass", "fail", "unknown"}
+    if not required <= summary.keys() or not {"passRateAll", "passRateJudged"} <= summary.keys():
+        warnings.append({"code": "METRICS_SUMMARY_INCOMPLETE", "path": path})
+    if not required <= summary.keys():
+        # 残缺或旧版结构中 pass 等同名字段可能是比例，不能套用新版计数契约。
+        return
+    counts = (required | {"total", "pending", "error"}) & summary.keys()
+    if any(type(summary[k]) is not int or summary[k] < 0 for k in counts):
+        violations.append({"code": "METRICS_COUNT_INVALID", "path": path})
+        return
+    total, judged = summary["totalCount"], summary["judgedCount"]
+    aliases = {"total": "totalCount", "pending": "pendingCount", "error": "errorCount"}
+    if (total != judged + summary["pendingCount"] + summary["errorCount"]
+            or judged != summary["pass"] + summary["fail"] + summary["unknown"]
+            or any(summary[k] != summary[v] for k, v in aliases.items() if k in counts)):
+        violations.append({"code": "METRICS_STATUS_TOTAL_MISMATCH", "path": path})
+        return
+    for suffix, denominator in (("All", total), ("Judged", judged)):
+        for key in ("passRate" + suffix, "pass" + suffix):
+            if key not in summary:
+                continue
+            value = summary[key]
+            if denominator == 0:
+                valid = value is None
+            else:
+                valid = (type(value) in (int, float) and 0 <= value <= 1
+                         and math.isclose(value, summary["pass"] / denominator, abs_tol=1e-12))
+            if not valid:
+                violations.append({"code": "METRICS_RATE_MISMATCH", "path": path, "field": key})
+
+
+def _check_evaluation_metadata(metrics, path, violations, warnings):
+    blocks = [metrics, metrics.get("baseline"), metrics.get("candidate")]
+    candidates = metrics.get("candidates")
+    if isinstance(candidates, dict):
+        blocks.extend(candidates.values())
+    elif isinstance(candidates, list):
+        blocks.extend(candidates)
+    for block in blocks:
+        if isinstance(block, dict):
+            if candidate_claims_human_gold(block):
+                violations.append({"code": "CANDIDATE_CLAIMS_HUMAN_GOLD", "path": path})
+            _check_review_summary(block, path, violations, warnings)
+
+
+def check_engineering_ledger(repo_root, warnings=None):
+    if warnings is None:
+        warnings = []
     violations = []
     ledger_root = repo_root / "docs" / "engineering-ledger"
     index_path = ledger_root / "INDEX.md"
@@ -147,6 +204,7 @@ def check_engineering_ledger(repo_root):
                 violations.append({"code": "METRICS_JSON_INVALID", "path": f"{rel_dir}/metrics.json"})
                 metrics = None
             if isinstance(metrics, dict):
+                _check_evaluation_metadata(metrics, f"{rel_dir}/metrics.json", violations, warnings)
                 levels = _normalize_verification_levels(metrics.get("verification_level"))
                 if not levels:
                     violations.append({"code": "METRICS_VERIFICATION_LEVEL_MISSING", "path": f"{rel_dir}/metrics.json"})
@@ -164,6 +222,9 @@ def check_engineering_ledger(repo_root):
         if cases_path.is_file():
             try:
                 parsed_cases = json.loads(cases_path.read_text(encoding="utf-8"))
+                rows = parsed_cases.get("cases", []) if isinstance(parsed_cases, dict) else parsed_cases
+                if isinstance(rows, list) and any(candidate_claims_human_gold(row) for row in rows if isinstance(row, dict)):
+                    violations.append({"code": "CANDIDATE_CLAIMS_HUMAN_GOLD", "path": f"{rel_dir}/cases.json"})
                 if not isinstance(parsed_cases, (dict, list)):
                     violations.append({"code": "CASES_JSON_INVALID_TYPE", "path": f"{rel_dir}/cases.json"})
             except json.JSONDecodeError:
@@ -297,7 +358,8 @@ def verify_repo(repo_root):
     repo_root = Path(repo_root).resolve()
     file_paths = list_repo_files(repo_root)
     violations = []
-    violations.extend(check_engineering_ledger(repo_root))
+    warnings = []
+    violations.extend(check_engineering_ledger(repo_root, warnings))
     violations.extend(check_migration_versions(file_paths))
     violations.extend(check_domain_layout(repo_root, file_paths))
     violations.extend(check_tracked_artifacts_and_secrets(repo_root, file_paths))
@@ -305,6 +367,7 @@ def verify_repo(repo_root):
     return {
         "passed": len(violations) == 0,
         "checkedFiles": len(file_paths),
+        "warnings": warnings,
         "violationCount": len(violations),
         "violations": violations,
     }

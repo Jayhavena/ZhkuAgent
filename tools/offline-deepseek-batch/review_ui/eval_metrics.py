@@ -378,6 +378,9 @@ def failure_funnel(rows):
 
 def _counts(rows):
     counts = Counter(row["verdict"] for row in rows)
+    # 未知状态会进入全体分母却消失在分项中，不能静默算作未通过。
+    if counts.keys() - {*ANSWERS, "ERROR", "PENDING"}:
+        raise ValueError("UNKNOWN_EVALUATION_VERDICT")
     return {"total": len(rows), "pass": counts["PASS"], "fail": counts["FAIL"],
             "unknown": counts["UNJUDGEABLE"], "error": counts["ERROR"], "pending": counts["PENDING"]}
 

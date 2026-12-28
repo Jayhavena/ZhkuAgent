@@ -13,3 +13,10 @@
 脚本位于 `knowledge/scripts/`。仓库检查用 `python3 knowledge/scripts/verify_repo_guardrails.py --repo-root .`。切片用 `python3 knowledge/scripts/validate_cases.py --slices-dir knowledge/src/test/resources/eval/slices`。脚本测试用 `python3 -B -m unittest discover -s knowledge/scripts/tests -p 'test_verify_repo_guardrails.py'`，按改动替换文件名。
 
 显式 Maven `-Dtest` 会关闭默认分层排除，先确认所选类的依赖。完整离线 CI 继续用 verify_core_regression.py 与 verify_offline_gate.py 核对核心方法、数量与零跳过。局部报告不能替代全量结果。缺权限或环境时记录 BLOCKED 与尚未覆盖的路径，继续独立可验项。遵循[本地提交流程](../git-commit-workflow.md)，私有证据只留脱敏引用。
+
+## 自动检查的边界
+
+- 分层契约识别直接调用 ZhkuFlywayTestSupport.migrate 的测试类。间接包装与动态加载仍需审查。发现器保留 81 类的审计快照和关键类名，新增时先比对实际清单，再解释增减。知识库、身份库分别检查迁移版本。知识库 P0 指纹只收录根目录整数版本，分段或嵌套版本须同步更新采集器。
+- ArchitectureBoundaryTest 检查学生 Web、在线管线、任务存储和 PG 检索对离线评测包的直接字节码依赖。评测 CLI 可调用业务。动态路径、私有资料来源、是否硬编码答案由人复核。
+- 切片和台账中，显式候选记录、`labelStatus=CANDIDATE` 或 `status=CANDIDATE` 且 `reviewStatus=PENDING` 与 `humanGold=true` 冲突。缺少标签不能证明已人工审核。
+- 台账可在 metrics.json 顶层、baseline、candidate 或 candidates 各项保留 eval_metrics.summarize 的原始结构。已判 judgedCount 等于 pass、fail、unknown 之和，全体 totalCount 再加 pendingCount、errorCount。passRateAll 和 passRateJudged 分别使用全体和已判分母，分母为零时填 null。请保留未舍入的比例。仅识别到双计数而字段不全时发出警告。其他历史结构和人工证据由审查者核对。
