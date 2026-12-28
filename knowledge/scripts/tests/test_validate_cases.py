@@ -69,6 +69,23 @@ class ValidateCasesTest(unittest.TestCase):
     def _codes(self, result):
         return [error["code"] for error in result["errors"]]
 
+    def test_explicit_candidate_cannot_also_claim_human_gold(self):
+        for marker in ({"recordType": "RULE_AGENT_EVALUATION_CANDIDATE"}, {"labelStatus": "CANDIDATE"},
+                       {"status": "CANDIDATE", "reviewStatus": "PENDING"}):
+            with self.subTest(marker=marker):
+                dev = _base_cases("dev")
+                dev[0].update(marker, humanGold=True)
+                result = self._validate(dev, _base_cases("holdout"))
+                self.assertEqual(self._codes(result), ["CANDIDATE_CLAIMS_HUMAN_GOLD"])
+                self.assertNotIn(dev[0]["question"], json.dumps(result, ensure_ascii=False))
+                dev[0]["humanGold"] = False
+                self.assertTrue(self._validate(dev, _base_cases("holdout"))["passed"])
+
+    def test_candidate_answer_or_previous_status_does_not_describe_current_gold(self):
+        dev = _base_cases("dev")
+        dev[0].update(candidateAnswer="CANDIDATE", previousStatus="CANDIDATE", humanGold=True)
+        self.assertTrue(self._validate(dev, _base_cases("holdout"))["passed"])
+
     def test_cross_split_question_overlap_is_rejected(self):
         dev = _base_cases("dev")
         holdout = _base_cases("holdout")

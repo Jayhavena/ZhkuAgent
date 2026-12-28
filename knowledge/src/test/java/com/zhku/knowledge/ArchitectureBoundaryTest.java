@@ -78,6 +78,18 @@ class ArchitectureBoundaryTest {
     }
 
     @Test
+    void studentEntryPointsMustNotDependOnOfflineEvaluation() {
+        // 在编译后的依赖上核验；评测 CLI 仍可单向调用线上组件。
+        noClasses()
+                .that().resideInAnyPackage("com.zhku.knowledge.ruleagent.web..", "com.zhku.knowledge.rulecheck.web..")
+                .or().haveNameMatching("com\\.zhku\\.knowledge\\.ruleagent\\."
+                        + "(HybridOnlineRuleAgentPipeline|HybridOnlineRuleAgentFactory|RuleAgentTaskStore)(\\$.*)?")
+                .or().haveNameMatching("com\\.zhku\\.knowledge\\.retrieval\\.structured\\.PgHybridRuleRetriever(\\$.*)?")
+                .should().dependOnClassesThat().resideInAPackage("com.zhku.knowledge.eval..")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
     void onlinePipelineAndFactoryMustNotCoupleToWebOrJdbcRepositories() {
         noClasses()
                 .that().haveNameMatching(

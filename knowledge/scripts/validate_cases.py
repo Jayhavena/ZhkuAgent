@@ -30,6 +30,15 @@ def valid_numeric_assertion(value):
     )
 
 
+def candidate_claims_human_gold(record):
+    # 判定当前标签的显式冲突，不从候选答案、题面、来源或历史状态推测人工复核。
+    return record.get("humanGold") is True and (
+        record.get("recordType") == "RULE_AGENT_EVALUATION_CANDIDATE"
+        or record.get("labelStatus") == "CANDIDATE"
+        or record.get("status") == "CANDIDATE" and record.get("reviewStatus") == "PENDING"
+    )
+
+
 def validate_cases(directory):
     errors = []
     splits = {}
@@ -59,6 +68,8 @@ def validate_cases(directory):
             continue
         if type(doc.get("schemaVersion")) is not int or doc["schemaVersion"] != 1:
             error("INVALID_SCHEMA_VERSION")
+        if candidate_claims_human_gold(doc):
+            error("CANDIDATE_CLAIMS_HUMAN_GOLD")
         if doc.get("datasetSplit") != split:
             error("SPLIT_MISMATCH")
         cases = doc.get("cases")
@@ -71,6 +82,8 @@ def validate_cases(directory):
             if not isinstance(case, dict):
                 error("INVALID_CASE_OBJECT", index=index)
                 continue
+            if candidate_claims_human_gold(case):
+                error("CANDIDATE_CLAIMS_HUMAN_GOLD", index=index)
             case_id = case.get("caseId")
             if not nonblank(case_id):
                 error("INVALID_CASE_ID", index=index)
