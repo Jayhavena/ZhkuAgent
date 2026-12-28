@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.publication.StudentSourceVisibility;
 import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
 
 import com.zhku.knowledge.retrieval.structured.DashScopeEmbeddingConfig;
@@ -216,10 +217,8 @@ public class RuleAgentOnlineHttpConfiguration {
                           AND chunk.source_id = ?
                           AND chunk.effective_status = 'ACTIVE'
                           AND source.effective_status = 'ACTIVE'
-                          AND source.publication_status = 'PUBLISHED'
-                          AND source.visibility_scope = 'STUDENT_VISIBLE'
-                          AND source.sharing_rights_confirmed = TRUE
-                        """,
+                          AND %s
+                        """.formatted(StudentSourceVisibility.SQL),
                         proof.chunkId(), proof.sourceId());
                 if (rows.isEmpty()) {
                     return Optional.empty();
@@ -299,8 +298,8 @@ public class RuleAgentOnlineHttpConfiguration {
                                ) AS indexed_eligible
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
-                        WHERE chunk.source_id = ? AND chunk.id = ?
-                        """,
+                        WHERE chunk.source_id = ? AND chunk.id = ? AND %s
+                        """.formatted(StudentSourceVisibility.SQL),
                         sourceId, chunkId);
                 if (rows.isEmpty()) {
                     return Optional.empty();

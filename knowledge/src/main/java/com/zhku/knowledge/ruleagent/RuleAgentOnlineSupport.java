@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent;
 
+import com.zhku.knowledge.publication.StudentSourceVisibility;
 import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.retrieval.structured.StructuredRuleDocument;
@@ -93,10 +94,8 @@ public final class RuleAgentOnlineSupport {
                       AND LOWER(chunk.content_checksum) = ?
                       AND chunk.effective_status = 'ACTIVE'
                       AND source.effective_status = 'ACTIVE'
-                      AND source.publication_status = 'PUBLISHED'
-                      AND source.visibility_scope = 'STUDENT_VISIBLE'
-                      AND source.sharing_rights_confirmed = TRUE
-                    """,
+                      AND %s
+                    """.formatted(StudentSourceVisibility.SQL),
                     Integer.class,
                     evidence.chunkId(), evidence.sourceId(), evidence.checksum());
             return validCount != null && validCount == 1;
@@ -121,9 +120,7 @@ public final class RuleAgentOnlineSupport {
                                chunk.hierarchy_path
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
-                        WHERE source.publication_status = 'PUBLISHED'
-                          AND source.visibility_scope = 'STUDENT_VISIBLE'
-                          AND source.sharing_rights_confirmed = TRUE
+                        WHERE %s
                           AND source.effective_status = 'ACTIVE'
                           AND chunk.effective_status = 'ACTIVE'
                           AND chunk.parent_chunk_id IS NULL
@@ -136,7 +133,7 @@ public final class RuleAgentOnlineSupport {
                               )
                         ORDER BY chunk.doc_version DESC, chunk.chunk_index ASC, chunk.id ASC
                         LIMIT 256
-                        """,
+                        """.formatted(StudentSourceVisibility.SQL),
                         (rs, rowNum) -> new ClauseTarget(
                                 rs.getObject("chunk_id", UUID.class),
                                 rs.getString("source_title"),
@@ -166,9 +163,7 @@ public final class RuleAgentOnlineSupport {
                                chunk.content_checksum
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
-                        WHERE source.publication_status = 'PUBLISHED'
-                          AND source.visibility_scope = 'STUDENT_VISIBLE'
-                          AND source.sharing_rights_confirmed = TRUE
+                        WHERE %s
                           AND source.effective_status = 'ACTIVE'
                           AND chunk.effective_status = 'ACTIVE'
                           AND chunk.parent_chunk_id IS NULL
@@ -183,7 +178,7 @@ public final class RuleAgentOnlineSupport {
                               )
                         ORDER BY chunk.chunk_index ASC, chunk.id ASC
                         LIMIT 16
-                        """,
+                        """.formatted(StudentSourceVisibility.SQL),
                         (rs, rowNum) -> {
                             UUID chunkId = rs.getObject("chunk_id", UUID.class);
                             return new RulePassage(
@@ -221,14 +216,12 @@ public final class RuleAgentOnlineSupport {
                                source.title AS source_title
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
-                        WHERE source.publication_status = 'PUBLISHED'
-                          AND source.visibility_scope = 'STUDENT_VISIBLE'
-                          AND source.sharing_rights_confirmed = TRUE
+                        WHERE %s
                           AND source.effective_status = 'ACTIVE'
                           AND chunk.effective_status = 'ACTIVE'
                           AND chunk.parent_chunk_id IS NULL
                           AND chunk.doc_family_id = ?
-                        """,
+                        """.formatted(StudentSourceVisibility.SQL),
                         (rs, rowNum) -> CrossReferenceCatalog.deriveRegulationRoot(
                                 rs.getString("root_part"), rs.getString("source_title"), docFamilyId),
                         docFamilyId);

@@ -179,11 +179,7 @@ public final class ReviewedKnowledgePublisher {
         String normalizedKeyword = requireKeyword(keyword);
         String pattern = "%" + escapeLike(normalizedKeyword) + "%";
         String studentVisibilityCondition = studentVisibleOnly
-                ? """
-                  AND source.visibility_scope = 'STUDENT_VISIBLE'
-                  AND source.sharing_rights_confirmed = TRUE
-                  """
-                : "";
+                ? " AND " + StudentSourceVisibility.SQL : "";
         String sql = """
                 SELECT source.id, source.title, chunk.source_locator,
                        chunk.page_number, chunk.content

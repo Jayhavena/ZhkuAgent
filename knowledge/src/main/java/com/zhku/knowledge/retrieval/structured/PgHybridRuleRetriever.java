@@ -530,28 +530,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
     }
 
     // 两路召回和回表均检查，避免已失效通知占用候选或在召回后继续返回正文。
-    static final String STUDENT_SOURCE_VISIBLE = """
-            source.publication_status = 'PUBLISHED'
-            AND source.visibility_scope = 'STUDENT_VISIBLE'
-            AND source.sharing_rights_confirmed = TRUE
-            AND (
-                source.document_family <> 'OFFICIAL_NOTICE'
-                OR source.knowledge_scope <> 'COURSE_SELECTION_NOTICES'
-                OR (
-                    source.published_at <= CURRENT_TIMESTAMP
-                    AND EXISTS (
-                        SELECT 1 FROM official_notice n
-                        WHERE n.source_id = source.id
-                          AND n.notice_type = 'COURSE_SELECTION'
-                          AND n.lifecycle_status = 'PUBLISHED'
-                          AND n.student_visible = TRUE
-                          AND n.sharing_rights_confirmed = TRUE
-                          AND n.valid_from <= CURRENT_TIMESTAMP
-                          AND CURRENT_TIMESTAMP < n.valid_to
-                    )
-                )
-            )
-            """;
+    static final String STUDENT_SOURCE_VISIBLE = com.zhku.knowledge.publication.StudentSourceVisibility.SQL;
 
     private List<ScoredMatch> queryVectorMatches(
             RuleRetrievalRequest request, String vectorLiteral, int declaredDimensions) throws SQLException {
