@@ -51,7 +51,7 @@ public record CourseNoticeIndex(DataSource dataSource, EmbeddingProfile profile,
         return null;
     }
 
-    public static final String SCOPED = "course_notice:";
+    public static final String SCOPED = com.zhku.knowledge.notice.NoticeQuery.PREFIX;
 
     public static Void stageFacts(Connection connection, UUID source, KnowledgeSubmission submission,
                                   List<KnowledgeCandidate> approved, NoticePublicationCommand command) throws SQLException {

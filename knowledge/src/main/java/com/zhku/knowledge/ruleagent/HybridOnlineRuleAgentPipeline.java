@@ -1,6 +1,7 @@
 package com.zhku.knowledge.ruleagent;
 
 import com.zhku.knowledge.retrieval.CourseNoticeIndex;
+import com.zhku.knowledge.notice.NoticeQuery;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zhku.agent.agent.runtime.AgentRunState;
@@ -544,9 +545,17 @@ public final class HybridOnlineRuleAgentPipeline {
                         && "UNDERGRADUATE".equals(mergedConditions.get("educationLevel"))
                         && input.question().contains("全日制本科")
                         && !input.question().contains("非全日制");
-                var allowed = passages.stream().filter(p -> !CourseNoticeIndex.FAMILY.equals(p.docFamilyId())
-                        || (!personalSelection && explicitAudience && p.applicableCohorts().contains(declaredCohort)))
-                        .toList();
+                var noticeQuery = NoticeQuery.resolve(input.question(), declaredCohort);
+                var level = mergedConditions.get("educationLevel");
+                var allowed = passages.stream().filter(p -> {
+                    if (p.docFamilyId() != null && p.docFamilyId().startsWith(NoticeQuery.PREFIX)) {
+                        return !personalSelection && noticeQuery != null && noticeQuery.allows(p.docFamilyId())
+                                && (level == null || "UNDERGRADUATE".equals(level))
+                                && p.applicableCohorts().contains(declaredCohort);
+                    }
+                    return !CourseNoticeIndex.FAMILY.equals(p.docFamilyId())
+                            || (!personalSelection && explicitAudience && p.applicableCohorts().contains(declaredCohort));
+                }).toList();
                 if (allowed.size() != passages.size()) {
                     if (allowed.isEmpty()) {
                         String reason = personalSelection ? "通知不含个人报名结果，请到教务系统核对选课记录。"

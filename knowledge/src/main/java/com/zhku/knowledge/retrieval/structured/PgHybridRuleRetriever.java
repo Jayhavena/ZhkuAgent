@@ -1,5 +1,7 @@
 package com.zhku.knowledge.retrieval.structured;
 
+import com.zhku.knowledge.notice.NoticeQuery;
+
 import com.zhku.knowledge.retrieval.EmbeddingClient;
 import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
 import com.zhku.knowledge.retrieval.structured.RulePassageReranker.RerankOutcome;
@@ -532,6 +534,11 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
     // 两路召回和回表均检查，避免已失效通知占用候选或在召回后继续返回正文。
     static final String STUDENT_SOURCE_VISIBLE = com.zhku.knowledge.publication.StudentSourceVisibility.SQL;
 
+    private static String noticePattern(RuleRetrievalRequest request) {
+        var selection = NoticeQuery.resolve(request.query(), request.cohort());
+        return selection == null ? null : selection.sqlPattern();
+    }
+
     private List<ScoredMatch> queryVectorMatches(
             RuleRetrievalRequest request, String vectorLiteral, int declaredDimensions) throws SQLException {
         boolean useTyped1024 = declaredDimensions == TYPED_HNSW_DIMENSIONS;
@@ -565,6 +572,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                             OR entry.applicable_cohorts @> ARRAY['ALL']::text[]
                             OR entry.applicable_cohorts @> ARRAY[CAST(? AS VARCHAR)]::text[]
                       )
+                      AND (NOT starts_with(chunk.doc_family_id, 'course_notice:') OR chunk.doc_family_id LIKE ?)
                       AND %s
                     ORDER BY %s
                     LIMIT ?
@@ -593,9 +601,10 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 setNullableVarchar(ps, 4, request.docFamilyId());
                 setNullableVarchar(ps, 5, request.cohort());
                 setNullableVarchar(ps, 6, request.cohort());
-                ps.setString(7, vectorLiteral);
-                ps.setInt(8, innerLimit);
-                ps.setInt(9, request.candidateLimit());
+                ps.setString(7, noticePattern(request));
+                ps.setString(8, vectorLiteral);
+                ps.setInt(9, innerLimit);
+                ps.setInt(10, request.candidateLimit());
 
                 List<ScoredMatch> matches = new ArrayList<>();
                 try (ResultSet rs = ps.executeQuery()) {
@@ -658,6 +667,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                         OR CAST(? AS VARCHAR) <%% chunk.content
                         OR (chunk.retrieval_text IS NOT NULL AND CAST(? AS VARCHAR) <%% chunk.retrieval_text)
                       )
+                  AND (NOT starts_with(chunk.doc_family_id, 'course_notice:') OR chunk.doc_family_id LIKE ?)
                 ORDER BY lexical_score DESC, chunk.id ASC
                 LIMIT ?
                 """.formatted(STUDENT_SOURCE_VISIBLE);
@@ -691,7 +701,8 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                     setNullableVarchar(ps, 18, broadTsQuery);
                     ps.setString(19, normalizedQuery);
                     ps.setString(20, normalizedQuery);
-                    ps.setInt(21, request.candidateLimit());
+                    ps.setString(21, noticePattern(request));
+                    ps.setInt(22, request.candidateLimit());
 
                     List<ScoredMatch> matches = new ArrayList<>();
                     try (ResultSet rs = ps.executeQuery()) {
