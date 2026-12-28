@@ -1,6 +1,7 @@
 package com.zhku.knowledge.retrieval.structured;
 
 import com.zhku.knowledge.notice.NoticeQuery;
+import com.zhku.knowledge.notice.NoticePlan;
 
 import com.zhku.knowledge.retrieval.EmbeddingClient;
 import com.zhku.knowledge.retrieval.RetrieverUnavailableException;
@@ -572,7 +573,10 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                             OR entry.applicable_cohorts @> ARRAY['ALL']::text[]
                             OR entry.applicable_cohorts @> ARRAY[CAST(? AS VARCHAR)]::text[]
                       )
-                      AND (NOT starts_with(chunk.doc_family_id, 'course_notice:') OR chunk.doc_family_id LIKE ?)
+                      AND (NOT starts_with(chunk.doc_family_id, 'course_notice:') OR (
+                          chunk.doc_family_id LIKE ?
+                          AND COALESCE(regexp_replace(chunk.content, '[[:space:]]+', '', 'g') ~ CAST(? AS text), TRUE)
+                      ))
                       AND %s
                     ORDER BY %s
                     LIMIT ?
@@ -602,9 +606,10 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 setNullableVarchar(ps, 5, request.cohort());
                 setNullableVarchar(ps, 6, request.cohort());
                 ps.setString(7, noticePattern(request));
-                ps.setString(8, vectorLiteral);
-                ps.setInt(9, innerLimit);
-                ps.setInt(10, request.candidateLimit());
+                ps.setString(8, NoticePlan.from(request.query(), request.cohort()).generalTopicPattern());
+                ps.setString(9, vectorLiteral);
+                ps.setInt(10, innerLimit);
+                ps.setInt(11, request.candidateLimit());
 
                 List<ScoredMatch> matches = new ArrayList<>();
                 try (ResultSet rs = ps.executeQuery()) {
@@ -667,7 +672,10 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                         OR CAST(? AS VARCHAR) <%% chunk.content
                         OR (chunk.retrieval_text IS NOT NULL AND CAST(? AS VARCHAR) <%% chunk.retrieval_text)
                       )
-                  AND (NOT starts_with(chunk.doc_family_id, 'course_notice:') OR chunk.doc_family_id LIKE ?)
+                  AND (NOT starts_with(chunk.doc_family_id, 'course_notice:') OR (
+                          chunk.doc_family_id LIKE ?
+                          AND COALESCE(regexp_replace(chunk.content, '[[:space:]]+', '', 'g') ~ CAST(? AS text), TRUE)
+                      ))
                 ORDER BY lexical_score DESC, chunk.id ASC
                 LIMIT ?
                 """.formatted(STUDENT_SOURCE_VISIBLE);
@@ -702,7 +710,8 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                     ps.setString(19, normalizedQuery);
                     ps.setString(20, normalizedQuery);
                     ps.setString(21, noticePattern(request));
-                    ps.setInt(22, request.candidateLimit());
+                    ps.setString(22, NoticePlan.from(request.query(), request.cohort()).generalTopicPattern());
+                    ps.setInt(23, request.candidateLimit());
 
                     List<ScoredMatch> matches = new ArrayList<>();
                     try (ResultSet rs = ps.executeQuery()) {

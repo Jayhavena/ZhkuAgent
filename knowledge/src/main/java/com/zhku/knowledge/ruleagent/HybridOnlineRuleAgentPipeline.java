@@ -2,6 +2,7 @@ package com.zhku.knowledge.ruleagent;
 
 import com.zhku.knowledge.retrieval.CourseNoticeIndex;
 import com.zhku.knowledge.notice.NoticeQuery;
+import com.zhku.knowledge.notice.NoticePlan;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunContext;
 import com.zhku.agent.agent.runtime.AgentRunState;
@@ -376,6 +377,8 @@ public final class HybridOnlineRuleAgentPipeline {
                     return completeSlotClarification(context, input, missing.get(), turn, auditDetail, preAudits, runnerEvents);
                 }
             }
+            var noticePlan = NoticePlan.from(buildEffectiveQuery(input.question(), input.userConditions(), reRetrieved),
+                    declaredCohort);
             RuleRetrievalRequest retrievalRequest = new RuleRetrievalRequest(
                     effectiveQuery,
                     declaredCohort,
@@ -507,6 +510,10 @@ public final class HybridOnlineRuleAgentPipeline {
                 String msg = retrievalResult.fullyDegraded()
                         ? "规则检索通道当前不可用，为保证结论准确性，本次不输出无据推测。"
                         : "未在已审核生效的学生手册与校规原文中检索到与该问题直接对应的规定。";
+                if (extracted.comparativeSlots().contains("cohort")
+                        && input.question().matches("(?s).*(选课|公选|通识选修|专业选修).*")) {
+                    msg = "请按一个入学年级和一种课程类型分别提问，不能把其他年级的办理时间或限制套用于本人。";
+                }
                 if (retrievalResult.fullyDegraded()) {
                     return terminateWithStopOrFailure(context, input, gapCode,
                             "RETRIEVAL_FULLY_DEGRADED", 0, 1, false, turn,
@@ -540,9 +547,8 @@ public final class HybridOnlineRuleAgentPipeline {
 
             // 自动子问和技能补查共享次数上限。先做确定性门控，补查改变候选后再次检查，
             // 不能让模型通过另一个检索入口绕过版本或适用条件确认。
-
             var supplements = retrieveSupplementary(retrievalRequest, retrievalResult, passages,
-                    subquestions, mergedConditions, reRetrieved, turn, auditDetail);
+                    subquestions, mergedConditions, reRetrieved, turn, auditDetail, noticePlan);
             int automaticQueries = ((Number) auditDetail.get("supplementary_queries_count")).intValue();
             Map<String, RulePassage> labeledPassages;
             Map<UUID, UUID> noticeGroupByChunk = Map.of();
@@ -572,11 +578,10 @@ public final class HybridOnlineRuleAgentPipeline {
                         && "UNDERGRADUATE".equals(mergedConditions.get("educationLevel"))
                         && input.question().contains("全日制本科")
                         && !input.question().contains("非全日制");
-                var noticeQuery = NoticeQuery.resolve(buildEffectiveQuery(input.question(), input.userConditions(), reRetrieved), declaredCohort);
                 var level = mergedConditions.get("educationLevel");
                 var allowed = passages.stream().filter(p -> {
                     if (p.docFamilyId() != null && p.docFamilyId().startsWith(NoticeQuery.PREFIX)) {
-                        return !personalSelection && noticeQuery != null && noticeQuery.allows(p.docFamilyId())
+                        return !personalSelection && noticePlan.allows(p.docFamilyId(), p.content())
                                 && (level == null || "UNDERGRADUATE".equals(level))
                                 && p.applicableCohorts().contains(declaredCohort);
                     }
@@ -842,6 +847,22 @@ public final class HybridOnlineRuleAgentPipeline {
                                 evidenceGapCount++;
                             } else {
                                 publishableClaims.add(claim);
+                            }
+                        }
+                        if (!noticePlan.required().isEmpty()) {
+                            var cited = new LinkedHashMap<String, String>();
+                            for (var claim : publishableClaims) {
+                                for (var citation : claim.citations()) {
+                                    String family = citation.passage().docFamilyId();
+                                    if (family != null && family.startsWith(NoticeQuery.PREFIX)) {
+                                        cited.merge(family, citation.verbatimQuote(), (left, right) -> left + "。" + right);
+                                    }
+                                }
+                            }
+                            if (!cited.isEmpty() && !noticePlan.coveredBy(cited)) mergedGaps.add("NOTICE_SCOPE_GAP");
+                            if (!cited.isEmpty() && input.question().contains("补选")
+                                    && input.question().matches("(?s).*我.{0,12}(能|可以|允许).{0,8}(参加|补选).*")) {
+                                mergedGaps.add("NOTICE_PERSONAL_ELIGIBILITY_UNVERIFIED");
                             }
                         }
                         auditDetail.put("conclusion_types", verified.verifiedClaims().stream()
@@ -1749,8 +1770,11 @@ public final class HybridOnlineRuleAgentPipeline {
     private SupplementaryMerge retrieveSupplementary(
             RuleRetrievalRequest request, RuleRetrievalResult primary, List<RulePassage> passages,
             List<SubquestionSpec> subquestions, Map<String, String> conditions, boolean reRetrieved,
-            TurnTelemetry turn, Map<String, Object> audit) {
-        var uncovered = SubquestionRetrievalPlanner.findUncovered(subquestions, passages);
+            TurnTelemetry turn, Map<String, Object> audit, NoticePlan plan) {
+        // 多事项补查沿用现有预算、截止、分数地板、版本冲突及合并逻辑，每次只查询一个事实类型。
+        var uncovered = plan.searches().isEmpty()
+                ? SubquestionRetrievalPlanner.findUncovered(subquestions, passages)
+                : SubquestionRetrievalPlanner.decompose(String.join("？", plan.searches()), List.of());
         List<String> uncoveredTexts = uncovered.stream().map(SubquestionSpec::text).toList();
         audit.put("uncovered_subquestions_before", uncoveredTexts);
         audit.put("uncovered_subquestions_after", uncoveredTexts);
@@ -1787,8 +1811,8 @@ public final class HybridOnlineRuleAgentPipeline {
             }
             List<RuleRetrievalRequest> focusedRequests = new ArrayList<>(waveSize);
             for (SubquestionSpec spec : uncovered.subList(queries.size(), queries.size() + waveSize)) {
-                String query = SubquestionRetrievalPlanner.buildSupplementaryQuery(
-                        spec, subquestions, conditions, reRetrieved);
+                String query = plan.searches().isEmpty() ? SubquestionRetrievalPlanner.buildSupplementaryQuery(
+                        spec, subquestions, conditions, reRetrieved) : spec.text();
                 focusedRequests.add(new RuleRetrievalRequest(query, request.cohort(), request.docFamilyId(),
                         request.candidateLimit(), request.topK(), request.traceId(), request.deferRerankedConflicts()));
                 queries.add(query);

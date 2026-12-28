@@ -17,7 +17,7 @@ final class NoticeScopePrompt {
         String q = question.replaceAll("\\s+", "");
         if (!"UNDERGRADUATE".equals(conditions.getOrDefault("educationLevel", "UNDERGRADUATE"))
                 || !q.matches(".*(公选|通识选修|公共选修|专业选修|补选|正选|停开|改选|退课|选完课|课表|选课).*")
-                || q.matches(".*(密码|账号|选中|结果|成功|选上|报上|必修|不是|并非|专升本|名额|资格).*")
+                || q.matches(".*(密码|账号|选中|结果|成功|选上|报上|必修|(?<!是)不是|并非|专升本|名额|资格).*")
                 || (cohort == null && q.matches(".*[0-9]{2}(级|届|年入学).*"))) return Optional.empty();
         boolean unspecified = course == null && !q.matches(".*(公选|通识选修|公共选修|专业选修).*")
                 && q.matches(".*(选课|正选).*") && q.matches(".*(时间|何时|什么时候|今天|明天|还能|时段|几点|开始|截止).*");
@@ -30,10 +30,12 @@ final class NoticeScopePrompt {
             if (cohort != null && !cohort.equals(scope.cohort())) continue;
             var direct = NoticeQuery.resolve(q, scope.cohort());
             if (direct != null && direct.allows(scope.family())) years.add(scope.cohort());
-            if (unspecified && direct == null) {
+            if (unspecified && (direct == null || q.matches(".*(能选课|可以选课|选课时段|选课时间).*"))) {
                 for (String type : List.of("PUBLIC", "PROFESSIONAL")) {
                     String suffix = HybridSlotGapAnalyzer.toChineseConditionDescription(Map.of("courseType", type));
-                    var candidate = NoticeQuery.resolve(q + suffix, scope.cohort());
+                    var candidate = direct == null ? NoticeQuery.resolve(q + suffix, scope.cohort())
+                            : new NoticeQuery(direct.term(), "PUBLIC".equals(type) ? "PUBLIC_ELECTIVE" : "MAJOR_ELECTIVE",
+                                    "COURSE_SELECTION");
                     if (candidate != null && "COURSE_SELECTION".equals(candidate.type()) && candidate.allows(scope.family())) {
                         years.add(scope.cohort());
                         types.add(type);

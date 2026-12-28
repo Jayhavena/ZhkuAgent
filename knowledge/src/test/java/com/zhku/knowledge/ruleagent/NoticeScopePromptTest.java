@@ -18,6 +18,8 @@ class NoticeScopePromptTest {
 
     @Test void asksOnlyMissingConditionsBackedByActiveScope() {
         String q = "明天可以选课吗";
+        assertThat(NoticeScopePrompt.ask("公选课是不是明天选课", Map.of(), ACTIVE)).isPresent();
+        assertThat(NoticeScopePrompt.ask("我是不是2022级能选课", Map.of(), ACTIVE)).isEmpty();
         var first = NoticeScopePrompt.ask(q, Map.of(), ACTIVE).orElseThrow();
         assertThat(first.conditionId()).isEqualTo("cohort");
         assertThat(first.allowedValues()).containsExactly("2022", "2023");
@@ -26,6 +28,9 @@ class NoticeScopePromptTest {
         assertThat(second.allowedValues()).containsExactlyInAnyOrder("PUBLIC","PROFESSIONAL");
         assertThat(NoticeScopePrompt.ask(q, Map.of("cohort","2023","courseType","PUBLIC"), ACTIVE)).isEmpty();
         assertThat(NoticeScopePrompt.ask(q, Map.of(), NoticeEvidenceGroupPort.PASSTHROUGH)).isEmpty();
+        assertThat(NoticeScopePrompt.ask("今天能选课或退课吗", Map.of("cohort", "2023"), ACTIVE)
+                .orElseThrow().conditionId()).isEqualTo("courseType");
+        assertThat(NoticeScopePrompt.ask(q, Map.of("cohort", "2022"), ACTIVE)).isEmpty();
     }
 
     @Test void refusesUnsupportedAudienceResultsAndAbsentMaterial() {
