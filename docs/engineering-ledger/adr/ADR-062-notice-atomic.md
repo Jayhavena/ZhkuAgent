@@ -15,3 +15,9 @@ B-term 的通知治理事务能在普通替换时防误归档，但公开时未�
 新增支持类型、预约发布或清理遗留草稿前，明确状态机、保留期限和对象标识。
 ## Evidence Links
 [PG16 实证](../evidence/notice-atomic/report.md)
+
+### 本机管理员接入
+
+仅在本机管理员 profile 开启且显式设置 `zhku.local-admin.notice-index.enabled=true` 时创建索引 Bean。使用进程环境的专用 `ZHKU_DB_URL`，同一前缀下配置 `profile-id`、`provider`、`model`、`chunking-version`，由宿主提供具名 `courseNoticeEmbeddingClient`。校验数据库中 ACTIVE 配置的标识、提供方、模型、客户端维度，激活前再次核对。没有默认在线调用或密钥回退。开启但缺少依赖会阻止启动，未开启则专用发布拒绝，普通资料流程不受影响。
+
+在 `/api/zhku/local-admin` 上传文字型 PDF，明确选择官方选课通知，知识范围填写 `COURSE_SELECTION_NOTICES`，对象限定为单个“20XX级全日制本科生”。仅审核保留连续原文片段，不得改动物理页号。先剔除附件及与学生无关的信息，再核实来源、学期、有效期、办理事项及北京时间。未核验的上传件不能标为官网或已审核校内正式材料。办理时间须包含在通知有效期内，办理结束不表示学期规则立即失效。同类多时段缺少年级、课程类别键，拒绝发布，禁止删减时段或改写对象以适配当前表单。
