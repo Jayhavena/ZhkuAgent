@@ -52,6 +52,9 @@ test('guard restores cookie identity and retains rule location; rejects unsafe r
   session.clear()
   const fail=createRuleAuthGuard({session,client:{me:async()=>{throw Object.assign(new Error(),{status:401})}}})
   assert.deepEqual(await fail(to),{path:'/login',query:{return:'/rules?q=1#answer'}})
+  const unavailable = createRuleAuthGuard({ session, client: { async me() { throw { status: 503, code: 'IDENTITY_UNAVAILABLE' } } } })
+  assert.deepEqual(await unavailable(to), { path: '/login', query: { return: '/rules?q=1#answer', identityBusy: '1' } })
+  assert.equal(session.state.actor, null)
   for(const value of ['//evil.test','/rules.evil','/rules\\evil','https://evil.test']) assert.equal(safeRuleReturn(value),'/rules')
 })
 

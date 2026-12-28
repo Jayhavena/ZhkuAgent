@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AlertCircle, AlertTriangle, CheckCircle2, Flag, RotateCw, Square, ThumbsUp } from '@lucide/vue'
 import RuleClarification from './RuleClarification.vue'
+import AnswerText from './AnswerText.vue'
+import { answerBlocks } from './answer-blocks.js'
 import RuleEvidence from './RuleEvidence.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -26,13 +28,11 @@ const props = defineProps([
   'remainingClaims',
   'claimCitations',
   'evidenceIndex',
-  'distinctConditions',
   'evidenceRows',
   'selectedEvidenceId',
-  'roleLabels',
-  'evidenceFocusToken'
+  'roleLabels'
 ])
-defineEmits(['cancel', 'recover', 'abandon', 'refresh', 'newQuestion', 'update:choice', 'clarify', 'showOriginal', 'focusEvidence', 'submitFeedback'])
+defineEmits(['cancel', 'recover', 'abandon', 'refresh', 'newQuestion', 'update:choice', 'clarify', 'showOriginal', 'submitFeedback'])
 
 const elapsedSeconds = ref(0)
 let waitTimer
@@ -100,20 +100,27 @@ const statusBadgeIcon = computed(() => ({
 
 const hasClaims = computed(() => !!props.result?.items.some(item => item.claims.length))
 const hasClarificationForm = computed(() => props.waitingForClarification && !!props.nextCondition)
-const leadCitations = computed(() => props.leadClaim
-  ? props.claimCitations(props.leadClaim.item, props.leadClaim.claim)
-  : [])
-// 只有可操作表单实际显示时才省去重复澄清说明，恢复的旧结果仍需交代当轮限制。
-const allIssues = computed(() =>
-  (props.result?.items || []).flatMap(item =>
-    item.issues
-      .filter(issue => !hasClarificationForm.value || issue.kind !== 'CLARIFICATION')
-      .map(issue => ({ ...issue, key: item.id + ':' + issue.id }))
-  )
-)
-const issuesSectionTone = computed(() => {
-  if (!allIssues.value.length) return 'gap'
-  return allIssues.value.every(issue => issue.kind === 'PROCESSING_FAILURE') ? 'failure' : 'gap'
+// 只将单项的普通首句提升为标题。多项按发布顺序组织，不能把后面已确认的结论移到缺证项之前。
+const quietStatus = computed(() => props.answerKind === 'complete' && props.leadClaim &&
+  props.result.publishedVersion === props.state.snapshot.version && props.state.snapshot.execution.mode === 'ONLINE')
+const titleLead = computed(() => props.leadClaim && props.result.items.length === 1 &&
+  answerBlocks(props.answerTitle)[0].kind === 'plain' ? props.leadClaim : null)
+const leadCitations = computed(() => titleLead.value
+  ? props.claimCitations(titleLead.value.item, titleLead.value.claim) : [])
+const groups = computed(() => {
+  const rows = props.leadClaim && !titleLead.value
+    ? [props.leadClaim, ...props.remainingClaims] : props.remainingClaims
+  return (props.result?.items || []).map(item => {
+    const clarify = hasClarificationForm.value && item.clarification.length > 0
+    const issues = item.issues.filter(issue => !clarify || issue.kind !== 'CLARIFICATION')
+    return {
+      item, clarify, issues,
+      // 非结论依据也保留所属小问与用途，不能作为“支持结论”的行内角标。
+      sources: props.result.evidenceRelations.filter(rel => rel.subquestionId === item.id && rel.role !== 'CLAIM'),
+      tone: issues.every(issue => issue.kind === 'PROCESSING_FAILURE') ? 'failure' : 'gap',
+      claims: rows.filter(row => row.item.id === item.id)
+    }
+  })
 })
 const hasRecoveryNotice = computed(() =>
   !props.state.evidenceUnavailable && (
@@ -144,7 +151,7 @@ const hasRecoveryNotice = computed(() =>
         <Square :size="13" aria-hidden="true" />
         {{ state.cancelRequested ? '正在停止…' : '停止本次查证' }}
       </UiButton>
-      <p v-if="!state.cancelRequested && elapsedSeconds >= 4" class="progress-hint">正在检索手册并核对依据原文，通常需几秒到十余秒</p>
+      <p v-if="!state.cancelRequested && elapsedSeconds >= 4" class="progress-hint">仍在等待查证结果，请勿重复提交。</p>
     </div>
 
     <UiNotice v-if="state.evidenceUnavailable" variant="warn" role="alert" class="notice-banner flex-wrap items-center">
@@ -220,8 +227,9 @@ const hasRecoveryNotice = computed(() =>
     </UiNotice>
 
     <template v-if="!state.evidenceUnavailable && result">
-      <header class="answer-heading">
-        <div class="answer-status-row">
+      <header class="answer-heading" :class="{ 'visually-hidden': quietStatus && !titleLead }">
+        <div class="answer-status-row"
+          :class="{ 'visually-hidden': quietStatus && titleLead }">
           <UiBadge
             :variant="statusBadgeVariant"
             class="answer-status gap-1.5 px-2.5 py-1 text-xs"
@@ -231,150 +239,163 @@ const hasRecoveryNotice = computed(() =>
             <component :is="statusBadgeIcon" :size="13" class="shrink-0" aria-hidden="true" />
             {{ answerStatus }}
           </UiBadge>
-          <slot name="context" />
           <span v-if="result.publishedVersion < state.snapshot.version" class="meta-tag">以下为上一轮已确认内容，本轮补充仍在处理。</span>
           <span v-if="state.snapshot.execution.mode === 'ENGINEERING_REPLAY'" class="meta-tag">{{ state.snapshot.execution.answerSource === 'SEALED_REPLAY' ? '工程回放使用已封存的响应，不代表在线模型能力。' : '当前为零模型工程验证，不代表在线模型能力。' }}</span>
         </div>
         <!-- 无宽连接符与无空白拼接将角标紧贴句尾，避免单/双引用孤行掉落，且保持 answer-title 纯结论文本。 -->
-        <h2 class="answer-title"><span data-testid="answer-title">{{ answerTitle }}</span><template v-for="(evidence, idx) in leadCitations" :key="evidence.id">{{ idx === 0 || leadCitations.length === 2 ? '\u2060' : ' ' }}<UiButton
+        <h2 v-if="!leadClaim || titleLead" class="answer-title"><span data-testid="answer-title">{{ answerTitle }}</span><template v-for="(evidence, idx) in leadCitations" :key="evidence.id">{{ idx === 0 || leadCitations.length === 2 ? '\u2060' : ' ' }}<UiButton
             variant="ghost"
             size="sm"
             class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
             data-testid="inline-ref"
-            :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：查看对应证据'"
-            @click="$emit('focusEvidence', evidence.id)"
-          >依据 {{ evidenceIndex(evidence.id) }}</UiButton></template></h2>
+            :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
+            @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
+          >{{ evidenceIndex(evidence.id) }}</UiButton></template></h2>
+        <p v-if="titleLead?.condition" class="claim-condition" data-testid="answer-conditions">
+          <span data-testid="condition-tag">{{ titleLead.condition }}</span>
+        </p>
       </header>
 
-      <div v-if="distinctConditions.length" class="conditions-bar" data-testid="answer-conditions">
-        <span class="conditions-label">适用条件</span>
-        <ul class="conditions-list">
-          <li v-for="(text, index) in distinctConditions" :key="index">
-            <UiBadge variant="neutral" class="condition-tag" data-testid="condition-tag">{{ text }}</UiBadge>
-          </li>
-        </ul>
-      </div>
+      <section v-for="(group, index) in groups" :key="group.item.id"
+        class="answer-item" :class="{ 'single-answer': groups.length === 1 }">
+        <h3 v-if="groups.length > 1" class="item-heading">
+          第 {{ index + 1 }} 项<span v-if="group.item.coverage !== 'COMPLETE'"> · {{ group.item.coverage === 'PARTIAL' ? '部分确认' : '尚未确认' }}</span>
+        </h3>
+        <RuleClarification
+          v-if="group.clarify"
+          :choice="choice"
+          :next-condition="nextCondition"
+          :busy="state.busy"
+          :pending="state.pending"
+          @update:choice="$emit('update:choice', $event)"
+          @clarify="$emit('clarify', $event)"
+          @new-question="$emit('newQuestion')"
+        />
 
-      <!-- 需要澄清时先给选择控件：这是该状态唯一可执行的操作，放在说明之前避免用户以为无事可做。 -->
-      <RuleClarification
-        v-if="hasClarificationForm"
-        :choice="choice"
-        :next-condition="nextCondition"
-        :busy="state.busy"
-        :pending="state.pending"
-        @update:choice="$emit('update:choice', $event)"
-        @clarify="$emit('clarify', $event)"
-        @new-question="$emit('newQuestion')"
-      />
+        <section
+          v-if="group.item.claims.length"
+          class="claims-section"
+          :class="{ 'claims-section--lead-only': !group.claims.length }"
+          aria-label="能确认的内容"
+        >
+          <h3 class="visually-hidden">能确认的内容</h3>
+          <div v-for="{ item, claim, condition } in group.claims" :key="item.id + ':' + claim.id" class="claim">
+            <div class="claim-text" :data-testid="claim === leadClaim?.claim ? 'answer-title' : 'claim-text'"><AnswerText :text="claim.text"><template v-for="(evidence, idx) in claimCitations(item, claim)" :key="evidence.id">{{ idx === 0 || claimCitations(item, claim).length === 2 ? '\u2060' : ' ' }}<!-- 行内引用只锚定 CLAIM 用途的已发布证据，编号与「依据与原文」序号一致。 --><UiButton
+                variant="ghost"
+                size="sm"
+                class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
+                data-testid="inline-ref"
+                :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
+                @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
+              >{{ evidenceIndex(evidence.id) }}</UiButton></template></AnswerText></div>
+            <p v-if="condition" class="claim-condition" data-testid="answer-conditions">
+              <span data-testid="condition-tag">{{ condition }}</span>
+            </p>
+          </div>
+        </section>
+        <p v-else-if="!hasClaims && result.items.length === 1" class="no-claim-message" data-testid="no-claim">目前没有足够依据给出确定结论。</p>
 
-      <section
-        v-if="hasClaims"
-        class="claims-section"
-        :class="{ 'claims-section--lead-only': !remainingClaims.length }"
-        aria-label="能确认的内容"
-      >
-        <h3 class="visually-hidden">能确认的内容</h3>
-        <div v-for="{ item, claim } in remainingClaims" :key="item.id + ':' + claim.id" class="claim">
-          <p class="claim-text" data-testid="claim-text">{{ claim.text }}<template v-for="(evidence, idx) in claimCitations(item, claim)" :key="evidence.id">{{ idx === 0 || claimCitations(item, claim).length === 2 ? '\u2060' : ' ' }}<!-- 行内引用只锚定 CLAIM 用途的已发布证据，编号与「依据与原文」序号一致。 --><UiButton
-              variant="ghost"
-              size="sm"
-              class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
-              data-testid="inline-ref"
-              :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：查看对应证据'"
-              @click="$emit('focusEvidence', evidence.id)"
-            >依据 {{ evidenceIndex(evidence.id) }}</UiButton></template></p>
-        </div>
-      </section>
-      <p v-else class="no-claim-message" data-testid="no-claim">目前没有足够依据给出确定结论。</p>
+        <section
+          v-if="group.issues.length"
+          class="issues-section"
+          :class="'issues-section--' + group.tone"
+          aria-label="限制与提醒"
+        >
+          <h3 class="visually-hidden">{{ hasProcessingFailure ? '本次处理情况' : '需要注意' }}</h3>
+          <div v-for="issue in group.issues" :key="issue.id" class="issue" :class="'issue--' + issueTone(issue.kind)">
+            <UiBadge :variant="issue.kind === 'PROCESSING_FAILURE' ? 'danger' : 'warn'" class="issue-label gap-1 px-2 py-0.5">
+              <component :is="issue.kind === 'PROCESSING_FAILURE' ? AlertCircle : AlertTriangle" :size="12" aria-hidden="true" />
+              {{ issueLabels[issue.kind] }}
+            </UiBadge>
+            <div class="issue-message"><AnswerText :text="issue.message" /></div>
+            <div class="issue-next-step">下一步：<AnswerText :text="issue.nextStep" /></div>
+          </div>
+        </section>
 
-      <section
-        v-if="allIssues.length"
-        class="issues-section"
-        :class="'issues-section--' + issuesSectionTone"
-        aria-label="限制与提醒"
-      >
-        <h3 class="visually-hidden">{{ hasProcessingFailure ? '本次处理情况' : '需要注意' }}</h3>
-        <div v-for="issue in allIssues" :key="issue.key" class="issue" :class="'issue--' + issueTone(issue.kind)">
-          <UiBadge :variant="issue.kind === 'PROCESSING_FAILURE' ? 'danger' : 'warn'" class="issue-label gap-1 px-2 py-0.5">
-            <component :is="issue.kind === 'PROCESSING_FAILURE' ? AlertCircle : AlertTriangle" :size="12" aria-hidden="true" />
-            {{ issueLabels[issue.kind] }}
-          </UiBadge>
-          <p class="issue-message">{{ issue.message }}</p>
-          <p class="issue-next-step">下一步：{{ issue.nextStep }}</p>
+        <div v-if="groups.length > 1 && group.sources.length" class="item-sources">
+          <UiButton v-for="source in group.sources" :key="source.role + ':' + source.targetId + ':' + source.evidenceId"
+            size="sm" variant="ghost"
+            @click="$emit('showOriginal', { id: source.evidenceId, trigger: $event.currentTarget })">
+            {{ roleLabels[source.role] }} · 依据 {{ evidenceIndex(source.evidenceId) }}
+          </UiButton>
         </div>
       </section>
 
       <slot name="memory" />
 
-      <!-- 零证据时不渲染任何空折叠面板；有依据时统一收拢至「依据与原文」。 -->
-      <RuleEvidence
-        :detailed="detailed"
-        v-if="evidenceRows.length"
-        :selected-id="selectedEvidenceId"
-        :rows="evidenceRows"
-        :role-labels="roleLabels"
-        :original-busy="state.originalBusy"
-        :focus-token="evidenceFocusToken"
-        @show-original="$emit('showOriginal', $event)"
-      />
+      <div v-if="evidenceRows.length || $slots.context || terminal" class="answer-tools">
+        <!-- 只有查证过程、没有证据时也能查看详情，但不显示原文入口。 -->
+        <RuleEvidence
+          :detailed="detailed"
+          v-if="evidenceRows.length || $slots.context"
+          :selected-id="selectedEvidenceId"
+          :rows="evidenceRows"
+          :role-labels="roleLabels"
+          :original-busy="state.originalBusy"
+          :reading="!!state.originalToken"
+          @show-original="$emit('showOriginal', $event)"
+        >
+          <slot name="context" />
+        </RuleEvidence>
 
-      <!-- 回答级反馈：只对终态结果展示，提交后收敛为单行确认，不重复滚动区主内容。 -->
-      <section
-        v-if="terminal && result && !state.evidenceUnavailable"
-        class="answer-feedback"
-        data-testid="answer-feedback"
-        aria-label="回答反馈"
-      >
-        <p v-if="state.feedbackStatus === 'submitted'" class="feedback-confirmed" data-testid="feedback-submitted" role="status">
-          已收到反馈（{{ state.feedbackRating === 'HELPFUL' ? '有帮助' : '已报错' }}），感谢协助校准。
-        </p>
-        <template v-else>
-          <div class="feedback-row">
-            <span class="feedback-label">这条查证结果有帮助吗？</span>
-            <div class="feedback-actions">
-              <UiButton
-                variant="ghost"
-                size="sm"
-                data-testid="feedback-helpful"
-                :disabled="state.feedbackStatus === 'submitting'"
-                @click="$emit('submitFeedback', { rating: 'HELPFUL', reason: null })"
-              >
-                <ThumbsUp :size="14" aria-hidden="true" />有帮助
-              </UiButton>
-              <UiButton
-                variant="ghost"
-                size="sm"
-                data-testid="feedback-inaccurate"
-                :disabled="state.feedbackStatus === 'submitting'"
-                @click="showReasonPicker = !showReasonPicker"
-              >
-                <Flag :size="14" aria-hidden="true" />报错
-              </UiButton>
+        <!-- 回答级反馈：只对终态结果展示，提交后收敛为单行确认，不重复滚动区主内容。 -->
+        <section
+          v-if="terminal && result && !state.evidenceUnavailable"
+          class="answer-feedback"
+          data-testid="answer-feedback"
+          aria-label="回答反馈"
+        >
+          <p v-if="state.feedbackStatus === 'submitted'" class="feedback-confirmed" data-testid="feedback-submitted" role="status">
+            已收到反馈（{{ state.feedbackRating === 'HELPFUL' ? '有帮助' : '已报错' }}），感谢协助校准。
+          </p>
+          <template v-else>
+            <div class="feedback-row">
+              <span class="feedback-label visually-hidden">这条查证结果有帮助吗？</span>
+              <div class="feedback-actions">
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  data-testid="feedback-helpful" title="有帮助"
+                  :disabled="state.feedbackStatus === 'submitting'"
+                  @click="$emit('submitFeedback', { rating: 'HELPFUL', reason: null })"
+                >
+                  <ThumbsUp :size="15" aria-hidden="true" /><span class="visually-hidden">有帮助</span>
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  data-testid="feedback-inaccurate" title="报错"
+                  :disabled="state.feedbackStatus === 'submitting'"
+                  @click="showReasonPicker = !showReasonPicker"
+                >
+                  <Flag :size="15" aria-hidden="true" /><span class="visually-hidden">报错</span>
+                </UiButton>
+              </div>
             </div>
-          </div>
-          <div v-if="showReasonPicker && state.feedbackStatus !== 'submitted'" class="feedback-reasons" data-testid="feedback-reasons">
-            <UiButton
-              v-for="item in feedbackReasons"
-              :key="item.value"
-              variant="ghost"
-              size="sm"
-              class="feedback-reason"
-              :class="{ 'feedback-reason--selected': selectedReason === item.value }"
-              :disabled="state.feedbackStatus === 'submitting'"
-              @click="selectedReason = item.value"
-            >{{ item.label }}</UiButton>
-            <UiButton
-              variant="secondary"
-              size="sm"
-              class="feedback-submit"
-              data-testid="feedback-submit"
-              :disabled="!selectedReason || state.feedbackStatus === 'submitting'"
-              @click="$emit('submitFeedback', { rating: 'INACCURATE', reason: selectedReason })"
-            >提交</UiButton>
-          </div>
-          <p v-if="state.feedbackError" class="feedback-error" role="status">{{ state.feedbackError }}</p>
-        </template>
-      </section>
+            <div v-if="showReasonPicker && state.feedbackStatus !== 'submitted'" class="feedback-reasons" data-testid="feedback-reasons">
+              <UiButton
+                v-for="item in feedbackReasons"
+                :key="item.value"
+                variant="ghost"
+                size="sm"
+                class="feedback-reason"
+                :class="{ 'feedback-reason--selected': selectedReason === item.value }"
+                :disabled="state.feedbackStatus === 'submitting'"
+                @click="selectedReason = item.value"
+              >{{ item.label }}</UiButton>
+              <UiButton
+                variant="secondary"
+                size="sm"
+                class="feedback-submit"
+                data-testid="feedback-submit"
+                :disabled="!selectedReason || state.feedbackStatus === 'submitting'"
+                @click="$emit('submitFeedback', { rating: 'INACCURATE', reason: selectedReason })"
+              >提交</UiButton>
+            </div>
+            <p v-if="state.feedbackError" class="feedback-error" role="status">{{ state.feedbackError }}</p>
+          </template>
+        </section>
+      </div>
     </template>
   </section>
 </template>
