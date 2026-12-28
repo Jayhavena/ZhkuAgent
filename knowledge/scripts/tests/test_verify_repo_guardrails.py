@@ -59,6 +59,20 @@ def _build_valid_repo(root: Path):
 
 
 class VerifyRepoGuardrailsTest(unittest.TestCase):
+    def test_migration_versions_follow_separate_histories_and_fingerprint(self):
+        base = "knowledge/src/main/resources/db/"
+        main = base + "migration/"
+        identity = base + "rulecheck-identity-migration/"
+        valid = [main + "V1__first.sql", main + "V38__later.sql", identity + "V1__first.sql",
+                 main + "R__repeatable.sql", "fixtures/V1__other.sql"]
+        self.assertEqual(gate.check_migration_versions(valid), [])
+        for extra, code in [(main + "V01__duplicate.sql", "MIGRATION_VERSION_DUPLICATE"),
+                            (identity + "V1_0__alias.sql", "MIGRATION_VERSION_DUPLICATE"),
+                            (main + "other/V40__nested.sql", "MIGRATION_OUTSIDE_FINGERPRINT"),
+                            (main + "V2.1__minor.sql", "MIGRATION_OUTSIDE_FINGERPRINT")]:
+            with self.subTest(extra=extra):
+                self.assertEqual([v["code"] for v in gate.check_migration_versions(valid + [extra])], [code])
+
     def test_valid_repo_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

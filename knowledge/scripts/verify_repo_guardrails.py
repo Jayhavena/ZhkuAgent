@@ -264,11 +264,41 @@ def list_repo_files(repo_root):
     ]
 
 
+def check_migration_versions(file_paths):
+    """两个 Flyway 历史表独立。历史版本有空洞，不能靠文件数推断最高版本。"""
+    db = Path("knowledge/src/main/resources/db")
+    roots = (db / "migration", db / "rulecheck-identity-migration")
+    seen = set()
+    violations = []
+    for name in sorted(file_paths):
+        path = Path(name)
+        if not name.endswith(".sql"):
+            continue
+        root = next((r for r in roots if r in path.parents), None)
+        if root is None:
+            continue
+        match = re.fullmatch(r"V([0-9]+(?:[._][0-9]+)*)__.+[.]sql", path.name)
+        if not match:
+            continue
+        version = [part.lstrip("0") or "0" for part in re.split(r"[._]", match[1])]
+        while len(version) > 1 and version[-1] == "0":
+            version.pop()
+        key = (root, tuple(version))
+        if key in seen:
+            violations.append({"code": "MIGRATION_VERSION_DUPLICATE", "path": name})
+        seen.add(key)
+        # P0 只发现知识库根目录的整数版本，Flyway 能读取而指纹遗漏的迁移须同步扩展采集器。
+        if root == roots[0] and (path.parent != root or not match[1].isdigit()):
+            violations.append({"code": "MIGRATION_OUTSIDE_FINGERPRINT", "path": name})
+    return violations
+
+
 def verify_repo(repo_root):
     repo_root = Path(repo_root).resolve()
     file_paths = list_repo_files(repo_root)
     violations = []
     violations.extend(check_engineering_ledger(repo_root))
+    violations.extend(check_migration_versions(file_paths))
     violations.extend(check_domain_layout(repo_root, file_paths))
     violations.extend(check_tracked_artifacts_and_secrets(repo_root, file_paths))
     violations.extend(check_user_scripts(repo_root))

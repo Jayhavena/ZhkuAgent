@@ -124,7 +124,16 @@ class P0GatesAndFingerprintTest(unittest.TestCase):
             )
             self.assertEqual(exit_code, 0)
             self.assertEqual(fp["seed"], 20261209)
-            self.assertEqual(fp["dbSchemaVersion"]["latestVersion"], "V37")
+            # V37 是已发布的跨页约束基线。独立枚举正式迁移，不能把下一次新增当成回归。
+            directory = REPO_ROOT / "knowledge/src/main/resources/db/migration"
+            files = sorted(directory.glob("V*__*.sql"), key=lambda f: int(f.name.split("__")[0][1:]))
+            self.assertIn("V37__notice_cross_page_evidence.sql", [f.name for f in files])
+            schema = fp["dbSchemaVersion"]
+            self.assertEqual(schema["latestVersion"], "V" + str(int(files[-1].name.split("__")[0][1:])))
+            self.assertEqual(schema["latestMigrationFile"], files[-1].name)
+            self.assertEqual(schema["migrationCount"], len(files))
+            bundle = "".join(f"{f.name}:{hashlib.sha256(f.read_bytes()).hexdigest()}\n" for f in files)
+            self.assertEqual(schema["migrationsBundleSha256"], hashlib.sha256(bundle.encode()).hexdigest())
             self.assertGreater(fp["promptAndRubricHashes"]["fileCount"], 5)
             frozen_rel = f"tools/offline-deepseek-batch/p0/{validate_p0_gates.FROZEN_R2_FILENAME}"
             expected_r2_sha = hashlib.sha256((P0_DIR / validate_p0_gates.FROZEN_R2_FILENAME).read_bytes()).hexdigest()
