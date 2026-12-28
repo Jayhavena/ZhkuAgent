@@ -322,7 +322,7 @@ public final class ReviewedKnowledgePublisher {
 
     // 普通归档只区分资料族和知识范围。等通知回调完成后，仅核对本事务归档的来源，
     // 避免把其他学期尚未到期的通知连同投稿提前归档。拒绝时由外层统一回滚。
-    private static void requireNoticeSupersession(Connection connection, List<UUID> archived) throws SQLException {
+    public static void requireNoticeSupersession(Connection connection, List<UUID> archived) throws SQLException {
         if (archived.isEmpty()) {
             return;
         }

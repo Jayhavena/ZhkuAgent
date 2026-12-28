@@ -16,6 +16,8 @@ import com.zhku.knowledge.publication.LocalKnowledgePublisherFactory;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublisher;
 import com.zhku.knowledge.notice.JdbcNoticeRepository;
 import com.zhku.knowledge.notice.NoticeGovernancePublisher;
+import com.zhku.knowledge.retrieval.CourseNoticeIndex;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -79,12 +81,13 @@ public class ZhkuLocalAdminConfiguration {
     @Bean
     KnowledgeGovernancePublisher zhkuLocalAdminPublisher(
             KnowledgeGovernanceRepository repository,
-            DriverManagerDataSource dataSource
+            DriverManagerDataSource dataSource,
+            ObjectProvider<CourseNoticeIndex> noticeIndex
     ) {
         return new KnowledgeGovernancePublisher(
                 repository,
                 new ReviewedKnowledgePublisher(dataSource),
-                Clock.systemUTC()
+                Clock.systemUTC(), noticeIndex::getIfAvailable
         );
     }
 

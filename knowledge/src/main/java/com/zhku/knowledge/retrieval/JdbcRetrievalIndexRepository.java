@@ -2,6 +2,8 @@ package com.zhku.knowledge.retrieval;
 
 import com.zhku.knowledge.retrieval.structured.EmbeddingTextFormatter;
 
+import com.zhku.knowledge.publication.ReviewedKnowledgePublisher;
+import com.zhku.knowledge.publication.ReviewedKnowledgePublisher.PublicationTransactionWork;
 import javax.sql.DataSource;
 import java.sql.Array;
 import java.sql.Connection;
@@ -33,7 +35,17 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
 
     private final DataSource dataSource;
 
+    private final UUID noticeSource;
+    private final PublicationTransactionWork<Void> activateNotice;
+
     public JdbcRetrievalIndexRepository(DataSource dataSource) {
+        this(dataSource, null, null);
+    }
+
+    JdbcRetrievalIndexRepository(DataSource dataSource, UUID noticeSource,
+                                 PublicationTransactionWork<Void> activateNotice) {
+        this.noticeSource = noticeSource;
+        this.activateNotice = activateNotice;
         this.dataSource = Objects.requireNonNull(dataSource, "数据源不能为空");
     }
 
@@ -364,6 +376,9 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
             UUID runId, String profileId, String chunkingVersion, Collection<UUID> indexingSourceIds,
             boolean archivePreviousInScope, int indexedEntries) {
         UUID[] sourceIds = new LinkedHashSet<>(indexingSourceIds).toArray(UUID[]::new);
+        if (noticeSource != null && (!archivePreviousInScope || !List.of(sourceIds).equals(List.of(noticeSource)))) {
+            throw new IllegalStateException("选课通知只能激活本次审核的唯一来源");
+        }
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -371,12 +386,16 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
                     requireActiveProfileForActivation(connection, profileId);
                     Array ids = connection.createArrayOf("uuid", sourceIds);
                     try {
-                        lockActivationSources(connection, ids, archivePreviousInScope);
+                        List<UUID> previous = lockActivationSources(connection, ids, archivePreviousInScope);
                         if (archivePreviousInScope && sourceIds.length > 1) {
                             rejectDuplicateScopeTargets(connection, ids);
                         }
                         verifyActivationCoverage(connection, ids, sourceIds.length, runId, profileId, chunkingVersion);
                         activateSources(connection, ids, archivePreviousInScope, profileId, chunkingVersion);
+                        if (activateNotice != null) {
+                            activateNotice.execute(connection);
+                            ReviewedKnowledgePublisher.requireNoticeSupersession(connection, previous);
+                        }
                     } finally {
                         ids.free();
                     }
@@ -438,11 +457,11 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
         }
     }
 
-    private static void lockActivationSources(Connection connection, Array ids, boolean archivePreviousInScope)
+    private List<UUID> lockActivationSources(Connection connection, Array ids, boolean archivePreviousInScope)
             throws SQLException {
         // 两轮替换可能涉及不同待发布 ID；按同一顺序锁住同范围来源，避免并发翻牌互相漏归档。
         try (PreparedStatement statement = connection.prepareStatement("""
-                SELECT source.id
+                SELECT source.id, source.publication_status, source.document_family, source.knowledge_scope
                 FROM knowledge_source source
                 WHERE source.id = ANY (?) OR (? AND EXISTS (
                     SELECT 1 FROM knowledge_source target
@@ -456,7 +475,23 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
             statement.setArray(1, ids);
             statement.setBoolean(2, archivePreviousInScope);
             statement.setArray(3, ids);
-            statement.executeQuery().close();
+            List<UUID> previous = new ArrayList<>();
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    boolean course = "OFFICIAL_NOTICE".equals(rows.getString(3))
+                            && "COURSE_SELECTION_NOTICES".equals(rows.getString(4));
+                    if (course && activateNotice == null) {
+                        throw new IllegalStateException("选课通知须经审核事务激活，不能由通用索引任务发布");
+                    }
+                    if (activateNotice != null && !course) {
+                        throw new IllegalStateException("通知激活范围已变化");
+                    }
+                    if ("PUBLISHED".equals(rows.getString(2))) {
+                        previous.add(rows.getObject(1, UUID.class));
+                    }
+                }
+            }
+            return previous;
         }
     }
 
@@ -598,39 +633,42 @@ public final class JdbcRetrievalIndexRepository implements RetrievalIndexReposit
                        chunk.hierarchy_path, chunk.section_title, chunk.retrieval_text
                 FROM knowledge_chunk chunk
                 JOIN knowledge_source source ON source.id = chunk.source_id
+                %s
                 ORDER BY source.id, chunk.chunk_index, chunk.id
-                """;
+                """.formatted(noticeSource == null ? "" : "WHERE source.id = ? AND source.publication_status = 'INDEXING'");
         try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet result = statement.executeQuery()) {
-            List<IndexableChunk> chunks = new ArrayList<>();
-            while (result.next()) {
-                chunks.add(new IndexableChunk(
-                        result.getObject("chunk_id", UUID.class),
-                        result.getString("content"),
-                        result.getString("content_checksum"),
-                        result.getString("source_version"),
-                        new SourceEligibilitySnapshot(
-                                result.getObject("source_id", UUID.class),
-                                result.getString("publication_status"),
-                                result.getString("visibility_scope"),
-                                result.getBoolean("sharing_rights_confirmed"),
-                                // 来源的"替代"语义由 publication_status=ARCHIVED 表达（无独立列）；
-                                // 时态窗口属于通知表，来源层不设有效期，故此处传 null。
-                                false,
-                                result.getString("knowledge_scope"),
-                                null,
-                                null
-                        ),
-                        result.getString("target_visibility_scope"),
-                        result.getString("source_title"),
-                        readApplicableCohorts(result),
-                        result.getString("hierarchy_path"),
-                        result.getString("section_title"),
-                        result.getString("retrieval_text")
-                ));
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            if (noticeSource != null) statement.setObject(1, noticeSource);
+            try (ResultSet result = statement.executeQuery()) {
+                List<IndexableChunk> chunks = new ArrayList<>();
+                while (result.next()) {
+                    chunks.add(new IndexableChunk(
+                            result.getObject("chunk_id", UUID.class),
+                            result.getString("content"),
+                            result.getString("content_checksum"),
+                            result.getString("source_version"),
+                            new SourceEligibilitySnapshot(
+                                    result.getObject("source_id", UUID.class),
+                                    result.getString("publication_status"),
+                                    result.getString("visibility_scope"),
+                                    result.getBoolean("sharing_rights_confirmed"),
+                                    // 来源的"替代"语义由 publication_status=ARCHIVED 表达（无独立列）；
+                                    // 时态窗口属于通知表，来源层不设有效期，故此处传 null。
+                                    false,
+                                    result.getString("knowledge_scope"),
+                                    null,
+                                    null
+                            ),
+                            result.getString("target_visibility_scope"),
+                            result.getString("source_title"),
+                            readApplicableCohorts(result),
+                            result.getString("hierarchy_path"),
+                            result.getString("section_title"),
+                            result.getString("retrieval_text")
+                    ));
+                }
+                return List.copyOf(chunks);
             }
-            return List.copyOf(chunks);
         } catch (SQLException exception) {
             throw new IllegalStateException("无法读取待索引片段", exception);
         }
