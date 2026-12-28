@@ -5,7 +5,7 @@ import secrets
 from math import ceil
 from statistics import median
 
-from eval_adjudicate import compare, finish, freeze_batch, snapshot
+from eval_adjudicate import compare, finish, freeze_batch, recover_pair, snapshot
 from eval_judge import CONTACT, PRIVATE, validate
 from eval_metrics import OUTCOMES, TAGS
 from eval_storage import checked, now, read, write
@@ -70,13 +70,9 @@ class Desk:
         folder = self.folder
         state = checked(folder / "private.json", self.freeze)
         maps = dict(state["maps"])
-        pair = None
-        if (folder / "pair.json").exists():
-            pair = checked(folder / "pair.json", read(folder / "pair.sha.json"))
-            if pair["freeze"] != self.freeze:
-                raise ValueError("批次发生变化")
-            if pair["mapping"]:
-                maps["C"] = pair["mapping"]
+        pair = recover_pair(folder, state)
+        if pair and pair["mapping"]:
+            maps["C"] = pair["mapping"]
 
         # 盲号是随机凭证，不接受客户端提供的角色、题号、原文或文件路径。
         tokens = data.get("tokens")
