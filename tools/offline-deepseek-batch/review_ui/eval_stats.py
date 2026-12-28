@@ -41,8 +41,9 @@ def cohen_kappa(preds, golds, labels=None):
     c_pred = Counter(p for p, _ in pairs)
     c_gold = Counter(g for _, g in pairs)
     p_exp = sum((c_pred[lbl] / n) * (c_gold[lbl] / n) for lbl in domain)
+    # 期望一致率为 1（如单标签退化）时分母为 0，κ 无定义，不能伪造为 1.0。
     if p_exp >= 1.0 - 1e-12:
-        kappa = 1.0 if p_obs >= 1.0 - 1e-12 else 0.0
+        kappa = None
     else:
         kappa = (p_obs - p_exp) / (1.0 - p_exp)
     return {"paired": n, "observed": p_obs, "expected": p_exp, "kappa": kappa}

@@ -204,8 +204,6 @@ def finish(folder, third):
         write(folder / "arbiter.json", arb)
     machine = state["machine"]
     human = cohen_kappa([a[k]["rating"] for k in a], [b[k]["rating"] for k in a])
-    if human["expected"] == 1:
-        human["kappa"] = None
     negatives = [k for k in gold if gold[k]["rating"] == "FAIL"]
     report = dict(status="LOCKED_FOR_ANALYSIS_ONLY", dataset=state["dataset"], count=len(gold),
                   humanAgreement=human, disputes=len(pair["mapping"]),
@@ -220,8 +218,6 @@ def finish(folder, third):
             values = stats[stage]
             values["falsePassInterval"] = wilson_ci(values["falsePass"], values["humanFail"])
             values["falseFailInterval"] = wilson_ci(values["falseFail"], values["humanPass"])
-            if values["agreed"] == values["paired"] and not (values["humanFail"] and values["humanPass"]):
-                values["cohenKappa"] = None
         report.update(machineCounts=dict(counts),
                       binaryCoverage=wilson_ci(counts["PASS"] + counts["FAIL"], len(gold)),
                       detectedAmongAllNegatives=wilson_ci(
