@@ -90,7 +90,7 @@ public final class RuleAgentOnlineSupport {
                     JOIN knowledge_source source ON source.id = chunk.source_id
                     WHERE chunk.id = ?
                       AND chunk.source_id = ?
-                      AND chunk.content_checksum = ?
+                      AND LOWER(chunk.content_checksum) = ?
                       AND chunk.effective_status = 'ACTIVE'
                       AND source.effective_status = 'ACTIVE'
                       AND source.publication_status = 'PUBLISHED'

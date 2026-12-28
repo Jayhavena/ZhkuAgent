@@ -910,7 +910,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                                     (Integer) rs.getObject("page_number"),
                                     rs.getString("parent_content"),
                                     rs.getString("leaf_snippet"),
-                                    rs.getString("parent_checksum")
+                                    rs.getString("parent_checksum").toLowerCase(java.util.Locale.ROOT)
                             ));
                         }
                     }
