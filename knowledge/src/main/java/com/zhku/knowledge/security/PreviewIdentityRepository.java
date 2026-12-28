@@ -256,7 +256,8 @@ public final class PreviewIdentityRepository implements AutoCloseable {
                     return Optional.of(new PreviewPrincipal(new TrustedActor(row.getObject(1,UUID.class),TrustedActor.Role.USER,row.getLong(2))));
                 }
             }
-        });
+        // 与requireCurrent/requirePersistent共享2秒预算与32等待上限，避免仅携remember Cookie的并发恢复被立即拒绝为503。
+        }, true);
     }
 
     /** 按数据库时间原子节流；条件更新不会重建已撤销的凭据，也不会把旧请求的期限写短。 */
