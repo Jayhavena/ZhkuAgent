@@ -15,15 +15,22 @@ import com.zhku.knowledge.retrieval.EmbeddingProfile;
 import com.zhku.knowledge.retrieval.ProfileStatus;
 import com.zhku.knowledge.retrieval.structured.RuleRetrievalResult.RulePassage;
 import com.zhku.knowledge.ruleagent.RuleAgentOnlineSupport;
+import com.zhku.knowledge.testing.TestLayers;
+import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import com.zhku.knowledge.ZhkuFlywayTestSupport;
+import com.zhku.knowledge.rulecheck.RuleCheckEvidenceSnapshot;
+import com.zhku.knowledge.rulecheck.RuleCheckLocatedEvidence;
+import com.zhku.knowledge.rulecheck.RuleCheckOriginalEvidenceService;
+import com.zhku.knowledge.rulecheck.RuleCheckVerifiedExcerpt;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -34,10 +41,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 隔离 PostgreSQL + pgvector 下的跨页选课通知回归测试。
+ * 隔离 PostgreSQL + pgvector 下的跨页选课通知回归测试（归属 {@link TestLayers#TEMPDB} 分层）。
  *
- * <p>仅在显式提供 {@code ZHKU_B2_PG_URL} 时执行，避免离线或无库环境误跑或污染既有共享库。</p>
+ * <p>默认离线 CI 门禁排除 {@code tempdb}，不以 {@code Assumptions.skip} 触发 {@code REPORT_NOT_GREEN}；
+ * 仅在 {@code -Ptest-tempdb} 且显式配置 {@code zhku.db.url} / {@code ZHKU_DB_PASSWORD} 时执行。</p>
  */
+@Tag(TestLayers.TEMPDB)
 class CrossPageNoticePostgresTest {
 
     private static final int DIM = 1024;
@@ -47,22 +56,17 @@ class CrossPageNoticePostgresTest {
 
     @Test
     void publishesVerifiesAndGuardsCrossPageEvidenceGroupOnRealPostgres() throws Exception {
-        String url = System.getenv("ZHKU_B2_PG_URL");
-        String user = System.getenv("ZHKU_B2_PG_USER");
-        String password = System.getenv("ZHKU_B2_PG_PASSWORD");
-        Assumptions.assumeTrue(url != null && !url.isBlank(), "ZHKU_B2_PG_URL not set; skipping PG integration test");
-        Assumptions.assumeTrue(url.contains("127.0.0.1") && url.endsWith("/zhkuagent_rulecheck_e2e"),
-                "Refusing non-isolated database URL");
+        String url = ZhkuDatabaseTestConfig.databaseUrl();
+        String user = System.getProperty("zhku.db.user", "zhkuagent");
+        String password = ZhkuDatabaseTestConfig.databasePassword();
 
+        ZhkuFlywayTestSupport.migrate(url, user, password);
         var ds = new DriverManagerDataSource(url, user, password);
-        var flyway = Flyway.configure()
-                .dataSource(ds)
-                .locations("classpath:db/migration")
-                .cleanDisabled(true)
-                .load();
-        var migrated = flyway.migrate();
-        assertThat(migrated.success).isTrue();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("37");
+        try (var c = ds.getConnection(); var s = c.createStatement();
+             var rs = s.executeQuery("SELECT max(version::int) FROM flyway_schema_history WHERE success")) {
+            assertThat(rs.next()).isTrue();
+            assertThat(rs.getInt(1)).isGreaterThanOrEqualTo(37);
+        }
 
         // 确保向量配置档存在且为 ACTIVE（纯确定性本地替身向量，不调外部 API）。
         try (var c = ds.getConnection(); var s = c.createStatement()) {
@@ -232,7 +236,52 @@ class CrossPageNoticePostgresTest {
                 cP2.editedText(), UUID.randomUUID());
         assertThat(revalidator.test(p2Evidence)).isTrue();
 
-        // 4) 查询期反例 A：第 3 页失效后，仅存的第 2 页必须整组丢弃且已存结果复核返回 false。
+        // 3b) 原文定位独立返回物理第 2 页与第 3 页；任一兄弟失效后拒绝回读孤立半句。
+        String p3Checksum;
+        try (var c = ds.getConnection(); var ps = c.prepareStatement(
+                "SELECT content_checksum FROM knowledge_chunk WHERE id = ?")) {
+            ps.setObject(1, p3ChunkId);
+            try (var rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                p3Checksum = rs.getString(1).toLowerCase();
+            }
+        }
+        RuleCheckOriginalEvidenceService.Reader pgNoticeReader = (srcId, chkId) -> {
+            try (var c = ds.getConnection(); var ps = c.prepareStatement("""
+                    SELECT chunk.content, chunk.content_checksum, chunk.page_number, chunk.source_locator,
+                           chunk.section_title, source.title
+                    FROM knowledge_chunk chunk
+                    JOIN knowledge_source source ON source.id = chunk.source_id
+                    WHERE chunk.source_id = ? AND chunk.id = ?
+                      AND chunk.effective_status = 'ACTIVE'
+                      AND source.effective_status = 'ACTIVE'
+                      AND %s
+                    """.formatted(RuleAgentOnlineSupport.COMPLETE_NOTICE_GROUP_SQL))) {
+                ps.setObject(1, srcId);
+                ps.setObject(2, chkId);
+                try (var rs = ps.executeQuery()) {
+                    if (!rs.next()) return Optional.empty();
+                    String content = rs.getString(1);
+                    var snap = new RuleCheckEvidenceSnapshot("cit", srcId, chkId, "test-v1",
+                            rs.getString(2).toLowerCase(), content, true);
+                    return Optional.of(new RuleCheckLocatedEvidence(snap, rs.getString(6), null,
+                            rs.getString(4), rs.getInt(3), rs.getString(5)));
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex);
+            }
+        };
+        var locatorService = new RuleCheckOriginalEvidenceService(pgNoticeReader, "default-v1", Set.of(), pgNoticeReader);
+        var locP2 = locatorService.locate(new RuleCheckVerifiedExcerpt("c1", published.sourceId(), p2ChunkId,
+                "test-v1", p2Checksum, 0, cP2.editedText().length(), cP2.editedText()));
+        var locP3 = locatorService.locate(new RuleCheckVerifiedExcerpt("c2", published.sourceId(), p3ChunkId,
+                "test-v1", p3Checksum, 0, cP3.editedText().length(), cP3.editedText()));
+        assertThat(locP2.code()).isEqualTo(RuleCheckOriginalEvidenceService.Code.FOUND);
+        assertThat(locP2.original().recordedPageNumber()).isEqualTo(2);
+        assertThat(locP3.code()).isEqualTo(RuleCheckOriginalEvidenceService.Code.FOUND);
+        assertThat(locP3.original().recordedPageNumber()).isEqualTo(3);
+
+        // 4) 查询期反例 A：第 3 页失效后，仅存的第 2 页必须整组丢弃且已存结果复核、原文定位均拒绝。
         try (var c = ds.getConnection(); var ps = c.prepareStatement(
                 "UPDATE knowledge_chunk SET effective_status = 'SUPERSEDED' WHERE id = ?")) {
             ps.setObject(1, p3ChunkId);
@@ -240,6 +289,9 @@ class CrossPageNoticePostgresTest {
         }
         assertThat(guard.requireCompleteGroups(List.of(onlyP2))).isEmpty();
         assertThat(revalidator.test(p2Evidence)).isFalse();
+        assertThat(locatorService.locate(new RuleCheckVerifiedExcerpt("c1", published.sourceId(), p2ChunkId,
+                "test-v1", p2Checksum, 0, cP2.editedText().length(), cP2.editedText())).code())
+                .isEqualTo(RuleCheckOriginalEvidenceService.Code.UNAVAILABLE);
 
         // 恢复第 3 页，测试反例 B：通知过期后必须整组丢弃且复核返回 false。
         try (var c = ds.getConnection(); var s = c.createStatement()) {
