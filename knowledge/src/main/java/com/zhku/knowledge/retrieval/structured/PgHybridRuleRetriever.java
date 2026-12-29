@@ -594,8 +594,11 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                         ? "SET LOCAL hnsw.iterative_scan = relaxed_order"
                         : "SET LOCAL hnsw.iterative_scan = off");
                 if (options.forceHnswIndexPlan()) {
+                    boundStatementTimeout(stmt);
                     stmt.execute("SET LOCAL enable_seqscan = off");
+                    boundStatementTimeout(stmt);
                     stmt.execute("SET LOCAL enable_bitmapscan = off");
+                    boundStatementTimeout(stmt);
                     stmt.execute("SET LOCAL enable_sort = off");
                 }
             }

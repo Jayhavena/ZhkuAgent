@@ -48,8 +48,8 @@ final class RuleAgentStopScope {
             for (var binding : workers) {
                 if (binding.scope.cancelled() && !binding.signalled) {
                     binding.signalled = true;
-                    if (binding.depth == 0) binding.thread.interrupt();
-                    else binding.pending = true;
+                    if (binding.shield.depth == 0) binding.thread.interrupt();
+                    else binding.shield.pending = true;
                 }
             }
         }
@@ -69,30 +69,37 @@ final class RuleAgentStopScope {
             if (!cleanup && (binding.scope.cancelled() || binding.thread.isInterrupted())) {
                 throw new CancellationException("检索已停止");
             }
-            binding.depth++;
-            if (cleanup && Thread.interrupted()) binding.pending = true;
+            binding.shield.depth++;
+            if (cleanup && Thread.interrupted()) binding.shield.pending = true;
         }
         return binding::leave;
+    }
+
+    // 同一轮中同步重入 wrap 时，外层登记与内层共用物理线程的保护深度。
+    private static final class Shield {
+        int depth;
+        boolean pending;
     }
 
     static final class Binding implements RuleAgentRunDeadline.Window {
         final RuleAgentStopScope scope;
         private final Binding previous = CURRENT.get();
         private final Thread thread = Thread.currentThread();
-        private int depth;
-        private boolean pending;
+        private final Shield shield;
         private volatile boolean signalled;
 
         Binding(RuleAgentStopScope scope) {
             this.scope = scope;
+            shield = previous != null && previous.scope.workers == scope.workers
+                    ? previous.shield : new Shield();
         }
 
         boolean signalled() { return signalled; }
 
         private void leave() {
             synchronized (scope.workers) {
-                if (--depth == 0 && pending) {
-                    pending = false;
+                if (--shield.depth == 0 && shield.pending) {
+                    shield.pending = false;
                     thread.interrupt();
                 }
             }
