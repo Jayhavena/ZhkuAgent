@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Check, Copy, KeyRound, LogIn, LogOut, RefreshCw, UserPlus } from '@lucide/vue'
+import { ArrowLeft, Check, Circle, Copy, KeyRound, LogIn, LogOut, RefreshCw, UserPlus } from '@lucide/vue'
 import { ruleTaskClient as api } from '../api/rule-task.js'
 import { ruleCheckSession as session } from '../state/rule-check-session.js'
 import { safeRuleReturn } from '../router/rule-auth.js'
@@ -11,6 +11,7 @@ import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiInput from '../components/ui/UiInput.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
+import UiPasswordInput from '../components/ui/UiPasswordInput.vue'
 import '../styles/rule-check.css'
 
 const route = useRoute(), router = useRouter()
@@ -25,6 +26,13 @@ const DEFAULT_REGISTER_POLICY = { inviteCodeRequired: false, minPasswordLength: 
 const registerPolicy = ref({ ...DEFAULT_REGISTER_POLICY })
 const ACCOUNT_USERNAME_RE = /^[a-z][a-z0-9-]{2,31}$/
 const PRINTABLE_ASCII_RE = /^[\x20-\x7e]+$/
+const trimmedUsername = computed(() => username.value.trim())
+const usernameState = computed(() => !trimmedUsername.value ? 'idle' : ACCOUNT_USERNAME_RE.test(trimmedUsername.value) ? 'ok' : 'warn')
+const passwordLengthOk = computed(() => password.value.length >= registerPolicy.value.minPasswordLength && password.value.length <= 64)
+const passwordCharsOk = computed(() => password.value.length > 0 && PRINTABLE_ASCII_RE.test(password.value))
+const confirmMatchState = computed(() => !confirmPassword.value ? 'idle' : password.value === confirmPassword.value ? 'ok' : 'warn')
+const showSessionResetHint = computed(() =>
+  mode.value === 'login' && (!!route.query.return || !!route.query.changed || !!route.query.changeUnknown || route.query.identityBusy === '1'))
 let alive = true
 const copyStatus = ref(null)
 async function copyUserId() {
@@ -76,8 +84,8 @@ async function submit() {
   if (busy.value || session.state.identityBusy || mode.value === 'login' && loginUnconfirmed.value) return
   const minLen = registerPolicy.value.minPasswordLength
   if (mode.value === 'register') {
-    const trimmedUsername = username.value.trim()
-    if (!ACCOUNT_USERNAME_RE.test(trimmedUsername)) {
+    const trimmed = username.value.trim()
+    if (!ACCOUNT_USERNAME_RE.test(trimmed)) {
       message.value = '账号须以小写字母开头，3–32 位，仅支持小写字母、数字和短横线（-）。'; return
     }
     if (password.value.length < minLen || password.value.length > 64 || !PRINTABLE_ASCII_RE.test(password.value)) {
@@ -152,7 +160,10 @@ async function logout() {
     </RuleHeader>
     <div class="account-card">
       <h1>{{ mode === 'login' ? '登录规则查证' : mode === 'register' ? '注册账号' : '账号信息' }}</h1>
-      <p v-if="mode === 'login'" class="field-hint">重新登录后无法恢复上次的查证，请重新提问。</p>
+      <p v-if="mode === 'login'" class="field-hint auth-subtitle">
+        {{ showSessionResetHint ? '重新登录后无法恢复上次的查证，请重新提问。' : '使用学生账号登录，查校园规章并核对原文依据。' }}
+      </p>
+      <p v-else-if="mode === 'register'" class="field-hint auth-subtitle">创建学生账号后即可使用校园规章查证与原文核对。</p>
       <UiNotice v-if="route.query.registered" variant="ok">注册成功，请登录。</UiNotice>
       <UiNotice v-if="route.query.changed" variant="ok">密码已修改，请重新登录。</UiNotice>
       <UiNotice v-if="route.query.changeUnknown" variant="warn">修改结果尚未确认，请尝试登录以核对，不要重复提交。</UiNotice>
@@ -175,22 +186,59 @@ async function logout() {
         <h2>修改密码</h2>
       </template>
       <form @submit.prevent="submit">
-        <template v-if="mode !== 'account'">
+        <div v-if="mode !== 'account'" class="auth-field">
           <label for="account-username">账号</label>
           <UiInput id="account-username" v-model="username" autocomplete="username" required :maxlength="mode === 'register' ? 32 : 100" :placeholder="mode === 'register' ? '例如：zhangsan-2025' : '输入账号'" :disabled="busy" />
-          <p v-if="mode === 'register'" class="field-hint">账号须以小写字母开头、3–32 位（仅小写字母、数字和短横线 -）。</p>
-        </template>
-        <template v-if="mode === 'account'"><label for="current-password">当前密码</label><UiInput id="current-password" placeholder="输入当前密码" v-model="currentPassword" type="password" autocomplete="current-password" required :disabled="busy" /></template>
-        <label for="account-password">{{ mode === 'login' ? '密码' : '新密码' }}</label>
-        <UiInput id="account-password" :placeholder="mode === 'login' ? '输入密码' : `输入 ${registerPolicy.minPasswordLength}–64 位新密码`" v-model="password" type="password" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" required :disabled="busy" />
-        <p v-if="mode === 'register' || mode === 'account'" class="field-hint">密码须为 {{ registerPolicy.minPasswordLength }}–64 位英文、数字或常见符号。</p>
-        <template v-if="mode !== 'login'"><label for="confirm-password">确认密码</label><UiInput id="confirm-password" placeholder="再次输入新密码" v-model="confirmPassword" type="password" autocomplete="new-password" required :disabled="busy" /></template>
-        <template v-if="mode === 'register' && registerPolicy.inviteCodeRequired">
+          <p v-if="mode === 'register'" class="field-hint rule-check-item" :class="'rule-check-item--' + usernameState" data-testid="username-rule">
+            <Check v-if="usernameState === 'ok'" :size="13" aria-hidden="true" />
+            <Circle v-else :size="12" aria-hidden="true" />
+            <span>账号须以小写字母开头、3–32 位（仅小写字母、数字和短横线 -）。</span>
+          </p>
+        </div>
+        <div v-if="mode === 'account'" class="auth-field">
+          <label for="current-password">当前密码</label>
+          <UiPasswordInput id="current-password" v-model="currentPassword" placeholder="输入当前密码" autocomplete="current-password" required :disabled="busy" />
+        </div>
+        <div class="auth-field">
+          <label for="account-password">{{ mode === 'login' ? '密码' : '新密码' }}</label>
+          <UiPasswordInput
+            id="account-password"
+            v-model="password"
+            :placeholder="mode === 'login' ? '输入密码' : `输入 ${registerPolicy.minPasswordLength}–64 位新密码`"
+            :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+            maxlength="64"
+            required
+            :disabled="busy"
+          />
+          <ul v-if="mode === 'register' || mode === 'account'" class="password-rules" aria-label="密码格式要求" data-testid="password-rules">
+            <li class="rule-check-item" :class="passwordLengthOk ? 'rule-check-item--ok' : password.length ? 'rule-check-item--warn' : 'rule-check-item--idle'">
+              <Check v-if="passwordLengthOk" :size="13" aria-hidden="true" />
+              <Circle v-else :size="12" aria-hidden="true" />
+              <span>{{ registerPolicy.minPasswordLength }}–64 位</span>
+            </li>
+            <li class="rule-check-item" :class="passwordCharsOk ? 'rule-check-item--ok' : password.length ? 'rule-check-item--warn' : 'rule-check-item--idle'">
+              <Check v-if="passwordCharsOk" :size="13" aria-hidden="true" />
+              <Circle v-else :size="12" aria-hidden="true" />
+              <span>仅英文、数字或常见符号</span>
+            </li>
+          </ul>
+          <p v-if="mode === 'register' || mode === 'account'" class="sr-only">密码须为 {{ registerPolicy.minPasswordLength }}–64 位英文、数字或常见符号。</p>
+        </div>
+        <div v-if="mode !== 'login'" class="auth-field">
+          <label for="confirm-password">确认密码</label>
+          <UiPasswordInput id="confirm-password" v-model="confirmPassword" placeholder="再次输入新密码" autocomplete="new-password" maxlength="64" required :disabled="busy" />
+          <p v-if="confirmMatchState !== 'idle'" class="field-hint rule-check-item" :class="'rule-check-item--' + confirmMatchState" data-testid="confirm-rule">
+            <Check v-if="confirmMatchState === 'ok'" :size="13" aria-hidden="true" />
+            <Circle v-else :size="12" aria-hidden="true" />
+            <span>{{ confirmMatchState === 'ok' ? '两次密码一致' : '两次输入的密码不一致' }}</span>
+          </p>
+        </div>
+        <div v-if="mode === 'register' && registerPolicy.inviteCodeRequired" class="auth-field">
           <label for="register-invite-code">邀请码</label>
           <UiInput id="register-invite-code" v-model="inviteCode" autocomplete="off" required maxlength="128" placeholder="输入试点邀请码" :disabled="busy" />
           <p class="field-hint">试跑期间注册需填写邀请码，请联系维护同学获取。</p>
-        </template>
-        <label v-if="mode === 'login'" class="remember"><input v-model="remember" type="checkbox" :disabled="busy" /> 保持登录</label>
+        </div>
+        <label v-if="mode === 'login'" class="remember"><input v-model="remember" type="checkbox" :disabled="busy" /> 保持登录（30 天内免重复登录）</label>
         <UiNotice v-show="message" as="p" class="feedback" variant="warn" role="status" aria-live="polite">{{ message }}</UiNotice>
         <UiButton type="submit" :disabled="busy || session.state.identityBusy || (mode === 'login' && loginUnconfirmed)">
           <component :is="mode === 'login' ? LogIn : mode === 'register' ? UserPlus : KeyRound" :size="16" aria-hidden="true" />
@@ -198,14 +246,20 @@ async function logout() {
         </UiButton>
       </form>
       <UiButton v-if="mode === 'login' && loginUnconfirmed" class="account-recovery" size="sm" variant="secondary" :disabled="busy" @click="checkLogin"><RefreshCw :size="15" aria-hidden="true" />核对登录状态</UiButton>
-      <RouterLink v-if="mode === 'login'" v-slot="{ href, navigate }"
-        :to="{ path: '/register', query: { return: safeRuleReturn(route.query.return) } }" custom>
-        <UiButton as="a" size="sm" variant="link" :href="href" @click="navigate"><UserPlus :size="15" aria-hidden="true" />注册新账号</UiButton>
-      </RouterLink>
-      <RouterLink v-if="mode === 'register'" v-slot="{ href, navigate }"
-        :to="{ path: '/login', query: { return: safeRuleReturn(route.query.return) } }" custom>
-        <UiButton as="a" size="sm" variant="link" :href="href" @click="navigate"><LogIn :size="15" aria-hidden="true" />已有账号？登录</UiButton>
-      </RouterLink>
+      <div v-if="mode === 'login'" class="auth-switch">
+        <span>还没有账号？</span>
+        <RouterLink v-slot="{ href, navigate }"
+          :to="{ path: '/register', query: { return: safeRuleReturn(route.query.return) } }" custom>
+          <UiButton as="a" size="sm" variant="link" :href="href" @click="navigate"><UserPlus :size="15" aria-hidden="true" />注册新账号</UiButton>
+        </RouterLink>
+      </div>
+      <div v-if="mode === 'register'" class="auth-switch">
+        <span>已有账号？</span>
+        <RouterLink v-slot="{ href, navigate }"
+          :to="{ path: '/login', query: { return: safeRuleReturn(route.query.return) } }" custom>
+          <UiButton as="a" size="sm" variant="link" :href="href" @click="navigate"><LogIn :size="15" aria-hidden="true" />直接登录</UiButton>
+        </RouterLink>
+      </div>
       <div v-if="mode === 'account' || session.state.reason === 'LOGOUT_UNCONFIRMED'" class="account-danger">
         <UiButton class="account-logout" size="sm" variant="danger" data-testid="logout" :disabled="busy" @click="logout">
           <LogOut :size="15" aria-hidden="true" />

@@ -114,5 +114,16 @@ test('RuleAccount.vue exposes policy hints, conditional invite input, and INVALI
   assert.match(source, /INVALID_INVITE_CODE/)
   assert.match(source, /账号须以小写字母开头/)
   assert.match(source, /–64 位英文、数字或常见符号/)
+  assert.match(source, /UiPasswordInput/)
+})
+
+test('RuleLogin.vue shares UiPasswordInput and avoids hardcoding minlength=16 on login', async () => {
+  const { readFileSync } = await import('node:fs')
+  const loginSource = readFileSync(new URL('../src/components/rule-check/RuleLogin.vue', import.meta.url), 'utf8')
+  const pwdSource = readFileSync(new URL('../src/components/ui/UiPasswordInput.vue', import.meta.url), 'utf8')
+  assert.match(loginSource, /UiPasswordInput/)
+  assert.doesNotMatch(loginSource, /minlength="16"/)
+  assert.match(pwdSource, /type="button"/)
+  assert.match(pwdSource, /if \(!value\) visible\.value = false/)
 })
 
