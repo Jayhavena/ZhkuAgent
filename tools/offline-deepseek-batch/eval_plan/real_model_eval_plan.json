@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "zhku-real-model-eval-plan-v1",
-  "planId": "real-model-eval-2026-12-28",
-  "baseCommit": "87ffbea",
+  "schemaVersion": "zhku-real-model-eval-plan-v2",
+  "planId": "real-model-eval-judge-consensus-v2",
+  "baseCommit": "c983fb0c1794c5f4bee0e52e525be39349d988ba",
   "baselineHandbookSha256": "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
   "baselineReferenceVersion": "2025.9.2",
   "baselineProfileId": "zhku-handbook-2025-1024",
@@ -21,6 +21,7 @@
     "judgeSingle": "qwen-plus-2025-12-01",
     "judgePromptVersion": "PROMPT_V4",
     "judgeOutputLimit": 1024,
+    "judgeAggregation": "panel-consensus-v2",
     "judgePollPanel": [
       { "family": "qwen", "model": "qwen-plus-2025-12-01", "maxTokens": 1024, "timeout": 45 },
       { "family": "kimi", "model": "kimi-k2.5", "maxTokens": 1024, "timeout": 45 },
@@ -55,12 +56,14 @@
     "tools/offline-deepseek-batch/p0/p0_5_rubric_v1.md": "ffb219e64cf4aa9485f4f7a8caa54bc643e56a3e62f0ede7e881a72d229ccead",
     "tools/offline-deepseek-batch/p0/scope-lock.json": "2696c8e269017767a4c53f949d865a769a9522fbbf0832d58773e428dd89e789",
     "tools/offline-deepseek-batch/review_ui/dataset-registry.json": "f84285495f72f07227239b7c9e4c0bef05fa3c73663c72d6dfdf5dcd989bfb04",
-    "tools/offline-deepseek-batch/review_ui/eval_metrics.py": "b7c2c62b702e8279621104a5a91462571c226e7efb30e4774f694f71b7c07f21",
-    "tools/offline-deepseek-batch/review_ui/eval_judge.py": "a9086891afab9081c40c5afe5be3539f3d2755308d710565ba1cb978b638b4f4",
+    "tools/offline-deepseek-batch/review_ui/eval_metrics.py": "ae5f611b706ed2adea99e9c36cef49e1cfaa24da31c1cb5ab7c50da97cc85220",
+    "tools/offline-deepseek-batch/review_ui/eval_judge.py": "5620504c8112647c9e93ed1b79c398f729bf379c1af6dc3056118ddb84c0406d",
     "tools/offline-deepseek-batch/review_ui/eval_experiment.py": "3eaaca62b5603786f29c4c5b54d5df0a5a067bebcbb947bc99d657470e691d01",
     "tools/offline-deepseek-batch/review_ui/eval_execution.py": "bd5ec44436b084a0ee546fec4d318f34eb8220ad720383eea61ecd39ebaaaa1e",
     "tools/offline-deepseek-batch/review_ui/quality-baseline.json": "fb054d1721040c35fa7ceb45195d8bb1dbfd96191b8a820b0d2b47d68c76211f",
-    "knowledge/src/test/resources/eval/slices/baseline-thresholds.json": "a4f892b884824118c0522477457c4144895144df200b7d18f7f177abb0525f0e"
+    "knowledge/src/test/resources/eval/slices/baseline-thresholds.json": "a4f892b884824118c0522477457c4144895144df200b7d18f7f177abb0525f0e",
+    "tools/offline-deepseek-batch/review_ui/eval_reviews.py": "8abafc8a4817517530bf659a77880f5ef35c1cd13e50e71742ec0c8a946dab37",
+    "tools/offline-deepseek-batch/review_ui/eval_stats.py": "5e731095a66be6f03119c824c4b3071a20e48a9e3fe145e30192a341e2bcfd64"
   },
   "isolationPolicy": {
     "forbiddenPathSubstrings": [

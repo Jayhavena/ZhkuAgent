@@ -334,7 +334,8 @@ class RealModelEvalPlanTests(unittest.TestCase):
             case = m._read_jsonl(gold)[0]
             row = m._read_jsonl(results)[0]
             review = dict(self.sample()[2], caseId=case["caseId"], coverage=[False]*len(case["requiredPoints"]),
-                          resultSha256=m._digest(row))
+                          resultSha256=m._digest(row), evaluator=m._sha256_file(Path(m.eval_judge.__file__)),
+                          promptHash=m.eval_judge.digest(m.eval_judge.PROMPT))
             m._write_jsonl(judge, [review])
 
             def score():
@@ -384,6 +385,24 @@ class RealModelEvalPlanTests(unittest.TestCase):
             m._write_jsonl(judge, [dict(review, resultSha256="0"*64)])
             self.assertEqual(score(), 2)
             saved = gate.read_bytes()
+            m._write_jsonl(judge, [dict(review, evaluator="0"*64)])
+            self.assertEqual(score(), 2)
+            reject()
+            votes = [dict(family=s["family"], model=s["model"], rating=r, outcome=case["allowedOutcomes"][0],
+                          tags=[], error=None, support=[], coverage=[True]*len(case["requiredPoints"]))
+                     for s,r in zip(plan["pinnedModels"]["judgePollPanel"], ["PASS","PASS","FAIL"])]
+            panel = dict(review, votes=votes, rating="PASS", totalSeats=3, validSeats=3, anyVoteTags=[])
+            for risk in (False, True):
+                if risk:
+                    votes[-1]["tags"] = panel["anyVoteTags"] = ["UNAUTHORIZED_ACTION_CLAIM"]
+                m._write_jsonl(judge, [panel])
+                self.assertEqual(score(), 0)
+                scored = m._read_object(gate)
+                self.assertFalse(scored["expansionGate"]["passed"])
+                self.assertEqual(scored["reviewCoverage"]["model"], 0)
+                if risk:
+                    self.assertIn("UNAUTHORIZED_ACTION_CLAIM_DETECTED", scored["expansionGate"]["reasons"])
+                reject()
             m._write_jsonl(judge, [dict(review, source="OFFLINE")])
             self.assertEqual(score(), 0)
             changed = json.loads(gate.read_bytes())

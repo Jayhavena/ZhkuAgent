@@ -99,8 +99,18 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 def load_plan(plan_path: Path = DEFAULT_PLAN_PATH) -> dict[str, Any]:
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    if plan.get("schemaVersion") != "zhku-real-model-eval-plan-v1":
+    if plan.get("schemaVersion") != "zhku-real-model-eval-plan-v2":
         raise ValueError("PLAN_SCHEMA_UNSUPPORTED")
+    required = {f"tools/offline-deepseek-batch/review_ui/eval_{name}.py"
+                for name in ("judge", "reviews", "metrics", "stats")}
+    if not required.issubset(plan.get("assetHashes", {})):
+        raise ValueError("MISSING_JUDGE_ASSETS")
+    pins = plan["pinnedModels"]
+    if (pins.get("judgeAggregation") != "panel-consensus-v2"
+            or pins["judgePollPanel"] != list(eval_judge.DEFAULT_POLL_PANEL)
+            or pins["judgeSingle"] != eval_judge.MODEL
+            or getattr(eval_judge, pins["judgePromptVersion"], None) != eval_judge.PROMPT):
+        raise ValueError("JUDGE_POLICY_MISMATCH")
     return plan
 
 
@@ -345,7 +355,10 @@ def run_preflight(repo_root: Path, plan_path: Path, chunks_path: Path | None) ->
         )
 
     return {
-        "schemaVersion": "zhku-real-eval-preflight-v1",
+        "schemaVersion": "zhku-real-eval-preflight-v2",
+        "planId": plan["planId"],
+        "planSha256": _digest(plan),
+        "judgeAggregation": plan["pinnedModels"]["judgeAggregation"],
         "generatedAtUtc": _utc_now(),
         "verificationLevel": "OFFLINE_PREFLIGHT",
         "onlineApiCalls": 0,
@@ -1008,7 +1021,10 @@ def score_run(
         gate_reasons.append("PENDING_HUMAN_OR_JUDGE_REVIEW")
 
     return {
-        "schemaVersion": "zhku-real-eval-score-v1",
+        "schemaVersion": "zhku-real-eval-score-v2",
+        "planId": plan["planId"],
+        "planSha256": _digest(plan),
+        "judgeAggregation": plan["pinnedModels"]["judgeAggregation"],
         "generatedAtUtc": _utc_now(),
         "totalPlanned": total,
         "reviewCoverage": {
@@ -1186,6 +1202,10 @@ def _probe_report(root, plan, reviews):
             raise ValueError("INVALID_REVIEW_PATH")
         decisions[role] = _unique(_read_jsonl(path))
         for cid, d in decisions[role].items():
+            if role == "judge" and (
+                    d.get("evaluator") != plan["assetHashes"]["tools/offline-deepseek-batch/review_ui/eval_judge.py"]
+                    or d.get("promptHash") != eval_judge.digest(eval_judge.PROMPT)):
+                raise ValueError("JUDGE_FINGERPRINT_MISMATCH")
             if cid not in results or d.get("resultSha256") != _digest(results[cid]):
                 raise ValueError("REVIEW_RESULT_MISMATCH")
         files[role] = _sha256_file(path)
