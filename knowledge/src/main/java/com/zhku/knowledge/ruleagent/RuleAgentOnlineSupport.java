@@ -270,6 +270,27 @@ public final class RuleAgentOnlineSupport {
         jdbc.setQueryTimeout(5);
         return new NoticeEvidenceGroupPort() {
             @Override
+            public List<Scope> scopes() {
+                return jdbc.query("""
+                        SELECT DISTINCT year_value, c.doc_family_id
+                        FROM official_notice_scoped_fact f
+                        JOIN official_notice n ON n.id = f.notice_id
+                        JOIN knowledge_chunk c ON c.id = f.chunk_id AND c.source_id = n.source_id
+                        JOIN knowledge_source source ON source.id = c.source_id
+                        JOIN retrieval_index_entry e ON e.chunk_id = c.id AND e.doc_family_id = c.doc_family_id
+                        CROSS JOIN LATERAL unnest(c.applicable_cohorts) AS years(year_value)
+                        WHERE e.effective_status = 'ACTIVE' AND e.applicable_cohorts = c.applicable_cohorts
+                          AND c.effective_status = 'ACTIVE' AND source.effective_status = 'ACTIVE'
+                          AND n.notice_type = 'COURSE_SELECTION' AND n.lifecycle_status = 'PUBLISHED'
+                          AND n.student_visible AND n.sharing_rights_confirmed
+                          AND n.valid_from <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < n.valid_to
+                          AND year_value ~ '^20[0-9]{2}$' AND %s
+                        ORDER BY 1, 2 LIMIT 257
+                        """.formatted(StudentSourceVisibility.SQL),
+                        (rs, row) -> new Scope(rs.getString(1), rs.getString(2)));
+            }
+
+            @Override
             public Map<UUID, UUID> groupIds(List<RulePassage> passages) {
                 if (passages == null || passages.isEmpty()) {
                     return Map.of();
