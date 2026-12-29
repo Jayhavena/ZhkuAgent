@@ -88,10 +88,12 @@ public final class DashScopeHttpTransport {
             return built;
         });
         try {
-            RuleAgentRunDeadline.checkActive();
-        } catch (CancellationException stopped) {
+            RuleAgentRunDeadline.limit(readTimeout);
+        } catch (CancellationException | RuleAgentRunDeadline.SubBudgetExceededException stopped) {
             // 只有明确尚未调用 sendAsync 才能退还额度，调用后可能已经外发。
-            effectiveBudget.refundUnused();
+            try (var ignored = RuleAgentRunDeadline.terminalAuditRead()) {
+                effectiveBudget.refundUnused();
+            }
             throw stopped;
         }
         var exchange = client.sendAsync(httpRequest, bodyHandler);

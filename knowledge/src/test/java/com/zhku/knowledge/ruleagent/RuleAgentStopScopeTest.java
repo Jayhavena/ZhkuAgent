@@ -1,0 +1,96 @@
+package com.zhku.knowledge.ruleagent;
+
+import com.zhku.agent.agent.runtime.AgentRunContext;
+import com.zhku.agent.agent.runtime.AgentStopReason;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.*;
+
+@Timeout(15)
+class RuleAgentStopScopeTest {
+    @Test
+    void supplementStopReachesNestedBranchButNotSiblingOrOwner() throws Exception {
+        try (var deadline = new RuleAgentRunDeadline(AgentRunContext.create("scope"), Duration.ofSeconds(10)).start()) {
+            var supplement = RuleAgentExecutionContext.capture();
+            var sibling = RuleAgentExecutionContext.capture();
+            var capture = new FutureTask<>(supplement.wrap(RuleAgentExecutionContext::capture));
+            Thread.startVirtualThread(capture);
+            var branch = capture.get(2, TimeUnit.SECONDS);
+            var ready = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            var task = new FutureTask<>(branch.wrap(() -> {
+                try (var outer = RuleAgentRunDeadline.jdbcWindow()) {
+                    try (var inner = RuleAgentRunDeadline.jdbcWindow()) {
+                        ready.countDown();
+                        assertThat(release.await(4, TimeUnit.SECONDS)).isTrue();
+                    }
+                    assertThat(Thread.currentThread().isInterrupted()).isFalse();
+                    assertThatThrownBy(RuleAgentRunDeadline::checkActive).isInstanceOf(CancellationException.class);
+                }
+                assertThat(Thread.interrupted()).isTrue();
+                assertThatThrownBy(RuleAgentRunDeadline::checkActive).isInstanceOf(CancellationException.class);
+                return true;
+            }));
+            var worker = Thread.startVirtualThread(task);
+            assertThat(ready.await(2, TimeUnit.SECONDS)).isTrue();
+            supplement.stop();
+            supplement.stop();
+            release.countDown();
+            assertThat(worker.join(Duration.ofSeconds(5))).isTrue();
+            assertThat(task.get()).isTrue();
+            assertThatThrownBy(() -> branch.wrap(() -> true).call()).isInstanceOf(CancellationException.class);
+            assertThat(sibling.wrap(() -> true).call()).isTrue();
+            RuleAgentRunDeadline.checkActive();
+        }
+    }
+
+    @Test
+    void cancellationDuringReservationReturnsUnusedCallWithoutDispatchOrTimerLock() throws Exception {
+        var context = AgentRunContext.create("reserve");
+        var deadline = new RuleAgentRunDeadline(context, Duration.ofSeconds(10));
+        var quota = mock(RuleAgentQuotaRepository.class);
+        var client = mock(HttpClient.class);
+        var budget = RuleAgentProviderCallBudget.persistentDaily(3, quota, Clock.systemUTC());
+        var ready = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(quota.tryReserveDailyProviderCall(any(), anyInt(), any())).thenAnswer(call -> {
+            ready.countDown();
+            assertThat(release.await(4, TimeUnit.SECONDS)).isTrue();
+            return true;
+        });
+        doAnswer(call -> {
+            assertThat(Thread.currentThread().isInterrupted()).isFalse();
+            return null;
+        }).when(quota).refundDailyProviderCall(any(), any());
+        var task = new FutureTask<>(() -> {
+            try (var ignored = deadline.start()) {
+                assertThatThrownBy(() -> DashScopeHttpTransport.send(client,
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1/")), Duration.ofSeconds(5), budget, "test"))
+                        .isInstanceOf(CancellationException.class);
+                return Thread.currentThread().isInterrupted();
+            }
+        });
+        var worker = Thread.startVirtualThread(task);
+        assertThat(ready.await(3, TimeUnit.SECONDS)).isTrue();
+        context.requestStop(AgentStopReason.USER_REQUEST);
+        deadline.interruptWorker();
+        release.countDown();
+        assertThat(worker.join(Duration.ofSeconds(5))).isTrue();
+        assertThat(task.get()).isTrue();
+        verify(quota).refundDailyProviderCall(any(), any());
+        verifyNoInteractions(client);
+    }
+}
