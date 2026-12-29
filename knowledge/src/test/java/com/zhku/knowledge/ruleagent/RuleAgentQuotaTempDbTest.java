@@ -99,6 +99,68 @@ class RuleAgentQuotaTempDbTest {
     }
 
     @Test
+    void stopAtQuotaCommitRefundsOnceAndLeavesTimerFree() throws Exception {
+        var context = com.zhku.agent.agent.runtime.AgentRunContext.create("quota-stop");
+        var deadline = new RuleAgentRunDeadline(context, Duration.ofSeconds(10));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var writes = new AtomicInteger();
+        var tx = new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource) {
+            @Override
+            protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {
+                if (!status.isReadOnly() && writes.incrementAndGet() == 1) {
+                    entered.countDown();
+                    try {
+                        assertThat(release.await(6, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError("interrupted inside commit", ex);
+                    }
+                }
+                super.doCommit(status);
+            }
+        };
+        var clock = Clock.fixed(Instant.parse("2026-12-09T04:00:00Z"), SHANGHAI);
+        var peer = RuleAgentProviderCallBudget.persistentDaily(6, new JdbcRuleAgentQuotaRepository(dataSource), clock);
+        peer.acquire("prior");
+        var budget = RuleAgentProviderCallBudget.persistentDaily(6, new JdbcRuleAgentQuotaRepository(dataSource, tx), clock);
+        var client = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var result = workers.submit(() -> {
+                try (var ignored = deadline.start()) {
+                    assertThatThrownBy(() -> DashScopeHttpTransport.send(client,
+                            java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1/")),
+                            Duration.ofSeconds(5), budget, "probe")).isInstanceOf(java.util.concurrent.CancellationException.class);
+                    var audit = budget.toAuditMap();
+                    assertThat(Thread.currentThread().isInterrupted()).isTrue();
+                    return audit;
+                }
+            });
+            try {
+                assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+                context.requestStop(com.zhku.agent.agent.runtime.AgentStopReason.USER_REQUEST);
+                workers.submit(deadline::interruptWorker).get(1, TimeUnit.SECONDS);
+                var other = workers.submit(() -> {
+                    var second = com.zhku.agent.agent.runtime.AgentRunContext.create("independent-timer");
+                    try (var ignored = new RuleAgentRunDeadline(second, Duration.ofMillis(50)).start()) {
+                        assertThatThrownBy(() -> new CountDownLatch(1).await(2, TimeUnit.SECONDS))
+                                .isInstanceOf(InterruptedException.class);
+                        return second.stopReason();
+                    }
+                });
+                assertThat(other.get(2, TimeUnit.SECONDS)).isEqualTo(com.zhku.agent.agent.runtime.AgentStopReason.RUN_TIMEOUT);
+            } finally {
+                release.countDown();
+            }
+            assertThat(result.get(3, TimeUnit.SECONDS)).containsEntry("consumed", 1).containsEntry("remaining", 5);
+        }
+        org.mockito.Mockito.verifyNoInteractions(client);
+        assertThat(writes).hasValue(2);
+        assertThat(peer.snapshot().consumed()).isOne();
+        assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+    }
+
+    @Test
     void interruptedVirtualWorkerReadsPersistedTerminalAuditAndRestoresInterrupt() throws Exception {
         var clock = Clock.fixed(Instant.parse("2026-12-09T04:00:00Z"), SHANGHAI);
         var budget = RuleAgentProviderCallBudget.persistentDaily(
