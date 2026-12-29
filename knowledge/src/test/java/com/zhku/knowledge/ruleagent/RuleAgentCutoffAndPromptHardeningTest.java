@@ -407,6 +407,9 @@ class RuleAgentCutoffAndPromptHardeningTest {
         assertThat(auditString(outcome, "conflict_family")).isEqualTo("rrf_conflict");
         assertThat(outcome.snapshot().result().evidence()).extracting(Evidence::quote)
                 .containsExactlyInAnyOrder(v2024.content(), v2022.content());
+        assertThat(outcome.snapshot().result().referenceRevision()).isEqualTo("MIXED");
+        assertThat(outcome.snapshot().result().evidence()).extracting(Evidence::revision)
+                .containsExactlyInAnyOrder(v2024.docVersion(), v2022.docVersion());
     }
 
     // ------------------------------------------------------------------
@@ -482,6 +485,23 @@ class RuleAgentCutoffAndPromptHardeningTest {
                 .contains("UNKNOWN_SPAN_ID");
         assertThat(outcome.snapshot().taskStatus()).isEqualTo(TaskStatus.FAILED);
         assertThat(outcome.snapshot().runState()).isEqualTo(AgentRunState.FAILED);
+    }
+
+    @Test
+    void failSafeDoesNotRepublishDivergentVersionsAsScopeEvidence() {
+        var current = rerankPassage("exam", "2025.9.2", List.of("ALL"),
+                "第二十三条", "第二十三条 新版旷考课程成绩以零分记入成绩档案。", 0.96);
+        var older = rerankPassage("exam", "2024.9.1", List.of("ALL"),
+                "第二十三条", "第二十三条 旧版旷考课程成绩以零分记入成绩档案。", 0.95);
+        var calls = new AtomicInteger();
+        var chat = recordingChat(answerJson("无效段落引用。", "P9-S1"), new AtomicReference<>(), calls);
+
+        var outcome = run(baseConfig(), List.of(current, older), List.of(), true, false, chat, QUESTION);
+
+        assertThat(calls).hasValue(2);
+        assertThat(outcome.snapshot().taskStatus()).isEqualTo(TaskStatus.FAILED);
+        assertThat(outcome.snapshot().result().evidence()).isEmpty();
+        assertThat(outcome.snapshot().result().evidenceRelations()).isEmpty();
     }
 
     @Test

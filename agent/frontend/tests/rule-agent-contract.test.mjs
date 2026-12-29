@@ -40,3 +40,18 @@ test('mixed revisions require distinct sources and an explicit envelope marker',
   second.revision=first.revision
   assert.throws(()=>validateRuleAgentSnapshot(s))
 })
+
+test('only unresolved conflicts can compare distinct chunks of one source across revisions',async()=>{
+  const {validateRuleAgentSnapshot}=await contract()
+  const s=structuredClone(data.snapshots.find(row=>row.name==='conflict-only-blocks-related-item').value)
+  const r=s.result, [claim,,older]=r.evidence
+  r.referenceRevision='MIXED'
+  claim.sourceId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  claim.chunkId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  older.revision='older'
+  assert.throws(()=>validateRuleAgentSnapshot(s))
+  older.chunkId='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  assert.equal(validateRuleAgentSnapshot(s),s)
+  r.evidenceRelations.push({...r.evidenceRelations[0],evidenceId:older.id})
+  assert.throws(()=>validateRuleAgentSnapshot(s))
+})

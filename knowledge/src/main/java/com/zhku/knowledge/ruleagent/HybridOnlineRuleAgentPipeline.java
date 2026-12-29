@@ -1587,6 +1587,10 @@ public final class HybridOnlineRuleAgentPipeline {
             List<Event> runnerEvents
     ) {
         List<RulePassage> rawClauses = passages == null ? List.of() : passages.stream().limit(3).toList();
+        // 失败回退仅能展示普通说明，不能把同源冲突改挂到 SCOPE 或再次触发合同异常。
+        var versions = new LinkedHashMap<UUID, Set<String>>();
+        for (var p : rawClauses) versions.computeIfAbsent(p.sourceId(), ignored -> new LinkedHashSet<>()).add(p.docVersion());
+        rawClauses = rawClauses.stream().filter(p -> versions.get(p.sourceId()).size() == 1).toList();
         String subqId = input.questions().getFirst().id();
         List<Evidence> evidences = new ArrayList<>();
         List<EvidenceRelation> relations = new ArrayList<>();

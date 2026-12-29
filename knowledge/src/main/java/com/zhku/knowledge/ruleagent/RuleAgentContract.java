@@ -97,14 +97,31 @@ public final class RuleAgentContract {
     private record Target(EvidenceRole role) {}
     // 摘要只描述已发布证据。原文定位始终使用各条 Evidence.revision。
     static String evidenceRevision(Collection<Evidence> evidence, String fallback) {
-        var bySource = new HashMap<UUID, String>();
-        for (var e : evidence) {
-            String previous = bySource.putIfAbsent(e.sourceId(), e.revision());
-            require(previous == null || previous.equals(e.revision()));
+        if (evidence.isEmpty()) return fallback;
+        String first = evidence.iterator().next().revision();
+        return evidence.stream().allMatch(e -> first.equals(e.revision())) ? first : "MIXED";
+    }
+
+    // 同源多版本只能作为同一未决冲突的对照材料，不能兼作结论或普通说明。
+    private static void validateSourceVersions(List<Evidence> evidence, List<EvidenceRelation> relations,
+                                               List<Subquestion> items) {
+        var bySource = new HashMap<UUID, List<Evidence>>();
+        for (var e : evidence) bySource.computeIfAbsent(e.sourceId(), ignored -> new ArrayList<>()).add(e);
+        for (var group : bySource.values()) {
+            if (group.stream().allMatch(e -> e.revision().equals(group.getFirst().revision()))) continue;
+            var chunks = new HashMap<UUID, String>();
+            var ids = new HashSet<String>();
+            for (var e : group) {
+                require(e.revision().equals(chunks.computeIfAbsent(e.chunkId(), ignored -> e.revision())));
+                ids.add(e.id());
+            }
+            // 关联已校验目标类型和完整性，所有片段必须指向同一子问题下的同一个冲突。
+            var links = relations.stream().filter(link -> ids.contains(link.evidenceId())).toList();
+            var first = links.getFirst();
+            require(links.stream().allMatch(link -> link.role() == EvidenceRole.CONFLICT
+                    && first.subquestionId().equals(link.subquestionId()) && first.targetId().equals(link.targetId())));
+            require(items.stream().anyMatch(q -> q.id().equals(first.subquestionId()) && q.claims().isEmpty()));
         }
-        if (bySource.isEmpty()) return fallback;
-        return new HashSet<>(bySource.values()).size() == 1
-                ? bySource.values().iterator().next() : "MIXED";
     }
 
     public record ResultEnvelope(long publishedVersion,UUID originatingRunId,String catalogueVersion,String referenceRevision,
@@ -132,6 +149,7 @@ public final class RuleAgentContract {
             }
             // 核验原文也必须有用途关系，不能把整批候选直接推给学生自己拼答案。
             require(used.size()==evidence.size());
+            validateSourceVersions(evidence, evidenceRelations, items);
             targets.forEach((key,target)->{int count=counts.getOrDefault(key,0);if(target.role()==EvidenceRole.CLAIM)require(count>=1);if(target.role()==EvidenceRole.CONFLICT)require(count>=2);});
         }
     }
