@@ -198,4 +198,48 @@ class RuleAgentStopScopeTest {
         }
         assertThat(task.get(2, TimeUnit.SECONDS)).isTrue();
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void admittedExchangeIsCancelledWithoutRefund() {
+        var client = mock(HttpClient.class);
+        var budget = RuleAgentProviderCallBudget.bounded(2);
+        var exchange = new java.util.concurrent.CompletableFuture<java.net.http.HttpResponse<String>>();
+        var context = AgentRunContext.create("in-flight");
+        try (var deadline = new RuleAgentRunDeadline(context, Duration.ofSeconds(5)).start()) {
+            when(client.sendAsync(any(HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class)))
+                    .thenAnswer(call -> {
+                        context.requestStop(AgentStopReason.USER_REQUEST);
+                        deadline.interruptWorker();
+                        return exchange;
+                    });
+            assertThatThrownBy(() -> DashScopeHttpTransport.send(client,
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1/")), Duration.ofSeconds(2), budget, "test"))
+                    .isInstanceOf(CancellationException.class);
+            assertThat(Thread.interrupted()).isTrue();
+            assertThat(exchange.isCancelled()).isTrue();
+            assertThat(budget.snapshot().consumed()).isOne();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void uncertainSendKeepsChargeAndExpiredPreDispatchRestoresSubBudget() {
+        var client = mock(HttpClient.class);
+        var budget = RuleAgentProviderCallBudget.bounded(2);
+        when(client.sendAsync(any(HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class)))
+                .thenThrow(new IllegalStateException("uncertain"));
+        try (var ignored = budget.enterSupplementaryScope(1, 1)) {
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1/"));
+            assertThatThrownBy(() -> DashScopeHttpTransport.send(client, request, Duration.ofNanos(1), budget, "test"))
+                    .isInstanceOf(java.net.http.HttpTimeoutException.class);
+            assertThat(budget.snapshot().consumed()).isZero();
+            assertThatThrownBy(() -> DashScopeHttpTransport.send(client, request, Duration.ofSeconds(2), budget, "test"))
+                    .hasMessage("uncertain");
+            assertThat(budget.snapshot().consumed()).isOne();
+            verify(client).sendAsync(any(HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class));
+        }
+    }
 }

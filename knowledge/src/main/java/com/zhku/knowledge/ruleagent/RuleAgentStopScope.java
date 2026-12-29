@@ -30,6 +30,15 @@ final class RuleAgentStopScope {
         return new RuleAgentStopScope(current == null ? null : current.scope);
     }
 
+    // 与 stop() 排序的最后准入点。锁内只读单调时钟、原子状态与停止位，不执行派发。
+    static boolean admit(long started, long requestNanos) {
+        var binding = CURRENT.get();
+        if (binding == null) return RuleAgentRunDeadline.dispatchOpen(started, requestNanos);
+        synchronized (binding.scope.workers) {
+            return !binding.scope.cancelled() && RuleAgentRunDeadline.dispatchOpen(started, requestNanos);
+        }
+    }
+
     static boolean stopping() {
         var current = CURRENT.get();
         return current != null && current.scope.cancelled();

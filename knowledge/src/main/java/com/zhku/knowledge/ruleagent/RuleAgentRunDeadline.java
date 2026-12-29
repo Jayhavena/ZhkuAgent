@@ -199,6 +199,17 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         return remaining;
     }
 
+    // 禁止在停止树锁内触发 expire() 或回调。拒绝后由调用者在锁外解析具体原因。
+    static boolean dispatchOpen(long started, long requestNanos) {
+        var current = CURRENT.get();
+        Long sub = SUB_DEADLINE_NANOS.get();
+        long now = System.nanoTime();
+        return !Thread.currentThread().isInterrupted() && now - started < requestNanos
+                && (sub == null || sub - now > 0)
+                && (current == null || (!current.closed && current.deadlineNanos - now > 0
+                && !current.context.isStopRequested() && !current.context.state().isTerminal()));
+    }
+
     static long stageDrainUntil() {
         long now = System.nanoTime();
         long left = Math.min(25L, remainingMillis()) * 1_000_000L;
