@@ -783,3 +783,56 @@ test('a gap stays before the next item even when the first claim belongs to that
   assert.ok(message >= 0 && message < next && next < claim && claim < html.indexOf('data-testid="inline-ref"'))
   assert.equal(html.match(/class="answer-item"/g).length, 2)
 })
+
+test('long unverified URLs stay isolated in a non-clickable monospace disclosure and userinfo URLs stay literal', async () => {
+  const snapshot = structuredClone(data.snapshots.find(x => x.name === 'complete').value)
+  const claim = snapshot.result.items[0].claims[0]
+  claim.text = 'https://jwc.zhku.edu.cn/documents/2025/undergraduate-credit-rules-very-long-appendix-path.pdf?version=20250902&from=portal'
+  const html = await render(snapshot)
+  assert.match(html, /class="unverified-address"/)
+  assert.match(html, /<bdi>jwc\.zhku\.edu\.cn<\/bdi> · 网址未核实/)
+  assert.match(html, /class="unverified-address-url"/)
+  assert.doesNotMatch(html, /href="https:|data-testid="original-link"/)
+  claim.text = 'https://user:pass@evil.example/login'
+  const userinfo = await render(snapshot)
+  assert.doesNotMatch(userinfo, /class="unverified-address"|href="https:/)
+  assert.ok(userinfo.includes(claim.text))
+})
+
+test('ambiguous pipe syntax mixed with heading falls back to plain literal text while valid tables keep scroll wrapper', async () => {
+  const { answerBlocks } = await import('../src/components/rule-check/answer-blocks.js')
+  const mixed = '## 说明\n方案A | 必修 4 学分\n方案B | 选修 2 学分'
+  assert.deepEqual(answerBlocks(mixed), [{ kind: 'plain', text: mixed }])
+  const snapshot = structuredClone(data.snapshots.find(x => x.name === 'complete').value)
+  snapshot.result.items[0].claims[0].text = '| 类别 | 学分（分） |\n| --- | ---: |\n| 通识必修 | 32.0 |'
+  const html = await render(snapshot)
+  assert.match(html, /class="answer-table-wrap"/)
+  assert.match(html, /class="answer-table-frame"/)
+  assert.match(html, /role="region"/)
+  assert.match(html, /<th scope="col" style="text-align:right;">学分（分）<\/th>/)
+  assert.match(html, /<td style="text-align:right;">32.0<\/td>/)
+})
+
+test('original panel keeps full title tooltip and concise host label even for long titles', async () => {
+  const snapshot = structuredClone(data.snapshots.find(x => x.name === 'complete').value)
+  const e = snapshot.result.evidence[0]
+  const longTitle = '仲恺农业工程学院本科生学籍管理规定（2025年修订版，含考核与修读细则汇编，完整原件标题测试）'
+  const loc = {
+    citationId: e.id, sourceId: e.sourceId, chunkId: e.chunkId, revision: e.revision,
+    title: longTitle, sourceLocator: '第三章', recordedPageNumber: 12,
+    pageNumberKind: 'RECORDED_SOURCE_PAGE', sectionTitle: '第十七条',
+    contextText: e.quote, contextStartInclusive: e.startInclusive,
+    quoteStartInclusive: e.startInclusive, quoteEndExclusive: e.endExclusive,
+    safeSourceUrl: 'https://jwc.zhku.edu.cn/rules/2025.pdf', unknownItems: []
+  }
+  const html = await render(snapshot, { role: 'USER' }, {
+    originalToken: e.originalToken,
+    original: loc
+  })
+  assert.ok(html.includes(`title="${longTitle}"`))
+  assert.match(html, /class="original-link-title"/)
+  assert.match(html, /<small>jwc\.zhku\.edu\.cn<\/small>/)
+  assert.match(html, /rel="noopener noreferrer"/)
+  assert.match(html, /referrerpolicy="no-referrer"/)
+})
+
