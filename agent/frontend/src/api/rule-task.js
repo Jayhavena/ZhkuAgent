@@ -77,6 +77,7 @@ function validateSessionDetail(x) {
   return x
 }
 const sessionIdsByTicket = new WeakMap()
+const sessionIdsBySnapshot = new WeakMap()
 export function attachAcceptedSessionId(ticket, sessionId) {
   if (ticket && typeof ticket === 'object' && uuid(sessionId)) {
     sessionIdsByTicket.set(ticket, sessionId)
@@ -85,6 +86,15 @@ export function attachAcceptedSessionId(ticket, sessionId) {
 }
 export function acceptedSessionId(ticket) {
   return ticket && typeof ticket === 'object' ? (sessionIdsByTicket.get(ticket) ?? null) : null
+}
+export function attachSnapshotSessionId(snapshot, sessionId) {
+  if (snapshot && typeof snapshot === 'object' && uuid(sessionId)) {
+    sessionIdsBySnapshot.set(snapshot, sessionId)
+  }
+  return snapshot
+}
+export function snapshotSessionId(snapshot) {
+  return snapshot && typeof snapshot === 'object' ? (sessionIdsBySnapshot.get(snapshot) ?? null) : null
 }
 export function createRuleTaskClient(options={}){
   const auth=createRuleCheckClient(options),read=(path,reqOptions)=>auth.taskRequest('GET',path,undefined,reqOptions),write=async(path,body,reqOptions)=>validateAccepted(await auth.taskRequest('POST',path,body,reqOptions))
@@ -124,7 +134,13 @@ export function createRuleTaskClient(options={}){
     deleteSession: async sessionId => { await auth.sessionRequest('DELETE', `/sessions/${requireId(sessionId)}`) },
     sessionOriginal: (sessionId, taskId, token, evidence) => auth.sessionOriginal(sessionId, taskId, token, evidence),
     context: async task => validateContext(await read(`/tasks/${requireId(task)}/context?includeChecks=true`)),
-    snapshot:async task=>validateRuleAgentSnapshot(await read(`/tasks/${requireId(task)}`)),
+    snapshot: async task => {
+      let headerSessionId = null
+      const value = validateRuleAgentSnapshot(await read(`/tasks/${requireId(task)}`, {
+        onResponse: response => { headerSessionId = readSessionHeader(response) }
+      }))
+      return attachSnapshotSessionId(value, headerSessionId)
+    },
     message:(task,body)=>write(`/tasks/${requireId(task)}/messages`,body),
     cancel:(task,body)=>write(`/tasks/${requireId(task)}/cancel`,body),
     lookup:async(action,key)=>{

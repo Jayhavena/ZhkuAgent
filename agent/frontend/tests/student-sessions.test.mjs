@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRuleTaskWorkflow } from '../src/state/rule-task-workflow.js'
 import { createControlledSession } from '../src/state/controlled-session.js'
-import { createRuleTaskClient, attachAcceptedSessionId, acceptedSessionId } from '../src/api/rule-task.js'
+import { createRuleTaskClient, attachAcceptedSessionId, acceptedSessionId, attachSnapshotSessionId, snapshotSessionId } from '../src/api/rule-task.js'
 
 const userA = '22222222-2222-4222-8222-222222222222'
 const s1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -368,6 +368,73 @@ test('uncertain 503 preserves clientRequestId and original params, queries first
     assert.equal(flow2.state.pending, null)
   } finally {
     flow2.dispose()
+  }
+})
+
+test('resume binds authoritative snapshot X-Zhku-Session-Id header, refresh does not overwrite it, and missing binding blocks persistent follow-up', async () => {
+  const session = fakeSession()
+  const snap = completeSnap(t1)
+  const fakeFetch = async () => new Response(JSON.stringify(snap), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json', 'X-Zhku-Session-Id': s1 },
+  })
+  const realClient = createRuleTaskClient({ session, fetchImpl: fakeFetch })
+  const fetched = await realClient.snapshot(t1)
+  assert.equal(snapshotSessionId(fetched), s1)
+  assert.equal(Object.hasOwn(fetched, 'sessionId'), false)
+
+  // 1) resume 清空陈旧 activeSessionId，仅绑定快照响应头的真实 s1，后续追问沿用 s1；正常轮询不覆盖当前会话。
+  const sentCreates = []
+  let pollReturnSession = s2
+  const client = {
+    cancelResults() {},
+    async listSessions() { return { sessions: [summary(s2, '列表首项')], nextCursor: null } },
+    async snapshot(taskId) {
+      return attachSnapshotSessionId(completeSnap(taskId), pollReturnSession)
+    },
+    async create(question, clientRequestId, options) {
+      sentCreates.push({ question, clientRequestId, options })
+      return attachAcceptedSessionId({ taskId: '55555555-5555-4555-8555-555555555555', turnId: turn1, runId: run1, version: 1, duplicate: false }, s1)
+    },
+  }
+  const history = { list: () => [{ taskId: t1 }], remember() {}, forget() {}, clear() {} }
+  const flow = createRuleTaskWorkflow({ client, session, history, schedule: () => 1, unschedule() {} })
+  try {
+    await flow.loadSessions()
+    flow.state.activeSessionId = s2
+    pollReturnSession = s1
+    await flow.resume(t1)
+    assert.equal(flow.state.activeSessionId, s1)
+    // 正常 refresh 轮询即使收到不同头也不覆盖当前已绑定的 activeSessionId。
+    pollReturnSession = s2
+    await flow.refresh()
+    assert.equal(flow.state.activeSessionId, s1)
+    await flow.start('恢复后明确追问', { parentTaskId: t1 })
+    assert.equal(sentCreates.length, 1)
+    assert.equal(sentCreates[0].options?.sessionId, s1)
+  } finally {
+    flow.dispose()
+  }
+
+  // 2) 原会话被另一窗口删除 -> resume 快照无 X-Zhku-Session-Id -> 已启用持久会话时拒绝追问并引导独立查证，不自动建替代会话。
+  const blockedCreates = []
+  const deletedClient = {
+    cancelResults() {},
+    async listSessions() { return { sessions: [], nextCursor: null } },
+    async snapshot(taskId) { return completeSnap(taskId) },
+    async create(...args) { blockedCreates.push(args); return { taskId: t1, turnId: turn1, runId: run1, version: 1, duplicate: false } },
+  }
+  const flowDeleted = createRuleTaskWorkflow({ client: deletedClient, session, history, schedule: () => 1, unschedule() {} })
+  try {
+    await flowDeleted.loadSessions()
+    assert.equal(flowDeleted.state.sessionsEnabled, true)
+    await flowDeleted.resume(t1)
+    assert.equal(flowDeleted.state.activeSessionId, null)
+    await flowDeleted.start('尝试在已删会话上追问', { parentTaskId: t1 })
+    assert.equal(blockedCreates.length, 0)
+    assert.match(flowDeleted.state.error, /独立查证/)
+  } finally {
+    flowDeleted.dispose()
   }
 })
 

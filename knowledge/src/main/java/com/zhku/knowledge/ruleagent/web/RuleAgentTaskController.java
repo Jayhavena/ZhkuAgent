@@ -141,17 +141,26 @@ public final class RuleAgentTaskController {
             @PathVariable UUID taskId,
             @AuthenticationPrincipal PreviewPrincipal p,
             HttpServletRequest r) {
-        return web.invoke(p, r, 200, () -> {
-            var owner = owner(r);
-            var snapshot = tasks.snapshot(owner, taskId);
+        return web.invoke(p, r, () -> {
+            var taskOwner = owner(r);
+            var snapshot = tasks.snapshot(taskOwner, taskId);
             // 发布时有效不代表现在仍可展示；刷新/恢复不能绕过原文入口重放已撤销的证据和结论。
             // 读取在TaskStore锁外，复用现有有界句柄校验，不重新执行Agent或消耗模型预算。
             if (snapshot.result() != null) {
                 for (var proof : snapshot.result().evidence()) {
-                    currentEvidence(owner, taskId, proof);
+                    currentEvidence(taskOwner, taskId, proof);
                 }
             }
-            return snapshot;
+            UUID boundSessionId = sessions == null ? null
+                    : sessions.findSessionIdByTaskId(taskOwner.actorId(), taskId).orElse(null);
+            var builder = ResponseEntity.ok()
+                    .header("Cache-Control", "no-store")
+                    .header(com.zhku.knowledge.ruleagent.RuleAgentTraceContext.TRACE_HEADER, traceId(r));
+            // 仅在严格校验 owner/nonce/TTL 与现行证据通过后以可选响应头回传真实会话 ID，不改动快照 JSON 契约。
+            if (boundSessionId != null) {
+                builder.header(SESSION_ID_HEADER, boundSessionId.toString());
+            }
+            return builder.body(snapshot);
         });
     }
 

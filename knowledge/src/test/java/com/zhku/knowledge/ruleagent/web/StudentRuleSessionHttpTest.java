@@ -252,6 +252,17 @@ class StudentRuleSessionHttpTest {
                     Map.of("question", "公选课学分要求", "clientRequestId", resolvedReqId, "sessionId", UUID.randomUUID().toString()), true)
                     .statusCode()).isEqualTo(409);
 
+            // 同登录原 nonce 读取 GET /tasks/{taskId} 返回真实 X-Zhku-Session-Id；换浏览器新 nonce 与异账号均 404。
+            var liveSnapB1 = browser1.get("/tasks/" + resolvedTaskId);
+            assertThat(liveSnapB1.statusCode()).isEqualTo(200);
+            assertThat(liveSnapB1.headers().firstValue(RuleAgentTaskController.SESSION_ID_HEADER)).contains(headerSessionId);
+            var liveSnapB2 = browser2.get("/tasks/" + resolvedTaskId);
+            assertThat(liveSnapB2.statusCode()).isEqualTo(404);
+            assertThat(liveSnapB2.headers().firstValue(RuleAgentTaskController.SESSION_ID_HEADER)).isEmpty();
+            var liveSnapOther = studentB.get("/tasks/" + resolvedTaskId);
+            assertThat(liveSnapOther.statusCode()).isEqualTo(404);
+            assertThat(liveSnapOther.headers().firstValue(RuleAgentTaskController.SESSION_ID_HEADER)).isEmpty();
+
             var waitingAccept = browser1.sendJson("POST", "/tasks",
                     Map.of("question", "需要澄清", "clientRequestId", UUID.randomUUID().toString()), true);
             assertThat(waitingAccept.statusCode()).isEqualTo(202);

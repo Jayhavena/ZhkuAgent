@@ -1,5 +1,5 @@
 import {effectScope,reactive,watch} from 'vue'
-import {ruleTaskClient,validateAccepted,feedbackReasons,ruleTaskErrorMessage,acceptedSessionId} from '../api/rule-task.js'
+import {ruleTaskClient,validateAccepted,feedbackReasons,ruleTaskErrorMessage,acceptedSessionId,snapshotSessionId} from '../api/rule-task.js'
 import {validateRuleAgentSnapshot} from '../api/rule-agent-contract.js'
 import {ruleCheckSession} from './rule-check-session.js'
 import {ruleTaskHistory} from './rule-task-history.js'
@@ -228,11 +228,14 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
   async function resume(taskId){
     if(!usable()||state.busy||state.pending||state.snapshot?.taskStatus==='ACTIVE')return
     recent();if(!state.recent.some(x=>x.taskId===taskId))return
-    reset();const current=guard(),owner=session.state.actor.userId;state.busy=true
+    // 恢复旧任务前先清空陈旧会话绑定，仅认服务端本次快照响应头中的真实 sessionId，严禁按列表顺序猜测。
+    clearActiveSession();reset();const current=guard(),owner=session.state.actor.userId;state.busy=true
     try{
       // 本地ID不授予访问权；只有本次会话取得的真实快照才能恢复澄清/原文权限。
       const value=validateRuleAgentSnapshot(await client.snapshot(taskId));if(!current())return
       if(value.taskId!==taskId)throw new Error('BAD_RESPONSE')
+      const boundSessionId=snapshotSessionId(value)
+      if(boundSessionId)state.activeSessionId=boundSessionId
       state.question='已恢复的查证任务';state.ticket={taskId:value.taskId,runId:value.runId,turnId:value.turnId,version:value.version,duplicate:false};state.snapshot=value;remember(state.ticket)
       deadline=now()+900000;if(value.taskStatus==='ACTIVE')queuePoll(0)
     }catch(error){if(current()){
@@ -308,8 +311,11 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
       } else {
         state.pending = null
         pendingMeta = null
+        if (action === 'CREATE' && body.options?.sessionId && error.status === 404) {
+          clearActiveSession()
+        }
         state.error = action === 'CREATE' && body.options?.parentTaskId && [404, 409].includes(error.status)
-          ? '上一题已过期或无法继续，请补全问题后独立查证。'
+          ? '上一题已过期或原会话已删除，无法继续原历史追问，请点击「新提问」主动发起独立查证。'
           : ruleTaskErrorMessage(error)
       }
     }}finally{if(current())state.busy=false}
@@ -324,9 +330,15 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
         || state.snapshot.execution.mode !== 'ONLINE'
         || state.snapshot.taskId !== options.parentTaskId || state.ticket?.taskId !== options.parentTaskId)) return
       const isFollowUp = Boolean(options?.parentTaskId)
+      const explicitSessionId = options?.sessionId ?? null
+      // 已启用持久会话时，若原会话已删除或恢复快照未回传真实 sessionId，绝不静默新建替代会话或复活已删会话。
+      if (isFollowUp && state.sessionsEnabled && !state.historyReadOnly && !explicitSessionId && !state.activeSessionId) {
+        state.error = '原查证会话已删除或无法确认绑定，无法继续原历史追问，请点击「新提问」主动发起独立查证。'
+        return
+      }
       const keepSession = isFollowUp && Boolean(state.activeSessionId) && !state.historyReadOnly
       if (!keepSession) clearActiveSession()
-      const existingSessionId = options?.sessionId ?? (keepSession ? state.activeSessionId : null)
+      const existingSessionId = explicitSessionId ?? (keepSession ? state.activeSessionId : null)
       reset()
       state.question = question
       // 后端 POST /tasks 已在未传 sessionId 时同事务创建持久化会话；明确追问沿用实际 sessionId，主动新聊天独立建会话。
