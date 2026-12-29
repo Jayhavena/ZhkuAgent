@@ -129,6 +129,31 @@ class RuleAgentQuotaTempDbTest {
     }
 
     @Test
+    void stopArrivingInsideAuditTransactionIsDeliveredAfterCommit() throws Exception {
+        var context = com.zhku.agent.agent.runtime.AgentRunContext.create(UUID.randomUUID(), "审计读竞争");
+        var deadline = new RuleAgentRunDeadline(context, Duration.ofSeconds(10));
+        var txManager = new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource) {
+            @Override
+            protected void doBegin(Object tx, org.springframework.transaction.TransactionDefinition definition) {
+                super.doBegin(tx, definition);
+                deadline.interruptWorker();
+                assertThat(Thread.currentThread().isInterrupted()).isFalse();
+            }
+        };
+        var budget = RuleAgentProviderCallBudget.persistentDaily(
+                6, new JdbcRuleAgentQuotaRepository(dataSource, txManager), Clock.systemUTC(), SHANGHAI);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            workers.submit(() -> {
+                try (var ignored = deadline.start()) {
+                    assertThat(budget.toAuditMap()).containsEntry("consumed", 0).containsEntry("remaining", 6);
+                    assertThat(Thread.currentThread().isInterrupted()).isTrue();
+                }
+            }).get(15, TimeUnit.SECONDS);
+        }
+        assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+    }
+
+    @Test
     void v34MigrationAddsTablesConstraintsAndIndexes() {
         List<String> quotaCols = jdbc.queryForList(
                 "SELECT column_name FROM information_schema.columns WHERE table_name = 'rule_agent_daily_quota'",
