@@ -136,6 +136,10 @@ class GradingTest(unittest.TestCase):
         self.assertIsNone(summary["tokens"])
         self.assertIsNone(summary["p50Ms"])
 
+    def test_unknown_verdict_cannot_disappear_from_status_totals(self):
+        with self.assertRaisesRegex(ValueError, "UNKNOWN_EVALUATION_VERDICT"):
+            summarize([{"verdict": "PENDING"}, {"verdict": "TYPO"}])
+
     def test_double_denominators_and_execution_coverage(self):
         rows = [grade(self.case, self.result, {**self.decision, "rating": rating})
                 for rating in ("PASS", "FAIL", "UNJUDGEABLE")]

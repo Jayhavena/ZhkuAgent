@@ -59,6 +59,101 @@ def _build_valid_repo(root: Path):
 
 
 class VerifyRepoGuardrailsTest(unittest.TestCase):
+    def test_migration_versions_follow_separate_histories_and_fingerprint(self):
+        base = "knowledge/src/main/resources/db/"
+        main = base + "migration/"
+        identity = base + "rulecheck-identity-migration/"
+        valid = [main + "V1__first.sql", main + "V38__later.sql", identity + "V1__first.sql",
+                 main + "R__repeatable.sql", "fixtures/V1__other.sql"]
+        self.assertEqual(gate.check_migration_versions(valid), [])
+        for extra, code in [(main + "V01__duplicate.sql", "MIGRATION_VERSION_DUPLICATE"),
+                            (identity + "V1_0__alias.sql", "MIGRATION_VERSION_DUPLICATE"),
+                            (main + "other/V40__nested.sql", "MIGRATION_OUTSIDE_FINGERPRINT"),
+                            (main + "V2.1__minor.sql", "MIGRATION_OUTSIDE_FINGERPRINT")]:
+            with self.subTest(extra=extra):
+                self.assertEqual([v["code"] for v in gate.check_migration_versions(valid + [extra])], [code])
+
+    def test_summary_counts_and_denominators_match_existing_review_contract(self):
+        good = dict(totalCount=5, judgedCount=3, pendingCount=1, errorCount=1,
+                    **{"pass": 1, "fail": 1, "unknown": 1}, passRateAll=1/5, passRateJudged=1/3)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_valid_repo(root)
+            path = root / "docs/engineering-ledger/evidence/demo/metrics.json"
+            data = json.loads(path.read_text())
+
+            def check(**changes):
+                data["candidates"]["a"] = {**good, **changes}
+                path.write_text(json.dumps(data), encoding="utf-8")
+                return gate.verify_repo(root)
+
+            self.assertTrue(check()["passed"])
+            for changes, code in [
+                ({"labelStatus": "CANDIDATE", "humanGold": True}, "CANDIDATE_CLAIMS_HUMAN_GOLD"),
+                ({"totalCount": 6}, "METRICS_STATUS_TOTAL_MISMATCH"),
+                ({"unknown": 0}, "METRICS_STATUS_TOTAL_MISMATCH"),
+                ({"pendingCount": -1}, "METRICS_COUNT_INVALID"),
+                ({"pass": True}, "METRICS_COUNT_INVALID"),
+                ({"passRateAll": 1/3}, "METRICS_RATE_MISMATCH"),
+                ({"passRateJudged": 1/5}, "METRICS_RATE_MISMATCH"),
+                ({"passJudged": 1/5}, "METRICS_RATE_MISMATCH"),
+                ({"error": 2}, "METRICS_STATUS_TOTAL_MISMATCH"),
+            ]:
+                with self.subTest(changes=changes):
+                    self.assertIn(code, {item["code"] for item in check(**changes)["violations"]})
+            no_judgments = {"pass": 0, "fail": 0, "unknown": 0, "judgedCount": 0,
+                            "pendingCount": 4, "passRateAll": 0, "passRateJudged": None}
+            self.assertTrue(check(**no_judgments)["passed"])
+            self.assertFalse(check(**{**no_judgments, "passRateJudged": 0})["passed"])
+            data["candidates"]["a"] = {"totalCount": 3, "judgedCount": 2, "pass": 0.5}
+            path.write_text(json.dumps(data), encoding="utf-8")
+            result = gate.verify_repo(root)
+            self.assertTrue(result["passed"])
+            self.assertEqual(result["warnings"][0]["code"], "METRICS_SUMMARY_INCOMPLETE")
+
+    def test_semantic_pass_is_independent_and_uses_all_rows(self):
+        summary = dict(totalCount=5, judgedCount=3, pendingCount=1, errorCount=1,
+                       **{"pass": 1, "fail": 1, "unknown": 1}, passRateAll=1/5, passRateJudged=1/3)
+
+        def check(**fields):
+            violations, warnings = [], []
+            gate._check_review_summary({**summary, **fields}, "metrics.json", violations, warnings)
+            return [v["code"] for v in violations], [w["code"] for w in warnings]
+
+        self.assertEqual(check(semanticPass=2, passRateSemantic=2/5), ([], []))
+        self.assertEqual(check(semanticPass=5, passRateSemantic=1), ([], []))
+        for count in (-1, 99, True, 1.0):
+            with self.subTest(count=count):
+                self.assertEqual(check(semanticPass=count, passRateSemantic=99)[0], ["METRICS_COUNT_INVALID"])
+        for ratio in (2/3, 1/5, None, True, float("nan")):
+            with self.subTest(ratio=ratio):
+                self.assertEqual(check(semanticPass=2, passRateSemantic=ratio)[0], ["METRICS_RATE_MISMATCH"])
+        for partial in ({}, {"semanticPass": 1}, {"passRateSemantic": 0.2}):
+            self.assertEqual(check(**partial), ([], ["METRICS_SUMMARY_INCOMPLETE"]))
+        empty = {k: 0 for k in summary}
+        empty.update(passRateAll=None, passRateJudged=None, semanticPass=0)
+        self.assertEqual(check(**empty, passRateSemantic=None), ([], []))
+        self.assertEqual(check(**empty, passRateSemantic=0)[0], ["METRICS_RATE_MISMATCH"])
+
+    def test_case_metadata_does_not_promote_pending_candidates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_valid_repo(root)
+            path = root / "docs/engineering-ledger/evidence/demo/cases.json"
+            pending = {"status": "CANDIDATE", "reviewStatus": "PENDING", "humanGold": True}
+            wrapper = {"recordType": "RULE_AGENT_EVALUATION_CANDIDATE", "humanGold": True}
+            for rows in ([pending], {"cases": [pending]}, {**wrapper, "cases": [{}]},
+                         {**wrapper, "cases": [pending]}, wrapper):
+                path.write_text(json.dumps(rows), encoding="utf-8")
+                self.assertEqual([v["code"] for v in gate.verify_repo(root)["violations"]],
+                                 ["CANDIDATE_CLAIMS_HUMAN_GOLD"])
+            for legacy in ({"cases": [{"candidateAnswer": "demo"}], "humanGold": True},
+                           {**wrapper, "humanGold": False, "cases": []}, {"legacy": "demo"}):
+                path.write_text(json.dumps(legacy), encoding="utf-8")
+                self.assertTrue(gate.verify_repo(root)["passed"])
+            path.write_text(json.dumps([{"candidateAnswer": "demo", "humanGold": True}]), encoding="utf-8")
+            self.assertTrue(gate.verify_repo(root)["passed"])
+
     def test_valid_repo_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
