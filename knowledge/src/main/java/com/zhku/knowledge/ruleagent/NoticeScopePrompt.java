@@ -23,8 +23,13 @@ final class NoticeScopePrompt {
         boolean noticeContext = q.matches(".*(选课通知|本次选课|本学期|学年第|正选|补选|选课期间).*");
         if (!noticeContext && (HybridSlotGapAnalyzer.asksAboutMissedExam(q)
                 || q.contains("毕业") && q.contains("学分"))) return Optional.empty();
-        boolean unspecified = course == null && !q.matches(".*(公选|通识选修|公共选修|专业选修).*")
+        boolean missingInText = !q.matches(".*(公选|通识选修|公共选修|专业选修).*")
                 && q.matches(".*(选课|正选).*") && q.matches(".*(时间|何时|什么时候|今天|明天|还能|时段|几点|开始|截止).*");
+        boolean unspecified = course == null && missingInText;
+        if (course != null && missingInText) {
+            if (!List.of("PUBLIC", "PROFESSIONAL").contains(course)) return Optional.empty();
+            q += HybridSlotGapAnalyzer.toChineseConditionDescription(Map.of("courseType", course));
+        }
         if (cohort != null && !unspecified) return Optional.empty();
         var scopes = port.scopes();
         if (scopes.size() > 256) return Optional.empty();
