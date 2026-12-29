@@ -18,7 +18,12 @@ import javax.tools.ToolProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.source.tree.AnnotationTree;
 import com.sun.source.tree.AssignmentTree;
+import com.sun.source.tree.BlockTree;
 import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.IdentifierTree;
+import com.sun.source.tree.MemberSelectTree;
+import com.sun.source.tree.ParenthesizedTree;
+import com.sun.source.tree.VariableTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.ConditionalExpressionTree;
 import com.sun.source.tree.ExpressionTree;
@@ -192,22 +197,67 @@ class KnowledgeTestLayerContractTest {
     private static boolean migratesPostgres(CompilationUnitTree unit, ClassTree type) {
         String helper = "com.zhku.knowledge.ZhkuFlywayTestSupport";
         boolean samePackage = "com.zhku.knowledge".equals(String.valueOf(unit.getPackageName()));
-        var targets = new java.util.HashSet<>(Set.of(helper + ".migrate"));
-        if (samePackage) targets.add("ZhkuFlywayTestSupport.migrate");
+        var receivers = new java.util.HashSet<>(Set.of(helper + "."));
+        var staticMethods = new java.util.HashSet<String>();
+        if (samePackage) receivers.add("ZhkuFlywayTestSupport.");
         for (var entry : unit.getImports()) {
             String name = entry.getQualifiedIdentifier().toString();
-            if (name.equals(helper) || name.equals("com.zhku.knowledge.*")) targets.add("ZhkuFlywayTestSupport.migrate");
-            if (entry.isStatic() && (name.equals(helper + ".migrate") || name.equals(helper + ".*"))) {
-                targets.add("migrate");
-            }
+            if (name.equals(helper) || name.equals("com.zhku.knowledge.*")) receivers.add("ZhkuFlywayTestSupport.");
+            if (entry.isStatic() && name.startsWith(helper + ".")) staticMethods.add(name.substring(helper.length() + 1));
         }
         var found = new AtomicBoolean();
-        new TreeScanner<Void, Void>() {
-            @Override public Void visitMethodInvocation(MethodInvocationTree call, Void unused) {
-                if (targets.contains(call.getMethodSelect().toString())) found.set(true);
-                return super.visitMethodInvocation(call, unused);
+        new TreeScanner<Void, Set<String>>() {
+            private boolean helperCall(MethodInvocationTree call, String method) {
+                String target = call.getMethodSelect().toString();
+                return receivers.stream().anyMatch(prefix -> target.equals(prefix + method))
+                        || target.equals(method) && (staticMethods.contains(method) || staticMethods.contains("*"));
             }
-        }.scan(type, null);
+
+            private ExpressionTree unwrap(ExpressionTree expression) {
+                while (expression instanceof ParenthesizedTree parens) expression = parens.getExpression();
+                return expression;
+            }
+
+            private boolean factory(ExpressionTree expression) {
+                return unwrap(expression) instanceof MethodInvocationTree call
+                        && (helperCall(call, "flyway") || helperCall(call, "flywayIn"));
+            }
+
+            @Override public Void visitClass(ClassTree nested, Set<String> ignored) {
+                return super.visitClass(nested, new java.util.HashSet<>());
+            }
+
+            @Override public Void visitBlock(BlockTree block, Set<String> outer) {
+                // 只跟踪本地声明的明确来源。退出作用域不带出新变量，重赋值后不再推断来源。
+                var locals = new java.util.HashSet<>(outer);
+                for (var statement : block.getStatements()) {
+                    scan(statement, locals);
+                    if (statement instanceof VariableTree variable && factory(variable.getInitializer())) {
+                        locals.add(variable.getName().toString());
+                    }
+                }
+                outer.retainAll(locals);
+                return null;
+            }
+
+            @Override public Void visitAssignment(AssignmentTree assignment, Set<String> locals) {
+                super.visitAssignment(assignment, locals);
+                if (assignment.getVariable() instanceof IdentifierTree id) locals.remove(id.getName().toString());
+                return null;
+            }
+
+            @Override public Void visitMethodInvocation(MethodInvocationTree call, Set<String> locals) {
+                if (helperCall(call, "migrate")) found.set(true);
+                if (call.getMethodSelect() instanceof MemberSelectTree method
+                        && method.getIdentifier().contentEquals("migrate") && call.getArguments().isEmpty()) {
+                    var receiver = unwrap(method.getExpression());
+                    if (factory(receiver) || receiver instanceof IdentifierTree id && locals.contains(id.getName().toString())) {
+                        found.set(true);
+                    }
+                }
+                return super.visitMethodInvocation(call, locals);
+            }
+        }.scan(type, Set.of());
         return found.get();
     }
 
@@ -219,7 +269,24 @@ class KnowledgeTestLayerContractTest {
                     JavaFileObject.Kind.SOURCE) {
                 @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) {
                     return """
+                            import com.zhku.knowledge.ZhkuFlywayTestSupport;
                             import static com.zhku.knowledge.ZhkuFlywayTestSupport.migrate;
+                            import static com.zhku.knowledge.ZhkuFlywayTestSupport.flyway;
+                            class ChainTest { void run() { flyway(url,user,password,location).migrate(); } }
+                            class VariableTest { void run() {
+                                var db = ZhkuFlywayTestSupport.flywayIn(url,user,password,location,schema);
+                                if (ready) db.migrate();
+                            } }
+                            class ConfigOnlyTest {
+                                void reject() { assertThrows(Exception.class, () -> flyway(bad,user,password,location)); }
+                                void inspect() { var db = flyway(url,user,password,location); db.info(); }
+                                void differentScope() { var db = mock(Flyway.class); db.migrate(); }
+                                void reassigned() {
+                                    var f = flyway(url,user,password,location);
+                                    f = mock(Flyway.class);
+                                    f.migrate();
+                                }
+                            }
                             class NewTest { @Test void run() { migrate(url,user,password); } }
                             @Tag("tempdb") class TaggedTest { @Test void run() { migrate(url,user,password); } }
                             class LocalTest {
@@ -231,7 +298,7 @@ class KnowledgeTestLayerContractTest {
             };
             var task = (JavacTask) compiler.getTask(null, manager, null, List.of("-proc:none"), null, List.of(file));
             var unit = task.parse().iterator().next();
-            assertThat(missingTempDbTags(unit)).containsExactly("NewTest");
+            assertThat(missingTempDbTags(unit)).containsExactly("ChainTest", "VariableTest", "NewTest");
         }
     }
 
