@@ -282,10 +282,14 @@ class RealModelEvalPlanTests(unittest.TestCase):
                 patch.dict(m.os.environ, {"DASHSCOPE_API_KEY": "simulation", "ZHKU_DB_PASSWORD": "simulation"}), \
                 patch.object(m.subprocess, "run") as spy:
             root = Path(tmp)
+            plan = m.load_plan(PLAN_PATH)
+            plan["stages"]["full"]["maxBaseCasesPerShard"] = 10
+            m._write_json(root / "plan.json", plan)
+            cli = ["--plan", str(root / "plan.json")]
 
             def prepare(stage, arms="D"):
                 name = stage + arms.replace(",", "")
-                self.assertEqual(m.main(["prepare", "--stage", stage, "--suite", "dev", "--arms", arms,
+                self.assertEqual(m.main([*cli, "prepare", "--stage", stage, "--suite", "dev", "--arms", arms,
                                          "--run-id", name, "--out-root", tmp]), 0)
                 return root / ("real-eval-" + name)
 
@@ -297,7 +301,7 @@ class RealModelEvalPlanTests(unittest.TestCase):
             judge = probe / "judge.jsonl"
 
             def run(directory=full):
-                return m.main(["run", "--run-dir", str(directory), "--gate-file", str(gate), "--confirm-online"])
+                return m.main([*cli, "run", "--run-dir", str(directory), "--gate-file", str(gate), "--confirm-online"])
 
             def reject(directory=full):
                 spy.reset_mock()
@@ -306,6 +310,8 @@ class RealModelEvalPlanTests(unittest.TestCase):
 
             m._write_json(gate, {"expansionGate": {"passed": True}})
             reject()
+
+            execution_exit = 0
 
             def simulate(cmd, **kwargs):
                 folder = Path(cmd[cmd.index("--out") + 1])
@@ -321,7 +327,7 @@ class RealModelEvalPlanTests(unittest.TestCase):
                 else:
                     m._write_jsonl(folder / "results.jsonl", [dict(self.sample()[1][0], caseId=i["caseId"]) for i in items])
                     m._write_json(folder / "summary.json", dict(reason="COMPLETED", calls=5, completed=len(items)))
-                return SimpleNamespace(returncode=0)
+                return SimpleNamespace(returncode=0 if "--preflight" in cmd else execution_exit)
 
             spy.side_effect = simulate
             self.assertEqual(run(probe), 0)
@@ -332,7 +338,7 @@ class RealModelEvalPlanTests(unittest.TestCase):
             m._write_jsonl(judge, [review])
 
             def score():
-                return m.main(["score", "--cases-jsonl", str(gold), "--results-jsonl", str(results),
+                return m.main([*cli, "score", "--cases-jsonl", str(gold), "--results-jsonl", str(results),
                                "--judge-jsonl", str(judge), "--out", str(gate)])
 
             self.assertEqual(score(), 0)
@@ -387,8 +393,20 @@ class RealModelEvalPlanTests(unittest.TestCase):
             m._write_jsonl(judge, [review])
             gate.write_bytes(saved)
             spy.reset_mock()
-            self.assertEqual(run(), 0)
+            # 首片已写 COMPLETED 后异常退出，后续片不得启动，CLI 也不能报告成功。
+            execution_exit = 1
+            rc = run()
+            stopped = m._read_object(full / "run-manifest.json")["shards"]
+            self.assertEqual([(s["shardId"], s["exitCode"], s["reason"]) for s in stopped],
+                             [("shard-01", 1, "COMPLETED")])
             self.assertEqual(spy.call_count, 2)
+            self.assertFalse((full / "shards/shard-02/ready.json").exists())
+            self.assertEqual(rc, 1)
+
+            execution_exit = 0
+            spy.reset_mock()
+            self.assertEqual(run(), 0)
+            self.assertEqual(spy.call_count, 4)
 
     def test_panel_and_declared_sources(self):
         cases, rows, single = self.sample()

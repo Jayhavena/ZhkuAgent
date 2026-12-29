@@ -1272,6 +1272,7 @@ def _execute_shards(
             break
 
     outcome = {"runId": manifest["runId"], "stage": manifest["stage"], "finishedAtUtc": _utc_now(), "shards": shard_results}
+    outcome["plannedShardCount"] = len(manifest["shards"])
     outcome["jarSha256"] = jar_hash
     outcome["manifestSha256"] = _sha256_file(run_dir / "shard-manifest.json")
     _write_json(run_dir / "run-manifest.json", outcome)
@@ -1355,7 +1356,11 @@ def main(argv: list[str] | None = None) -> int:
                 gate_file=args.gate_file,
             )
             print(json.dumps(outcome, ensure_ascii=False))
-            return 0 if all(s.get("reason") == "COMPLETED" for s in outcome["shards"]) else 1
+            results = outcome["shards"]
+            complete = len(results) == outcome["plannedShardCount"] > 0 and all(
+                s.get("exitCode") == 0 and s.get("reason") == "COMPLETED" for s in results
+            )
+            return 0 if complete else 1
 
         if args.command == "score":
             for p in (args.cases_jsonl, args.results_jsonl, args.human_jsonl, args.judge_jsonl):
