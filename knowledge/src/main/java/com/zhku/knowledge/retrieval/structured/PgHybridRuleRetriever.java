@@ -325,16 +325,16 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         Duration window = RuleAgentRunDeadline.limit(branchTimeout);
         long deadline = System.nanoTime() + window.toNanos();
         AtomicBoolean phaseCancelled = new AtomicBoolean(false);
-        var completion = new ExecutorCompletionService<BranchOutcome>(
-                task -> Thread.ofVirtual().name("zhku-rule-recall").start(task));
         // 分路共用绝对截止点，等待其中一路时不会给另一路重新计时。
         try (var ignored = RuleAgentRunDeadline.capWindow(window)) {
             var context = RuleAgentExecutionContext.capture();
-            Future<BranchOutcome> dense = completion.submit(
-                    context.wrap(() -> retrieveVectorBranch(request, timings, phaseCancelled)));
-            Future<BranchOutcome> lexical = completion.submit(
-                    context.wrap(() -> retrieveLexicalBranch(request, timings, phaseCancelled)));
+            var completion = new ExecutorCompletionService<BranchOutcome>(
+                    task -> context.start("zhku-rule-recall", task));
             try {
+                Future<BranchOutcome> dense = completion.submit(
+                        context.wrap(() -> retrieveVectorBranch(request, timings, phaseCancelled)));
+                Future<BranchOutcome> lexical = completion.submit(
+                        context.wrap(() -> retrieveLexicalBranch(request, timings, phaseCancelled)));
                 BranchOutcome first = awaitBranch(completion, deadline);
                 if (first != null) {
                     awaitBranch(completion, deadline);
@@ -369,7 +369,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 // 先发布阶段取消标志，防止被 JDBC 吞掉中断的子线程继续外调 Embedding 或起 SQL。
                 phaseCancelled.set(true);
                 timings.stop();
-                context.stop();
+                RuleAgentExecutionContext.finish(List.of(context));
             }
         }
     }

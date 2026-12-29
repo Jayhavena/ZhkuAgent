@@ -2165,7 +2165,7 @@ public final class HybridOnlineRuleAgentPipeline {
                         }
                     }));
                     tasks.add(new Pending(child, task));
-                    Thread.ofVirtual().name("zhku-rule-supplement").start(task);
+                    child.start("zhku-rule-supplement", task);
                 }
             }
             List<SupplementaryOutcome> outcomes = new ArrayList<>(tasks.size());
@@ -2194,7 +2194,7 @@ public final class HybridOnlineRuleAgentPipeline {
             }
             throw new IllegalStateException("补充检索任务失败", failure.getCause());
         } finally {
-            tasks.forEach(pending -> pending.child().stop());
+            RuleAgentExecutionContext.finish(tasks.stream().map(Pending::child).toList());
         }
     }
 
@@ -2520,6 +2520,8 @@ public final class HybridOnlineRuleAgentPipeline {
                 "llm", turn.llmMs,
                 "verify", turn.verifyMs));
         // 总额度是应用级快照。轮次拒绝只从本轮响应判断，避免并发请求串记。
+        int outstanding = RuleAgentRunDeadline.beforeTerminalAudit();
+        if (outstanding > 0) detail.put("outstanding_children_at_audit", outstanding);
         detail.put("call_budget", callBudget.toAuditMap());
         detail.put("token_budget", tokenBudget.toAuditMap());
         detail.put("budget_rejected", turn.budgetRejected || "CHAT_BUDGET_EXHAUSTED".equals(failSafeCode));

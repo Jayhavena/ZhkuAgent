@@ -199,8 +199,38 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         return remaining;
     }
 
+    static long stageDrainUntil() {
+        long now = System.nanoTime();
+        long left = Math.min(25L, remainingMillis()) * 1_000_000L;
+        Long sub = SUB_DEADLINE_NANOS.get();
+        return now + (sub == null ? left : Math.min(left, sub - now));
+    }
+
+    // 终止审计与退出共享清理预算，不延长业务截止点。只由轮次拥有者调用。
+    private Long cleanupUntil;
+
+    private long cleanupUntil() {
+        if (cleanupUntil == null) cleanupUntil = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(150);
+        return cleanupUntil;
+    }
+
+    static int beforeTerminalAudit() {
+        var current = CURRENT.get();
+        if (current == null || current.worker != Thread.currentThread()) return 0;
+        return current.scope.drain(current.cleanupUntil(), "audit");
+    }
+
     @Override
-    public synchronized void close() {
+    public void close() {
+        detach();
+        outstandingAtClose = scope.drain(cleanupUntil(), "run");
+    }
+
+    private int outstandingAtClose = -1;
+
+    int outstandingAtClose() { return outstandingAtClose; }
+
+    private synchronized void detach() {
         // 与发送中断共用锁。离开业务区间后，迟到的停止信号不能打断事务 B，并阻断遗留子线程继续启动工作。
         closed = true;
         worker = null;

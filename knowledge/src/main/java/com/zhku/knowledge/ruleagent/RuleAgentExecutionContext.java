@@ -19,6 +19,16 @@ public final class RuleAgentExecutionContext {
         return new RuleAgentExecutionContext();
     }
 
+    public void start(String name, Runnable task) {
+        group.start(name, task);
+    }
+
+    public static void finish(java.util.List<RuleAgentExecutionContext> batch) {
+        for (var child : batch) child.stop();
+        long until = RuleAgentRunDeadline.stageDrainUntil();
+        for (var child : batch) child.group.drain(until, "stage");
+    }
+
     public void stop() {
         group.stop();
     }

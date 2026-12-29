@@ -164,7 +164,38 @@ class RuleAgentStopScopeTest {
         try (deadline) {
             assertThat(ready.await(2, TimeUnit.SECONDS)).isTrue();
         }
+        assertThat(deadline.outstandingAtClose()).isZero();
         assertThat(worker.isAlive()).isFalse();
         assertThat(task.get()).isTrue();
+    }
+
+    @Test
+    void stuckJdbcChildRemainsObservableAndExitsOnlyAfterRelease() throws Exception {
+        var deadline = new RuleAgentRunDeadline(AgentRunContext.create("stuck"), Duration.ofSeconds(5)).start();
+        var ready = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var group = RuleAgentExecutionContext.capture();
+        var task = new FutureTask<>(group.wrap(() -> {
+            try (var ignored = RuleAgentRunDeadline.jdbcWindow()) {
+                ready.countDown();
+                assertThat(release.await(4, TimeUnit.SECONDS)).isTrue();
+            }
+            return Thread.currentThread().isInterrupted();
+        }));
+        group.start("stuck-jdbc", task);
+        try {
+            assertThat(ready.await(2, TimeUnit.SECONDS)).isTrue();
+            group.stop();
+            long start = System.nanoTime();
+            try (deadline) {
+                assertThat(RuleAgentRunDeadline.beforeTerminalAudit()).isOne();
+            }
+            assertThat(System.nanoTime() - start).isLessThan(TimeUnit.SECONDS.toNanos(1));
+            assertThat(deadline.outstandingAtClose()).isOne();
+            assertThat(task.isDone()).isFalse();
+        } finally {
+            release.countDown();
+        }
+        assertThat(task.get(2, TimeUnit.SECONDS)).isTrue();
     }
 }
