@@ -272,6 +272,13 @@ public final class RuleAgentProviderCallBudget {
     }
 
     public Snapshot snapshot() {
+        if (quotaRepository == null) return readSnapshot();
+        try (var ignored = RuleAgentRunDeadline.jdbcWindow()) {
+            return readSnapshot();
+        }
+    }
+
+    private Snapshot readSnapshot() {
         if (quotaRepository != null) {
             LocalDate quotaDate = clock.instant().atZone(quotaZone).toLocalDate();
             var persisted = quotaRepository.dailyProviderCallSnapshot(quotaDate, limit);
@@ -282,7 +289,10 @@ public final class RuleAgentProviderCallBudget {
     }
 
     public Map<String, Object> toAuditMap() {
-        Snapshot snapshot = snapshot();
+        Snapshot snapshot;
+        try (var ignored = RuleAgentRunDeadline.terminalAuditRead()) {
+            snapshot = readSnapshot();
+        }
         return Map.of("bounded", snapshot.bounded(), "limit", snapshot.limit(), "consumed", snapshot.consumed(),
                 "remaining", snapshot.remaining(), "rejected", snapshot.rejected());
     }

@@ -504,7 +504,93 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
     }
 
     /** 记录连接打开/关闭及回溯超时的代理数据源，并支持对词法 SQL 注入超时演练。 */
+    @Test
+    void stopAfterFirstHnswSet() throws Exception {
+        stopAtJdbcBoundary("hnsw");
+    }
+
+    // Hold the real driver boundary until the owner has dispatched cancellation.
+    // A branch waits for owner exit, so Future cancellation cannot race the assertion.
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"lexical", "vector", "commit", "rollback"})
+    void stopAtJdbcBoundary(String site) throws Exception {
+        ingestHandbook();
+        var probe = new TrackingDataSource(dataSource);
+        var context = AgentRunContext.create("jdbc-stop");
+        var active = new java.util.concurrent.atomic.AtomicReference<RuleAgentRunDeadline>();
+        var outcome = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var owner = Thread.ofVirtual().name("stop-owner").unstarted(() -> {
+            try (var deadline = startDeadline(context, Duration.ofSeconds(20))) {
+                active.set(deadline);
+                var embedding = new TimedEmbeddingClient(academicSemantic1024(), 0);
+                var reranker = new NoOpRulePassageReranker();
+                var retriever = site.equals("hnsw")
+                        ? new PgHybridRuleRetriever(probe, PROFILE_ID, embedding, reranker, 60,
+                                new PgHybridRuleRetriever.RetrievalOptions(true, true, true, true))
+                        : new PgHybridRuleRetriever(probe, PROFILE_ID, embedding, reranker, true, Duration.ofSeconds(10));
+                retriever.retrieveWithTelemetry(RuleRetrievalRequest.of("重修"));
+            } catch (Throwable ex) {
+                outcome.set(ex);
+            }
+        });
+        Method interrupt = RuleAgentRunDeadline.class.getDeclaredMethod("interruptWorker");
+        interrupt.setAccessible(true);
+        var gate = new Gate(site);
+        probe.gate = gate;
+        owner.start();
+        try {
+            assertThat(gate.ready.await(12, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(context.requestStop(AgentStopReason.USER_REQUEST)).isTrue();
+            interrupt.invoke(active.get());
+            if (gate.worker != owner) assertThat(owner.join(Duration.ofSeconds(3))).isTrue();
+        } finally {
+            gate.release.countDown();
+        }
+        assertThat(owner.join(Duration.ofSeconds(4))).isTrue();
+        assertThat(gate.worker.join(Duration.ofSeconds(4))).isTrue();
+        System.out.printf("boundary=%s worker=%s exited=%s interruptedInside=%s returned=%s owner=%s%n",
+                site, gate.worker.getName(), !gate.worker.isAlive(), gate.interrupted, gate.returned, outcome.get());
+        for (var worker : gate.borrowers) assertThat(worker.join(Duration.ofSeconds(4))).isTrue();
+        assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+        assertThat(gate.interrupted).isFalse();
+        if (site.equals("hnsw")) assertThat(gate.setCount).hasValue(1);
+        assertThat(gate.cleanReturn).isTrue();
+        assertThat(gate.returned).isTrue();
+        assertThat(outcome.get()).isInstanceOf(java.util.concurrent.CancellationException.class);
+        assertThat(context.stopReason()).isEqualTo(AgentStopReason.USER_REQUEST);
+        assertThat(jdbc.queryForObject("SELECT 1", Integer.class)).isOne();
+    }
+
+    private static final class Gate {
+        final String site;
+        final java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        volatile Thread worker;
+        volatile boolean interrupted;
+        volatile boolean returned;
+        volatile boolean cleanReturn;
+        final AtomicInteger setCount = new AtomicInteger();
+        final List<Thread> borrowers = new CopyOnWriteArrayList<>();
+
+        Gate(String site) { this.site = site; }
+
+        void pause() {
+            worker = Thread.currentThread();
+            ready.countDown();
+            while (true) {
+                try {
+                    if (!release.await(6, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("gate");
+                    break;
+                } catch (InterruptedException ex) {
+                    interrupted = true;
+                }
+            }
+            if (interrupted) worker.interrupt();
+        }
+    }
+
     private static final class TrackingDataSource implements DataSource {
+        private Gate gate;
         private final DataSource delegate;
         private final List<long[]> intervals = new CopyOnWriteArrayList<>();
         private final long lexicalSqlDelayMs;
@@ -548,13 +634,43 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
             long[] interval = {System.nanoTime(), 0L};
             intervals.add(interval);
             AtomicBoolean closed = new AtomicBoolean();
+            if (gate != null) gate.borrowers.add(Thread.currentThread());
+            var backtrack = new AtomicBoolean();
             return (Connection) Proxy.newProxyInstance(
                     Connection.class.getClassLoader(), new Class<?>[]{Connection.class},
                     (proxy, method, args) -> {
+                        if (gate != null && gate.site.equals("hnsw") && method.getName().equals("createStatement")) {
+                            var statement = (java.sql.Statement) invokeTarget(raw, method, args);
+                            return Proxy.newProxyInstance(java.sql.Statement.class.getClassLoader(),
+                                    new Class<?>[]{java.sql.Statement.class}, (target, action, parameters) -> {
+                                        Object result = invokeTarget(statement, action, parameters);
+                                        if (action.getName().equals("execute")) {
+                                            String sql = (String) parameters[0];
+                                            if (sql.startsWith("SET LOCAL hnsw.")) {
+                                                gate.setCount.incrementAndGet();
+                                                gate.returned = true;
+                                                gate.pause();
+                                            } else if (sql.startsWith("SET LOCAL enable_")) {
+                                                gate.setCount.incrementAndGet();
+                                            }
+                                        }
+                                        return result;
+                                    });
+                        }
+                        if (gate != null && backtrack.get() && gate.site.equals(method.getName())) {
+                            gate.pause();
+                            Object result = invokeTarget(raw, method, args);
+                            gate.returned = true;
+                            return result;
+                        }
                         if ("close".equals(method.getName())) {
                             if (closed.compareAndSet(false, true)) {
                                 interval[1] = System.nanoTime();
+                                boolean target = gate != null && gate.worker == Thread.currentThread();
+                                boolean clean = target && !Thread.currentThread().isInterrupted()
+                                        && raw.getAutoCommit() && !raw.isReadOnly();
                                 raw.close();
+                                if (target) gate.cleanReturn = clean && !Thread.currentThread().isInterrupted();
                             }
                             return null;
                         }
@@ -564,6 +680,7 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
                         if ("prepareStatement".equals(method.getName())
                                 && args != null && args.length > 0 && args[0] instanceof String sql) {
                             PreparedStatement statement = (PreparedStatement) invokeTarget(raw, method, args);
+                            backtrack.set(sql.contains("LEFT JOIN knowledge_chunk parent"));
                             return wrapPreparedStatement(statement, sql);
                         }
                         return invokeTarget(raw, method, args);
@@ -576,6 +693,19 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
             return (PreparedStatement) Proxy.newProxyInstance(
                     PreparedStatement.class.getClassLoader(), new Class<?>[]{PreparedStatement.class},
                     (proxy, method, args) -> {
+                        if (gate != null && "executeQuery".equals(method.getName())) {
+                            if ((isLexical && gate.site.equals("lexical"))
+                                    || (sql.contains("<=>") && gate.site.equals("vector"))) {
+                                gate.pause();
+                                Object result = invokeTarget(raw, method, args);
+                                gate.returned = true;
+                                return result;
+                            }
+                            if (isBacktrack && gate.site.equals("rollback")) {
+                                try (var rows = raw.executeQuery()) { rows.next(); }
+                                throw new SQLException("force rollback", "XX000");
+                            }
+                        }
                         if (isBacktrack && "setQueryTimeout".equals(method.getName())
                                 && args != null && args.length == 1 && args[0] instanceof Integer timeout) {
                             lastBacktrackQueryTimeout.set(timeout);
