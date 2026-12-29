@@ -114,12 +114,13 @@ def _check_review_summary(summary, path, violations, warnings):
     if not isinstance(summary, dict) or not {"totalCount", "judgedCount"} <= summary.keys():
         return
     required = {"totalCount", "judgedCount", "pendingCount", "errorCount", "pass", "fail", "unknown"}
-    if not required <= summary.keys() or not {"passRateAll", "passRateJudged"} <= summary.keys():
+    full = required | {"passRateAll", "passRateJudged", "semanticPass", "passRateSemantic"}
+    if not full <= summary.keys():
         warnings.append({"code": "METRICS_SUMMARY_INCOMPLETE", "path": path})
     if not required <= summary.keys():
         # 残缺或旧版结构中 pass 等同名字段可能是比例，不能套用新版计数契约。
         return
-    counts = (required | {"total", "pending", "error"}) & summary.keys()
+    counts = (required | {"total", "pending", "error", "semanticPass"}) & summary.keys()
     if any(type(summary[k]) is not int or summary[k] < 0 for k in counts):
         violations.append({"code": "METRICS_COUNT_INVALID", "path": path})
         return
@@ -130,18 +131,25 @@ def _check_review_summary(summary, path, violations, warnings):
             or any(summary[k] != summary[v] for k, v in aliases.items() if k in counts)):
         violations.append({"code": "METRICS_STATUS_TOTAL_MISMATCH", "path": path})
         return
-    for suffix, denominator in (("All", total), ("Judged", judged)):
-        for key in ("passRate" + suffix, "pass" + suffix):
-            if key not in summary:
-                continue
-            value = summary[key]
-            if denominator == 0:
-                valid = value is None
-            else:
-                valid = (type(value) in (int, float) and 0 <= value <= 1
-                         and math.isclose(value, summary["pass"] / denominator, abs_tol=1e-12))
-            if not valid:
-                violations.append({"code": "METRICS_RATE_MISMATCH", "path": path, "field": key})
+    rates = {"passRateAll": (summary["pass"], total), "passAll": (summary["pass"], total),
+             "passRateJudged": (summary["pass"], judged), "passJudged": (summary["pass"], judged)}
+    # 语义计数独立于严格通过数，沿用 eval_metrics.summarize 的全体分母。
+    if "semanticPass" in counts:
+        if summary["semanticPass"] > total:
+            violations.append({"code": "METRICS_COUNT_INVALID", "path": path, "field": "semanticPass"})
+            return
+        rates["passRateSemantic"] = (summary["semanticPass"], total)
+    for key, (numerator, denominator) in rates.items():
+        if key not in summary:
+            continue
+        value = summary[key]
+        if denominator == 0:
+            valid = value is None
+        else:
+            valid = (type(value) in (int, float) and 0 <= value <= 1
+                     and math.isclose(value, numerator / denominator, abs_tol=1e-12))
+        if not valid:
+            violations.append({"code": "METRICS_RATE_MISMATCH", "path": path, "field": key})
 
 
 def _check_evaluation_metadata(metrics, path, violations, warnings):

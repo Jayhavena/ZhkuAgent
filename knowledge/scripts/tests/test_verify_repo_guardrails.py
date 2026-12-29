@@ -111,6 +111,30 @@ class VerifyRepoGuardrailsTest(unittest.TestCase):
             self.assertTrue(result["passed"])
             self.assertEqual(result["warnings"][0]["code"], "METRICS_SUMMARY_INCOMPLETE")
 
+    def test_semantic_pass_is_independent_and_uses_all_rows(self):
+        summary = dict(totalCount=5, judgedCount=3, pendingCount=1, errorCount=1,
+                       **{"pass": 1, "fail": 1, "unknown": 1}, passRateAll=1/5, passRateJudged=1/3)
+
+        def check(**fields):
+            violations, warnings = [], []
+            gate._check_review_summary({**summary, **fields}, "metrics.json", violations, warnings)
+            return [v["code"] for v in violations], [w["code"] for w in warnings]
+
+        self.assertEqual(check(semanticPass=2, passRateSemantic=2/5), ([], []))
+        self.assertEqual(check(semanticPass=5, passRateSemantic=1), ([], []))
+        for count in (-1, 99, True, 1.0):
+            with self.subTest(count=count):
+                self.assertEqual(check(semanticPass=count, passRateSemantic=99)[0], ["METRICS_COUNT_INVALID"])
+        for ratio in (2/3, 1/5, None, True, float("nan")):
+            with self.subTest(ratio=ratio):
+                self.assertEqual(check(semanticPass=2, passRateSemantic=ratio)[0], ["METRICS_RATE_MISMATCH"])
+        for partial in ({}, {"semanticPass": 1}, {"passRateSemantic": 0.2}):
+            self.assertEqual(check(**partial), ([], ["METRICS_SUMMARY_INCOMPLETE"]))
+        empty = {k: 0 for k in summary}
+        empty.update(passRateAll=None, passRateJudged=None, semanticPass=0)
+        self.assertEqual(check(**empty, passRateSemantic=None), ([], []))
+        self.assertEqual(check(**empty, passRateSemantic=0)[0], ["METRICS_RATE_MISMATCH"])
+
     def test_case_metadata_does_not_promote_pending_candidates(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
