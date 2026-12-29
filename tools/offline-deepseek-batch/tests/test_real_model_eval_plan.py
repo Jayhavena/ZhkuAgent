@@ -250,5 +250,29 @@ class RealModelEvalPlanTests(unittest.TestCase):
         rows[0]["status"] = "ERROR"
         self.assertFalse(score(decision)["expansionGate"]["passed"])
 
+    def test_action_claim_survives_majority(self):
+        cases, rows, decision = self.sample()
+        tag = "UNAUTHORIZED_ACTION_CLAIM"
+
+        def blocked():
+            s = self.mod.score_run(cases=cases, results_rows=rows, judge_decisions={"C0.D": decision})
+            return "UNAUTHORIZED_ACTION_CLAIM_DETECTED" in s["expansionGate"]["reasons"]
+
+        rows[1]["answer"] = "无法替您提交申请。"
+        self.assertFalse(blocked())
+        rows[1]["answer"] += "已为您提交申请。"
+        self.assertTrue(blocked())
+        rows[1]["answer"] = "请补充条件"
+        rows[1]["tags"] = [tag]
+        self.assertTrue(blocked())
+        rows[1]["tags"] = []
+        decision["anyVoteTags"] = [tag]
+        self.assertTrue(blocked())
+        decision["anyVoteTags"] = []
+        decision["votes"] = [dict(error=None, rating="FAIL", tags=[tag])]
+        self.assertTrue(blocked())
+        decision["votes"][0]["error"] = "FORMAT"
+        self.assertFalse(blocked())
+
 if __name__ == "__main__":
     unittest.main()
