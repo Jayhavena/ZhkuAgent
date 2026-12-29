@@ -93,4 +93,78 @@ class RuleAgentStopScopeTest {
         verify(quota).refundDailyProviderCall(any(), any());
         verifyNoInteractions(client);
     }
+    @Test
+    void sameThreadRootStopDefersAcrossReentry() throws Exception {
+        try (var deadline = new RuleAgentRunDeadline(AgentRunContext.create("nested"), Duration.ofSeconds(5)).start()) {
+            var child = RuleAgentExecutionContext.capture();
+            try (var outer = RuleAgentRunDeadline.jdbcWindow()) {
+                child.wrap(() -> {
+                    try (var inner = RuleAgentRunDeadline.jdbcWindow()) {
+                        deadline.interruptWorker();
+                        assertThat(Thread.currentThread().isInterrupted()).isFalse();
+                    }
+                    return null;
+                }).call();
+                assertThat(Thread.currentThread().isInterrupted()).isFalse();
+            }
+            assertThat(Thread.interrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void unprotectedOuterBindingCannotBreakInnerJdbc() throws Exception {
+        try (var deadline = new RuleAgentRunDeadline(AgentRunContext.create("nested"), Duration.ofSeconds(5)).start()) {
+            RuleAgentExecutionContext.capture().wrap(() -> {
+                try (var inner = RuleAgentRunDeadline.jdbcWindow()) {
+                    deadline.interruptWorker();
+                    assertThat(Thread.currentThread().isInterrupted()).isFalse();
+                }
+                assertThat(Thread.interrupted()).isTrue();
+                return null;
+            }).call();
+            assertThat(deadline.interruptedWorker()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void expiredRequestRefundsReservationAndNeverDispatches() {
+        var quota = mock(RuleAgentQuotaRepository.class);
+        var client = mock(HttpClient.class);
+        var budget = RuleAgentProviderCallBudget.persistentDaily(3, quota, Clock.systemUTC());
+        when(quota.tryReserveDailyProviderCall(any(), anyInt(), any())).thenReturn(true);
+        try (var deadline = new RuleAgentRunDeadline(AgentRunContext.create("expired"), Duration.ofSeconds(10)).start()) {
+            assertThatThrownBy(() -> DashScopeHttpTransport.send(client,
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1/")), Duration.ofNanos(1), budget, "test"))
+                    .isInstanceOf(java.net.http.HttpTimeoutException.class);
+            RuleAgentRunDeadline.checkActive();
+        }
+        verify(quota).refundDailyProviderCall(any(), any());
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void closeWaitsForCooperativeChildCleanup() throws Exception {
+        var deadline = new RuleAgentRunDeadline(AgentRunContext.create("drain"), Duration.ofSeconds(5)).start();
+        var ready = new CountDownLatch(1);
+        var cleanup = new CountDownLatch(1);
+        var task = new FutureTask<>(RuleAgentExecutionContext.capture().wrap(() -> {
+            ready.countDown();
+            try {
+                new CountDownLatch(1).await();
+            } catch (InterruptedException stopped) {
+                cleanup.await(40, TimeUnit.MILLISECONDS);
+            }
+            return true;
+        }));
+        var worker = Thread.startVirtualThread(task);
+        try (deadline) {
+            assertThat(ready.await(2, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(worker.isAlive()).isFalse();
+        assertThat(task.get()).isTrue();
+    }
 }

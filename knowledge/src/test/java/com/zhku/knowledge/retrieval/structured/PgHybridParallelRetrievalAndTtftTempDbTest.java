@@ -504,6 +504,11 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
     }
 
     /** 记录连接打开/关闭及回溯超时的代理数据源，并支持对词法 SQL 注入超时演练。 */
+    @Test
+    void stopAfterFirstHnswSet() throws Exception {
+        stopAtJdbcBoundary("hnsw");
+    }
+
     // Hold the real driver boundary until the owner has dispatched cancellation.
     // A branch waits for owner exit, so Future cancellation cannot race the assertion.
     @org.junit.jupiter.params.ParameterizedTest
@@ -517,9 +522,13 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
         var owner = Thread.ofVirtual().name("stop-owner").unstarted(() -> {
             try (var deadline = startDeadline(context, Duration.ofSeconds(20))) {
                 active.set(deadline);
-                new PgHybridRuleRetriever(probe, PROFILE_ID, new TimedEmbeddingClient(academicSemantic1024(), 0),
-                        new NoOpRulePassageReranker(), true, Duration.ofSeconds(10))
-                        .retrieveWithTelemetry(RuleRetrievalRequest.of("重修"));
+                var embedding = new TimedEmbeddingClient(academicSemantic1024(), 0);
+                var reranker = new NoOpRulePassageReranker();
+                var retriever = site.equals("hnsw")
+                        ? new PgHybridRuleRetriever(probe, PROFILE_ID, embedding, reranker, 60,
+                                new PgHybridRuleRetriever.RetrievalOptions(true, true, true, true))
+                        : new PgHybridRuleRetriever(probe, PROFILE_ID, embedding, reranker, true, Duration.ofSeconds(10));
+                retriever.retrieveWithTelemetry(RuleRetrievalRequest.of("重修"));
             } catch (Throwable ex) {
                 outcome.set(ex);
             }
@@ -544,6 +553,7 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
         for (var worker : gate.borrowers) assertThat(worker.join(Duration.ofSeconds(4))).isTrue();
         assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
         assertThat(gate.interrupted).isFalse();
+        if (site.equals("hnsw")) assertThat(gate.setCount).hasValue(1);
         assertThat(gate.cleanReturn).isTrue();
         assertThat(gate.returned).isTrue();
         assertThat(outcome.get()).isInstanceOf(java.util.concurrent.CancellationException.class);
@@ -559,6 +569,7 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
         volatile boolean interrupted;
         volatile boolean returned;
         volatile boolean cleanReturn;
+        final AtomicInteger setCount = new AtomicInteger();
         final List<Thread> borrowers = new CopyOnWriteArrayList<>();
 
         Gate(String site) { this.site = site; }
@@ -628,6 +639,24 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
             return (Connection) Proxy.newProxyInstance(
                     Connection.class.getClassLoader(), new Class<?>[]{Connection.class},
                     (proxy, method, args) -> {
+                        if (gate != null && gate.site.equals("hnsw") && method.getName().equals("createStatement")) {
+                            var statement = (java.sql.Statement) invokeTarget(raw, method, args);
+                            return Proxy.newProxyInstance(java.sql.Statement.class.getClassLoader(),
+                                    new Class<?>[]{java.sql.Statement.class}, (target, action, parameters) -> {
+                                        Object result = invokeTarget(statement, action, parameters);
+                                        if (action.getName().equals("execute")) {
+                                            String sql = (String) parameters[0];
+                                            if (sql.startsWith("SET LOCAL hnsw.")) {
+                                                gate.setCount.incrementAndGet();
+                                                gate.returned = true;
+                                                gate.pause();
+                                            } else if (sql.startsWith("SET LOCAL enable_")) {
+                                                gate.setCount.incrementAndGet();
+                                            }
+                                        }
+                                        return result;
+                                    });
+                        }
                         if (gate != null && backtrack.get() && gate.site.equals(method.getName())) {
                             gate.pause();
                             Object result = invokeTarget(raw, method, args);
