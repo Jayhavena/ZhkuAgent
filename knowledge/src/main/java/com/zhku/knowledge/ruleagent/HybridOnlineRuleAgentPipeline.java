@@ -1017,7 +1017,6 @@ public final class HybridOnlineRuleAgentPipeline {
             return Optional.empty();
         }
         List<RulePassage> selected = onePerCohortKey.values().stream().limit(4).toList();
-        String envelopeRevision = resolveEnvelopeRevision(selected);
 
         List<Evidence> evidences = new ArrayList<>(selected.size());
         List<EvidenceRelation> relations = new ArrayList<>();
@@ -1027,7 +1026,7 @@ public final class HybridOnlineRuleAgentPipeline {
             String excerpt = safeExcerpt(p.content(), 800);
             String eId = "e" + (i + 1);
             evidences.add(new Evidence(
-                    eId, p.sourceId(), p.chunkId(), envelopeRevision, p.contentChecksum(),
+                    eId, p.sourceId(), p.chunkId(), p.docVersion(), p.contentChecksum(),
                     0L, excerpt.length(), excerpt, UUID.randomUUID()));
             relations.add(new EvidenceRelation(eId, subqId, EvidenceRole.CONFLICT, "conflict-cohort"));
         }
@@ -1061,7 +1060,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 input.version(),
                 context.runId(),
                 config.catalogueVersion(),
-                envelopeRevision,
+                RuleAgentContract.evidenceRevision(evidences, config.defaultReferenceRevision()),
                 Coverage.NONE,
                 subquestions,
                 evidences,
@@ -1097,7 +1096,6 @@ public final class HybridOnlineRuleAgentPipeline {
             List<Event> runnerEvents
     ) {
         List<RulePassage> support = prompt.supportingPassages().stream().limit(3).toList();
-        String envelopeRevision = resolveEnvelopeRevision(support);
         String subqId = input.questions().getFirst().id();
         List<Evidence> evidences = new ArrayList<>();
         List<EvidenceRelation> relations = new ArrayList<>();
@@ -1106,7 +1104,7 @@ public final class HybridOnlineRuleAgentPipeline {
             String excerpt = safeExcerpt(p.content(), 800);
             String eId = "e" + (i + 1);
             evidences.add(new Evidence(
-                    eId, p.sourceId(), p.chunkId(), envelopeRevision, p.contentChecksum(),
+                    eId, p.sourceId(), p.chunkId(), p.docVersion(), p.contentChecksum(),
                     0L, excerpt.length(), excerpt, UUID.randomUUID()));
             relations.add(new EvidenceRelation(eId, subqId, EvidenceRole.CLARIFICATION, prompt.conditionId()));
         }
@@ -1132,7 +1130,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 input.version(),
                 context.runId(),
                 config.catalogueVersion(),
-                envelopeRevision,
+                RuleAgentContract.evidenceRevision(evidences, config.defaultReferenceRevision()),
                 Coverage.NONE,
                 subquestions,
                 evidences,
@@ -1272,7 +1270,6 @@ public final class HybridOnlineRuleAgentPipeline {
                 citations.putIfAbsent(key, new VerifiedCitation("", passage, 0, excerpt.length(), excerpt));
             }
         }
-        String envelopeRevision = resolveEnvelopeRevision(support);
         String subqId = input.questions().getFirst().id();
         List<Evidence> evidences = new ArrayList<>();
         List<EvidenceRelation> relations = new ArrayList<>();
@@ -1290,7 +1287,7 @@ public final class HybridOnlineRuleAgentPipeline {
             RulePassage passage = citation.passage();
             String eId = "e" + (evidences.size() + 1);
             evidences.add(new Evidence(
-                    eId, passage.sourceId(), passage.chunkId(), envelopeRevision, passage.contentChecksum(),
+                    eId, passage.sourceId(), passage.chunkId(), passage.docVersion(), passage.contentChecksum(),
                     citation.startInclusive(), citation.endExclusive(), quote, UUID.randomUUID()));
             totalBytes += bytes;
             relations.add(new EvidenceRelation(eId, subqId, EvidenceRole.CLARIFICATION, conditionId));
@@ -1314,7 +1311,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 input.version(),
                 context.runId(),
                 config.catalogueVersion(),
-                envelopeRevision,
+                RuleAgentContract.evidenceRevision(evidences, config.defaultReferenceRevision()),
                 Coverage.NONE,
                 subquestions,
                 evidences,
@@ -1425,7 +1422,6 @@ public final class HybridOnlineRuleAgentPipeline {
                 .flatMap(vc -> vc.citations().stream())
                 .map(VerifiedCitation::passage)
                 .toList();
-        String envelopeRevision = resolveEnvelopeRevision(citedPassages.isEmpty() ? allPassages : citedPassages);
 
         String subqId = input.questions().getFirst().id();
         List<Claim> claims = new ArrayList<>();
@@ -1472,7 +1468,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 }
                 String eId = "e" + (evidenceByKey.size() + stagedNew.size() + 1);
                 Evidence created = new Evidence(
-                        eId, p.sourceId(), p.chunkId(), envelopeRevision, p.contentChecksum(),
+                        eId, p.sourceId(), p.chunkId(), p.docVersion(), p.contentChecksum(),
                         cite.startInclusive(), cite.endExclusive(), cite.verbatimQuote(), UUID.randomUUID());
                 stagedNew.put(spanKey, created);
                 stagedBytes += quoteBytes;
@@ -1546,7 +1542,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 input.version(),
                 context.runId(),
                 config.catalogueVersion(),
-                envelopeRevision,
+                RuleAgentContract.evidenceRevision(evidenceByKey.values(), config.defaultReferenceRevision()),
                 overallCoverage,
                 subquestions,
                 List.copyOf(evidenceByKey.values()),
@@ -1591,7 +1587,6 @@ public final class HybridOnlineRuleAgentPipeline {
             List<Event> runnerEvents
     ) {
         List<RulePassage> rawClauses = passages == null ? List.of() : passages.stream().limit(3).toList();
-        String envelopeRevision = resolveEnvelopeRevision(rawClauses);
         String subqId = input.questions().getFirst().id();
         List<Evidence> evidences = new ArrayList<>();
         List<EvidenceRelation> relations = new ArrayList<>();
@@ -1606,7 +1601,7 @@ public final class HybridOnlineRuleAgentPipeline {
             }
             String eId = "e" + (i + 1);
             evidences.add(new Evidence(
-                    eId, p.sourceId(), p.chunkId(), envelopeRevision, p.contentChecksum(),
+                    eId, p.sourceId(), p.chunkId(), p.docVersion(), p.contentChecksum(),
                     0L, excerpt.length(), excerpt, UUID.randomUUID()));
             totalBytes += bytes;
             relations.add(new EvidenceRelation(eId, subqId, EvidenceRole.SCOPE, "fail-safe"));
@@ -1631,7 +1626,7 @@ public final class HybridOnlineRuleAgentPipeline {
                 input.version(),
                 context.runId(),
                 config.catalogueVersion(),
-                envelopeRevision,
+                RuleAgentContract.evidenceRevision(evidences, config.defaultReferenceRevision()),
                 Coverage.NONE,
                 items,
                 evidences,
@@ -2893,19 +2888,6 @@ public final class HybridOnlineRuleAgentPipeline {
             entry.put("latency_ms", Math.max(0L, latencyMs));
             calls.add(entry);
         }
-    }
-
-    private String resolveEnvelopeRevision(List<RulePassage> passages) {
-        if (passages == null || passages.isEmpty()) {
-            return config.defaultReferenceRevision();
-        }
-        Set<String> distinct = new LinkedHashSet<>();
-        for (RulePassage p : passages) {
-            if (p.docVersion() != null && !p.docVersion().isBlank()) {
-                distinct.add(p.docVersion());
-            }
-        }
-        return distinct.size() == 1 ? distinct.iterator().next() : config.defaultReferenceRevision();
     }
 
     private static Map<String, String> sanitizeWhenMap(Map<String, String> mergedConditions) {

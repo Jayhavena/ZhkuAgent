@@ -63,12 +63,18 @@ function result(r){
   }
   check(questionCount<=1&&r.coverage===coverage(r.items))
   const evidenceMap=new Map(r.evidence.map(e=>[e.id,e])),used=new Set()
+  const bySource=new Map()
   for(const e of r.evidence){
     fields(e,'id sourceId chunkId revision checksum startInclusive endExclusive quote originalToken')
-    id(e.id);uuid(e.sourceId);uuid(e.chunkId);uuid(e.originalToken);check(e.revision===r.referenceRevision)
+    id(e.id);uuid(e.sourceId);uuid(e.chunkId);uuid(e.originalToken);text(e.revision,128)
+    const source=e.sourceId.toLowerCase()
+    check(!bySource.has(source)||bySource.get(source)===e.revision)
+    bySource.set(source,e.revision)
     check(typeof e.checksum==='string'&&/^[a-f0-9]{64}$/.test(e.checksum));text(e.quote,4096)
     integer(e.startInclusive,0);integer(e.endExclusive,1);check(e.endExclusive-e.startInclusive===e.quote.length)
   }
+  const revisions=new Set(bySource.values())
+  if(revisions.size)check(r.referenceRevision===(revisions.size===1?r.evidence[0].revision:'MIXED'))
   check(r.evidence.reduce((bytes,e)=>bytes+new TextEncoder().encode(e.quote).byteLength,0)<=32768)
   for(const relation of r.evidenceRelations){
     fields(relation,'evidenceId subquestionId role targetId')

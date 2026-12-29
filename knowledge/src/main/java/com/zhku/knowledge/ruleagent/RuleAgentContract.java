@@ -95,6 +95,18 @@ public final class RuleAgentContract {
         public EvidenceRelation {identifier(evidenceId);identifier(subquestionId);identifier(targetId);required(role);}
     }
     private record Target(EvidenceRole role) {}
+    // 摘要只描述已发布证据。原文定位始终使用各条 Evidence.revision。
+    static String evidenceRevision(Collection<Evidence> evidence, String fallback) {
+        var bySource = new HashMap<UUID, String>();
+        for (var e : evidence) {
+            String previous = bySource.putIfAbsent(e.sourceId(), e.revision());
+            require(previous == null || previous.equals(e.revision()));
+        }
+        if (bySource.isEmpty()) return fallback;
+        return new HashSet<>(bySource.values()).size() == 1
+                ? bySource.values().iterator().next() : "MIXED";
+    }
+
     public record ResultEnvelope(long publishedVersion,UUID originatingRunId,String catalogueVersion,String referenceRevision,
             Coverage coverage,List<Subquestion> items,List<Evidence> evidence,List<EvidenceRelation> evidenceRelations) {
         public ResultEnvelope {
@@ -110,7 +122,8 @@ public final class RuleAgentContract {
             }
             var ids=new HashSet<String>();var used=new HashSet<String>();var counts=new HashMap<String,Integer>();
             int evidenceBytes=0;
-            for(var e:evidence){require(e.revision().equals(referenceRevision));ids.add(e.id());evidenceBytes+=e.quote().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;}
+            require(referenceRevision.equals(evidenceRevision(evidence, referenceRevision)));
+            for(var e:evidence){ids.add(e.id());evidenceBytes+=e.quote().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;}
             require(evidenceBytes<=DEFAULT_BUDGET.maxEvidenceBytes());
             for(var relation:evidenceRelations){
                 String key=relation.subquestionId()+"|"+relation.targetId();var t=targets.get(key);
