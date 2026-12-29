@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
 import com.zhku.knowledge.ruleagent.StudentSkills;
 import com.zhku.knowledge.security.PreviewIdentityRepository;
@@ -50,14 +51,32 @@ public final class StudentContextController {
         var bytes = request.getInputStream().readNBytes(2049);
         if (bytes.length > 2048) return RuleAgentWebSupport.reply(413, Map.of("code", "REQUEST_TOO_LARGE"),
                 RuleAgentWebSupport.traceId(request));
-        return web.invoke(p, request, 200, () -> {
-            var n = RuleAgentWebSupport.payload(bytes, Set.of("detail"), Set.of("cohort", "educationLevel", "detail"));
-            var memory = new StudentMemory(n.hasNonNull("cohort") ? RuleAgentWebSupport.string(n, "cohort") : null,
-                    n.hasNonNull("educationLevel") ? RuleAgentWebSupport.string(n, "educationLevel") : null,
-                    RuleAgentWebSupport.string(n, "detail"));
-            identities.updateMemory(p.actor(), Optional.of(memory));
-            return memory;
+        return web.invoke(p, request, () -> {
+            var n = RuleAgentWebSupport.payload(bytes, Set.of("detail"),
+                    Set.of("cohort", "educationLevel", "detail", "expected"));
+            var memory = parseMemory(n);
+            var trace = RuleAgentWebSupport.traceId(request);
+            if (n.has("expected")) {
+                var expected = n.get("expected");
+                if (!expected.isObject() || expected.size() != 3 || !expected.has("cohort")
+                        || !expected.has("educationLevel") || !expected.has("detail")) {
+                    throw new IllegalArgumentException();
+                }
+                if (!identities.updateMemory(p.actor(), Optional.of(memory), Optional.of(parseMemory(expected)))) {
+                    return RuleAgentWebSupport.reply(409, new RuleAgentTaskController.ErrorReply(
+                            "MEMORY_CONFLICT", "账户资料已变化，请重新确认。"), trace);
+                }
+            } else {
+                identities.updateMemory(p.actor(), Optional.of(memory));
+            }
+            return RuleAgentWebSupport.reply(200, memory, trace);
         });
+    }
+
+    private static StudentMemory parseMemory(JsonNode n) {
+        return new StudentMemory(n.hasNonNull("cohort") ? RuleAgentWebSupport.string(n, "cohort") : null,
+                n.hasNonNull("educationLevel") ? RuleAgentWebSupport.string(n, "educationLevel") : null,
+                RuleAgentWebSupport.string(n, "detail"));
     }
 
     @DeleteMapping("/memory")
