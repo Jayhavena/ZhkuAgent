@@ -223,7 +223,9 @@ def check_engineering_ledger(repo_root, warnings=None):
             try:
                 parsed_cases = json.loads(cases_path.read_text(encoding="utf-8"))
                 rows = parsed_cases.get("cases", []) if isinstance(parsed_cases, dict) else parsed_cases
-                if isinstance(rows, list) and any(candidate_claims_human_gold(row) for row in rows if isinstance(row, dict)):
+                if (isinstance(parsed_cases, dict) and candidate_claims_human_gold(parsed_cases)
+                        or isinstance(rows, list) and any(candidate_claims_human_gold(row)
+                                                       for row in rows if isinstance(row, dict))):
                     violations.append({"code": "CANDIDATE_CLAIMS_HUMAN_GOLD", "path": f"{rel_dir}/cases.json"})
                 if not isinstance(parsed_cases, (dict, list)):
                     violations.append({"code": "CASES_JSON_INVALID_TYPE", "path": f"{rel_dir}/cases.json"})

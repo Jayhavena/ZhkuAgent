@@ -117,10 +117,16 @@ class VerifyRepoGuardrailsTest(unittest.TestCase):
             _build_valid_repo(root)
             path = root / "docs/engineering-ledger/evidence/demo/cases.json"
             pending = {"status": "CANDIDATE", "reviewStatus": "PENDING", "humanGold": True}
-            for rows in ([pending], {"cases": [pending]}):
+            wrapper = {"recordType": "RULE_AGENT_EVALUATION_CANDIDATE", "humanGold": True}
+            for rows in ([pending], {"cases": [pending]}, {**wrapper, "cases": [{}]},
+                         {**wrapper, "cases": [pending]}, wrapper):
                 path.write_text(json.dumps(rows), encoding="utf-8")
                 self.assertEqual([v["code"] for v in gate.verify_repo(root)["violations"]],
                                  ["CANDIDATE_CLAIMS_HUMAN_GOLD"])
+            for legacy in ({"cases": [{"candidateAnswer": "demo"}], "humanGold": True},
+                           {**wrapper, "humanGold": False, "cases": []}, {"legacy": "demo"}):
+                path.write_text(json.dumps(legacy), encoding="utf-8")
+                self.assertTrue(gate.verify_repo(root)["passed"])
             path.write_text(json.dumps([{"candidateAnswer": "demo", "humanGold": True}]), encoding="utf-8")
             self.assertTrue(gate.verify_repo(root)["passed"])
 
