@@ -81,27 +81,40 @@ public final class DashScopeHttpTransport {
             return new BoundedUtf8BodySubscriber(maxResponseBytes, declaredLength);
         };
         var effectiveBudget = budget == null ? RuleAgentProviderCallBudget.unlimited() : budget;
-        HttpRequest httpRequest = RuleAgentRunDeadline.synchronizeAndLimit(readTimeout, timeout -> {
-            HttpRequest built = request.timeout(timeout).build();
+        long requestNanos = readTimeout.toNanos();
+        RuleAgentRunDeadline.synchronizeAndLimit(readTimeout, timeout -> {
+            request.timeout(timeout).build(); // 预扣前校验请求
             RuleAgentRunDeadline.checkActive();
             effectiveBudget.acquire(operation);
-            return built;
+            return null;
         });
+        HttpRequest httpRequest;
         try {
-            RuleAgentRunDeadline.checkActive();
-        } catch (CancellationException stopped) {
-            // 只有明确尚未调用 sendAsync 才能退还额度，调用后可能已经外发。
-            effectiveBudget.refundUnused();
+            long left = requestNanos - (System.nanoTime() - started);
+            Duration remaining = RuleAgentRunDeadline.limit(readTimeout);
+            if (left <= 0) throw new HttpTimeoutException("预扣期间请求预算已耗尽");
+            httpRequest = request.timeout(Duration.ofNanos(Math.min(left, remaining.toNanos()))).build();
+            if (!RuleAgentStopScope.admit(started, requestNanos)) {
+                RuleAgentRunDeadline.limit(readTimeout);
+                throw new HttpTimeoutException("派发前请求预算已耗尽");
+            }
+        } catch (RuntimeException | HttpTimeoutException stopped) {
+            // 此处尚未准入，恰好归还一次。准入后发送结果不确定时不能退款。
+            try (var ignored = RuleAgentRunDeadline.terminalAuditRead()) {
+                effectiveBudget.refundUnused();
+            }
             throw stopped;
         }
         var exchange = client.sendAsync(httpRequest, bodyHandler);
         try {
-            // 用原始 HTTP future 等整个响应体，取消派生 future 可能无法终止实际交换。
-            var response = exchange.get(httpRequest.timeout().orElseThrow().toNanos() - (System.nanoTime() - started),
-                    TimeUnit.NANOSECONDS);
-            RuleAgentRunDeadline.checkActive();
+            long left = requestNanos - (System.nanoTime() - started);
+            long wait = Math.min(left, RuleAgentRunDeadline.limit(readTimeout).toNanos());
+            if (wait <= 0) throw new TimeoutException();
+            var response = exchange.get(wait, TimeUnit.NANOSECONDS);
+            RuleAgentRunDeadline.limit(readTimeout);
+            if (System.nanoTime() - started >= requestNanos) throw new TimeoutException();
             return response;
-        } catch (InterruptedException | CancellationException interrupted) {
+        } catch (InterruptedException | CancellationException | RuleAgentRunDeadline.SubBudgetExceededException interrupted) {
             exchange.cancel(true);
             throw interrupted;
         } catch (TimeoutException elapsed) {

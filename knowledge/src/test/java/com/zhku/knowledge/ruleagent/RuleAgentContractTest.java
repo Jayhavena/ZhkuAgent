@@ -32,6 +32,52 @@ class RuleAgentContractTest {
             assertThat(emitted).as(row.path("name").asText()).isEqualTo(row.path("value"));
         }
     }
+    @Test void rejectMixedMarkerOnSingleRevisionAndDivergentVersionsOfOneSource() throws Exception {
+        var snapshot = fixtures().path("snapshots").get(0).path("value");
+        var result = (com.fasterxml.jackson.databind.node.ObjectNode) snapshot.path("result");
+        result.put("referenceRevision", "MIXED");
+        assertThatThrownBy(() -> RuleAgentJson.readSnapshot(snapshot.toString()))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var evidence = result.withArray("evidence");
+        var second = (com.fasterxml.jackson.databind.node.ObjectNode) evidence.get(0).deepCopy();
+        second.put("id", "e2").put("revision", "other-v1")
+                .put("chunkId", java.util.UUID.randomUUID().toString())
+                .put("originalToken", java.util.UUID.randomUUID().toString());
+        evidence.add(second);
+        var relations = result.withArray("evidenceRelations");
+        var link = (com.fasterxml.jackson.databind.node.ObjectNode) relations.get(0).deepCopy();
+        relations.add(link.put("evidenceId", "e2"));
+        assertThatThrownBy(() -> RuleAgentJson.readSnapshot(snapshot.toString()))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        second.put("sourceId", java.util.UUID.randomUUID().toString());
+        assertThat(RuleAgentJson.readSnapshot(snapshot.toString())).isNotNull();
+    }
+    @Test void onlyUnresolvedConflictCanCompareDifferentChunksOfOneSource() throws Exception {
+        var snapshot = fixtures().path("snapshots").findParents("name").stream()
+                .filter(row -> "conflict-only-blocks-related-item".equals(row.path("name").asText()))
+                .findFirst().orElseThrow().path("value");
+        var result = (com.fasterxml.jackson.databind.node.ObjectNode) snapshot.path("result");
+        var evidence = result.withArray("evidence");
+        var claim = (com.fasterxml.jackson.databind.node.ObjectNode) evidence.get(0);
+        var older = (com.fasterxml.jackson.databind.node.ObjectNode) evidence.get(2);
+        result.put("referenceRevision", "MIXED");
+        claim.put("sourceId", java.util.UUID.randomUUID().toString())
+                .put("chunkId", java.util.UUID.randomUUID().toString());
+        older.put("revision", "older");
+        // 一个片段不能同时代表两个版本。
+        assertThatThrownBy(() -> RuleAgentJson.readSnapshot(snapshot.toString()))
+                .isInstanceOf(IllegalArgumentException.class);
+        older.put("chunkId", java.util.UUID.randomUUID().toString());
+        assertThat(RuleAgentJson.readSnapshot(snapshot.toString())).isNotNull();
+        // 即使冲突本身成立，也不允许借用其引用来发布另一项结论。
+        var relations = result.withArray("evidenceRelations");
+        var link = (com.fasterxml.jackson.databind.node.ObjectNode) relations.get(0).deepCopy();
+        relations.add(link.put("evidenceId", older.path("id").asText()));
+        assertThatThrownBy(() -> RuleAgentJson.readSnapshot(snapshot.toString()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
     @Test void sharedActionsAndRequestsUseOnlyExplicitFields() throws Throwable {
         for(var row:fixtures().path("actions"))assertThat(read("readAction",row.toString())).isNotNull();
         for(var row:fixtures().path("requests"))assertThat(read(row.path("method").asText(),row.path("value").toString())).isNotNull();

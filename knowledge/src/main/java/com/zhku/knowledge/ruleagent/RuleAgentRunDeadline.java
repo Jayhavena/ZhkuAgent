@@ -26,8 +26,8 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     private long deadlineNanos;
     private Thread worker;
     private RuleAgentRunDeadline previous;
-    private boolean interrupted;
-    private boolean inPreWorkRead;
+    private final RuleAgentStopScope scope = new RuleAgentStopScope(null);
+    private RuleAgentStopScope.Binding owner;
     private volatile boolean closed;
     private ScheduledFuture<?> timeout;
 
@@ -50,6 +50,7 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     }
 
     synchronized RuleAgentRunDeadline start() {
+        owner = scope.bind();
         worker = Thread.currentThread();
         deadlineNanos = System.nanoTime() + budgetNanos;
         timeout = TIMER.schedule(this::expire, remainingNanos(), TimeUnit.NANOSECONDS);
@@ -68,27 +69,25 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         }
     }
 
-    // 虚拟线程中断会关闭 PG 套接字。读事务期间只记录停止意图，返回后由租约检查和
-    // checkActive 拦截执行。不能持锁做 JDBC，否则会堵住所有任务共用的计时线程。
-    synchronized Window preWorkRead() {
-        checkActive();
-        inPreWorkRead = true;
-        return () -> {
-            synchronized (this) {
-                inPreWorkRead = false;
-            }
-        };
+    Window preWorkRead() {
+        return jdbcWindow();
+    }
+
+    public static Window jdbcWindow() {
+        return RuleAgentStopScope.protect(false);
     }
 
     synchronized void interruptWorker() {
-        if (worker != null && !interrupted && !inPreWorkRead) {
-            interrupted = true;
-            worker.interrupt();
-        }
+        if (worker != null) scope.stop();
+    }
+
+    // 终止审计和未派发额度归还必须在停止后仍可完成。
+    static Window terminalAuditRead() {
+        return RuleAgentStopScope.protect(true);
     }
 
     boolean interruptedWorker() {
-        return interrupted;
+        return owner != null && owner.signalled();
     }
 
     static long remainingMillis() {
@@ -96,7 +95,7 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         if (current == null) {
             return Long.MAX_VALUE;
         }
-        if (Thread.currentThread().isInterrupted()
+        if (RuleAgentStopScope.stopping() || Thread.currentThread().isInterrupted()
                 || current.closed
                 || current.context.isStopRequested()
                 || current.context.state().isTerminal()) {
@@ -178,12 +177,8 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     }
 
     public static <T> T synchronizeAndLimit(Duration configured, Function<Duration, T> acquireAction) {
-        RuleAgentRunDeadline active = CURRENT.get();
-        if (active == null) {
-            return acquireAction.apply(limit(configured));
-        }
-        // 与定时停止共用锁，避免超时线程在检查通过后、扣减额度前抢占。
-        synchronized (active) {
+        // 预扣可能访问持久配额。只在进入窗口时与停止互斥，不能持计时锁等待数据库。
+        try (var ignored = jdbcWindow()) {
             return acquireAction.apply(limit(configured));
         }
     }
@@ -195,7 +190,7 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
             current.expire();
             throw new CancellationException("单轮执行预算已耗尽");
         }
-        if (Thread.currentThread().isInterrupted()
+        if (RuleAgentStopScope.stopping() || Thread.currentThread().isInterrupted()
                 || (current != null && (current.closed
                 || current.context.isStopRequested()
                 || current.context.state().isTerminal()))) {
@@ -204,11 +199,54 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         return remaining;
     }
 
+    // 禁止在停止树锁内触发 expire() 或回调。拒绝后由调用者在锁外解析具体原因。
+    static boolean dispatchOpen(long started, long requestNanos) {
+        var current = CURRENT.get();
+        Long sub = SUB_DEADLINE_NANOS.get();
+        long now = System.nanoTime();
+        return !Thread.currentThread().isInterrupted() && now - started < requestNanos
+                && (sub == null || sub - now > 0)
+                && (current == null || (!current.closed && current.deadlineNanos - now > 0
+                && !current.context.isStopRequested() && !current.context.state().isTerminal()));
+    }
+
+    static long stageDrainUntil() {
+        long now = System.nanoTime();
+        long left = Math.min(25L, remainingMillis()) * 1_000_000L;
+        Long sub = SUB_DEADLINE_NANOS.get();
+        return now + (sub == null ? left : Math.min(left, sub - now));
+    }
+
+    // 终止审计与退出共享清理预算，不延长业务截止点。只由轮次拥有者调用。
+    private Long cleanupUntil;
+
+    private long cleanupUntil() {
+        if (cleanupUntil == null) cleanupUntil = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(150);
+        return cleanupUntil;
+    }
+
+    static int beforeTerminalAudit() {
+        var current = CURRENT.get();
+        if (current == null || current.worker != Thread.currentThread()) return 0;
+        return current.scope.drain(current.cleanupUntil(), "audit");
+    }
+
     @Override
-    public synchronized void close() {
+    public void close() {
+        detach();
+        outstandingAtClose = scope.drain(cleanupUntil(), "run");
+    }
+
+    private int outstandingAtClose = -1;
+
+    int outstandingAtClose() { return outstandingAtClose; }
+
+    private synchronized void detach() {
         // 与发送中断共用锁。离开业务区间后，迟到的停止信号不能打断事务 B，并阻断遗留子线程继续启动工作。
         closed = true;
         worker = null;
+        owner.close();
+        scope.stop();
         timeout.cancel(false);
         if (previous == null) {
             CURRENT.remove();
