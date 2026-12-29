@@ -99,6 +99,51 @@ class HybridOnlineRuleAgentPipelineTest {
         repository = new JdbcRuleAgentTaskStateRepository(dataSource, new DataSourceTransactionManager(dataSource));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"选课后没去考试会怎样", "公选课毕业需要修多少学分"})
+    void handbookQuestionsKeepTheirOwnDecisionPath(String question) throws Exception {
+        boolean exam = question.contains("考试");
+        var first = passage(SRC_ACADEMIC, "handbook", "v1", List.of(), "第一条",
+                exam ? "未办理手续按缺考处理。" : "公选课毕业需要修满六学分。", 0.99);
+        var other = passage(SRC_ACADEMIC, "handbook", "v1", List.of(), "第二条", "因病可办理缓考。", 0.98);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(exam ? List.of(first, other) : List.of(first), List.of(),
+                        true, true, true, false, null), 1L, 1L);
+        NoticeEvidenceGroupPort port = new NoticeEvidenceGroupPort() {
+            public List<RulePassage> requireCompleteGroups(List<RulePassage> p) { return p; }
+            public List<Scope> scopes() {
+                String family = "course_notice:2026-2027-2:" + (exam ? "COMMON:GENERAL_RULE" : "PUBLIC_ELECTIVE:CREDIT_RULE");
+                return List.of(new Scope("2024", family), new Scope("2025", family));
+            }
+        };
+        assertThat(NoticeScopePrompt.ask("按照选课通知，" + question, Map.of(), port)
+                .orElseThrow().conditionId()).isEqualTo("cohort");
+        RuleChatClient chat = new RuleChatClient() {
+            public ChatResponse complete(ChatRequest request) {
+                assertThat(exam).isFalse();
+                return new ChatResponse("""
+                        {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"","statement":"公选课毕业需要修满六学分。","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                        """, "stub", TokenUsage.ZERO, 1L, "stop");
+            }
+            public String model() { return "stub"; }
+        };
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, HybridOnlinePipelineConfig.defaults(),
+                "stub-embedding", "stub-rerank", e -> true,
+                RuleAgentProviderCallBudget.unlimited(), RuleAgentTokenBudget.unlimited(),
+                com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort.NOOP, port);
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            var ticket = store.create(owner, new CreateTask(question, UUID.randomUUID()));
+            drainQueue();
+            var item = store.snapshot(owner, ticket.taskId()).result().items().getFirst();
+            if (exam) assertThat(item.clarification().getFirst().conditionId()).isEqualTo("assessmentStatus");
+            else {
+                assertThat(item.clarification()).isEmpty();
+                assertThat(item.claims()).hasSize(1);
+            }
+        }
+    }
+
     @Test
     void oneCohortWindowCannotEstablishUniformity() throws Exception {
         var window = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:MAJOR_ELECTIVE:COURSE_SELECTION",

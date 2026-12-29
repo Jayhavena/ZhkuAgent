@@ -19,6 +19,10 @@ final class NoticeScopePrompt {
                 || !q.matches(".*(公选|通识选修|公共选修|专业选修|补选|正选|停开|改选|退课|选完课|课表|选课).*")
                 || q.matches(".*(密码|账号|选中|结果|成功|选上|报上|必修|(?<!是)不是|并非|专升本|名额|资格).*")
                 || (cohort == null && q.matches(".*[0-9]{2}(级|届|年入学).*"))) return Optional.empty();
+        // 通知元数据只说明范围，不能代替手册考核状态分叉或毕业要求。
+        boolean noticeContext = q.matches(".*(选课通知|本次选课|本学期|学年第|正选|补选|选课期间).*");
+        if (!noticeContext && (HybridSlotGapAnalyzer.asksAboutMissedExam(q)
+                || q.contains("毕业") && q.contains("学分"))) return Optional.empty();
         boolean unspecified = course == null && !q.matches(".*(公选|通识选修|公共选修|专业选修).*")
                 && q.matches(".*(选课|正选).*") && q.matches(".*(时间|何时|什么时候|今天|明天|还能|时段|几点|开始|截止).*");
         if (cohort != null && !unspecified) return Optional.empty();
