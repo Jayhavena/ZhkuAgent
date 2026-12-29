@@ -158,9 +158,10 @@ onUnmounted(() => {
               target="_blank"
               rel="noopener noreferrer"
               referrerpolicy="no-referrer"
+              :title="state.original.title || undefined"
               data-testid="original-link"
             >
-              <ExternalLink :size="14" aria-hidden="true" /><span>{{ state.original.title || '打开原件' }}<small>{{ sourceHost }}</small></span>
+              <ExternalLink :size="14" aria-hidden="true" /><span class="original-link-copy"><span class="original-link-title">{{ state.original.title || '打开原件' }}</span><small v-if="sourceHost">{{ sourceHost }}</small></span>
             </UiButton>
             <UiButton variant="ghost" size="sm" class="copy-source" @click="copySource">
               <Copy :size="14" aria-hidden="true" />复制地址
