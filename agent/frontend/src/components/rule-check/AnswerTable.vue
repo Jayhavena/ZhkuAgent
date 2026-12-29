@@ -1,7 +1,13 @@
 <script setup>
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 
-defineProps({ block: { type: Object, required: true } })
+const props = defineProps({ block: { type: Object, required: true } })
+const NUMERIC_CELL_RE = /^[+-]?\d+(?:\.\d+)?%?$/
+// 仅按单元格字面格式判定纯数字列居中呈现，表头与对应列共用同一对齐基准，不修改数值或推断列含义。
+const columnAligns = computed(() => props.block.headers.map((_, col) => {
+  const values = props.block.rows.map(row => String(row[col] ?? '').trim()).filter(Boolean)
+  return values.length > 0 && values.every(v => NUMERIC_CELL_RE.test(v)) ? 'center' : props.block.align[col]
+}))
 const viewport = ref(null)
 const overflow = ref(false)
 const canScrollLeft = ref(false)
@@ -49,11 +55,11 @@ onBeforeUnmount(() => observer?.disconnect())
       >
         <table>
           <thead><tr>
-            <th v-for="(title, col) in block.headers" :key="col" scope="col" :style="{ textAlign: block.align[col] }">{{ title }}</th>
+            <th v-for="(title, col) in block.headers" :key="col" scope="col" :style="{ textAlign: columnAligns[col] }">{{ title }}</th>
           </tr></thead>
           <tbody>
             <tr v-for="(cells, row) in block.rows" :key="row">
-              <td v-for="(value, col) in cells" :key="col" :style="{ textAlign: block.align[col] }">{{ value }}</td>
+              <td v-for="(value, col) in cells" :key="col" :style="{ textAlign: columnAligns[col] }">{{ value }}</td>
             </tr>
           </tbody>
         </table>
