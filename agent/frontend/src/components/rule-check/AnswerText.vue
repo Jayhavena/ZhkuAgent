@@ -22,7 +22,7 @@ const InlineText = ({ value }) => value.split(/\*\*([^*\n]+)\*\*/g)
       <AnswerTable v-else-if="block.kind === 'table'" :block="block" />
       <details v-else-if="block.kind === 'address'" class="unverified-address">
         <summary><bdi>{{ block.host }}</bdi> · 网址未核实</summary>
-        <bdi dir="ltr">{{ block.text }}</bdi>
+        <bdi dir="ltr" class="unverified-address-url">{{ block.text }}</bdi>
       </details>
       <p v-else><InlineText :value="block.text" /></p>
     </template>

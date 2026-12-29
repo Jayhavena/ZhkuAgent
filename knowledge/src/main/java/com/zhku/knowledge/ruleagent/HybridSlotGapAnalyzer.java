@@ -34,6 +34,10 @@ public final class HybridSlotGapAnalyzer {
             Pattern.compile("选修课|这门课|一门课|挂科|考砸|没及格|没通过|不合格|课程没过");
     private static final Pattern MISSED_EXAM_QUERY =
             Pattern.compile("没去考|没参加期末考|没去参加.*考试|缺考|考试没去|漏考");
+    static boolean asksAboutMissedExam(String text) {
+        return MISSED_EXAM_QUERY.matcher(text).find();
+    }
+
     private static final Pattern EXPLICIT_MISS_REASON =
             Pattern.compile("无故|旷考|睡过头|故意不去|迟到|缓考|急病|住院|三甲医院|申请了缓考|补办缓考|首次考核|第一次没过|正常考试");
     // 口语疑问“是不是”含子串“不是”，不能误当否定词丢弃已声明的课程性质，真正的否定“不是XX课”仍须拦截。
@@ -208,7 +212,7 @@ public final class HybridSlotGapAnalyzer {
         // 校规正文常使用"按缺考处理""不参加课程学习和考核"而非字面"旷考"，故需同步覆盖这些规范表述。
         if (!known.containsKey(AcademicSlot.ASSESSMENT_STATUS.conditionId())
                 && !comparative.contains(AcademicSlot.ASSESSMENT_STATUS.conditionId())
-                && MISSED_EXAM_QUERY.matcher(text).find()
+                && asksAboutMissedExam(text)
                 && !EXPLICIT_MISS_REASON.matcher(text).find()
                 && !COMPARISON_PATTERN.matcher(text).find()) {
             List<RulePassage> absentRules = window.stream()

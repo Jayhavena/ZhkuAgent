@@ -141,3 +141,16 @@ test('old question CSRF preflight 401 cannot erase new successful question',asyn
     assert.equal(result.error?.code,'STALE_RESPONSE');assert.equal(s.state.actor.userId,ID);assert.equal(s.csrf.token,'new')
   }
 })
+
+test('task original follows the exact evidence revision and span while replay stays pinned',async()=>{
+  const value={...original(),revision:'synthetic-2027'}
+  const evidence={id:'c',sourceId:ID,chunkId:ID,revision:value.revision,originalToken:HANDLE,
+    startInclusive:2,endExclusive:4,quote:'原文'}
+  const client=createRuleCheckClient({session:session(),fetchImpl:async()=>json(value)})
+  assert.deepEqual(await client.taskOriginal(ID,HANDLE,evidence),value)
+  for(const change of [{id:'other'},{sourceId:HANDLE},{chunkId:HANDLE},{revision:'2025.9.2'},
+    {originalToken:ID},{startInclusive:1},{endExclusive:5},{quote:'他文'}]) {
+    await assert.rejects(client.taskOriginal(ID,HANDLE,{...evidence,...change}),e=>e.code==='BAD_RESPONSE')
+  }
+  await assert.rejects(client.original(HANDLE),e=>e.code==='BAD_RESPONSE')
+})

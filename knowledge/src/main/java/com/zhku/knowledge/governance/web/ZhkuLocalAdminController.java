@@ -437,6 +437,9 @@ public class ZhkuLocalAdminController {
             NoticeEvidenceChannel channel = evidenceChannel == null || evidenceChannel.isBlank()
                     ? NoticeEvidenceChannel.PUBLIC_WEB
                     : NoticeEvidenceChannel.valueOf(evidenceChannel);
+            if (channel == NoticeEvidenceChannel.USER_PROVIDED) {
+                return new NoticeEvidenceOrigin(channel, officialUrl, issuingUnit, "用户提供，未经独立官网核验", materialReference);
+            }
             return channel == NoticeEvidenceChannel.PUBLIC_WEB
                     ? NoticeEvidenceOrigin.publicWeb(officialUrl)
                     : NoticeEvidenceOrigin.internalOfficial(
@@ -451,12 +454,13 @@ public class ZhkuLocalAdminController {
             Instant endsAt,
             String officialEntryUrl,
             boolean startsAtConfirmed,
-            boolean endsAtConfirmed
+            boolean endsAtConfirmed,
+            com.zhku.knowledge.notice.NoticeScope scope
     ) {
         NoticeFact toFact() {
             return new NoticeFact(
                     type, startsAt, endsAt, officialEntryUrl,
-                    startsAtConfirmed, endsAtConfirmed
+                    startsAtConfirmed, endsAtConfirmed, scope
             );
         }
     }

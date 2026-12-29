@@ -157,6 +157,29 @@ class CandidateReviewServiceTest {
                 .hasMessageContaining("已归档");
     }
 
+    @Test
+    void noticeCannotMoveAnExcerptToAnotherPhysicalPage() {
+        var repo = repository(KnowledgeSubmissionStatus.EXTRACTED, "OFFICIAL_NOTICE", "COURSE_SELECTION_NOTICES");
+        var service = new CandidateReviewService(repo, FIXED_CLOCK);
+        var id = repo.onlyCandidate().id();
+        assertThatThrownBy(() -> service.update(id,
+                new CandidateEditCommand(2, 2, "整页文本", "标题", "PDF 第 2 页")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(repo.onlyCandidate().startPageNumber()).isEqualTo(77);
+    }
+
+    @Test
+    void noticeApprovalRequiresVerbatimExcerptButAllowsOmittingOtherText() {
+        var repo = repository(KnowledgeSubmissionStatus.EXTRACTED, "OFFICIAL_NOTICE", "COURSE_SELECTION_NOTICES");
+        var service = new CandidateReviewService(repo, FIXED_CLOCK);
+        var id = repo.onlyCandidate().id();
+        service.update(id, edit());
+        assertThatThrownBy(() -> service.approve(id, "检查"))
+                .isInstanceOf(IllegalArgumentException.class);
+        service.update(id, new CandidateEditCommand(77, 77, "整页文本", "标题", "PDF 第 77 页"));
+        assertThat(service.approve(id, "核对通过").rawText()).isEqualTo("原始整页文本");
+    }
+
     private static CandidateEditCommand edit() {
         return new CandidateEditCommand(
                 77,
@@ -170,10 +193,16 @@ class CandidateReviewServiceTest {
     private static InMemoryGovernanceRepository repository(
             KnowledgeSubmissionStatus status
     ) {
+        return repository(status, "STUDENT_HANDBOOK", "PUBLIC_ELECTIVE");
+    }
+
+    private static InMemoryGovernanceRepository repository(
+            KnowledgeSubmissionStatus status, String family, String scope
+    ) {
         UUID submissionId = UUID.fromString("2d662a42-d984-464c-a4a0-0a8d4f964a51");
         UUID candidateId = UUID.fromString("48a32f3d-274f-4d4f-9260-a0477a3c4f04");
         KnowledgeSubmission submission = new KnowledgeSubmission(
-                submissionId, "STUDENT_HANDBOOK", "PUBLIC_ELECTIVE",
+                submissionId, family, scope,
                 "本科生学生手册（测试版）", "2025版", "学校公开资料",
                 null, "全日制普通本科生", LocalDate.of(2025, 9, 1), true,
                 LocalDate.of(2025, 9, 1), true, "review-test.pdf",

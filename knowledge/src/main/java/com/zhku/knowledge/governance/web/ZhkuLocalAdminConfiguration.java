@@ -16,6 +16,12 @@ import com.zhku.knowledge.publication.LocalKnowledgePublisherFactory;
 import com.zhku.knowledge.publication.ReviewedKnowledgePublisher;
 import com.zhku.knowledge.notice.JdbcNoticeRepository;
 import com.zhku.knowledge.notice.NoticeGovernancePublisher;
+import com.zhku.knowledge.retrieval.CourseNoticeIndex;
+import com.zhku.knowledge.retrieval.EmbeddingClient;
+import com.zhku.knowledge.retrieval.JdbcEmbeddingProfileStore;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -76,15 +82,38 @@ public class ZhkuLocalAdminConfiguration {
         return new CandidateReviewService(repository, Clock.systemUTC());
     }
 
+    /** 仅接受显式配置的专用客户端，不自动外发上传资料或切换向量空间。 */
+    @Bean
+    @ConditionalOnMissingBean(CourseNoticeIndex.class)
+    @ConditionalOnProperty(name = "zhku.local-admin.notice-index.enabled", havingValue = "true")
+    CourseNoticeIndex courseNoticeIndex(
+            DriverManagerDataSource dataSource,
+            @Qualifier("courseNoticeEmbeddingClient") EmbeddingClient client,
+            @Value("${zhku.local-admin.notice-index.profile-id}") String profileId,
+            @Value("${zhku.local-admin.notice-index.provider}") String provider,
+            @Value("${zhku.local-admin.notice-index.model}") String model,
+            @Value("${zhku.local-admin.notice-index.chunking-version}") String chunkingVersion
+    ) {
+        if (System.getenv("ZHKU_DB_URL") == null || System.getenv("ZHKU_DB_URL").isBlank()) {
+            throw new IllegalStateException("通知索引必须显式指定数据库");
+        }
+        var profile = new JdbcEmbeddingProfileStore(dataSource).findActive()
+                .filter(p -> p.profileId().equals(profileId) && p.provider().equals(provider)
+                        && p.model().equals(model) && p.dimensions() == client.dimensions())
+                .orElseThrow(() -> new IllegalStateException("通知索引与在用向量空间不一致"));
+        return new CourseNoticeIndex(dataSource, profile, chunkingVersion, client);
+    }
+
     @Bean
     KnowledgeGovernancePublisher zhkuLocalAdminPublisher(
             KnowledgeGovernanceRepository repository,
-            DriverManagerDataSource dataSource
+            DriverManagerDataSource dataSource,
+            ObjectProvider<CourseNoticeIndex> noticeIndex
     ) {
         return new KnowledgeGovernancePublisher(
                 repository,
                 new ReviewedKnowledgePublisher(dataSource),
-                Clock.systemUTC()
+                Clock.systemUTC(), noticeIndex::getIfAvailable
         );
     }
 
@@ -99,10 +128,15 @@ public class ZhkuLocalAdminConfiguration {
     NoticeGovernancePublisher zhkuLocalAdminNoticePublisher(
             KnowledgeGovernanceRepository repository,
             KnowledgeGovernancePublisher publisher,
-            JdbcNoticeRepository noticeRepository
+            JdbcNoticeRepository noticeRepository,
+            DriverManagerDataSource dataSource,
+            @Value("${zhku.local-admin.notice-index.isolated-user-pdf:false}") boolean isolatedUserPdf
     ) {
+        String url = dataSource.getUrl();
+        boolean isolated = isolatedUserPdf && url != null
+                && url.matches("jdbc:postgresql://127[.]0[.]0[.]1:[0-9]{4,5}/zhkuagent_rulecheck_e2e");
         return new NoticeGovernancePublisher(
-                repository, publisher, noticeRepository
+                repository, publisher, noticeRepository, isolated
         );
     }
 

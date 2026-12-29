@@ -1,5 +1,6 @@
 package com.zhku.knowledge.ruleagent.web;
 
+import com.zhku.knowledge.publication.StudentSourceVisibility;
 import com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort;
 
 import com.zhku.knowledge.retrieval.structured.DashScopeEmbeddingConfig;
@@ -175,9 +176,12 @@ public class RuleAgentOnlineHttpConfiguration {
             CrossReferenceLookupPort crossRefLookup = dataSource == null
                     ? CrossReferenceLookupPort.NOOP
                     : RuleAgentOnlineSupport.jdbcCrossReferenceLookup(dataSource);
+            var noticeEvidenceGroups = dataSource == null
+                    ? com.zhku.knowledge.ruleagent.NoticeEvidenceGroupPort.PASSTHROUGH
+                    : RuleAgentOnlineSupport.jdbcNoticeEvidenceGroupPort(dataSource);
             return new HybridOnlineRuleAgentFactory(
                     retriever, chatClient, pipelineConfig, embeddingModel, rerankModel, revalidator,
-                    callBudget, tokenBudget, crossRefLookup);
+                    callBudget, tokenBudget, crossRefLookup, noticeEvidenceGroups);
         }
 
         @Bean
@@ -216,10 +220,9 @@ public class RuleAgentOnlineHttpConfiguration {
                           AND chunk.source_id = ?
                           AND chunk.effective_status = 'ACTIVE'
                           AND source.effective_status = 'ACTIVE'
-                          AND source.publication_status = 'PUBLISHED'
-                          AND source.visibility_scope = 'STUDENT_VISIBLE'
-                          AND source.sharing_rights_confirmed = TRUE
-                        """,
+                          AND %s
+                          AND %s
+                        """.formatted(StudentSourceVisibility.SQL, RuleAgentOnlineSupport.COMPLETE_NOTICE_GROUP_SQL),
                         proof.chunkId(), proof.sourceId());
                 if (rows.isEmpty()) {
                     return Optional.empty();
@@ -262,7 +265,7 @@ public class RuleAgentOnlineHttpConfiguration {
                     "zhku.rule-agent.online.default-reference-revision",
                     HybridOnlinePipelineConfig.DEFAULT_REFERENCE_REVISION);
             // 同时兼容直接索引的叶子切片以及拥有已索引子切片的父条款原文定位；装配期零 DB 访问。
-            RuleCheckOriginalEvidenceService.Reader pgReader = (sourceId, chunkId) -> {
+            Function<Boolean, RuleCheckOriginalEvidenceService.Reader> pgReader = noticesOnly -> (sourceId, chunkId) -> {
                 DataSource dataSource = dataSourceProvider.getIfAvailable();
                 if (dataSource == null) {
                     return Optional.empty();
@@ -278,6 +281,7 @@ public class RuleAgentOnlineHttpConfiguration {
                                chunk.hierarchy_path AS hierarchy_path,
                                chunk.clause_no AS clause_no,
                                chunk.page_number AS page_number,
+                               chunk.source_locator AS source_locator,
                                source.title AS source_title,
                                source.effective_status AS source_status,
                                source.publication_status AS publication_status,
@@ -299,9 +303,12 @@ public class RuleAgentOnlineHttpConfiguration {
                                ) AS indexed_eligible
                         FROM knowledge_chunk chunk
                         JOIN knowledge_source source ON source.id = chunk.source_id
-                        WHERE chunk.source_id = ? AND chunk.id = ?
-                        """,
-                        sourceId, chunkId);
+                        WHERE chunk.source_id = ? AND chunk.id = ? AND %s
+                          AND %s
+                          AND (NOT ? OR (source.document_family = 'OFFICIAL_NOTICE'
+                               AND source.knowledge_scope = 'COURSE_SELECTION_NOTICES'))
+                        """.formatted(StudentSourceVisibility.SQL, RuleAgentOnlineSupport.COMPLETE_NOTICE_GROUP_SQL),
+                        sourceId, chunkId, noticesOnly);
                 if (rows.isEmpty()) {
                     return Optional.empty();
                 }
@@ -322,9 +329,9 @@ public class RuleAgentOnlineHttpConfiguration {
                 RuleCheckEvidenceSnapshot snapshot = new RuleCheckEvidenceSnapshot(
                         "current", sourceId, chunkId, revision, checksum, content, eligible);
                 return Optional.of(new RuleCheckLocatedEvidence(
-                        snapshot, title, null, clauseNo, pageNumber, section));
+                        snapshot, title, null, clauseNo == null ? (String) r.get("source_locator") : clauseNo, pageNumber, section));
             };
-            return new RuleCheckOriginalEvidenceService(pgReader, defaultRevision, Set.of());
+            return new RuleCheckOriginalEvidenceService(pgReader.apply(false), defaultRevision, Set.of(), pgReader.apply(true));
         }
     }
 

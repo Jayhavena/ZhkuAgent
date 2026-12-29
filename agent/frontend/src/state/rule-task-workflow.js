@@ -144,11 +144,13 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     },
     // P0-B：原文失败与任务失败分离——非资格类错误只写 originalError，避免结果区「继续查询」误导；originalToken 供面板重试。
     async openOriginal(token){
-      if(!usable()||!state.ticket||!state.snapshot?.result||state.evidenceUnavailable||!state.snapshot.result.evidence.some(e=>e.originalToken===token))return
+      if(!usable()||!state.ticket||!state.snapshot?.result||state.evidenceUnavailable)return
+      const evidence=state.snapshot.result.evidence.find(e=>e.originalToken===token)
+      if(!evidence)return
       const current=guard(),originalRound=++originalGeneration
       Object.assign(state,{original:null,originalBusy:true,originalError:'',originalToken:token})
       try{
-        const value=await client.original(state.ticket.taskId,token)
+        const value=await client.original(state.ticket.taskId,token,evidence)
         if(current()&&originalRound===originalGeneration)state.original=value
       }catch(error){
         if(current()&&originalRound===originalGeneration&&error.code!=='STALE_RESPONSE'){

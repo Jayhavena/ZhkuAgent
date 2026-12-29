@@ -82,11 +82,28 @@ public final class HybridOnlineRuleAgentFactory implements RuleAgentTaskStore.Fa
             RuleAgentTokenBudget tokenBudget,
             CrossReferenceLookupPort crossReferenceLookup
     ) {
+        this(retriever, chatClient, config, embeddingModelName, rerankModelName,
+                evidenceRevalidator, callBudget, tokenBudget, crossReferenceLookup,
+                NoticeEvidenceGroupPort.PASSTHROUGH);
+    }
+
+    public HybridOnlineRuleAgentFactory(
+            RuleRetrievalPort retriever,
+            RuleChatClient chatClient,
+            HybridOnlinePipelineConfig config,
+            String embeddingModelName,
+            String rerankModelName,
+            Predicate<Evidence> evidenceRevalidator,
+            RuleAgentProviderCallBudget callBudget,
+            RuleAgentTokenBudget tokenBudget,
+            CrossReferenceLookupPort crossReferenceLookup,
+            NoticeEvidenceGroupPort noticeEvidenceGroups
+    ) {
         this.callBudget = Objects.requireNonNull(callBudget, "callBudget 不能为空");
         this.tokenBudget = Objects.requireNonNull(tokenBudget, "tokenBudget 不能为空");
         this.pipeline = new HybridOnlineRuleAgentPipeline(
                 retriever, chatClient, config, embeddingModelName, rerankModelName,
-                callBudget, tokenBudget, crossReferenceLookup);
+                callBudget, tokenBudget, crossReferenceLookup, noticeEvidenceGroups);
         this.evidenceRevalidator = Objects.requireNonNull(evidenceRevalidator, "evidenceRevalidator 不能为空");
     }
 

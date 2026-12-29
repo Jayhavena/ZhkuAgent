@@ -64,6 +64,8 @@
 | [ADR-057](adr/ADR-057-judge-reliability-foundation.md) | 裁判可信度第一阶段 | 评测工作台 | 三席一致才建议通过，分歧回流，执行与判分分母分列 | 缺票视作失败、两票直接放行 | 64 条中 56 条二元判决，7 条复核，1 条不可判。真实错答 2 条均待复核。弱桶读取 160 行 | 离线原票重算、隔离 PG16、百炼在线抽验 | [报告](evidence/judge-reliability-foundation/report.md) |
 | [ADR-058](adr/ADR-058-judge-blind-adjudication.md) | 双人盲评与分歧仲裁 | 裁判校准 | 分批盲表、第三审、版本证据分离 | 多数票作金标、单人代双评 | 4 轮待审，3 个任务，1 轮有同源三席票，0 个人工结论 | 本地档案复核与文件流程演练 | [报告](evidence/judge-blind-adjudication/report.md) |
 | [ADR-059](adr/ADR-059-human-review-workbench.md) | 人工审阅工作台 | 本机评测 | 隔离服务、双人草稿、分歧仲裁与候选回看 | 手编盲表、展示机器建议后评判 | 4 轮浏览器模拟不可判未产生错题，另用同源副本模拟失败得到 1 条候选。真人判定 0 条 | 本地浏览器演练 | [报告](evidence/human-review-workbench/report.md) |
+| [ADR-061](adr/ADR-061-course-notice-safety.md) | 选课通知范围与时效 | B 组本地 | 拒绝跨范围替代，三处复用时窗 | 无对象查询能力时扩大唯一键 | 12 条合成来源可见数 9→2，定向测试 22/22 | MOCK_OR_H2 | [course-notice-safety](evidence/course-notice-safety/report.md) |
+| [ADR-062](adr/ADR-062-notice-atomic.md) | 选课通知单来源激活与分项查证 | B3 | ADR-024 加发布事务回调 | 公开后索引 | 旧路径 0 条索引，失败旧版保留，重试只切换新版 | REAL_PG16 + MOCK_OR_H2 | [notice-atomic](evidence/notice-atomic/report.md) |
 
 ## 2. 验证级别图例（Honesty Legend）
 
