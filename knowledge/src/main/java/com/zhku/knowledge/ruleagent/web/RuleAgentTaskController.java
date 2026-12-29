@@ -3,6 +3,7 @@ package com.zhku.knowledge.ruleagent.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zhku.knowledge.ruleagent.RuleAgentContract;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
+import com.zhku.knowledge.ruleagent.StudentRuleSessionRepository;
 import com.zhku.knowledge.ruleagent.TaskOptions;
 import com.zhku.knowledge.rulecheck.RuleCheckOriginalEvidenceService;
 import com.zhku.knowledge.rulecheck.RuleCheckVerifiedExcerpt;
@@ -10,10 +11,13 @@ import com.zhku.knowledge.security.PreviewIdentityRepository;
 import com.zhku.knowledge.security.PreviewPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -54,16 +58,43 @@ public final class RuleAgentTaskController {
     private final RuleAgentWebSupport web;
     private final OriginalReader originals;
     private final RuleCheckOriginalEvidenceService locator;
+    private final StudentRuleSessionRepository sessions;
+    private final Clock clock;
 
     public RuleAgentTaskController(
             RuleAgentTaskStore tasks,
             PreviewIdentityRepository identities,
             OriginalReader originals,
             RuleCheckOriginalEvidenceService locator) {
+        this(tasks, identities, originals, locator, null, Clock.systemUTC());
+    }
+
+    @Autowired
+    public RuleAgentTaskController(
+            RuleAgentTaskStore tasks,
+            PreviewIdentityRepository identities,
+            OriginalReader originals,
+            RuleCheckOriginalEvidenceService locator,
+            ObjectProvider<StudentRuleSessionRepository> sessionsProvider,
+            ObjectProvider<Clock> clockProvider) {
+        this(tasks, identities, originals, locator,
+                sessionsProvider.getIfAvailable(),
+                clockProvider.getIfAvailable(Clock::systemUTC));
+    }
+
+    public RuleAgentTaskController(
+            RuleAgentTaskStore tasks,
+            PreviewIdentityRepository identities,
+            OriginalReader originals,
+            RuleCheckOriginalEvidenceService locator,
+            StudentRuleSessionRepository sessions,
+            Clock clock) {
         this.tasks = tasks;
         this.web = new RuleAgentWebSupport(identities);
         this.originals = originals;
         this.locator = locator;
+        this.sessions = sessions;
+        this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
     @GetMapping("/capabilities")
@@ -80,15 +111,33 @@ public final class RuleAgentTaskController {
         return web.invoke(p, r, 202, () -> {
             String headerKey = optionalIdempotencyKey(idempotencyHeader);
             var required = headerKey == null ? Set.of("question", "clientRequestId") : Set.of("question");
-            JsonNode n = payload(body, required, Set.of("question", "clientRequestId", "cohort", "educationLevel", "skill", "parentTaskId"));
+            JsonNode n = payload(body, required,
+                    Set.of("question", "clientRequestId", "cohort", "educationLevel", "skill", "parentTaskId", "sessionId"));
             var options = new TaskOptions(n.has("cohort") ? string(n, "cohort") : null,
                     n.has("educationLevel") ? string(n, "educationLevel") : null,
                     n.has("skill") ? string(n, "skill") : "off",
                     n.has("parentTaskId") ? uuid(n, "parentTaskId") : null);
+            UUID sessionId = n.hasNonNull("sessionId") ? uuid(n, "sessionId") : null;
+            var taskOwner = owner(r);
+            // 显式指定 sessionId 时先校验账号归属与存在性，避免越权绑定或白耗任务配额。
+            if (sessionId != null && sessions != null
+                    && sessions.findSummary(taskOwner.actorId(), sessionId).isEmpty()) {
+                throw new RuleAgentTaskStore.Failure(RuleAgentTaskStore.Code.NOT_AVAILABLE);
+            }
             UUID clientRequestId = resolveClientRequestId(n, RequestAction.CREATE, headerKey);
             String idempotencyKey = headerKey != null ? headerKey : clientRequestId.toString();
             String traceId = traceId(r);
-            return tasks.create(owner(r), new CreateTask(string(n, "question"), clientRequestId), idempotencyKey, traceId, options);
+            String question = string(n, "question");
+            var accepted = tasks.create(taskOwner, new CreateTask(question, clientRequestId), idempotencyKey, traceId, options);
+            if (sessions != null && !accepted.duplicate()) {
+                var now = clock.instant();
+                if (sessionId != null) {
+                    sessions.attachTaskIfExists(taskOwner.actorId(), sessionId, accepted.taskId(), question, now);
+                } else {
+                    sessions.createAndAttachTask(taskOwner.actorId(), accepted.taskId(), question, now);
+                }
+            }
+            return accepted;
         });
     }
 

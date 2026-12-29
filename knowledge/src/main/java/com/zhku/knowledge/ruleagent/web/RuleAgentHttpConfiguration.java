@@ -5,14 +5,20 @@ import com.zhku.knowledge.feedback.AnswerFeedbackService;
 import com.zhku.knowledge.feedback.InMemoryAnswerFeedbackRepository;
 import com.zhku.knowledge.feedback.JdbcAnswerFeedbackRepository;
 import com.zhku.knowledge.ruleagent.BoundedVirtualTaskExecutor;
+import com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig;
 import com.zhku.knowledge.ruleagent.InMemoryRuleAgentTaskStateRepository;
+import com.zhku.knowledge.ruleagent.InMemoryStudentRuleSessionRepository;
 import com.zhku.knowledge.ruleagent.JdbcRuleAgentTaskStateRepository;
+import com.zhku.knowledge.ruleagent.JdbcStudentRuleSessionRepository;
 import com.zhku.knowledge.ruleagent.RuleAgentContract;
 import com.zhku.knowledge.ruleagent.RuleAgentLeaseReaper;
 import com.zhku.knowledge.ruleagent.RuleAgentQuotaRepository;
+import com.zhku.knowledge.ruleagent.RuleAgentSessionEvidenceValidator;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskQuotaPolicy;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
+import com.zhku.knowledge.ruleagent.StudentRuleSessionRepository;
+import com.zhku.knowledge.rulecheck.RuleCheckOriginalEvidenceService;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.Executor;
@@ -36,7 +42,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 /** 显式开关且依赖外部提供真实Factory/原文端口；缺配置启动失败，不加载测试替身。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "zhku.rule-agent-http.enabled", havingValue = "true")
-@Import({RuleAgentTaskController.class, RuleAgentAnswerFeedbackController.class,
+@Import({RuleAgentTaskController.class, StudentRuleSessionController.class, RuleAgentAnswerFeedbackController.class,
         RuleAgentQuotaConfiguration.class, RuleAgentOnlineHttpConfiguration.class,
         RuleAgentReviewedToolsConfiguration.class})
 public class RuleAgentHttpConfiguration {
@@ -73,6 +79,42 @@ public class RuleAgentHttpConfiguration {
         flyways.getIfAvailable();
         PlatformTransactionManager txManager = txManagers.getIfAvailable(() -> new DataSourceTransactionManager(dataSource));
         return new JdbcRuleAgentTaskStateRepository(dataSource, txManager);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(StudentRuleSessionRepository.class)
+    StudentRuleSessionRepository studentRuleSessionRepository(
+            ObjectProvider<DataSource> dataSources,
+            ObjectProvider<Flyway> flyways,
+            ObjectProvider<PlatformTransactionManager> txManagers,
+            RuleAgentTaskStateRepository taskStateRepository) {
+        DataSource dataSource = dataSources.getIfAvailable();
+        if (dataSource == null) {
+            return new InMemoryStudentRuleSessionRepository(taskStateRepository);
+        }
+        // 复用规则库迁移顺序，确保持久化会话表 V38 已就绪。
+        flyways.getIfAvailable();
+        PlatformTransactionManager txManager = txManagers.getIfAvailable(() -> new DataSourceTransactionManager(dataSource));
+        return new JdbcStudentRuleSessionRepository(dataSource, txManager);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(RuleAgentSessionEvidenceValidator.class)
+    RuleAgentSessionEvidenceValidator ruleAgentSessionEvidenceValidator(
+            ObjectProvider<DataSource> dataSources,
+            RuleAgentTaskController.OriginalReader originals,
+            RuleCheckOriginalEvidenceService locator,
+            Environment environment) {
+        String defaultRevision = environment.getProperty(
+                "zhku.rule-agent.online.default-reference-revision",
+                HybridOnlinePipelineConfig.DEFAULT_REFERENCE_REVISION);
+        DataSource dataSource = dataSources.getIfAvailable();
+        RuleAgentSessionEvidenceValidator.LiveEvidenceReader reader = dataSource != null
+                ? RuleAgentSessionEvidenceValidator.jdbcReader(dataSource)
+                : (owner, taskId, proof) -> originals.read(owner, taskId, proof.originalToken())
+                        .map(quote -> new RuleAgentSessionEvidenceValidator.LiveEvidence(
+                                quote, quote.revision(), quote.revision()));
+        return new RuleAgentSessionEvidenceValidator(reader, locator, defaultRevision);
     }
 
     @Bean

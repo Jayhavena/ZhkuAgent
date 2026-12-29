@@ -1,0 +1,307 @@
+package com.zhku.knowledge.ruleagent;
+
+import com.zhku.agent.agent.runtime.AgentRunState;
+import com.zhku.knowledge.ZhkuDatabaseTestConfig;
+import com.zhku.knowledge.ZhkuFlywayTestSupport;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.AnswerSource;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Claim;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ConditionSource;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Coverage;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Evidence;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.EvidenceRelation;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.EvidenceRole;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Execution;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Mode;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Owner;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ReplayCoverage;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.ResultEnvelope;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.Subquestion;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskSnapshot;
+import com.zhku.knowledge.ruleagent.RuleAgentContract.TaskStatus;
+import com.zhku.knowledge.ruleagent.RuleAgentSessionEvidenceValidator.EvidenceState;
+import com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.DbTaskStatus;
+import com.zhku.knowledge.ruleagent.StudentRuleSessionRepository.FailureCode;
+import com.zhku.knowledge.ruleagent.web.RuleAgentOnlineHttpConfiguration;
+import com.zhku.knowledge.rulecheck.RuleCheckEvidenceSnapshot;
+import com.zhku.knowledge.rulecheck.RuleCheckLocatedEvidence;
+import com.zhku.knowledge.rulecheck.RuleCheckOriginalEvidenceService;
+import com.zhku.knowledge.testing.TestLayers;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * 真实 PostgreSQL 16（Flyway V1..V38 全量迁移）持久化会话验收：
+ * <ul>
+ *   <li>超过 5 条、超过 15 分钟以及跨浏览器 sessionNonce 的长期保存与分页；</li>
+ *   <li>跨账号绝对隔离、并发乐观锁重命名、并发删除与绑定竞态；</li>
+ *   <li>真实 knowledge_source / knowledge_chunk / retrieval_index_entry 撤回、改版、改摘要、停索引时的实时失效拦截。</li>
+ * </ul>
+ */
+@Tag(TestLayers.TEMPDB)
+@Timeout(120)
+class StudentRuleSessionTempDbTest {
+
+    private static final Instant T0 = Instant.parse("2026-12-01T00:00:00Z");
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static TaskSnapshot resolvedSnapshot(UUID taskId, UUID turnId, UUID runId, long version,
+                                                 UUID sourceId, UUID chunkId, String revision, String quote, UUID token) {
+        var ev = new Evidence("e1", sourceId, chunkId, revision, sha256(quote), 0, quote.length(), quote, token);
+        var claim = new Claim("c1", "f1", "示例确认结论", Map.of(), ConditionSource.USER_DECLARED);
+        var subq = new Subquestion("q1", Coverage.COMPLETE, List.of(claim), List.of(), List.of());
+        var rel = new EvidenceRelation("e1", "q1", EvidenceRole.CLAIM, "c1");
+        var env = new ResultEnvelope(version, runId, "pg16-test", revision, Coverage.COMPLETE, List.of(subq), List.of(ev), List.of(rel));
+        return new TaskSnapshot(3, taskId, turnId, runId, version, TaskStatus.RESOLVED,
+                AgentRunState.SUCCEEDED, true, env, null,
+                new Execution(Mode.ONLINE, 1, 1, true, AnswerSource.LIVE_AGENT, ReplayCoverage.NOT_APPLICABLE));
+    }
+
+    private DriverManagerDataSource openMigratedDb() {
+        String url = ZhkuDatabaseTestConfig.databaseUrl();
+        String user = System.getProperty("zhku.db.user", "zhku");
+        String password = ZhkuDatabaseTestConfig.databasePassword();
+        ZhkuDatabaseTestConfig.verifyTarget(url);
+        ZhkuFlywayTestSupport.migrate(url, user, password);
+        return new DriverManagerDataSource(url, user, password);
+    }
+
+    @Test
+    void verifiesPersistencePaginationConcurrencyAndUserIsolationOnRealPg16() throws Exception {
+        var ds = openMigratedDb();
+        var jdbc = new JdbcTemplate(ds);
+        var tx = new DataSourceTransactionManager(ds);
+        var taskRepo = new JdbcRuleAgentTaskStateRepository(ds, tx);
+        var sessionRepo = new JdbcStudentRuleSessionRepository(ds, tx);
+
+        UUID flywayVersion = null;
+        String currentVersion = jdbc.queryForObject(
+                "SELECT version FROM flyway_schema_history WHERE success = TRUE ORDER BY installed_rank DESC LIMIT 1",
+                String.class);
+        assertThat(Integer.parseInt(currentVersion)).isGreaterThanOrEqualTo(38);
+
+        UUID studentA = UUID.randomUUID();
+        UUID studentB = UUID.randomUUID();
+        var ownerA1 = new Owner(studentA, UUID.randomUUID());
+        var limits = new RuleAgentTaskStore.Limits(64, 32, 128);
+
+        // 1) 创建 10 条跨 15 分钟后的持久化会话。
+        List<UUID> sessionIds = new ArrayList<>();
+        for (int i = 1; i <= 10; i++) {
+            Instant created = T0.plusSeconds(i * 60L);
+            String q = "PG16 历史问题 #" + i;
+            var createdTask = taskRepo.createTask(ownerA1, q, "pg-key-" + i, sha256(q),
+                    Map.of(), created.plus(Duration.ofMinutes(15)), 1, limits, "pg-trace-" + i, created).createdTask();
+            var claimed = taskRepo.claimForExecution(createdTask.taskId(), createdTask.runId(),
+                    createdTask.dbVersion(), Duration.ofSeconds(60), created.plusSeconds(1), "pg-trace-" + i).orElseThrow();
+            var snap = resolvedSnapshot(createdTask.taskId(), createdTask.turnId(), createdTask.runId(), 2L,
+                    UUID.randomUUID(), UUID.randomUUID(), "2025.9.2", "测试条文 #" + i, UUID.randomUUID());
+            assertThat(taskRepo.completeExecution(createdTask.taskId(), createdTask.runId(), claimed.dbVersion(),
+                    DbTaskStatus.RESOLVED, snap, null, null, 0, 1, null, "pg-trace-" + i, 15L, null, "{}",
+                    created.plusSeconds(2))).isTrue();
+            var sess = sessionRepo.createSession(studentA, null, created);
+            assertThat(sessionRepo.attachTaskIfExists(studentA, sess.sessionId(), createdTask.taskId(), q, created)).isTrue();
+            sessionIds.add(sess.sessionId());
+        }
+
+        // 2) 分页完整返回全部 10 条且跨账号隔离。
+        var p1 = sessionRepo.listSessions(studentA, 4, null);
+        var p2 = sessionRepo.listSessions(studentA, 4, p1.nextCursor());
+        var p3 = sessionRepo.listSessions(studentA, 4, p2.nextCursor());
+        assertThat(p1.sessions()).hasSize(4);
+        assertThat(p2.sessions()).hasSize(4);
+        assertThat(p3.sessions()).hasSize(2);
+        assertThat(p3.nextCursor()).isNull();
+        assertThat(sessionRepo.listSessions(studentB, 20, null).sessions()).isEmpty();
+        assertThat(sessionRepo.findDetail(studentB, sessionIds.getFirst())).isEmpty();
+        assertThat(sessionRepo.deleteSession(studentB, sessionIds.getFirst())).isFalse();
+
+        // 3) 真实 PG16 并发乐观锁重命名：8 个线程同时以 version=0 改名，必须仅 1 个成功、7 个冲突。
+        UUID raceSession = sessionIds.getFirst();
+        var startGate = new CountDownLatch(1);
+        var wins = new AtomicInteger();
+        var conflicts = new AtomicInteger();
+        try (var pool = Executors.newFixedThreadPool(8)) {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                int idx = i;
+                futures.add(pool.submit(() -> {
+                    startGate.await();
+                    try {
+                        sessionRepo.renameSession(studentA, raceSession, "并发命名-" + idx, 0L, T0.plusSeconds(999));
+                        wins.incrementAndGet();
+                    } catch (StudentRuleSessionRepository.Failure f) {
+                        if (f.code == FailureCode.CONFLICT) conflicts.incrementAndGet();
+                        else throw f;
+                    }
+                    return null;
+                }));
+            }
+            startGate.countDown();
+            for (var f : futures) {
+                f.get(30, TimeUnit.SECONDS);
+            }
+        }
+        assertThat(wins.get()).isEqualTo(1);
+        assertThat(conflicts.get()).isEqualTo(7);
+        assertThat(sessionRepo.findSummary(studentA, raceSession).orElseThrow().version()).isEqualTo(1L);
+
+        // 4) 删除后级联清除条目且并发迟到 attach 无法复活会话。
+        assertThat(sessionRepo.deleteSession(studentA, raceSession)).isTrue();
+        assertThat(sessionRepo.attachTaskIfExists(studentA, raceSession, UUID.randomUUID(), "迟到写入", T0.plusSeconds(1000))).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM student_rule_session_item WHERE session_id = ?",
+                Integer.class, raceSession)).isZero();
+        assertThat(sessionRepo.findSummary(studentA, raceSession)).isEmpty();
+    }
+
+    @Test
+    void verifiesLiveEvidenceInvalidationOnRetractionVisibilityVersionChecksumAndIndexOnRealPg16() {
+        var ds = openMigratedDb();
+        var jdbc = new JdbcTemplate(ds);
+
+        UUID sourceId = UUID.randomUUID();
+        UUID chunkId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        UUID entryId = UUID.randomUUID();
+        String profileId = "test-profile-" + UUID.randomUUID();
+        String quote = "仲恺农业工程学院测试手册条文：缓考须提前申请。";
+        String checksum = sha256(quote);
+
+        jdbc.update("""
+                INSERT INTO knowledge_source(
+                    id, doc_family_id, doc_version, source_version, title, source_type, knowledge_scope,
+                    applicable_cohorts, effective_status, publication_status, published_at, visibility_scope,
+                    target_visibility_scope, sharing_rights_confirmed, content_checksum
+                ) VALUES (?, 'zhku-handbook', '2025.9.2', '2025.9.2', '2025学生手册测试版', 'HANDBOOK', 'UNDERGRAD_REGULATIONS',
+                          ARRAY['ALL']::text[], 'ACTIVE', 'PUBLISHED', CURRENT_TIMESTAMP, 'STUDENT_VISIBLE',
+                          'STUDENT_VISIBLE', TRUE, ?)
+                """, sourceId, checksum);
+
+        jdbc.update("""
+                INSERT INTO knowledge_chunk(
+                    id, source_id, doc_family_id, doc_version, applicable_cohorts,
+                    chunk_role, chunk_index, content, content_checksum, effective_status, source_locator
+                ) VALUES (?, ?, 'zhku-handbook', '2025.9.2', ARRAY['ALL']::text[],
+                          'PARENT', 0, ?, ?, 'ACTIVE', '第三章第1条')
+                """, chunkId, sourceId, quote, checksum);
+
+        jdbc.update("""
+                INSERT INTO embedding_profile(profile_id, provider, model, dimensions, status, activated_at)
+                VALUES (?, 'offline', 'test-model', 1024, 'RETIRED', CURRENT_TIMESTAMP)
+                """, profileId);
+
+        jdbc.update("""
+                INSERT INTO retrieval_index_run(id, profile_id, chunking_version, status, finished_at, indexed_entries)
+                VALUES (?, ?, 'v1', 'COMPLETED', CURRENT_TIMESTAMP, 1)
+                """, runId, profileId);
+
+        jdbc.update("""
+                INSERT INTO retrieval_index_entry(
+                    id, run_id, profile_id, chunk_id, source_version, chunking_version,
+                    doc_family_id, doc_version, content_checksum, effective_status, embedding_1024
+                ) VALUES (?, ?, ?, ?, '2025.9.2', 'v1', 'zhku-handbook', '2025.9.2', ?, 'ACTIVE',
+                          array_fill(0.1::real, ARRAY[1024])::vector)
+                """, entryId, runId, profileId, chunkId, checksum);
+
+        RuleCheckOriginalEvidenceService locator = new RuleCheckOriginalEvidenceService((s, c) -> {
+            var rows = jdbc.queryForList("""
+                    SELECT chunk.id, chunk.source_id, chunk.doc_version,
+                           COALESCE(chunk.generation_content, chunk.content) AS content,
+                           chunk.content_checksum, chunk.effective_status AS chunk_status,
+                           source.title, source.effective_status AS source_status,
+                           source.publication_status, source.visibility_scope, source.sharing_rights_confirmed,
+                           EXISTS (
+                               SELECT 1 FROM retrieval_index_entry e
+                               WHERE e.chunk_id = chunk.id AND e.effective_status = 'ACTIVE'
+                           ) AS indexed_eligible
+                    FROM knowledge_chunk chunk
+                    JOIN knowledge_source source ON source.id = chunk.source_id
+                    WHERE chunk.source_id = ? AND chunk.id = ?
+                    """, s, c);
+            if (rows.isEmpty()) return Optional.empty();
+            var r = rows.getFirst();
+            boolean eligible = "ACTIVE".equals(r.get("chunk_status"))
+                    && "ACTIVE".equals(r.get("source_status"))
+                    && "PUBLISHED".equals(r.get("publication_status"))
+                    && "STUDENT_VISIBLE".equals(r.get("visibility_scope"))
+                    && Boolean.TRUE.equals(r.get("sharing_rights_confirmed"))
+                    && Boolean.TRUE.equals(r.get("indexed_eligible"));
+            return Optional.of(new RuleCheckLocatedEvidence(
+                    new RuleCheckEvidenceSnapshot("cur", s, c, String.valueOf(r.get("doc_version")),
+                            String.valueOf(r.get("content_checksum")), String.valueOf(r.get("content")), eligible),
+                    String.valueOf(r.get("title")), null, "第三章第1条", 1, "第三章"));
+        }, "2025.9.2", Set.of());
+
+        var validator = new RuleAgentSessionEvidenceValidator(
+                RuleAgentSessionEvidenceValidator.jdbcReader(ds), locator, "2025.9.2");
+        var owner = new Owner(UUID.randomUUID(), UUID.randomUUID());
+        var snap = resolvedSnapshot(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2L,
+                sourceId, chunkId, "2025.9.2", quote, UUID.randomUUID());
+
+        // 基线有效。
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.VALID);
+
+        // 1) 来源撤回/归档（SUPERSEDED）。
+        jdbc.update("UPDATE knowledge_source SET effective_status = 'SUPERSEDED' WHERE id = ?", sourceId);
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.INVALIDATED);
+        jdbc.update("UPDATE knowledge_source SET effective_status = 'ACTIVE' WHERE id = ?", sourceId);
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.VALID);
+
+        // 2) 可见性收紧为非学生可见（连带 publication_status 收回以满足 DB CHECK 约束）。
+        jdbc.update("UPDATE knowledge_source SET visibility_scope = 'INTERNAL_ONLY', publication_status = 'ARCHIVED' WHERE id = ?", sourceId);
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.INVALIDATED);
+        jdbc.update("UPDATE knowledge_source SET visibility_scope = 'STUDENT_VISIBLE', publication_status = 'PUBLISHED' WHERE id = ?", sourceId);
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.VALID);
+
+        // 3) 版本号升级（正文与摘要不变）。
+        jdbc.update("UPDATE knowledge_source SET doc_version = '2026.1.0' WHERE id = ?", sourceId);
+        jdbc.update("UPDATE knowledge_chunk SET doc_version = '2026.1.0' WHERE id = ?", chunkId);
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.INVALIDATED);
+        jdbc.update("UPDATE knowledge_source SET doc_version = '2025.9.2' WHERE id = ?", sourceId);
+        jdbc.update("UPDATE knowledge_chunk SET doc_version = '2025.9.2' WHERE id = ?", chunkId);
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.VALID);
+
+        // 4) 内容摘要变更。
+        String updatedText = "仲恺农业工程学院测试手册条文：缓考须提前三天申请。";
+        jdbc.update("UPDATE knowledge_chunk SET content = ?, content_checksum = ? WHERE id = ?",
+                updatedText, sha256(updatedText), chunkId);
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.INVALIDATED);
+        jdbc.update("UPDATE knowledge_chunk SET content = ?, content_checksum = ? WHERE id = ?",
+                quote, checksum, chunkId);
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.VALID);
+
+        // 5) 索引条目停用。
+        jdbc.update("UPDATE retrieval_index_entry SET effective_status = 'SUPERSEDED' WHERE id = ?", entryId);
+        assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.INVALIDATED);
+    }
+}

@@ -107,7 +107,8 @@ class RuleAgentQuotaAndRateLimitTest {
                 new ClassPathResource("db/migration/V28__add_rule_agent_orphan_queued_index.sql"),
                 new ClassPathResource("db/migration/V29__add_rule_agent_capacity_lock.sql"),
                 new ClassPathResource("db/migration/V31__add_ttft_ms_and_sse_stream_audit.sql"),
-                new ClassPathResource("db/migration/V34__create_rule_agent_quota_tables.sql"))
+                new ClassPathResource("db/migration/V34__create_rule_agent_quota_tables.sql"),
+                new ClassPathResource("db/migration/V38__create_student_rule_sessions.sql"))
                 .execute(dataSource);
         stateRepository = new JdbcRuleAgentTaskStateRepository(
                 dataSource, new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource));
