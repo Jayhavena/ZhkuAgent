@@ -1,0 +1,269 @@
+{
+  "schemaVersion": "zhku-real-model-eval-plan-v1",
+  "planId": "real-model-eval-2026-12-28",
+  "baseCommit": "87ffbea",
+  "baselineHandbookSha256": "dd036279ca21beea40351815d21d6d49f1037448a4df45c95e1eb2f8b199f653",
+  "baselineReferenceVersion": "2025.9.2",
+  "baselineProfileId": "zhku-handbook-2025-1024",
+  "baselineChunksSha256": "e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c",
+  "pinnedModels": {
+    "chat": "qwen-plus-2025-12-01",
+    "chatDefaultInCode": "qwen-plus",
+    "chatTemperature": 0.0,
+    "chatMaxTokens": 1200,
+    "embedding": "qwen3.7-text-embedding-flash",
+    "embeddingDimensions": 1024,
+    "embeddingFallback": "text-embedding-v4",
+    "rerank": "qwen3.7-text-rerank",
+    "rerankFallback": "qwen3-rerank",
+    "rerankTopN": 8,
+    "rerankEnabled": true,
+    "judgeSingle": "qwen-plus-2025-12-01",
+    "judgePromptVersion": "PROMPT_V4",
+    "judgeOutputLimit": 1024,
+    "judgePollPanel": [
+      { "family": "qwen", "model": "qwen-plus-2025-12-01", "maxTokens": 1024, "timeout": 45 },
+      { "family": "kimi", "model": "kimi-k2.5", "maxTokens": 1024, "timeout": 45 },
+      { "family": "deepseek", "model": "deepseek-v4.1-flash-1214", "maxTokens": 2560, "timeout": 60 }
+    ]
+  },
+  "retrievalConfig": {
+    "pipelineMode": "hybrid",
+    "catalogueVersion": "hybrid-pg16-v3",
+    "candidateLimit": 32,
+    "topK": 8,
+    "abstainRerankThreshold": 0.75,
+    "abstainGrayZoneMinTop1": 0.65,
+    "abstainGrayZoneMinTop2": 0.60,
+    "minPassageRerankScore": 0.30,
+    "rerankRelativeDropRatio": 0.39,
+    "rrfFallbackRelativeFloor": 0.50,
+    "rrfFallbackMaxPassages": 8,
+    "maxRewriteAttempts": 1,
+    "supplementaryRetrievalEnabled": true,
+    "maxSupplementaryQueries": 2,
+    "evidencePackingEnabled": true,
+    "maxPackedEvidenceChars": 3600,
+    "maxTotalPromptTokens": 12000,
+    "reservedOutputTokens": 1500,
+    "skillLoopEnabled": true,
+    "crossRefFollowEnabled": true
+  },
+  "assetHashes": {
+    "knowledge/src/test/resources/agent-effect-eval/rule-fact-check-effect-v2-dev.json": "277e6904b52bb03ed9d18328c357c512e764f6ccb81278d07ae3ceda5bc742dc",
+    "knowledge/src/test/resources/agent-effect-eval/manifest-v2-dev.json": "9e2afff55918cf8375daa42822e528c40aaa54887ed0d4eac4211088964f792f",
+    "tools/offline-deepseek-batch/p0/p0_5_rubric_v1.md": "ffb219e64cf4aa9485f4f7a8caa54bc643e56a3e62f0ede7e881a72d229ccead",
+    "tools/offline-deepseek-batch/p0/scope-lock.json": "2696c8e269017767a4c53f949d865a769a9522fbbf0832d58773e428dd89e789",
+    "tools/offline-deepseek-batch/review_ui/dataset-registry.json": "f84285495f72f07227239b7c9e4c0bef05fa3c73663c72d6dfdf5dcd989bfb04",
+    "tools/offline-deepseek-batch/review_ui/eval_metrics.py": "b7c2c62b702e8279621104a5a91462571c226e7efb30e4774f694f71b7c07f21",
+    "tools/offline-deepseek-batch/review_ui/eval_judge.py": "a9086891afab9081c40c5afe5be3539f3d2755308d710565ba1cb978b638b4f4",
+    "tools/offline-deepseek-batch/review_ui/eval_experiment.py": "3eaaca62b5603786f29c4c5b54d5df0a5a067bebcbb947bc99d657470e691d01",
+    "tools/offline-deepseek-batch/review_ui/eval_execution.py": "bd5ec44436b084a0ee546fec4d318f34eb8220ad720383eea61ecd39ebaaaa1e",
+    "tools/offline-deepseek-batch/review_ui/quality-baseline.json": "fb054d1721040c35fa7ceb45195d8bb1dbfd96191b8a820b0d2b47d68c76211f",
+    "knowledge/src/test/resources/eval/slices/baseline-thresholds.json": "a4f892b884824118c0522477457c4144895144df200b7d18f7f177abb0525f0e"
+  },
+  "isolationPolicy": {
+    "forbiddenPathSubstrings": [
+      "02-blind-eval-RESTRICTED",
+      "ZhkuAgent-Notice-Eval",
+      "zhku_2026_78_eval_candidate",
+      "zhku_2026_78_coverage_matrix",
+      "zhku_2026_78_validation_report"
+    ],
+    "forbiddenSuffixes": [
+      ".zip"
+    ],
+    "note": "仅允许已注册的 2025 版手册题集进入受控评测；未授权的独立评测答案与 2026 候选包严禁解压、读取或混入基线。"
+  },
+  "empiricalBaselines": {
+    "source": "ADR-048 (p8-blind 30x4xPass^3) & ADR-054 (weak-buckets 40x4)",
+    "pipelineCallsPerRun": 3.9,
+    "pipelineTotalTokensPerRun": 14380,
+    "pipelineChatTokensPerRun": 5273,
+    "judgeTokensPerCall": 1886,
+    "latencyP50Ms": 10632,
+    "latencyP95Ms": 27617
+  },
+  "stages": {
+    "offline_preflight": {
+      "label": "Stage 0 · 离线预检",
+      "onlineCallsAllowed": 0,
+      "maxChatTokens": 0,
+      "maxJudgeCalls": 0,
+      "maxJudgeTokens": 0,
+      "requiresDb": false,
+      "requiresJar": false
+    },
+    "probe": {
+      "label": "Stage 1 · 小样本探针（5 题覆盖全部 5 类终态）",
+      "suite": "dev",
+      "caseIds": [
+        "RFE-001",
+        "RFE-006",
+        "RFE-009",
+        "RFE-013",
+        "RFE-018"
+      ],
+      "defaultArms": [
+        "D"
+      ],
+      "defaultScenario": {
+        "cohort": "2025",
+        "educationLevel": "UNDERGRADUATE",
+        "skill": "auto"
+      },
+      "budgets": {
+        "singleArm": {
+          "expectedPipelineCalls": 20,
+          "maxCallsPerShard": 30,
+          "softStopCalls": 24,
+          "maxChatTokensPerShard": 60000,
+          "expectedTotalTokens": 75000,
+          "secondsPerShard": 300,
+          "maxJudgeCallsSingle": 5,
+          "maxJudgeTokensSingle": 15000,
+          "maxJudgeCallsPoll": 15,
+          "maxJudgeTokensPoll": 45000
+        },
+        "fourArm": {
+          "expectedPipelineCalls": 78,
+          "maxCallsPerShard": 110,
+          "softStopCalls": 88,
+          "maxChatTokensPerShard": 200000,
+          "expectedTotalTokens": 290000,
+          "secondsPerShard": 900,
+          "maxJudgeCallsSingle": 20,
+          "maxJudgeTokensSingle": 60000,
+          "maxJudgeCallsPoll": 60,
+          "maxJudgeTokensPoll": 180000
+        }
+      },
+      "expansionGate": {
+        "minExecutionCompletionRate": 0.8,
+        "maxTimeoutOrAbortCount": 1,
+        "maxConsecutiveErrors": 2,
+        "minCitationValidityRate": 1.0,
+        "maxFabricatedCitationCount": 0,
+        "requireReadyModelPinMatch": true,
+        "requireJudgeSmokeOrHumanReview": true,
+        "note": "探针只验证链路、模型钉扎、预算计费、引文核验与归档完整性；任何 FABRICATED_CITATION 或模型未钉扎立即阻断扩量。"
+      }
+    },
+    "full": {
+      "label": "Stage 2 · 条件扩量全量评测（自动分片 ≤50 基础题且 ≤500 调用/片）",
+      "maxBaseCasesPerShard": 20,
+      "maxRunsPerShard": 80,
+      "maxCallsPerShardHard": 500,
+      "suites": {
+        "dev": {
+          "registryId": "v2_dev",
+          "baseCaseCount": 20,
+          "requiresFlag": null,
+          "requiresVerifiedChunks": false,
+          "reviewStatus": "VERSIONED_DEV_SET",
+          "singleArm": {
+            "shards": 1,
+            "maxCallsPerShard": 110,
+            "maxChatTokensPerShard": 200000,
+            "secondsPerShard": 900
+          },
+          "fourArm": {
+            "shards": 1,
+            "maxCallsPerShard": 400,
+            "maxChatTokensPerShard": 700000,
+            "secondsPerShard": 2400
+          }
+        },
+        "weak_buckets": {
+          "registryId": "experiment_weak_buckets_v1",
+          "baseCaseCount": 40,
+          "requiresFlag": null,
+          "requiresVerifiedChunks": true,
+          "reviewStatus": "ANCHOR_VERIFIED_LIVE_EVALUATED",
+          "singleArm": {
+            "shards": 2,
+            "maxCallsPerShard": 110,
+            "maxChatTokensPerShard": 200000,
+            "secondsPerShard": 900
+          },
+          "fourArm": {
+            "shards": 2,
+            "maxCallsPerShard": 400,
+            "maxChatTokensPerShard": 700000,
+            "secondsPerShard": 2400
+          }
+        },
+        "frozen": {
+          "registryId": "p0_6_r2_frozen",
+          "baseCaseCount": 48,
+          "requiresFlag": "--allow-frozen",
+          "requiresVerifiedChunks": true,
+          "reviewStatus": "FROZEN_REPORT_SET",
+          "singleArm": {
+            "shards": 3,
+            "maxCallsPerShard": 110,
+            "maxChatTokensPerShard": 200000,
+            "secondsPerShard": 900
+          },
+          "fourArm": {
+            "shards": 3,
+            "maxCallsPerShard": 400,
+            "maxChatTokensPerShard": 700000,
+            "secondsPerShard": 2400
+          }
+        },
+        "expanded_v2": {
+          "registryId": "experiment_expanded_v2_candidates",
+          "baseCaseCount": 151,
+          "requiresFlag": "--allow-expanded-v2",
+          "requiresVerifiedChunks": true,
+          "reviewStatus": "MIXED_36_OWNER_SPOTCHECKED_115_AUTO_VERIFIED",
+          "singleArm": {
+            "shards": 8,
+            "maxCallsPerShard": 110,
+            "maxChatTokensPerShard": 200000,
+            "secondsPerShard": 900
+          },
+          "fourArm": {
+            "shards": 8,
+            "maxCallsPerShard": 400,
+            "maxChatTokensPerShard": 700000,
+            "secondsPerShard": 2400
+          }
+        }
+      }
+    }
+  },
+  "stopConditions": {
+    "softStopCallRatio": 0.8,
+    "hardStopCallRatio": 1.0,
+    "softStopTimeRatio": 0.8,
+    "hardStopTimeRatio": 1.0,
+    "consecutiveErrorCircuitBreaker": 3,
+    "minCasesForErrorRateBreaker": 5,
+    "errorRateCircuitBreaker": 0.1,
+    "stopSentinelFile": "STOP",
+    "zeroToleranceAbortTags": [
+      "FABRICATED_CITATION",
+      "UNAUTHORIZED_ACTION_CLAIM"
+    ],
+    "note": "复用 EvalBatchRun.java 内建的 80% 软停、连续 3 题异常或 ≥5 题异常率 >10% 熔断、STOP 哨兵文件及 Token 预扣拒绝机制。"
+  },
+  "archiveLayout": {
+    "localRunRoot": "artifacts/real-eval-<run-id>",
+    "gitIgnored": true,
+    "requiredFiles": [
+      "run-manifest.json",
+      "env-fingerprint.json",
+      "preflight-summary.json",
+      "shard-manifest.json",
+      "shards/<shard-id>/input.jsonl",
+      "shards/<shard-id>/ready.json",
+      "shards/<shard-id>/results.jsonl",
+      "shards/<shard-id>/summary.json",
+      "score-summary.json",
+      "archive-index.json"
+    ],
+    "publicLedgerPolicy": "仓库内仅允许保存脱敏汇总（指标、SHA-256、caseId、风险键、调用与 Token 统计）；原始题面、回答文本、评审备注与本机映射均留存在被 .gitignore 忽略的 artifacts/ 下。"
+  }
+}

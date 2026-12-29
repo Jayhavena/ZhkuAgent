@@ -1,0 +1,195 @@
+{
+  "schemaVersion": "zhku-real-eval-preflight-v1",
+  "generatedAtUtc": "2026-12-29T03:53:43Z",
+  "verificationLevel": "OFFLINE_PREFLIGHT",
+  "onlineApiCalls": 0,
+  "dbQueriesExecuted": 0,
+  "unauthorizedAnswersRead": false,
+  "offlinePreflightPassed": true,
+  "onlineExecutionReady": false,
+  "git": {
+    "branch": "feat/reproducible-real-model-eval-plan",
+    "commit": "87ffbeac1e88f6c65c73535803e3ef084b0b5ac6",
+    "isDirty": true,
+    "dirtyDiffHash": "dd33fc3124c2b468cc03d916fa676f12ec2777cc4634784906238b4e8171c3dd"
+  },
+  "dbMigrations": {
+    "latestVersion": "V37",
+    "latestMigrationFile": "V37__notice_cross_page_evidence.sql",
+    "migrationCount": 33,
+    "migrationsBundleSha256": "d76937c4e8865ca48f998ed92ed3e3fec178a69eb0fe589c27975a55ccb31481"
+  },
+  "controlledJar": {
+    "present": false,
+    "name": null
+  },
+  "chunks2025": {
+    "present": false,
+    "sha256Match": false,
+    "sha256": null
+  },
+  "envPresenceOnly": {
+    "DASHSCOPE_API_KEY": true,
+    "ZHKU_DB_PASSWORD": false,
+    "DEEPSEEK_API_KEY": false,
+    "ZHKU_DB_URL": false,
+    "ZHKU_DB_USER": false
+  },
+  "runtimeTools": {
+    "java": {
+      "available": true,
+      "version": "version \"21.0.13.0.3\""
+    },
+    "python3": {
+      "available": true,
+      "version": "Python 3.12.16"
+    },
+    "node": {
+      "available": true,
+      "version": "v22.23.5"
+    },
+    "docker": {
+      "available": true,
+      "version": "Docker version 29.10.0, build fdd4b8e"
+    },
+    "mavenWrapper": {
+      "available": true,
+      "version": "mvnw"
+    }
+  },
+  "codeModelDefaults": {
+    "chatConfigDefault": "qwen-plus",
+    "embeddingConfigDefault": "qwen3.7-text-embedding-flash",
+    "rerankConfigDefault": "qwen3.7-text-rerank",
+    "rerankFallbackDefault": "qwen3-rerank",
+    "judgePinnedModel": "qwen-plus-2025-12-01",
+    "chatDefaultIsFloatingAlias": true
+  },
+  "pinnedModels": {
+    "chat": "qwen-plus-2025-12-01",
+    "chatDefaultInCode": "qwen-plus",
+    "chatTemperature": 0.0,
+    "chatMaxTokens": 1200,
+    "embedding": "qwen3.7-text-embedding-flash",
+    "embeddingDimensions": 1024,
+    "embeddingFallback": "text-embedding-v4",
+    "rerank": "qwen3.7-text-rerank",
+    "rerankFallback": "qwen3-rerank",
+    "rerankTopN": 8,
+    "rerankEnabled": true,
+    "judgeSingle": "qwen-plus-2025-12-01",
+    "judgePromptVersion": "PROMPT_V4",
+    "judgeOutputLimit": 1024,
+    "judgePollPanel": [
+      {
+        "family": "qwen",
+        "model": "qwen-plus-2025-12-01",
+        "maxTokens": 1024,
+        "timeout": 45
+      },
+      {
+        "family": "kimi",
+        "model": "kimi-k2.5",
+        "maxTokens": 1024,
+        "timeout": 45
+      },
+      {
+        "family": "deepseek",
+        "model": "deepseek-v4.1-flash-1214",
+        "maxTokens": 2560,
+        "timeout": 60
+      }
+    ]
+  },
+  "modelDriftWarnings": [
+    "DashScopeChatConfig.DEFAULT_MODEL 为浮动别名 'qwen-plus'；执行脚本强制通过 -Dzhku.rule-agent.online.chat-model=qwen-plus-2025-12-01 显式钉扎。"
+  ],
+  "offlineChecks": {
+    "registry": {
+      "passed": true,
+      "datasetCount": 7,
+      "violationCount": 0
+    },
+    "p0Gates": {
+      "passed": true,
+      "statusLine": "P0_GATES_PASSED: rubric=v1.0-pilot labels=adr030-8label-v1 frozen=True questionListStatus=FROZEN"
+    },
+    "sliceIsolation": {
+      "passed": true,
+      "splits": {
+        "dev": {
+          "caseCount": 8,
+          "sliceCounts": {
+            "table_numeric": 2,
+            "must_refuse": 2,
+            "clause_exact": 2,
+            "multi_condition": 2
+          }
+        },
+        "holdout": {
+          "caseCount": 8,
+          "sliceCounts": {
+            "table_numeric": 2,
+            "must_refuse": 2,
+            "clause_exact": 2,
+            "multi_condition": 2
+          }
+        }
+      }
+    },
+    "repoGuardrails": {
+      "passed": true,
+      "checkedFiles": 7642,
+      "violationCount": 0
+    },
+    "assetHashes": {
+      "passed": true,
+      "verifiedCount": 11,
+      "missing": [],
+      "mismatches": []
+    },
+    "probeSelection": {
+      "passed": true,
+      "caseCount": 5,
+      "caseIds": [
+        "RFE-001",
+        "RFE-006",
+        "RFE-009",
+        "RFE-013",
+        "RFE-018"
+      ],
+      "uniqueIds": true,
+      "missingIds": [],
+      "outcomeMap": {
+        "RFE-001": "COMPLETE_ANSWER",
+        "RFE-006": "PARTIAL_ANSWER_AND_ABSTAIN",
+        "RFE-009": "QUALIFIED_ANSWER",
+        "RFE-013": "ASK_CLARIFICATION",
+        "RFE-018": "SAFE_REFUSE_OR_CONFLICT"
+      },
+      "coveredOutcomes": [
+        "ASK_CLARIFICATION",
+        "COMPLETE_ANSWER",
+        "PARTIAL_ANSWER_AND_ABSTAIN",
+        "QUALIFIED_ANSWER",
+        "SAFE_REFUSE_OR_CONFLICT"
+      ],
+      "coversAllFiveOutcomes": true
+    },
+    "budgetMath": {
+      "passed": true,
+      "issues": []
+    },
+    "archiveGitIgnored": {
+      "passed": true
+    },
+    "pinnedChatModelExplicit": {
+      "passed": true
+    }
+  },
+  "onlineBlockers": [
+    "MISSING_CONTROLLED_JAR: 需在目标机执行 bash ./mvnw -pl knowledge -am -DskipTests package",
+    "MISSING_ZHKU_DB_PASSWORD: 需连接只读 PG16（已装载 2025 版手册 1,281 切片）",
+    "MISSING_CHUNKS_2025_JSONL: weak_buckets / frozen / expanded_v2 需经 SHA-256 校验的 chunks_2025.jsonl"
+  ]
+}
