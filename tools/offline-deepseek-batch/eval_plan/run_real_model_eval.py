@@ -45,6 +45,7 @@ for _p in (str(BATCH_DIR), str(REVIEW_UI_DIR), str(P0_DIR)):
 
 import eval_datasets  # noqa: E402
 import eval_experiment  # noqa: E402
+import eval_judge  # noqa: E402
 import eval_metrics  # noqa: E402
 import eval_registry  # noqa: E402
 import eval_stats  # noqa: E402
@@ -769,6 +770,39 @@ def _classify_exec_status(row: dict[str, Any] | None) -> str:
     return "EXECUTION_ERROR"
 
 
+def _unique(rows):
+    indexed = {}
+    for row in rows:
+        cid = row.get("caseId")
+        if not isinstance(cid, str) or not cid.strip() or cid in indexed:
+            raise ValueError("INVALID_OR_DUPLICATE_CASE")
+        indexed[cid] = row
+    return indexed
+
+
+def _review(case, row, raw, source, pins):
+    # 自动否决、离线字面桩与执行失败都不能证明发生过可用的语义审阅。
+    if (not raw or row.get("status") != "DONE" or row.get("errors") or row.get("error")
+            or not (row.get("answer") or "").strip()
+            or row.get("outcome") not in (*eval_metrics.OUTCOMES, "ANSWER")
+            or raw.get("source") != source or raw.get("status", "DONE") != "DONE"
+            or raw.get("error") or raw.get("errors") or raw.get("formatError")
+            or raw.get("offline") or raw.get("mode", "ONLINE") in ("OFFLINE", "STUB")):
+        return None
+    item = dict(claims=row.get("claims", []), requiredPoints=case.get("requiredPoints", []))
+    try:
+        if source == "HUMAN":
+            if any(k in raw for k in ("model", "votes", "promptVersion", "suggestion")):
+                return None
+            return eval_judge._decision(raw, item)
+        if raw.get("promptVersion") != pins["judgePromptVersion"] or raw.get("model") != pins["judgeSingle"]:
+            return None
+        fields = ("rating", "note", "outcome", "tags", "support", "coverage")
+        return eval_judge.validate({k: raw[k] for k in fields}, item)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def score_run(
     *,
     cases: list[dict[str, Any]],
@@ -781,7 +815,14 @@ def score_run(
     plan = plan or load_plan()
     human_decisions = human_decisions or {}
     judge_decisions = judge_decisions or {}
-    by_case_result = {r["caseId"]: r for r in results_rows}
+    planned = _unique(cases)
+    by_case_result = _unique(results_rows)
+    for records in (by_case_result, human_decisions, judge_decisions):
+        for cid, record in records.items():
+            if (cid not in planned or record.get("caseId") != cid
+                    or record.get("variant", planned[cid].get("variant")) != planned[cid].get("variant")):
+                raise ValueError("CASE_OR_ARM_MISMATCH")
+    humans, models = {}, {}
 
     exec_counts = Counter()
     graded_rows = []
@@ -800,7 +841,12 @@ def score_run(
             "caseId": cid, "status": "PENDING", "answer": "", "outcome": "",
             "claims": [], "citations": [], "errors": [], "metrics": {},
         }
-        decision = human_decisions.get(cid)
+        decision = _review(case, result, human_decisions.get(cid), "HUMAN", plan["pinnedModels"])
+        model = _review(case, result, judge_decisions.get(cid), "MODEL", plan["pinnedModels"])
+        if decision and decision["rating"] in ("PASS", "FAIL"):
+            humans[cid] = decision["rating"]
+        if model and model["rating"] in ("PASS", "FAIL"):
+            models[cid] = model["rating"]
         graded = eval_metrics.grade(case, result, decision)
         graded_rows.append(graded)
 
@@ -841,11 +887,11 @@ def score_run(
     human_unjudgeable_or_missing = 0
     for case in cases:
         cid = case["caseId"]
-        h = (human_decisions.get(cid) or {}).get("rating")
+        h = humans.get(cid)
         j_obj = judge_decisions.get(cid)
         if j_obj is not None:
             sent_to_judge += 1
-            j = j_obj.get("rating")
+            j = models.get(cid)
             if j not in ("PASS", "FAIL"):
                 judge_unjudgeable_or_err += 1
         else:
@@ -877,13 +923,18 @@ def score_run(
         gate_reasons.append("FABRICATED_CITATION_DETECTED")
     if case_cit_den > 0 and (cit_rate_case is None or cit_rate_case < gate_cfg["minCitationValidityRate"]):
         gate_reasons.append("CITATION_VALIDITY_BELOW_THRESHOLD")
-    if gate_cfg.get("requireJudgeSmokeOrHumanReview") and paired_n == 0 and em["judgedCount"] == 0:
+    if gate_cfg.get("requireJudgeSmokeOrHumanReview") and not (humans or models):
         gate_reasons.append("PENDING_HUMAN_OR_JUDGE_REVIEW")
 
     return {
         "schemaVersion": "zhku-real-eval-score-v1",
         "generatedAtUtc": _utc_now(),
         "totalPlanned": total,
+        "reviewCoverage": {
+            "human": len(humans), "model": len(models), "valid": len(humans.keys() | models.keys()),
+            "rateOfAll": _rate(len(humans.keys() | models.keys()), total),
+            "rateOfDone": _rate(len(humans.keys() | models.keys()), done),
+        },
         "execution": {
             "done": done,
             "timeout": timeout_cnt,
@@ -1108,8 +1159,8 @@ def main(argv: list[str] | None = None) -> int:
                     check_path_allowed(p, plan)
             cases = _read_jsonl(args.cases_jsonl)
             results = _read_jsonl(args.results_jsonl)
-            human = {r["caseId"]: r for r in _read_jsonl(args.human_jsonl)} if args.human_jsonl else {}
-            judge = {r["caseId"]: r for r in _read_jsonl(args.judge_jsonl)} if args.judge_jsonl else {}
+            human = _unique(_read_jsonl(args.human_jsonl)) if args.human_jsonl else {}
+            judge = _unique(_read_jsonl(args.judge_jsonl)) if args.judge_jsonl else {}
             summary = score_run(cases=cases, results_rows=results, human_decisions=human, judge_decisions=judge, plan=plan)
             _write_json(args.out, summary)
             print(json.dumps({"scored": True, "totalPlanned": summary["totalPlanned"], "executionCompletionRate": summary["execution"]["executionCompletionRate"], "expansionGatePassed": summary["expansionGate"]["passed"]}, ensure_ascii=False))

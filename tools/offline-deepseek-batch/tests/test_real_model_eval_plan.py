@@ -177,6 +177,10 @@ class RealModelEvalPlanTests(unittest.TestCase):
             "C2": {"caseId": "C2", "rating": "FAIL"},
             "C3": {"caseId": "C3", "rating": "UNJUDGEABLE"},
         }
+        for cid, h in human.items():
+            h.update(source="HUMAN")
+            judge[cid] = dict(h, source="MODEL", model=self.plan["pinnedModels"]["judgeSingle"],
+                              promptVersion="PROMPT_V4", coverage=[], note="合成测试", rating=judge[cid]["rating"])
         s = self.mod.score_run(cases=cases, results_rows=results, human_decisions=human, judge_decisions=judge, plan=self.plan)
         self.assertEqual(s["totalPlanned"], 5)
         self.assertEqual(s["execution"]["done"], 3)
@@ -212,6 +216,39 @@ class RealModelEvalPlanTests(unittest.TestCase):
         self.assertFalse(s["expansionGate"]["passed"])
         self.assertIn("EXECUTION_COMPLETION_BELOW_THRESHOLD", s["expansionGate"]["reasons"])
 
+
+    def sample(self):
+        cases = [dict(caseId=f"C{i}.D", variant="D", expectedOutcome="COMPLETE_ANSWER") for i in range(5)]
+        rows = [dict(caseId=c["caseId"], status="DONE", answer="请补充条件",
+                     outcome="ASK_CLARIFICATION", claims=[], citations=[], errors=[]) for c in cases]
+        decision = dict(caseId="C0.D", source="MODEL", model=self.plan["pinnedModels"]["judgeSingle"],
+                        promptVersion="PROMPT_V4", outcome="ASK_CLARIFICATION", rating="FAIL",
+                        tags=[], note="合成契约测试", support=[], coverage=[])
+        return cases, rows, decision
+
+    def test_machine_failure_is_not_review(self):
+        cases, rows, decision = self.sample()
+
+        def score(d):
+            return self.mod.score_run(cases=cases, results_rows=rows,
+                                      judge_decisions={"C0.D": d} if d else {})
+
+        for d in [None, {"caseId": "C0.D", "rating": "FAIL"}, *[dict(decision, **x) for x in (
+                dict(source="OFFLINE"), dict(source="HUMAN"), dict(error="FORMAT"),
+                dict(status="JUDGE_ERROR"), dict(rating="UNJUDGEABLE"), dict(support=[False]),
+                dict(promptVersion="old"), dict(model="stub"), dict(outcome=None))]]:
+            with self.subTest(d=d):
+                self.assertFalse(score(d)["expansionGate"]["passed"])
+        s = score(decision)
+        self.assertTrue(s["expansionGate"]["passed"])
+        self.assertEqual(s["semanticQuality"]["judgedCount"], 5)
+        self.assertEqual(s["reviewCoverage"]["valid"], 1)
+        self.assertEqual(s["reviewCoverage"]["human"], 0)
+        self.assertEqual(s["humanJudgeAgreement"]["pairedBinary"], 0)
+        rows[0]["errors"] = ["FORMAT"]
+        self.assertFalse(score(decision)["expansionGate"]["passed"])
+        rows[0]["status"] = "ERROR"
+        self.assertFalse(score(decision)["expansionGate"]["passed"])
 
 if __name__ == "__main__":
     unittest.main()
