@@ -68,8 +68,9 @@ def exercise(browser, url, folder, role, capture, *, failure=False):
         if capture and i == 0:
             page.screenshot(path=str(capture / f"desk-{size}-{role}.png"), full_page=True)
         for j, group in enumerate(page.locator(".choices").all()):
-            # 两位初审结论相同，B 在第一项覆盖上有分歧，必须进入仲裁。
-            pick = "否" if role == "B" and j == len(ev["claims"]) else "不确定"
+            # 明确遗漏不能搭配不可判。普通演练保留一项分歧，其余题验证双方均不可判。
+            differs = role == "B" and (failure or i == 0) and j == len(ev["claims"])
+            pick = ("否" if failure else "是") if differs else "不确定"
             group.get_by_text(pick, exact=True).click()
         page.locator("select").select_option(ev["allowedOutcomes"][0])
         page.locator("textarea").fill("演练备注，仅用于验证流转")
@@ -87,6 +88,8 @@ def exercise(browser, url, folder, role, capture, *, failure=False):
     text("确认锁定").click()
     expect(text("本份审阅已锁定")).to_be_visible()
     assert login("exercise_" + role.lower()).json()["submitted"]
+    if capture:
+        page.screenshot(path=str(capture / f"locked-{role}.png"))
     assert not errors, errors
     page.close()
     print("isolated", role, size, "ok", flush=True)

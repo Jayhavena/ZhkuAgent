@@ -85,13 +85,14 @@ onUnmounted(()=>{disposed=true;clearTimeout(timer)})
       <div class="row">
         <span class="good">建议通过 {{result.counts.PASS||0}}</span>
         <span class="bad">建议失败 {{result.counts.FAIL||0}}</span>
-        <span class="muted">待核 {{done-(result.counts.PASS||0)-(result.counts.FAIL||0)}}</span>
+        <span class="muted">需复审 {{result.counts.REVIEW_REQUIRED||0}} · 无法判断 {{result.counts.UNJUDGEABLE||0}} · 裁判异常 {{result.counts.JUDGE_ERROR||0}} · 待判定 {{result.total-done+(result.counts.PENDING||0)}}</span>
       </div>
+      <p v-if="!result.agreement.paired" class="small muted">无有效人工二元配对，无法计算一致率。</p>
       <template v-if="result.mode!=='offline'">
         <p v-if="result.reviewCandidates?.length">待排查样本（最多 30 簇） · {{result.reviewCandidates.join('、')}}</p>
         <p v-if="result.binaryCount!=null">二元建议覆盖 {{result.binaryCount}} / {{result.total}} · 每条二元建议 {{result.tokensPerBinary?.toFixed(1)??'未知'}} Token</p>
         <div class="row small muted">
-          <span>与已锁定人工裁决一致 {{result.agreement.agreed}} / {{result.agreement.paired}} · 误放行 {{result.agreement.falsePass}} 题</span>
+          <span v-if="result.agreement.paired">与已锁定人工裁决一致 {{result.agreement.agreed}} / {{result.agreement.paired}} · 误放行 {{result.agreement.falsePass}} 题</span>
           <span v-if="result.calibration?.reviewerMode" class="badge warn">{{result.calibration.reviewerMode}}</span>
         </div>
         <div v-if="result.calibration?.raw?.paired" class="table-wrap">
