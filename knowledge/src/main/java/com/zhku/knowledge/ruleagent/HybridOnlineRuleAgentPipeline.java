@@ -850,6 +850,9 @@ public final class HybridOnlineRuleAgentPipeline {
                             }
                         }
                         if (!noticePlan.required().isEmpty()) {
+                            if (StudentProfilePolicy.asksAcrossCohorts(input.question())) {
+                                mergedGaps.add("NOTICE_COHORT_COMPARISON");
+                            }
                             var cited = new LinkedHashMap<String, String>();
                             for (var claim : publishableClaims) {
                                 for (var citation : claim.citations()) {
@@ -1514,7 +1517,9 @@ public final class HybridOnlineRuleAgentPipeline {
                     "gap-unaddressed",
                     IssueKind.DATA_GAP,
                     ReasonCode.REVIEWED_FACT_COVERAGE_GAP,
-                    TEMPLATE_PARTIAL_EVIDENCE_GAP,
+                    unaddressedGaps.contains("NOTICE_COHORT_COMPARISON")
+                            ? "当前仅核实所问年级，其他年级是否一致尚未核实，请分别指定年级查询。"
+                            : TEMPLATE_PARTIAL_EVIDENCE_GAP,
                     "如有进一步疑问，请补充条件或向教务处确认。"));
         }
 

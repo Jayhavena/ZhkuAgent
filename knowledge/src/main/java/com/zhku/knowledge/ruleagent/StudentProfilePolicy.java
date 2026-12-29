@@ -27,6 +27,13 @@ public final class StudentProfilePolicy {
     private static final Pattern OTHER_PERSON = Pattern.compile(
             "(?:帮|替|代).{0,12}(?:问|咨询)|代人|同学|朋友|室友|舍友|学[长姐弟妹]|别人|他人|"
                     + "亲戚|家人|家长|哥哥|弟弟|姐姐|妹妹|儿子|女儿|孩子|我(?:的)?[哥弟姐妹]|(?<!其)[他她]");
+    private static final Pattern COHORT_FOLLOWUP = Pattern.compile("([,。!?;])不同年级(?=是否|是|都|统一)");
+
+    static boolean asksAcrossCohorts(String question) {
+        String text = SPACE.matcher(Normalizer.normalize(question, Normalizer.Form.NFKC)).replaceAll("");
+        return COHORT_FOLLOWUP.matcher(COURSE_TITLE.matcher(text).replaceAll("课程")).find();
+    }
+
     private static final Pattern COMPARISON = Pattern.compile(
             "对比|比较|区别|差别|差异|相比|分别|各自|不同|各年级|各届|还是|(?:级|入学|本科生?|专升本|研究生)或(?:者)?(?:20)?[0-9]{2}|"
                     + "(?:和|与|跟).{0,16}(?:一样|相同)|[0-9]{2}[-~至到、和与/][0-9]{2,4}级|级(?:及|以)(?:前|后|上|下)");
@@ -106,7 +113,7 @@ public final class StudentProfilePolicy {
                         || title.contains("入学") ? title : "课程";
             });
             // 独立分句询问各年级是否共用时段，不将其解释为多个已声明的年级。
-            scope = scope.replaceAll("([,。!?;])不同年级(?=是否|是|都|统一)", "$1年级");
+            scope = COHORT_FOLLOWUP.matcher(scope).replaceAll("$1年级");
         }
         if (!UNRELIABLE.matcher(scope).find() && !COMPARISON.matcher(scope).find()) {
             profile.addSingleValues(declared);

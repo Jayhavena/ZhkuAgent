@@ -100,6 +100,35 @@ class HybridOnlineRuleAgentPipelineTest {
     }
 
     @Test
+    void oneCohortWindowCannotEstablishUniformity() throws Exception {
+        var window = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:MAJOR_ELECTIVE:COURSE_SELECTION",
+                "notice-v1", List.of("2025"), "专业选修课", "专业选修课于周三开放办理。", 0.99);
+        RuleRetrievalPort retriever = req -> new TimedRetrievalResult(
+                new RuleRetrievalResult(List.of(window), List.of(), true, true, true, false, null), 1L, 1L);
+        RuleChatClient chat = new RuleChatClient() {
+            public ChatResponse complete(ChatRequest request) {
+                return new ChatResponse("""
+                        {"decision":"ANSWER","claims":[{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"","statement":"专业选修课于周三开放办理。","spanIds":["P1-S1"]}],"unaddressed_gaps":[]}
+                        """, "stub", TokenUsage.ZERO, 1L, "stop");
+            }
+            public String model() { return "stub"; }
+        };
+        var factory = new HybridOnlineRuleAgentFactory(retriever, chat, HybridOnlinePipelineConfig.defaults(),
+                "stub-embedding", "stub-rerank");
+        try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
+                repository, ReliabilityConfig.defaults())) {
+            for (String suffix : List.of("", "不同年级是否统一？", "不同年级都同时开始吗？")) {
+                var ticket = store.create(owner, new CreateTask("我是2025级本科生，专业选修课何时开放？" + suffix, UUID.randomUUID()));
+                drainQueue();
+                var item = store.snapshot(owner, ticket.taskId()).result().items().getFirst();
+                assertThat(item.claims()).hasSize(1);
+                assertThat(item.coverage()).as(suffix).isEqualTo(suffix.isEmpty() ? Coverage.COMPLETE : Coverage.PARTIAL);
+                if (!suffix.isEmpty()) assertThat(item.issues().getFirst().message()).contains("其他年级");
+            }
+        }
+    }
+
+    @Test
     void singleCohortNoticeNeverReachesChatForMismatchedOrPersonalQuestions() throws Exception {
         RulePassage notice = passage(SRC_ACADEMIC, com.zhku.knowledge.retrieval.CourseNoticeIndex.FAMILY,
                 "synthetic", List.of("2026"), "选课", "2026级全日制本科生选课截止时间为1月6日。", 0.93);
