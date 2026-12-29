@@ -24,3 +24,19 @@ test('five calls fit the closeout budget and six remain invalid',async()=>{
   snapshot.execution.modelAttemptCount=6
   assert.throws(()=>validateRuleAgentSnapshot(snapshot),{name:'RuleAgentContractError'})
 })
+test('mixed revisions require distinct sources and an explicit envelope marker',async()=>{
+  const {validateRuleAgentSnapshot}=await contract()
+  const s=structuredClone(data.snapshots.find(row=>row.name==='complete').value)
+  const r=s.result, first=r.evidence[0]
+  const second={...first,id:'e2',revision:'notice-v1',sourceId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    chunkId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',originalToken:'cccccccc-cccc-4ccc-8ccc-cccccccccccc'}
+  r.evidence.push(second)
+  r.evidenceRelations.push({...r.evidenceRelations[0],evidenceId:second.id})
+  assert.throws(()=>validateRuleAgentSnapshot(s))
+  r.referenceRevision='MIXED'
+  assert.equal(validateRuleAgentSnapshot(s),s)
+  second.sourceId=first.sourceId
+  assert.throws(()=>validateRuleAgentSnapshot(s))
+  second.revision=first.revision
+  assert.throws(()=>validateRuleAgentSnapshot(s))
+})
