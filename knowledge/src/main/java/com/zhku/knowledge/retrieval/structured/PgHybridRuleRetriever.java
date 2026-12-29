@@ -325,16 +325,16 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         Duration window = RuleAgentRunDeadline.limit(branchTimeout);
         long deadline = System.nanoTime() + window.toNanos();
         AtomicBoolean phaseCancelled = new AtomicBoolean(false);
-        var completion = new ExecutorCompletionService<BranchOutcome>(
-                task -> Thread.ofVirtual().name("zhku-rule-recall").start(task));
         // 分路共用绝对截止点，等待其中一路时不会给另一路重新计时。
         try (var ignored = RuleAgentRunDeadline.capWindow(window)) {
             var context = RuleAgentExecutionContext.capture();
-            Future<BranchOutcome> dense = completion.submit(
-                    context.wrap(() -> retrieveVectorBranch(request, timings, phaseCancelled)));
-            Future<BranchOutcome> lexical = completion.submit(
-                    context.wrap(() -> retrieveLexicalBranch(request, timings, phaseCancelled)));
+            var completion = new ExecutorCompletionService<BranchOutcome>(
+                    task -> context.start("zhku-rule-recall", task));
             try {
+                Future<BranchOutcome> dense = completion.submit(
+                        context.wrap(() -> retrieveVectorBranch(request, timings, phaseCancelled)));
+                Future<BranchOutcome> lexical = completion.submit(
+                        context.wrap(() -> retrieveLexicalBranch(request, timings, phaseCancelled)));
                 BranchOutcome first = awaitBranch(completion, deadline);
                 if (first != null) {
                     awaitBranch(completion, deadline);
@@ -369,8 +369,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
                 // 先发布阶段取消标志，防止被 JDBC 吞掉中断的子线程继续外调 Embedding 或起 SQL。
                 phaseCancelled.set(true);
                 timings.stop();
-                dense.cancel(true);
-                lexical.cancel(true);
+                RuleAgentExecutionContext.finish(List.of(context));
             }
         }
     }
@@ -503,7 +502,9 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
 
     private <T> T inRecallTransaction(RecallQuery<T> query) throws SQLException {
         RuleAgentRunDeadline.limit(branchTimeout);
-        try (Connection connection = dataSource.getConnection()) {
+        try (var ignored = RuleAgentRunDeadline.jdbcWindow();
+             Connection connection = dataSource.getConnection()) {
+            RuleAgentRunDeadline.limit(branchTimeout);
             boolean origAutoCommit = connection.getAutoCommit();
             boolean origReadOnly = connection.isReadOnly();
             connection.setAutoCommit(false);
@@ -526,7 +527,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         }
     }
 
-    private void boundStatementTimeout(PreparedStatement statement) throws SQLException {
+    private void boundStatementTimeout(Statement statement) throws SQLException {
         // JDBC 超时按秒向上取整；调用方按纳秒停止等待，驱动负责取消可能仍在执行的 SQL。
         long nanos = RuleAgentRunDeadline.limit(branchTimeout).toNanos();
         statement.setQueryTimeout(Math.clamp(Math.ceilDiv(nanos, TimeUnit.SECONDS.toNanos(1)), 1, Integer.MAX_VALUE));
@@ -588,12 +589,16 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         return inRecallTransaction(connection -> {
             // pgvector 0.8.6 迭代扫描：解决在严格年级/状态前置 WHERE 过滤下 HNSW 提前耗尽候选导致的漏召回。
             try (Statement stmt = connection.createStatement()) {
+                boundStatementTimeout(stmt);
                 stmt.execute(options.iterativeScanEnabled()
                         ? "SET LOCAL hnsw.iterative_scan = relaxed_order"
                         : "SET LOCAL hnsw.iterative_scan = off");
                 if (options.forceHnswIndexPlan()) {
+                    boundStatementTimeout(stmt);
                     stmt.execute("SET LOCAL enable_seqscan = off");
+                    boundStatementTimeout(stmt);
                     stmt.execute("SET LOCAL enable_bitmapscan = off");
+                    boundStatementTimeout(stmt);
                     stmt.execute("SET LOCAL enable_sort = off");
                 }
             }
@@ -685,6 +690,7 @@ public final class PgHybridRuleRetriever implements RuleRetrievalPort {
         try {
             List<ScoredMatch> rankedMatches = inRecallTransaction(connection -> {
                 try (Statement stmt = connection.createStatement()) {
+                    boundStatementTimeout(stmt);
                     stmt.execute("SET LOCAL pg_trgm.word_similarity_threshold = 0.25");
                 }
                 try (PreparedStatement ps = connection.prepareStatement(sql)) {

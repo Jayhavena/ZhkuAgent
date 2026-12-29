@@ -63,12 +63,18 @@ function result(r){
   }
   check(questionCount<=1&&r.coverage===coverage(r.items))
   const evidenceMap=new Map(r.evidence.map(e=>[e.id,e])),used=new Set()
+  const bySource=new Map()
   for(const e of r.evidence){
     fields(e,'id sourceId chunkId revision checksum startInclusive endExclusive quote originalToken')
-    id(e.id);uuid(e.sourceId);uuid(e.chunkId);uuid(e.originalToken);check(e.revision===r.referenceRevision)
+    id(e.id);uuid(e.sourceId);uuid(e.chunkId);uuid(e.originalToken);text(e.revision,128)
+    const source=e.sourceId.toLowerCase()
+    if(!bySource.has(source))bySource.set(source,[])
+    bySource.get(source).push(e)
     check(typeof e.checksum==='string'&&/^[a-f0-9]{64}$/.test(e.checksum));text(e.quote,4096)
     integer(e.startInclusive,0);integer(e.endExclusive,1);check(e.endExclusive-e.startInclusive===e.quote.length)
   }
+  const revisions=new Set(r.evidence.map(e=>e.revision))
+  if(revisions.size)check(r.referenceRevision===(revisions.size===1?r.evidence[0].revision:'MIXED'))
   check(r.evidence.reduce((bytes,e)=>bytes+new TextEncoder().encode(e.quote).byteLength,0)<=32768)
   for(const relation of r.evidenceRelations){
     fields(relation,'evidenceId subquestionId role targetId')
@@ -80,6 +86,21 @@ function result(r){
   }
   // 只接收对应主张/必要条件/冲突的证据；来源合格本身不等于值得展示。
   check(used.size===r.evidence.length)
+  // 与后端一致，同源不同版本只能对照同一未决冲突，不能用于确定性结论。
+  for(const group of bySource.values()){
+    if(group.every(e=>e.revision===group[0].revision))continue
+    const chunks=new Map(),ids=new Set()
+    for(const e of group){
+      const chunk=e.chunkId.toLowerCase()
+      check(!chunks.has(chunk)||chunks.get(chunk)===e.revision)
+      chunks.set(chunk,e.revision)
+      ids.add(e.id)
+    }
+    const links=r.evidenceRelations.filter(link=>ids.has(link.evidenceId))
+    const first=links[0]
+    check(links.every(link=>link.role==='CONFLICT'&&link.subquestionId===first.subquestionId&&link.targetId===first.targetId))
+    check(targets.get(`${first.subquestionId}|${first.targetId}`).q.claims.length===0)
+  }
   for(const x of targets.values()){if(x.role==='CLAIM')check(x.count>=1);if(x.role==='CONFLICT')check(x.count>=2)}
   return questionCount
 }
