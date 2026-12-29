@@ -804,13 +804,17 @@ test('ambiguous pipe syntax mixed with heading falls back to plain literal text 
   const mixed = '## 说明\n方案A | 必修 4 学分\n方案B | 选修 2 学分'
   assert.deepEqual(answerBlocks(mixed), [{ kind: 'plain', text: mixed }])
   const snapshot = structuredClone(data.snapshots.find(x => x.name === 'complete').value)
-  snapshot.result.items[0].claims[0].text = '| 类别 | 学分（分） |\n| --- | ---: |\n| 通识必修 | 32.0 |'
+  snapshot.result.items[0].claims[0].text = '| 课程类别 | 最低学分（分） | 适用范围 |\n| --- | ---: | --- |\n| 通识必修 | 32.0 | 全校本科生 |'
   const html = await render(snapshot)
   assert.match(html, /class="answer-table-wrap"/)
   assert.match(html, /class="answer-table-frame"/)
   assert.match(html, /role="region"/)
-  assert.match(html, /<th scope="col" style="text-align:right;">学分（分）<\/th>/)
+  assert.match(html, /<th scope="col" style="text-align:left;">课程类别<\/th>/)
+  assert.match(html, /<th scope="col" style="text-align:right;">最低学分（分）<\/th>/)
+  assert.match(html, /<th scope="col" style="text-align:left;">适用范围<\/th>/)
+  assert.match(html, /<td style="text-align:left;">通识必修<\/td>/)
   assert.match(html, /<td style="text-align:right;">32.0<\/td>/)
+  assert.match(html, /<td style="text-align:left;">全校本科生<\/td>/)
 })
 
 test('original panel keeps full title tooltip and concise host label even for long titles', async () => {
