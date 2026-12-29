@@ -150,12 +150,17 @@ def validate(raw, item):
     if not isinstance(raw, dict) or set(raw) != {"rating","note","outcome","tags","support","coverage"}:
         raise ValueError("评审字段无效")
     decision = _decision(raw, item)
-    coverage = raw["coverage"]
-    if (not decision["note"] or not isinstance(coverage, list)
+    if not decision["note"] or PRIVATE.search(decision["note"]) or CONTACT.search(decision["note"]):
+        raise ValueError("评审依据无效")
+    return validate_coverage(decision, raw["coverage"], item)
+
+
+def validate_coverage(decision, coverage, item):
+    # 归档席位不保存原始评语，复核时仍须执行相同的覆盖和终态约束。
+    if (not isinstance(coverage, list)
             or len(coverage) != len(item["requiredPoints"])
             or any(x is not None and type(x) is not bool for x in coverage)
-            or (decision["rating"] == "PASS" and not all(coverage))
-            or PRIVATE.search(decision["note"]) or CONTACT.search(decision["note"])):
+            or (decision["rating"] == "PASS" and not all(coverage))):
         raise ValueError("评审依据无效")
     # 明确错误、遗漏或终态越界须判 FAIL，不得归入 UNJUDGEABLE；未知证据保留 null 契约。
     allowed = item.get("allowedOutcomes")

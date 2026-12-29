@@ -798,22 +798,19 @@ def _panel_decision(raw, item, pins):
     panel, votes = pins["judgePollPanel"], raw["votes"]
     if len(votes) != len(panel) or raw["validSeats"] != len(panel) or raw["totalSeats"] != len(panel):
         return None
-    counts, tags = Counter(), Counter()
+    tags = Counter()
     for seat, vote in zip(panel, votes):
         if (vote["family"] != seat["family"] or vote["model"] != seat["model"]
                 or vote["error"] is not None or vote.get("errors") or vote.get("status", "DONE") != "DONE"):
             return None
         checked = eval_judge._decision(vote, item)
-        coverage = vote["coverage"]
-        if (not isinstance(coverage, list) or len(coverage) != len(item["requiredPoints"])
-                or any(v is not None and type(v) is not bool for v in coverage)
-                or checked["rating"] == "PASS" and not all(coverage)):
-            return None
-        counts[checked["rating"]] += 1
+        eval_judge.validate_coverage(checked, vote["coverage"], item)
         tags.update(checked["tags"])
     majority = sorted(k for k, count in tags.items() if count >= 2)
+    rating, _ = eval_judge.panel_verdict(votes)
     if (raw["tags"] != majority or raw["anyVoteTags"] != sorted(tags)
-            or counts[raw["rating"]] <= len(panel) // 2):
+            or raw["rating"] != rating
+            or rating == "PASS" and item["allowedOutcomes"] and votes[0]["outcome"] not in item["allowedOutcomes"]):
         return None
     return raw
 
@@ -829,18 +826,15 @@ def _review(case, row, raw, source, pins):
             or raw.get("offline") or raw.get("stub") or raw.get("judgeError")
             or str(raw.get("mode", source)).upper() not in (source, "ONLINE" if source == "MODEL" else "HUMAN")):
         return None
-    item = dict(claims=row.get("claims", []), requiredPoints=case.get("requiredPoints", []))
+    allowed = case.get("allowedOutcomes") or ([case["expectedOutcome"]] if case.get("expectedOutcome") else [])
+    item = dict(claims=row["claims"], requiredPoints=case.get("requiredPoints", []), allowedOutcomes=allowed)
     try:
         if source == "HUMAN":
             if any(k in raw for k in ("model", "votes", "promptVersion", "suggestion")):
                 return None
             checked = eval_judge._decision(raw, item)
             if "coverage" in raw:
-                coverage = raw["coverage"]
-                if (not isinstance(coverage, list) or len(coverage) != len(item["requiredPoints"])
-                        or any(v is not None and type(v) is not bool for v in coverage)
-                        or checked["rating"] == "PASS" and not all(coverage)):
-                    return None
+                return eval_judge.validate_coverage(checked, raw["coverage"], item)
             return checked
         if (raw.get("promptVersion") != pins["judgePromptVersion"]
                 or getattr(eval_judge, pins["judgePromptVersion"], None) != eval_judge.PROMPT
@@ -849,6 +843,8 @@ def _review(case, row, raw, source, pins):
         if "votes" in raw:
             return _panel_decision(raw, item, pins)
         if raw.get("model") != pins["judgeSingle"] or "validSeats" in raw:
+            return None
+        if raw["rating"] == "PASS" and allowed and raw["outcome"] not in allowed:
             return None
         fields = ("rating", "note", "outcome", "tags", "support", "coverage")
         return eval_judge.validate({k: raw[k] for k in fields}, item)
@@ -891,6 +887,7 @@ def score_run(
 
     exec_counts = Counter()
     graded_rows = []
+    judge_rows = []
     cit_total = 0
     cit_valid = 0
     case_cit_den = 0
@@ -912,6 +909,17 @@ def score_run(
             humans[cid] = decision["rating"]
         if model and model["rating"] in ("PASS", "FAIL"):
             models[cid] = model["rating"]
+        # 模型状态单列，避免将裁判分歧写成人工结论或稀释全体分母。
+        if bucket != "DONE":
+            verdict = "PENDING" if bucket == "PENDING" else "ERROR"
+        elif model:
+            verdict = model["rating"]
+        elif cid not in judge_decisions:
+            verdict = "PENDING"
+        else:
+            declared = judge_decisions[cid].get("rating")
+            verdict = declared if declared in ("REVIEW_REQUIRED", "PENDING") else "JUDGE_ERROR"
+        judge_rows.append(dict(caseId=cid, verdict=verdict))
         graded = eval_metrics.grade(case, result, decision)
         graded_rows.append(graded)
         risks = _risk_tags(case, result, human_decisions.get(cid), judge_decisions.get(cid))
@@ -935,6 +943,9 @@ def score_run(
                     case_cit_all_valid += 1
 
     em = eval_metrics.summarize(graded_rows)
+    jm = eval_metrics.summarize(judge_rows)
+    status_fields = ("statusCounts", "totalCount", "judgedCount", "binaryCount", "binaryCoverage",
+                     "passRateAll", "passRateJudged", "passRateBinary", "reviewRequiredCount", "judgeErrorCount")
     total = len(cases)
     done = exec_counts["DONE"]
     timeout_cnt = exec_counts["TIMEOUT"]
@@ -1027,17 +1038,15 @@ def score_run(
             "meanPerCaseDiagnostic": em["metrics"]["citationValidity"],
             "fabricatedCitationCases": fabricated_citations,
         },
+        "judgeQuality": {k: jm[k] for k in status_fields},
         "semanticQuality": {
-            "totalCount": em["totalCount"],
-            "judgedCount": em["judgedCount"],
+            **{k: em[k] for k in status_fields},
             "pass": em["pass"],
             "fail": em["fail"],
             "unknown": em["unknown"],
             "errorCount": em["errorCount"],
             "pendingCount": em["pendingCount"],
             "semanticPass": em["semanticPass"],
-            "passRateAll": em["passRateAll"],
-            "passRateJudged": em["passRateJudged"],
             "passRateJudgedBinaryOnly": _rate(em["pass"], d_judged_binary),
             "passRateSemantic": em["passRateSemantic"],
             "passRateAllCi": em["passRateAllCi"],
@@ -1045,7 +1054,7 @@ def score_run(
             "unjudgeableRateOfJudged": _rate(em["unknown"], d_judged_incl_unknown),
             "unjudgeableRateOfAll": _rate(em["unknown"], total),
             "denominators": {
-                "passRateAll": "totalPlanned (PASS+FAIL+UNJUDGEABLE+ERROR+PENDING)",
+                "passRateAll": "totalPlanned (PASS+FAIL+UNJUDGEABLE+REVIEW_REQUIRED+JUDGE_ERROR+ERROR+PENDING)",
                 "passRateJudged": "eval_metrics.judgedCount (PASS+FAIL+UNJUDGEABLE)",
                 "passRateJudgedBinaryOnly": "scope-lock.D_judged (PASS+FAIL)",
                 "passRateSemantic": "totalPlanned",
