@@ -26,9 +26,8 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     private long deadlineNanos;
     private Thread worker;
     private RuleAgentRunDeadline previous;
-    private boolean interrupted;
-    private boolean inPreWorkRead;
-    private boolean inAuditRead;
+    private final RuleAgentStopScope scope = new RuleAgentStopScope(null);
+    private RuleAgentStopScope.Binding owner;
     private volatile boolean closed;
     private ScheduledFuture<?> timeout;
 
@@ -51,6 +50,7 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     }
 
     synchronized RuleAgentRunDeadline start() {
+        owner = scope.bind();
         worker = Thread.currentThread();
         deadlineNanos = System.nanoTime() + budgetNanos;
         timeout = TIMER.schedule(this::expire, remainingNanos(), TimeUnit.NANOSECONDS);
@@ -69,56 +69,25 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         }
     }
 
-    // 虚拟线程中断会关闭 PG 套接字。读事务期间只记录停止意图，返回后由租约检查和
-    // checkActive 拦截执行。不能持锁做 JDBC，否则会堵住所有任务共用的计时线程。
-    synchronized Window preWorkRead() {
-        checkActive();
-        inPreWorkRead = true;
-        return () -> {
-            synchronized (this) {
-                inPreWorkRead = false;
-            }
-        };
+    Window preWorkRead() {
+        return jdbcWindow();
+    }
+
+    public static Window jdbcWindow() {
+        return RuleAgentStopScope.protect(false);
     }
 
     synchronized void interruptWorker() {
-        if (worker != null && !interrupted && !inPreWorkRead) {
-            interrupted = true;
-            if (!inAuditRead) {
-                worker.interrupt();
-            }
-        }
+        if (worker != null) scope.stop();
     }
 
-    // 终止审计早于事务 B，停止回调可能已中断虚拟线程，也可能在 JDBC 读取期间才送达。
-    // 只推迟本轮工作线程的中断投递，停止意图不变；绝不持有计时器需要的锁执行 SQL。
+    // 终止审计和未派发额度归还必须在停止后仍可完成。
     static Window terminalAuditRead() {
-        var active = CURRENT.get();
-        if (active != null) {
-            synchronized (active) {
-                if (active.worker == Thread.currentThread() && !active.inAuditRead) {
-                    active.inAuditRead = true;
-                    boolean pending = Thread.interrupted();
-                    boolean alreadySent = active.interrupted;
-                    return () -> {
-                        synchronized (active) {
-                            active.inAuditRead = false;
-                            if (pending || (!alreadySent && active.interrupted)) {
-                                Thread.currentThread().interrupt();
-                            }
-                        }
-                    };
-                }
-            }
-        }
-        boolean pending = Thread.interrupted();
-        return () -> {
-            if (pending) Thread.currentThread().interrupt();
-        };
+        return RuleAgentStopScope.protect(true);
     }
 
     boolean interruptedWorker() {
-        return interrupted;
+        return owner != null && owner.signalled();
     }
 
     static long remainingMillis() {
@@ -126,7 +95,7 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         if (current == null) {
             return Long.MAX_VALUE;
         }
-        if (Thread.currentThread().isInterrupted()
+        if (RuleAgentStopScope.stopping() || Thread.currentThread().isInterrupted()
                 || current.closed
                 || current.context.isStopRequested()
                 || current.context.state().isTerminal()) {
@@ -208,12 +177,8 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     }
 
     public static <T> T synchronizeAndLimit(Duration configured, Function<Duration, T> acquireAction) {
-        RuleAgentRunDeadline active = CURRENT.get();
-        if (active == null) {
-            return acquireAction.apply(limit(configured));
-        }
-        // 与定时停止共用锁，避免超时线程在检查通过后、扣减额度前抢占。
-        synchronized (active) {
+        // 预扣可能访问持久配额。只在进入窗口时与停止互斥，不能持计时锁等待数据库。
+        try (var ignored = jdbcWindow()) {
             return acquireAction.apply(limit(configured));
         }
     }
@@ -225,7 +190,7 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
             current.expire();
             throw new CancellationException("单轮执行预算已耗尽");
         }
-        if (Thread.currentThread().isInterrupted()
+        if (RuleAgentStopScope.stopping() || Thread.currentThread().isInterrupted()
                 || (current != null && (current.closed
                 || current.context.isStopRequested()
                 || current.context.state().isTerminal()))) {
@@ -239,6 +204,8 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
         // 与发送中断共用锁。离开业务区间后，迟到的停止信号不能打断事务 B，并阻断遗留子线程继续启动工作。
         closed = true;
         worker = null;
+        owner.close();
+        scope.stop();
         timeout.cancel(false);
         if (previous == null) {
             CURRENT.remove();

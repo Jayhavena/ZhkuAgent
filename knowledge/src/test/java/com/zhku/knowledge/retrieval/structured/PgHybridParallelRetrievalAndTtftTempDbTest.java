@@ -514,7 +514,7 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
         var context = AgentRunContext.create("jdbc-stop");
         var active = new java.util.concurrent.atomic.AtomicReference<RuleAgentRunDeadline>();
         var outcome = new java.util.concurrent.atomic.AtomicReference<Throwable>();
-        var owner = Thread.ofVirtual().unstarted(() -> {
+        var owner = Thread.ofVirtual().name("stop-owner").unstarted(() -> {
             try (var deadline = startDeadline(context, Duration.ofSeconds(20))) {
                 active.set(deadline);
                 new PgHybridRuleRetriever(probe, PROFILE_ID, new TimedEmbeddingClient(academicSemantic1024(), 0),
@@ -541,7 +541,10 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
         assertThat(gate.worker.join(Duration.ofSeconds(4))).isTrue();
         System.out.printf("boundary=%s worker=%s exited=%s interruptedInside=%s returned=%s owner=%s%n",
                 site, gate.worker.getName(), !gate.worker.isAlive(), gate.interrupted, gate.returned, outcome.get());
+        for (var worker : gate.borrowers) assertThat(worker.join(Duration.ofSeconds(4))).isTrue();
+        assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
         assertThat(gate.interrupted).isFalse();
+        assertThat(gate.cleanReturn).isTrue();
         assertThat(gate.returned).isTrue();
         assertThat(outcome.get()).isInstanceOf(java.util.concurrent.CancellationException.class);
         assertThat(context.stopReason()).isEqualTo(AgentStopReason.USER_REQUEST);
@@ -555,6 +558,8 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
         volatile Thread worker;
         volatile boolean interrupted;
         volatile boolean returned;
+        volatile boolean cleanReturn;
+        final List<Thread> borrowers = new CopyOnWriteArrayList<>();
 
         Gate(String site) { this.site = site; }
 
@@ -618,6 +623,7 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
             long[] interval = {System.nanoTime(), 0L};
             intervals.add(interval);
             AtomicBoolean closed = new AtomicBoolean();
+            if (gate != null) gate.borrowers.add(Thread.currentThread());
             var backtrack = new AtomicBoolean();
             return (Connection) Proxy.newProxyInstance(
                     Connection.class.getClassLoader(), new Class<?>[]{Connection.class},
@@ -631,7 +637,11 @@ class PgHybridParallelRetrievalAndTtftTempDbTest {
                         if ("close".equals(method.getName())) {
                             if (closed.compareAndSet(false, true)) {
                                 interval[1] = System.nanoTime();
+                                boolean target = gate != null && gate.worker == Thread.currentThread();
+                                boolean clean = target && !Thread.currentThread().isInterrupted()
+                                        && raw.getAutoCommit() && !raw.isReadOnly();
                                 raw.close();
+                                if (target) gate.cleanReturn = clean && !Thread.currentThread().isInterrupted();
                             }
                             return null;
                         }

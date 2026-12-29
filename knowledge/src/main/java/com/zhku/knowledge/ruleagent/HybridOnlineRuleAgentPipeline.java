@@ -2142,14 +2142,18 @@ public final class HybridOnlineRuleAgentPipeline {
             List<RuleRetrievalRequest> requests, long subWindowMs) {
         long started = System.nanoTime();
         long deadline = started + TimeUnit.MILLISECONDS.toNanos(subWindowMs);
-        List<FutureTask<SupplementaryOutcome>> tasks = new ArrayList<>(requests.size());
+        record Pending(RuleAgentExecutionContext child, FutureTask<SupplementaryOutcome> task) {}
+        List<Pending> tasks = new ArrayList<>(requests.size());
         // 一批共享子截止点；每个子问独享两次外调上限，并把该子额度传至其分路线程。
         try (var ignoredTime = RuleAgentRunDeadline.capWindow(Duration.ofMillis(subWindowMs))) {
             for (RuleRetrievalRequest request : requests) {
                 try (var ignoredBudget = callBudget.enterSupplementaryScope(1, 2)) {
-                    var task = new FutureTask<>(RuleAgentExecutionContext.capture().wrap(() -> {
+                    RuleAgentRunDeadline.checkActive();
+                    var child = RuleAgentExecutionContext.capture();
+                    var task = new FutureTask<>(child.wrap(() -> {
                         long queryStarted = System.nanoTime();
                         try {
+                            RuleAgentRunDeadline.limit(Duration.ofMillis(subWindowMs));
                             var timed = retriever.retrieveWithTelemetry(request);
                             RuleAgentRunDeadline.limit(Duration.ofMillis(subWindowMs));
                             return new SupplementaryOutcome(timed, null, 0L);
@@ -2160,18 +2164,18 @@ public final class HybridOnlineRuleAgentPipeline {
                                     toElapsedMs(System.nanoTime() - queryStarted));
                         }
                     }));
-                    tasks.add(task);
+                    tasks.add(new Pending(child, task));
                     Thread.ofVirtual().name("zhku-rule-supplement").start(task);
                 }
             }
             List<SupplementaryOutcome> outcomes = new ArrayList<>(tasks.size());
             // 按原始子问位置收集，包括失败占位；快返回的后序结果不能抢占合并配额。
-            for (var task : tasks) {
+            for (var pending : tasks) {
                 try {
-                    outcomes.add(task.get(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS));
+                    outcomes.add(pending.task().get(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS));
                 } catch (TimeoutException timeout) {
                     RuleAgentRunDeadline.checkActive();
-                    task.cancel(true);
+                    pending.child().stop();
                     outcomes.add(new SupplementaryOutcome(null, timeout, subWindowMs));
                 }
             }
@@ -2190,7 +2194,7 @@ public final class HybridOnlineRuleAgentPipeline {
             }
             throw new IllegalStateException("补充检索任务失败", failure.getCause());
         } finally {
-            tasks.forEach(task -> task.cancel(true));
+            tasks.forEach(pending -> pending.child().stop());
         }
     }
 
