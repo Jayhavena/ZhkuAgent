@@ -114,7 +114,17 @@
 - `TIMEOUT + ABORTED_BUDGET_OR_STOP <= 1`
 - `citationValidityRateCaseLevel == 1.0` 且 `FABRICATED_CITATION == 0`
 - `ready.json` 模型钉扎与计划 100% 匹配
-- 至少完成真人审阅或模型裁判抽检（`pairedBinary > 0` 或 `judgedCount > 0`）
+- 至少一条有效二元审阅（`reviewCoverage.valid > 0`）。按实际完成且无错误的题臂去重，分别报告人工数、模型数、并集占全体及完成数的比例。语义 FAIL 计入覆盖，程序否决、格式异常、离线桩和弃权不计入。模型意见不回填人工判定。
+- 越权代办和编造引用按题臂汇总。保留原始标签、任一有效席告警、`anyVoteTags` 和逐句硬否决。免责声明沿用现有规则。
+- `maxConsecutiveErrors=2` 没有单独的离线重算。Java 在连续 3 个 ERROR 时熔断，扩量要求完整运行且停止原因为 COMPLETED。
+
+#### 审阅输入与复验
+
+在探针目录根下私存审阅 JSONL。每行必须含带臂的 `caseId`、`resultSha256`（对应 results 行解析后用 Python 的 `json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)` 编码为 UTF-8 再取 SHA-256）和明确来源。只接受实际取得的记录，不能把示例或自动判分补作审阅。
+
+- `--human-jsonl` 使用 `source=HUMAN` 和既有人工量表字段 rating、outcome、support、tags，可附 note 与 coverage。声明来源不能证明身份或独立双盲。
+- `--judge-jsonl` 使用 `source=MODEL`、`promptVersion=PROMPT_V4`。单裁判附钉扎 model 及原始六字段 rating、outcome、support、tags、coverage、note。PoLL 保留完整原始席位及聚合字段，只有按计划顺序、全部无错且二元过半的裁决可计覆盖。若附 promptHash，沿用 eval_judge 的提示词摘要。
+- 旧档案和孤立评分不能放行。新版 prepare、run、score 必须使用同一计划和完整运行目录。Stage 2 重新生成预定题臂、校验运行文件、审阅输入与报告摘要并重算门槛。全量只允许已探测臂，允许探针子集扩至计划题集。两阶段使用同一受控 JAR，预检实际配置、提示词、语料摘要须一致。摘要用于发现错配，无法认证所有文件被同时改写的情况。
 
 ---
 
@@ -152,15 +162,16 @@ python3 -B tools/offline-deepseek-batch/eval_plan/run_real_model_eval.py run \
   --run-dir artifacts/real-eval-probe-20261228-01 \
   --confirm-online
 
-# 5) 纯离线汇总四类指标与扩量 Go/No-Go 判定
+# 5) 取得上文规定的真实审阅后离线汇总。缺少审阅可省略该参数，但不能扩量。
 python3 -B tools/offline-deepseek-batch/eval_plan/run_real_model_eval.py score \
   --cases-jsonl artifacts/real-eval-probe-20261228-01/shards/shard-01/cases-local-gold.jsonl \
   --results-jsonl artifacts/real-eval-probe-20261228-01/shards/shard-01/results.jsonl \
+  --judge-jsonl artifacts/real-eval-probe-20261228-01/judge.jsonl \
   --out artifacts/real-eval-probe-20261228-01/score-summary.json
 
-# 6) 探针通过后才可准备并执行 Stage 2（示例：weak_buckets 四臂，自动分 2 片）
+# 6) 探针通过后才可准备并执行 Stage 2（示例：weak_buckets 单臂 D，四臂需先跑四臂探针）
 python3 -B tools/offline-deepseek-batch/eval_plan/run_real_model_eval.py prepare \
-  --stage full --suite weak_buckets --arms A,B,C,D --run-id full-wb-20261228-01 \
+  --stage full --suite weak_buckets --arms D --run-id full-wb-20261228-01 \
   --chunks artifacts/deepseek-batch-20261204/inputs/chunks_2025.jsonl
 python3 -B tools/offline-deepseek-batch/eval_plan/run_real_model_eval.py run \
   --run-dir artifacts/real-eval-full-wb-20261228-01 \

@@ -238,17 +238,17 @@ class RealModelEvalPlanTests(unittest.TestCase):
                 dict(status="JUDGE_ERROR"), dict(rating="UNJUDGEABLE"), dict(support=[False]),
                 dict(promptVersion="old"), dict(model="stub"), dict(outcome=None))]]:
             with self.subTest(d=d):
-                self.assertFalse(score(d)["expansionGate"]["passed"])
+                self.assertIn("PENDING_HUMAN_OR_JUDGE_REVIEW", score(d)["expansionGate"]["reasons"])
         s = score(decision)
-        self.assertTrue(s["expansionGate"]["passed"])
+        self.assertEqual(s["expansionGate"]["reasons"], ["UNBOUND_PROBE"])
         self.assertEqual(s["semanticQuality"]["judgedCount"], 5)
         self.assertEqual(s["reviewCoverage"]["valid"], 1)
         self.assertEqual(s["reviewCoverage"]["human"], 0)
         self.assertEqual(s["humanJudgeAgreement"]["pairedBinary"], 0)
         rows[0]["errors"] = ["FORMAT"]
-        self.assertFalse(score(decision)["expansionGate"]["passed"])
+        self.assertEqual(score(decision)["reviewCoverage"]["valid"], 0)
         rows[0]["status"] = "ERROR"
-        self.assertFalse(score(decision)["expansionGate"]["passed"])
+        self.assertEqual(score(decision)["reviewCoverage"]["valid"], 0)
 
     def test_action_claim_survives_majority(self):
         cases, rows, decision = self.sample()
@@ -273,6 +273,142 @@ class RealModelEvalPlanTests(unittest.TestCase):
         self.assertTrue(blocked())
         decision["votes"][0]["error"] = "FORMAT"
         self.assertFalse(blocked())
+
+    def test_stage_gate_replay(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        m = self.mod
+        with tempfile.TemporaryDirectory() as tmp, patch.object(m, "_find_controlled_jar", return_value=SCRIPT_PATH), \
+                patch.dict(m.os.environ, {"DASHSCOPE_API_KEY": "simulation", "ZHKU_DB_PASSWORD": "simulation"}), \
+                patch.object(m.subprocess, "run") as spy:
+            root = Path(tmp)
+
+            def prepare(stage, arms="D"):
+                name = stage + arms.replace(",", "")
+                self.assertEqual(m.main(["prepare", "--stage", stage, "--suite", "dev", "--arms", arms,
+                                         "--run-id", name, "--out-root", tmp]), 0)
+                return root / ("real-eval-" + name)
+
+            probe, full = prepare("probe"), prepare("full")
+            gate = probe / "score-summary.json"
+            shard = probe / "shards/shard-01"
+            gold = shard / "cases-local-gold.jsonl"
+            results = shard / "results.jsonl"
+            judge = probe / "judge.jsonl"
+
+            def run(directory=full):
+                return m.main(["run", "--run-dir", str(directory), "--gate-file", str(gate), "--confirm-online"])
+
+            def reject(directory=full):
+                spy.reset_mock()
+                self.assertEqual(run(directory), 2)
+                spy.assert_not_called()
+
+            m._write_json(gate, {"expansionGate": {"passed": True}})
+            reject()
+
+            def simulate(cmd, **kwargs):
+                folder = Path(cmd[cmd.index("--out") + 1])
+                inp = folder / "input.jsonl"
+                items = m._read_jsonl(inp)
+                if "--preflight" in cmd:
+                    pins = self.plan["pinnedModels"]
+                    models = {k: pins[k] for k in ("chat", "embedding", "rerank", "rerankFallback")}
+                    models["profileId"] = self.plan["baselineProfileId"]
+                    m._write_json(folder / "ready.json", dict(ready=True, inputHash=m._sha256_file(inp),
+                                  models=models, caseCount=len(items), errors=[], unmapped=[], experimentSchema=1,
+                                  configHash="a"*64, promptHash="b"*64, corpusHash="c"*64))
+                else:
+                    m._write_jsonl(folder / "results.jsonl", [dict(self.sample()[1][0], caseId=i["caseId"]) for i in items])
+                    m._write_json(folder / "summary.json", dict(reason="COMPLETED", calls=5, completed=len(items)))
+                return SimpleNamespace(returncode=0)
+
+            spy.side_effect = simulate
+            self.assertEqual(run(probe), 0)
+            case = m._read_jsonl(gold)[0]
+            row = m._read_jsonl(results)[0]
+            review = dict(self.sample()[2], caseId=case["caseId"], coverage=[False]*len(case["requiredPoints"]),
+                          resultSha256=m._digest(row))
+            m._write_jsonl(judge, [review])
+
+            def score():
+                return m.main(["score", "--cases-jsonl", str(gold), "--results-jsonl", str(results),
+                               "--judge-jsonl", str(judge), "--out", str(gate)])
+
+            self.assertEqual(score(), 0)
+            reject(prepare("full", "A,B,C,D"))
+            for path in [gold, results, shard / "input.jsonl", shard / "ready.json", judge, gate,
+                         probe / "shard-manifest.json", probe / "run-manifest.json", shard / "summary.json",
+                         full / "shard-manifest.json", full / "shards/shard-01/cases-local-gold.jsonl"]:
+                with self.subTest(missing=path.name):
+                    saved = path.read_bytes()
+                    path.unlink()
+                    reject()
+                    path.write_bytes(saved)
+            for path, key, value in [(gate, "totalPlanned", 42), (shard / "ready.json", "promptHash", "d"*64),
+                                     (full / "shard-manifest.json", "retrievalConfig", {}),
+                                     (probe / "shard-manifest.json", "pinnedModels", {}),
+                                     (shard / "ready.json", "models", {"chat": "other"})]:
+                saved = path.read_bytes()
+                m._write_json(path, dict(json.loads(saved), **{key:value}))
+                reject()
+                path.write_bytes(saved)
+            for path in (results, judge):
+                saved = path.read_bytes()
+                rows = m._read_jsonl(path)
+                for changed in (rows[:-1], rows + rows[:1], [dict(rows[0], caseId="foreign.A"), *rows[1:]],
+                                [dict(rows[0], variant="B"), *rows[1:]]):
+                    m._write_jsonl(path, changed)
+                    reject()
+                path.write_bytes(saved)
+            # 即使重新填写运行摘要，也要核对实际回显和计划，不只比较文件哈希。
+            ready = shard / "ready.json"
+            run_file = probe / "run-manifest.json"
+            original, run_bytes = ready.read_bytes(), run_file.read_bytes()
+            drift = json.loads(original)
+            drift["models"]["chat"] = "wrong"
+            m._write_json(ready, drift)
+            run_data = json.loads(run_bytes)
+            run_data["shards"][0]["files"]["ready.json"] = m._sha256_file(ready)
+            m._write_json(run_file, run_data)
+            reject()
+            self.assertEqual(score(), 2)
+            ready.write_bytes(original)
+            run_file.write_bytes(run_bytes)
+            m._write_jsonl(judge, [dict(review, resultSha256="0"*64)])
+            self.assertEqual(score(), 2)
+            saved = gate.read_bytes()
+            m._write_jsonl(judge, [dict(review, source="OFFLINE")])
+            self.assertEqual(score(), 0)
+            changed = json.loads(gate.read_bytes())
+            changed["expansionGate"]["passed"] = True
+            m._write_json(gate, changed)
+            reject()
+            m._write_jsonl(judge, [review])
+            gate.write_bytes(saved)
+            spy.reset_mock()
+            self.assertEqual(run(), 0)
+            self.assertEqual(spy.call_count, 2)
+
+    def test_panel_and_declared_sources(self):
+        cases, rows, single = self.sample()
+        pins = self.plan["pinnedModels"]
+        votes = [dict(family=s["family"], model=s["model"], rating="FAIL", outcome=single["outcome"],
+                      tags=[], error=None, support=[], coverage=[]) for s in pins["judgePollPanel"]]
+        panel = dict(source="MODEL", promptVersion=pins["judgePromptVersion"], caseId=single["caseId"],
+                     rating="FAIL", votes=votes, validSeats=3, totalSeats=3, tags=[], anyVoteTags=[])
+        human = dict(source="HUMAN", caseId=single["caseId"], rating="FAIL", outcome=single["outcome"],
+                     support=[], tags=[])
+
+        def coverage(h, j):
+            return self.mod.score_run(cases=cases, results_rows=rows, human_decisions={"C0.D": h},
+                                      judge_decisions={"C0.D": j})["reviewCoverage"]
+
+        self.assertEqual(coverage(human, panel), dict(valid=1, human=1, model=1, rateOfAll=0.2, rateOfDone=0.2))
+        self.assertEqual(coverage(single, panel)["human"], 0)
+        for invalid in (dict(panel, validSeats=0), dict(panel, votes=[]), dict(panel, errors=["FORMAT"]),
+                        dict(single, promptHash="wrong"), dict(single, mode="offline")):
+            self.assertEqual(coverage(dict(human, status="ERROR"), invalid)["valid"], 0)
 
 if __name__ == "__main__":
     unittest.main()

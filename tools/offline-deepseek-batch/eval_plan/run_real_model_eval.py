@@ -615,25 +615,7 @@ def _build_java_command(
     return cmd
 
 
-def prepare_run(
-    *,
-    repo_root: Path,
-    plan_path: Path,
-    stage: str,
-    suite: str,
-    arms: list[str],
-    run_id: str,
-    out_root: Path,
-    chunks_path: Path | None,
-    allow_frozen: bool,
-    allow_expanded_v2: bool,
-    vector_cache_dir: str | None,
-) -> dict[str, Any]:
-    if not SAFE_RUN_ID_RE.match(run_id):
-        raise ValueError("INVALID_RUN_ID")
-    plan = load_plan(plan_path)
-    check_path_allowed(out_root, plan)
-
+def _planned_shards(plan, stage, suite, arms, chunks_path, allow_frozen, allow_expanded_v2):
     if stage == "probe":
         probe_cfg = plan["stages"]["probe"]
         suite = probe_cfg["suite"]
@@ -681,6 +663,31 @@ def prepare_run(
         plan=plan,
     )
 
+    return suite, base_cases, shards
+
+
+def prepare_run(
+    *,
+    repo_root: Path,
+    plan_path: Path,
+    stage: str,
+    suite: str,
+    arms: list[str],
+    run_id: str,
+    out_root: Path,
+    chunks_path: Path | None,
+    allow_frozen: bool,
+    allow_expanded_v2: bool,
+    vector_cache_dir: str | None,
+) -> dict[str, Any]:
+    if not SAFE_RUN_ID_RE.match(run_id):
+        raise ValueError("INVALID_RUN_ID")
+    plan = load_plan(plan_path)
+    check_path_allowed(out_root, plan)
+
+    suite, base_cases, shards = _planned_shards(
+        plan, stage, suite, arms, chunks_path, allow_frozen, allow_expanded_v2)
+    out_root = out_root.resolve()
     run_dir = out_root / f"real-eval-{run_id}"
     run_dir.mkdir(parents=True, exist_ok=True)
     jar_placeholder = "knowledge/target/knowledge-0.1.0-rc.1-controlled.jar"
@@ -712,6 +719,7 @@ def prepare_run(
             "runCount": shard["runCount"],
             "inputPath": str(sdir / "input.jsonl"),
             "inputSha256": input_sha,
+            "goldSha256": _sha256_file(sdir / "cases-local-gold.jsonl"),
             "localGoldPath": str(sdir / "cases-local-gold.jsonl"),
             "outDir": str(sdir),
             "maxCalls": shard["maxCalls"],
@@ -724,6 +732,10 @@ def prepare_run(
 
     manifest = {
         "schemaVersion": "zhku-shard-manifest-v1",
+        "planSha256": _digest(plan),
+        "allowFrozen": allow_frozen,
+        "allowExpandedV2": allow_expanded_v2,
+        "chunksPath": str(chunks_path.resolve()) if chunks_path else None,
         "runId": run_id,
         "generatedAtUtc": _utc_now(),
         "stage": stage,
@@ -739,6 +751,7 @@ def prepare_run(
         "onlineApiCallsExecuted": 0,
         "shards": shard_entries,
     }
+    manifest["manifestSha256"] = _digest(manifest)
     _write_json(run_dir / "shard-manifest.json", manifest)
     _write_archive_index(run_dir)
     return manifest
@@ -780,22 +793,62 @@ def _unique(rows):
     return indexed
 
 
+def _panel_decision(raw, item, pins):
+    # 只接受完整、可复核的固定评审团。席位错误不能借聚合 FAIL 获得覆盖。
+    panel, votes = pins["judgePollPanel"], raw["votes"]
+    if len(votes) != len(panel) or raw["validSeats"] != len(panel) or raw["totalSeats"] != len(panel):
+        return None
+    counts, tags = Counter(), Counter()
+    for seat, vote in zip(panel, votes):
+        if (vote["family"] != seat["family"] or vote["model"] != seat["model"]
+                or vote["error"] is not None or vote.get("errors") or vote.get("status", "DONE") != "DONE"):
+            return None
+        checked = eval_judge._decision(vote, item)
+        coverage = vote["coverage"]
+        if (not isinstance(coverage, list) or len(coverage) != len(item["requiredPoints"])
+                or any(v is not None and type(v) is not bool for v in coverage)
+                or checked["rating"] == "PASS" and not all(coverage)):
+            return None
+        counts[checked["rating"]] += 1
+        tags.update(checked["tags"])
+    majority = sorted(k for k, count in tags.items() if count >= 2)
+    if (raw["tags"] != majority or raw["anyVoteTags"] != sorted(tags)
+            or counts[raw["rating"]] <= len(panel) // 2):
+        return None
+    return raw
+
+
 def _review(case, row, raw, source, pins):
     # 自动否决、离线字面桩与执行失败都不能证明发生过可用的语义审阅。
-    if (not raw or row.get("status") != "DONE" or row.get("errors") or row.get("error")
+    if (not raw or row.get("status") != "DONE" or row.get("errors") != [] or row.get("error")
+            or not all(isinstance(row.get(k), list) for k in ("claims", "citations"))
             or not (row.get("answer") or "").strip()
             or row.get("outcome") not in (*eval_metrics.OUTCOMES, "ANSWER")
             or raw.get("source") != source or raw.get("status", "DONE") != "DONE"
             or raw.get("error") or raw.get("errors") or raw.get("formatError")
-            or raw.get("offline") or raw.get("mode", "ONLINE") in ("OFFLINE", "STUB")):
+            or raw.get("offline") or raw.get("stub") or raw.get("judgeError")
+            or str(raw.get("mode", source)).upper() not in (source, "ONLINE" if source == "MODEL" else "HUMAN")):
         return None
     item = dict(claims=row.get("claims", []), requiredPoints=case.get("requiredPoints", []))
     try:
         if source == "HUMAN":
             if any(k in raw for k in ("model", "votes", "promptVersion", "suggestion")):
                 return None
-            return eval_judge._decision(raw, item)
-        if raw.get("promptVersion") != pins["judgePromptVersion"] or raw.get("model") != pins["judgeSingle"]:
+            checked = eval_judge._decision(raw, item)
+            if "coverage" in raw:
+                coverage = raw["coverage"]
+                if (not isinstance(coverage, list) or len(coverage) != len(item["requiredPoints"])
+                        or any(v is not None and type(v) is not bool for v in coverage)
+                        or checked["rating"] == "PASS" and not all(coverage)):
+                    return None
+            return checked
+        if (raw.get("promptVersion") != pins["judgePromptVersion"]
+                or getattr(eval_judge, pins["judgePromptVersion"], None) != eval_judge.PROMPT
+                or "promptHash" in raw and raw["promptHash"] != eval_judge.digest(eval_judge.PROMPT)):
+            return None
+        if "votes" in raw:
+            return _panel_decision(raw, item, pins)
+        if raw.get("model") != pins["judgeSingle"] or "validSeats" in raw:
             return None
         fields = ("rating", "note", "outcome", "tags", "support", "coverage")
         return eval_judge.validate({k: raw[k] for k in fields}, item)
@@ -928,6 +981,8 @@ def score_run(
 
     gate_cfg = plan["stages"]["probe"]["expansionGate"]
     gate_reasons = []
+    if gate_cfg.get("requireReadyModelPinMatch"):
+        gate_reasons.append("UNBOUND_PROBE")
     if exec_rate is None or exec_rate < gate_cfg["minExecutionCompletionRate"]:
         gate_reasons.append("EXECUTION_COMPLETION_BELOW_THRESHOLD")
     if timeout_cnt + abort_cnt > gate_cfg["maxTimeoutOrAbortCount"]:
@@ -1024,6 +1079,135 @@ def score_run(
     }
 
 
+def _digest(obj):
+    return _sha256_text(json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False))
+
+
+def _read_object(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("EXPECTED_JSON_OBJECT")
+    return data
+
+
+def _validate_run(root, plan, manifest):
+    check_path_allowed(root, plan)
+    stage = manifest["stage"]
+    probe = plan["stages"]["probe"]
+    if (manifest["manifestSha256"] != _digest({k: v for k, v in manifest.items() if k != "manifestSha256"})
+            or root.name != "real-eval-" + manifest["runId"] or not SAFE_RUN_ID_RE.fullmatch(manifest["runId"])
+            or manifest["schemaVersion"] != "zhku-shard-manifest-v1"
+            or manifest["planSha256"] != _digest(plan)
+            or any(manifest[k] != plan[k] for k in ("pinnedModels", "retrievalConfig", "stopConditions"))
+            or stage == "probe" and manifest["suite"] != probe["suite"]):
+        raise ValueError("MANIFEST_POLICY_MISMATCH")
+    if not _validate_asset_hashes(REPO_ROOT_DEFAULT, plan)["passed"]:
+        raise ValueError("ASSET_DRIFT")
+    # 从获准题集重新展开探针与全量各自的题臂，不能用全量文件摘要替代子集校验。
+    chunks = Path(manifest["chunksPath"]) if manifest["chunksPath"] else None
+    _, base, shards = _planned_shards(plan, stage, manifest["suite"], manifest["arms"], chunks,
+                                     manifest["allowFrozen"] is True, manifest["allowExpandedV2"] is True)
+    _unique(base)
+    if (not shards or len(shards) != len(manifest["shards"]) or manifest["totalBaseCases"] != len(base)
+            or manifest["totalRuns"] != len(base) * len(manifest["arms"])
+            or manifest["totalMaxCalls"] != sum(s["maxCalls"] for s in shards)
+            or manifest["totalMaxChatTokens"] != sum(s["maxChatTokens"] for s in shards)):
+        raise ValueError("SHARD_TOTAL_MISMATCH")
+    for spec, actual in zip(shards, manifest["shards"]):
+        folder = root / "shards" / spec["shardId"]
+        inp, gold = folder / "input.jsonl", folder / "cases-local-gold.jsonl"
+        if (any(actual[k] != v for k, v in spec.items() if k != "rows")
+                or folder.resolve() != folder or inp.is_symlink() or gold.is_symlink()
+                or (actual["outDir"], actual["inputPath"], actual["localGoldPath"]) != tuple(map(str, (folder, inp, gold)))
+                or _sha256_file(inp) != actual["inputSha256"] or _sha256_file(gold) != actual["goldSha256"]
+                or _digest(_read_jsonl(gold)) != _digest(spec["rows"])
+                or _digest(_read_jsonl(inp)) != _digest(_strip_for_pipeline(spec["rows"]))):
+            raise ValueError("SHARD_BINDING_MISMATCH")
+
+
+def _ready(shard, plan):
+    ready = _read_object(Path(shard["outDir"]) / "ready.json")
+    pins = plan["pinnedModels"]
+    models = {k: pins[k] for k in ("chat", "embedding", "rerank", "rerankFallback")}
+    models["profileId"] = plan["baselineProfileId"]
+    hashes = {k: ready[k] for k in ("configHash", "promptHash", "corpusHash")}
+    if (ready["ready"] is not True or ready["errors"] or ready["unmapped"]
+            or ready["experimentSchema"] != 1 or ready["caseCount"] != shard["runCount"]
+            or ready["inputHash"] != shard["inputSha256"] or ready["models"] != models
+            or not all(re.fullmatch("[0-9a-f]{64}", h) for h in hashes.values())):
+        raise ValueError("READY_PIN_MISMATCH")
+    return hashes
+
+
+def _execution_hashes(folder):
+    return {name: _sha256_file(folder / name) for name in
+            ("input.jsonl", "cases-local-gold.jsonl", "results.jsonl", "ready.json", "summary.json")}
+
+
+def _probe_report(root, plan, reviews):
+    manifest = _read_object(root / "shard-manifest.json")
+    if manifest["stage"] != "probe" or len(manifest["shards"]) != 1:
+        raise ValueError("EXPECTED_STAGE_ONE")
+    _validate_run(root, plan, manifest)
+    shard = manifest["shards"][0]
+    folder = Path(shard["outDir"])
+    run = _read_object(root / "run-manifest.json")
+    summary = _read_object(folder / "summary.json")
+    if (run["stage"] != "probe" or run["runId"] != manifest["runId"]
+            or run["manifestSha256"] != _sha256_file(root / "shard-manifest.json")
+            or summary["reason"] != "COMPLETED" or summary["completed"] != shard["runCount"]
+            or not 0 < summary["calls"] <= shard["maxCalls"]
+            or run["shards"] != [dict(shardId=shard["shardId"], exitCode=0, reason="COMPLETED",
+                                      calls=summary["calls"], completed=summary["completed"],
+                                      files=_execution_hashes(folder))]):
+        raise ValueError("PROBE_EXECUTION_MISMATCH")
+    hashes = _ready(shard, plan)
+    cases = _read_jsonl(folder / "cases-local-gold.jsonl")
+    rows = _read_jsonl(folder / "results.jsonl")
+    results = _unique(rows)
+    if list(results) != list(_unique(cases)) or any(r["status"] not in ("DONE", "ERROR") for r in rows):
+        raise ValueError("INCOMPLETE_PROBE")
+    decisions, files = {}, {}
+    for role, name in reviews.items():
+        if role not in ("human", "judge") or not name or Path(name).name != name or not name.endswith(".jsonl"):
+            raise ValueError("INVALID_REVIEW_PATH")
+        path = root / name
+        check_path_allowed(path, plan)
+        if path.is_symlink():
+            raise ValueError("INVALID_REVIEW_PATH")
+        decisions[role] = _unique(_read_jsonl(path))
+        for cid, d in decisions[role].items():
+            if cid not in results or d.get("resultSha256") != _digest(results[cid]):
+                raise ValueError("REVIEW_RESULT_MISMATCH")
+        files[role] = _sha256_file(path)
+    report = score_run(cases=cases, results_rows=rows, human_decisions=decisions.get("human"),
+                       judge_decisions=decisions.get("judge"), plan=plan)
+    # 仅完整复验档案的入口可以解除未绑定状态，独立离线计分不能发放扩量许可。
+    reasons = [r for r in report["expansionGate"]["reasons"] if r != "UNBOUND_PROBE"]
+    report["expansionGate"] = dict(passed=not reasons, reasons=reasons)
+    report["generatedAtUtc"] = run["finishedAtUtc"]
+    report["probeEvidence"] = dict(runId=run["runId"], jarSha256=run["jarSha256"], arms=manifest["arms"], planSha256=_digest(plan),
+                                   runSha256=_sha256_file(root / "run-manifest.json"), readyHashes=hashes,
+                                   reviews=reviews, reviewHashes=files)
+    report["reportSha256"] = _digest(report)
+    return report
+
+
+def _verify_gate(path, plan, arms):
+    path = path.resolve()
+    check_path_allowed(path, plan)
+    report = _read_object(path)
+    evidence = report.get("probeEvidence")
+    if not evidence or path.name != "score-summary.json":
+        raise ValueError("UNBOUND_GATE")
+    # 摘要只防档案错配，不提供签名认证。重算门槛，不能信任自报通过位。
+    expected = _probe_report(path.parent, plan, evidence["reviews"])
+    if (_digest(expected) != _digest(report) or not expected["expansionGate"]["passed"]
+            or not set(arms).issubset(expected["probeEvidence"]["arms"])):
+        raise ValueError("PROBE_GATE_NOT_PASSED")
+    return expected["probeEvidence"]
+
+
 def _execute_shards(
     *,
     repo_root: Path,
@@ -1041,16 +1225,19 @@ def _execute_shards(
     if pinned_chat in FLOATING_MODEL_ALIASES and not allow_floating_model:
         raise ValueError(f"FLOATING_MODEL_REFUSED:{pinned_chat}")
 
+    _validate_run(run_dir, plan, manifest)
+    evidence = None
     if manifest["stage"] == "full":
         if not gate_file or not gate_file.is_file():
             raise ValueError("FULL_STAGE_REQUIRES_PROBE_GATE_FILE")
-        gate = json.loads(gate_file.read_text(encoding="utf-8"))
-        if not gate.get("expansionGate", {}).get("passed"):
-            raise ValueError("PROBE_GATE_NOT_PASSED")
+        evidence = _verify_gate(gate_file, plan, manifest["arms"])
 
     jar = _find_controlled_jar(repo_root)
     if not jar:
         raise ValueError("MISSING_CONTROLLED_JAR")
+    jar_hash = _sha256_file(jar)
+    if evidence and evidence["jarSha256"] != jar_hash:
+        raise ValueError("CONTROLLED_JAR_DRIFT")
     if not all((os.environ.get(k) or "").strip() for k in ("DASHSCOPE_API_KEY", "ZHKU_DB_PASSWORD")):
         raise ValueError("MISSING_REQUIRED_ENV_FOR_ONLINE")
 
@@ -1066,12 +1253,9 @@ def _execute_shards(
         ready_path = sdir / "ready.json"
         if pre_proc.returncode != 0 or not ready_path.is_file():
             raise ValueError(f"SHARD_PREFLIGHT_FAILED:{shard['shardId']}")
-        ready = json.loads(ready_path.read_text(encoding="utf-8"))
-        if not ready.get("ready"):
-            raise ValueError(f"SHARD_NOT_READY:{shard['shardId']}")
-        models = ready.get("models") or {}
-        if models.get("chat") != pinned_chat or models.get("embedding") != manifest["pinnedModels"]["embedding"] or models.get("rerank") != manifest["pinnedModels"]["rerank"]:
-            raise ValueError(f"SHARD_MODEL_PIN_MISMATCH:{shard['shardId']}")
+        actual_hashes = _ready(shard, plan)
+        if evidence and actual_hashes != evidence["readyHashes"]:
+            raise ValueError("RUNTIME_CONFIG_DRIFT")
 
         exec_cmd = _build_java_command(
             str(jar), shard["inputPath"], str(sdir), plan,
@@ -1082,10 +1266,14 @@ def _execute_shards(
         summary_path = sdir / "summary.json"
         summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else {"reason": "MISSING_SUMMARY"}
         shard_results.append({"shardId": shard["shardId"], "exitCode": run_proc.returncode, "reason": summary.get("reason"), "calls": summary.get("calls"), "completed": summary.get("completed")})
-        if summary.get("reason") != "COMPLETED":
+        if run_proc.returncode == 0 and summary.get("reason") == "COMPLETED":
+            shard_results[-1]["files"] = _execution_hashes(sdir)
+        else:
             break
 
     outcome = {"runId": manifest["runId"], "stage": manifest["stage"], "finishedAtUtc": _utc_now(), "shards": shard_results}
+    outcome["jarSha256"] = jar_hash
+    outcome["manifestSha256"] = _sha256_file(run_dir / "shard-manifest.json")
     _write_json(run_dir / "run-manifest.json", outcome)
     _write_archive_index(run_dir)
     return outcome
@@ -1173,6 +1361,24 @@ def main(argv: list[str] | None = None) -> int:
             for p in (args.cases_jsonl, args.results_jsonl, args.human_jsonl, args.judge_jsonl):
                 if p is not None:
                     check_path_allowed(p, plan)
+            root = args.out.resolve().parent
+            if args.out.name == "score-summary.json" and (root / "shard-manifest.json").is_file() and (
+                    _read_object(root / "shard-manifest.json")["stage"] == "probe"):
+                folder = root / "shards/shard-01"
+                if (args.cases_jsonl.resolve() != folder / "cases-local-gold.jsonl"
+                        or args.results_jsonl.resolve() != folder / "results.jsonl"):
+                    raise ValueError("FOREIGN_PROBE_INPUT")
+                reviews = {}
+                for role, path in (("judge", args.judge_jsonl), ("human", args.human_jsonl)):
+                    if path:
+                        if path.resolve().parent != root or path.is_symlink():
+                            raise ValueError("FOREIGN_REVIEW")
+                        reviews[role] = path.name
+                summary = _probe_report(root, plan, reviews)
+                _write_json(args.out, summary)
+                _write_archive_index(root)
+                print(json.dumps({"scored": True, "expansionGatePassed": summary["expansionGate"]["passed"]}))
+                return 0
             cases = _read_jsonl(args.cases_jsonl)
             results = _read_jsonl(args.results_jsonl)
             human = _unique(_read_jsonl(args.human_jsonl)) if args.human_jsonl else {}
@@ -1181,6 +1387,9 @@ def main(argv: list[str] | None = None) -> int:
             _write_json(args.out, summary)
             print(json.dumps({"scored": True, "totalPlanned": summary["totalPlanned"], "executionCompletionRate": summary["execution"]["executionCompletionRate"], "expansionGatePassed": summary["expansionGate"]["passed"]}, ensure_ascii=False))
             return 0
+    except (OSError, KeyError, TypeError, AttributeError, IndexError):
+        print(json.dumps({"ok": False, "error": "INVALID_OR_MISSING_EVIDENCE"}), file=sys.stderr)
+        return 2
     except ValueError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 2
