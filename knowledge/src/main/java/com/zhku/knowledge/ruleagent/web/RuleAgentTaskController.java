@@ -43,6 +43,7 @@ import static com.zhku.knowledge.ruleagent.web.RuleAgentWebSupport.uuid;
 public final class RuleAgentTaskController {
     public static final String OWNER_ATTRIBUTE = "ZHKU_RULE_AGENT_OWNER";
     public static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
+    public static final String SESSION_ID_HEADER = "X-Zhku-Session-Id";
     private static final Pattern IDEMPOTENCY_PATTERN = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
 
     @FunctionalInterface
@@ -108,7 +109,7 @@ public final class RuleAgentTaskController {
             @RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String idempotencyHeader,
             @AuthenticationPrincipal PreviewPrincipal p,
             HttpServletRequest r) {
-        return web.invoke(p, r, 202, () -> {
+        return web.invoke(p, r, () -> {
             String headerKey = optionalIdempotencyKey(idempotencyHeader);
             var required = headerKey == null ? Set.of("question", "clientRequestId") : Set.of("question");
             JsonNode n = payload(body, required,
@@ -119,25 +120,19 @@ public final class RuleAgentTaskController {
                     n.has("parentTaskId") ? uuid(n, "parentTaskId") : null);
             UUID sessionId = n.hasNonNull("sessionId") ? uuid(n, "sessionId") : null;
             var taskOwner = owner(r);
-            // 显式指定 sessionId 时先校验账号归属与存在性，避免越权绑定或白耗任务配额。
-            if (sessionId != null && sessions != null
-                    && sessions.findSummary(taskOwner.actorId(), sessionId).isEmpty()) {
-                throw new RuleAgentTaskStore.Failure(RuleAgentTaskStore.Code.NOT_AVAILABLE);
-            }
             UUID clientRequestId = resolveClientRequestId(n, RequestAction.CREATE, headerKey);
             String idempotencyKey = headerKey != null ? headerKey : clientRequestId.toString();
             String traceId = traceId(r);
             String question = string(n, "question");
-            var accepted = tasks.create(taskOwner, new CreateTask(question, clientRequestId), idempotencyKey, traceId, options);
-            if (sessions != null && !accepted.duplicate()) {
-                var now = clock.instant();
-                if (sessionId != null) {
-                    sessions.attachTaskIfExists(taskOwner.actorId(), sessionId, accepted.taskId(), question, now);
-                } else {
-                    sessions.createAndAttachTask(taskOwner.actorId(), accepted.taskId(), question, now);
-                }
-            }
-            return accepted;
+            var binding = sessions == null
+                    ? com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.SessionBinding.NONE
+                    : (sessionId != null
+                            ? com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.SessionBinding.attachExisting(sessionId)
+                            : com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.SessionBinding.autoCreate());
+            var accepted = tasks.create(taskOwner, new CreateTask(question, clientRequestId), idempotencyKey, traceId, options, binding);
+            UUID boundSessionId = sessions == null ? null
+                    : sessions.findSessionIdByTaskId(taskOwner.actorId(), accepted.taskId()).orElse(null);
+            return acceptedReply(202, accepted, traceId, boundSessionId);
         });
     }
 
@@ -166,12 +161,29 @@ public final class RuleAgentTaskController {
             @PathVariable String requestId,
             @AuthenticationPrincipal PreviewPrincipal p,
             HttpServletRequest r) {
-        return web.invoke(p, r, 200, () -> {
+        return web.invoke(p, r, () -> {
             if (requestId == null || !IDEMPOTENCY_PATTERN.matcher(requestId).matches()) {
                 throw new IllegalArgumentException();
             }
-            return tasks.lookup(owner(r), action, requestId);
+            var taskOwner = owner(r);
+            var accepted = tasks.lookup(taskOwner, action, requestId);
+            UUID boundSessionId = (action == RequestAction.CREATE && sessions != null)
+                    ? sessions.findSessionIdByTaskId(taskOwner.actorId(), accepted.taskId()).orElse(null)
+                    : null;
+            return acceptedReply(200, accepted, traceId(r), boundSessionId);
         });
+    }
+
+    private static ResponseEntity<?> acceptedReply(int status, RuleAgentTaskStore.Accepted accepted,
+                                                   String traceId, UUID sessionId) {
+        var builder = ResponseEntity.status(status)
+                .header("Cache-Control", "no-store")
+                .header(com.zhku.knowledge.ruleagent.RuleAgentTraceContext.TRACE_HEADER, traceId);
+        // 通过兼容响应头回传会话 ID，保持 Accepted 严格五字段 JSON 契约对旧客户端 100% 兼容。
+        if (sessionId != null) {
+            builder.header(SESSION_ID_HEADER, sessionId.toString());
+        }
+        return builder.body(accepted);
     }
 
     @PostMapping("/{taskId}/messages")

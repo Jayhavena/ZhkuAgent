@@ -521,4 +521,142 @@ class StudentRuleSessionTempDbTest {
         assertThatThrownBy(() -> validator.locateIfValid(owner, taskId, mixedSnap, handbookToken))
                 .isInstanceOf(RuleAgentTaskStore.Failure.class);
     }
+
+    @Test
+    void verifiesAtomicCreateRollbackOnBindingFaultAndIdempotentTargetBindingOnRealPg16() {
+        var ds = openMigratedDb();
+        var jdbc = new JdbcTemplate(ds);
+        var tx = new DataSourceTransactionManager(ds);
+        var stateRepo = new JdbcRuleAgentTaskStateRepository(ds, tx);
+        var sessionRepo = new JdbcStudentRuleSessionRepository(ds, tx);
+        var quotaRepo = new JdbcRuleAgentQuotaRepository(ds, tx);
+        var quotaPolicy = new RuleAgentTaskQuotaPolicy(5, 3, Duration.ofMinutes(1), java.time.ZoneOffset.UTC);
+        var clock = java.time.Clock.fixed(T0, java.time.ZoneOffset.UTC);
+        var workerScheduled = new AtomicInteger();
+
+        var taskStore = new RuleAgentTaskStore(
+                cmd -> workerScheduled.incrementAndGet(),
+                (owner, taskId) -> null,
+                clock,
+                RuleAgentTaskStore.DEFAULT_LIMITS,
+                stateRepo,
+                RuleAgentTaskStateRepository.ReliabilityConfig.defaults(),
+                Duration.ofSeconds(30),
+                quotaRepo,
+                quotaPolicy);
+
+        UUID actorId = UUID.randomUUID();
+        var owner = new Owner(actorId, UUID.randomUUID());
+
+        // 1) 真实 PG16 触发器注入历史绑定故障：任务、幂等、审计、会话及关联必须全部回滚，Worker 未启动，配额与频控恢复基线。
+        jdbc.execute("""
+                CREATE OR REPLACE FUNCTION zhku_test_fail_session_bind() RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION 'INJECTED_PG16_SESSION_BIND_FAULT';
+                END;
+                $$ LANGUAGE plpgsql;
+                """);
+        jdbc.execute("DROP TRIGGER IF EXISTS trg_zhku_test_fail_session_bind ON student_rule_session_item");
+        jdbc.execute("""
+                CREATE TRIGGER trg_zhku_test_fail_session_bind
+                BEFORE INSERT ON student_rule_session_item
+                FOR EACH ROW EXECUTE FUNCTION zhku_test_fail_session_bind();
+                """);
+        try {
+            UUID faultReqId = UUID.randomUUID();
+            assertThatThrownBy(() -> taskStore.create(
+                    owner,
+                    new RuleAgentContract.CreateTask("绑定故障回滚验证", faultReqId),
+                    faultReqId.toString(),
+                    "trace-fault",
+                    TaskOptions.NONE,
+                    RuleAgentTaskStateRepository.SessionBinding.autoCreate()))
+                    .isInstanceOf(RuntimeException.class);
+
+            assertThat(workerScheduled.get()).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM rule_agent_task WHERE owner_actor_id = ?",
+                    Integer.class, actorId)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM rule_agent_task_idempotency WHERE owner_actor_id = ?",
+                    Integer.class, actorId)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM task_audit_events WHERE trace_id = 'trace-fault'",
+                    Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM student_rule_session WHERE owner_actor_id = ?",
+                    Integer.class, actorId)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM student_rule_session_item WHERE owner_actor_id = ?",
+                    Integer.class, actorId)).isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT COALESCE(SUM(used_count), 0) FROM rule_agent_daily_quota WHERE scope_key = ?",
+                    Integer.class, actorId.toString())).isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM rule_agent_task_rate_event WHERE actor_id = ?",
+                    Integer.class, actorId)).isZero();
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS trg_zhku_test_fail_session_bind ON student_rule_session_item");
+            jdbc.execute("DROP FUNCTION IF EXISTS zhku_test_fail_session_bind()");
+        }
+
+        // 2) 正常受理 + 响应丢失同键重试：仅一任务、一绑定、一次额度；同键更换目标会话必须 409 拒绝。
+        UUID idemReqId = UUID.randomUUID();
+        var first = taskStore.create(
+                owner,
+                new RuleAgentContract.CreateTask("响应丢失幂等验证", idemReqId),
+                idemReqId.toString(),
+                "trace-idem-1",
+                TaskOptions.NONE,
+                RuleAgentTaskStateRepository.SessionBinding.autoCreate());
+        UUID firstSessionId = sessionRepo.findSessionIdByTaskId(actorId, first.taskId()).orElseThrow();
+        assertThat(first.duplicate()).isFalse();
+        assertThat(workerScheduled.get()).isEqualTo(1);
+
+        var replay = taskStore.create(
+                owner,
+                new RuleAgentContract.CreateTask("响应丢失幂等验证", idemReqId),
+                idemReqId.toString(),
+                "trace-idem-2",
+                TaskOptions.NONE,
+                RuleAgentTaskStateRepository.SessionBinding.autoCreate());
+        assertThat(replay.duplicate()).isTrue();
+        assertThat(replay.taskId()).isEqualTo(first.taskId());
+        assertThat(sessionRepo.findSessionIdByTaskId(actorId, replay.taskId())).contains(firstSessionId);
+        assertThat(workerScheduled.get()).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COALESCE(SUM(used_count), 0) FROM rule_agent_daily_quota WHERE scope_key = ?",
+                Integer.class, actorId.toString())).isEqualTo(1);
+
+        // 同键更换目标会话（从 AUTO_CREATE 改为显式 sessionId）必须 409 CONFLICT。
+        var otherSession = sessionRepo.createSession(actorId, "另一会话", T0);
+        assertThatThrownBy(() -> taskStore.create(
+                owner,
+                new RuleAgentContract.CreateTask("响应丢失幂等验证", idemReqId),
+                idemReqId.toString(),
+                "trace-idem-conflict",
+                TaskOptions.NONE,
+                RuleAgentTaskStateRepository.SessionBinding.attachExisting(otherSession.sessionId())))
+                .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class,
+                        ex -> assertThat(ex.code).isEqualTo(RuleAgentTaskStore.Code.CONFLICT));
+
+        // 3) 已删除会话提交必须 404 回滚，绝不复活、不代建替代会话、不启动 Worker、不扣额度。
+        assertThat(sessionRepo.deleteSession(actorId, otherSession.sessionId())).isTrue();
+        UUID deletedTargetReq = UUID.randomUUID();
+        assertThatThrownBy(() -> taskStore.create(
+                owner,
+                new RuleAgentContract.CreateTask("往已删会话提交", deletedTargetReq),
+                deletedTargetReq.toString(),
+                "trace-deleted-target",
+                TaskOptions.NONE,
+                RuleAgentTaskStateRepository.SessionBinding.attachExisting(otherSession.sessionId())))
+                .isInstanceOfSatisfying(RuleAgentTaskStore.Failure.class,
+                        ex -> assertThat(ex.code).isEqualTo(RuleAgentTaskStore.Code.NOT_AVAILABLE));
+
+        assertThat(workerScheduled.get()).isEqualTo(1);
+        assertThat(sessionRepo.findSummary(actorId, otherSession.sessionId())).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM rule_agent_task WHERE owner_actor_id = ?",
+                Integer.class, actorId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM student_rule_session WHERE owner_actor_id = ?",
+                Integer.class, actorId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COALESCE(SUM(used_count), 0) FROM rule_agent_daily_quota WHERE scope_key = ?",
+                Integer.class, actorId.toString())).isEqualTo(1);
+        taskStore.close();
+    }
 }

@@ -74,7 +74,7 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
     if (session.state.epoch !== epoch || expectedRound != null && expectedRound !== round) throw new RuleCheckError('STALE_RESPONSE')
   }
   const cancelResults = () => { round++; for (const controller of resultRequests) controller.abort(); resultRequests.clear() }
-  async function request(method, path, body, { token = session.csrf, form = false, expectedRound } = {}) {
+  async function request(method, path, body, { token = session.csrf, form = false, expectedRound, onResponse } = {}) {
     const scope = session.acquire()
     if (expectedRound != null) resultRequests.add(scope.controller)
     const timer = setTimeout(() => scope.controller.abort(), timeoutMs)
@@ -108,6 +108,7 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
         throw new RuleCheckError(code, response.status)
       }
       if (response.status !== 204 && !object(data)) throw new RuleCheckError('BAD_RESPONSE', response.status)
+      if (typeof onResponse === 'function') onResponse(response)
       return data
     } catch (error) {
       // 当前401主动清身份会换代，不应把自己的登录提示误判成迟到响应；新身份仍不接收旧错误。
@@ -168,10 +169,11 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
       if (!actorId || value.userId !== actorId || !text(value.loginName, 32)) throw new RuleCheckError('BAD_RESPONSE')
       return value
     },
-    async taskRequest(method, path, body) {
+    async taskRequest(method, path, body, options = {}) {
       if (!/^\/tasks(?:\/|$)/.test(path) || !["GET", "POST"].includes(method)) throw new RuleCheckError("INVALID_TASK_REQUEST")
       if (session.state.identityBusy) throw new RuleCheckError("AUTH_TRANSITION")
-      return method === "POST" ? write(path, body, { expectedRound: round }) : request("GET", path, undefined, { expectedRound: round })
+      const reqOptions = { expectedRound: round, ...(typeof options?.onResponse === 'function' ? { onResponse: options.onResponse } : {}) }
+      return method === "POST" ? write(path, body, reqOptions) : request("GET", path, undefined, reqOptions)
     },
     async sessionRequest(method, path, body) {
       if (!/^\/sessions(?:\/|\?|$)/.test(path) || !['GET', 'POST', 'PATCH', 'DELETE'].includes(method)) {

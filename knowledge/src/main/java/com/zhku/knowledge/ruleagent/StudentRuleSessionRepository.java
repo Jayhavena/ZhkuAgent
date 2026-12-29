@@ -114,6 +114,8 @@ public interface StudentRuleSessionRepository {
      */
     Optional<SessionTaskRow> findOwnedItem(UUID ownerActorId, UUID sessionId, UUID taskId);
 
+    Optional<UUID> findSessionIdByTaskId(UUID ownerActorId, UUID taskId);
+
     static String normalizeTitle(String rawTitle, boolean allowDefault) {
         if (rawTitle == null || rawTitle.isBlank()) {
             if (allowDefault) {

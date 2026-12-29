@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRuleTaskWorkflow } from '../src/state/rule-task-workflow.js'
 import { createControlledSession } from '../src/state/controlled-session.js'
-import { createRuleTaskClient } from '../src/api/rule-task.js'
+import { createRuleTaskClient, attachAcceptedSessionId, acceptedSessionId } from '../src/api/rule-task.js'
 
 const userA = '22222222-2222-4222-8222-222222222222'
 const s1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -235,6 +235,139 @@ test('identity change clears all persistent sessions synchronously and rejects s
     assert.deepEqual(flow.state.sessions, [])
   } finally {
     flow.dispose()
+  }
+})
+
+test('ruleTaskClient reads X-Zhku-Session-Id header on create and CREATE lookup while preserving strict 5-field Accepted JSON', async () => {
+  const session = fakeSession()
+  session.csrf = { headerName: 'X-CSRF-TOKEN', token: 'csrf-tok' }
+  const acceptedBody = { taskId: t1, turnId: turn1, runId: run1, version: 1, duplicate: false }
+  const fakeFetch = async (url) => new Response(JSON.stringify(acceptedBody), {
+    status: url.includes('/requests/') ? 200 : 202,
+    headers: { 'Content-Type': 'application/json', 'X-Zhku-Session-Id': s1 },
+  })
+  const client = createRuleTaskClient({ session, fetchImpl: fakeFetch })
+  const created = await client.create('问题一', t1)
+  assert.deepEqual(Object.keys(created).sort(), ['duplicate', 'runId', 'taskId', 'turnId', 'version'])
+  assert.equal(acceptedSessionId(created), s1)
+
+  const lookedUp = await client.lookup('CREATE', t1)
+  assert.deepEqual(Object.keys(lookedUp).sort(), ['duplicate', 'runId', 'taskId', 'turnId', 'version'])
+  assert.equal(acceptedSessionId(lookedUp), s1)
+})
+
+test('explicit follow-up reuses server-bound sessionId and newSession creates an independent session without guessing from list', async () => {
+  const session = fakeSession()
+  const t2 = '55555555-5555-4555-8555-555555555555'
+  const t3 = '66666666-6666-4666-8666-666666666666'
+  const sentCreates = []
+  let seq = 0
+  const timers = []
+  const client = {
+    cancelResults() {},
+    async listSessions() {
+      // 故意返回不同的 s2 作为列表首项，验证前端绝不按列表最新项猜测 sessionId。
+      return { sessions: [summary(s2, '无关旧会话')], nextCursor: null }
+    },
+    async create(question, clientRequestId, options) {
+      sentCreates.push({ question, clientRequestId, options })
+      seq++
+      const taskId = seq === 1 ? t1 : seq === 2 ? t2 : t3
+      const sid = seq <= 2 ? s1 : s2
+      return attachAcceptedSessionId({ taskId, turnId: turn1, runId: run1, version: 1, duplicate: false }, sid)
+    },
+    async snapshot(taskId) {
+      return completeSnap(taskId)
+    },
+  }
+  const flow = createRuleTaskWorkflow({
+    client, session, history: fakeHistory(),
+    schedule: fn => { timers.push(fn); return timers.length },
+    unschedule() {},
+  })
+  try {
+    await flow.start('首次提问')
+    assert.equal(flow.state.activeSessionId, s1)
+    assert.equal(sentCreates[0].options?.sessionId, undefined)
+    await timers.shift()()
+
+    await flow.start('明确追问', { parentTaskId: t1 })
+    assert.equal(sentCreates[1].options?.sessionId, s1)
+    assert.equal(sentCreates[1].options?.parentTaskId, t1)
+    assert.equal(flow.state.activeSessionId, s1)
+    await timers.shift()()
+
+    flow.newSession()
+    assert.equal(flow.state.activeSessionId, null)
+    await flow.start('主动新聊天')
+    assert.equal(sentCreates[2].options?.sessionId, undefined)
+    assert.equal(flow.state.activeSessionId, s2)
+  } finally {
+    flow.dispose()
+  }
+})
+
+test('uncertain 503 preserves clientRequestId and original params, queries first, does at most one bounded same-key retry, and refuses retry when expired', async () => {
+  const session = fakeSession()
+  let clockMs = 1000
+  const calls = []
+  let createAttempt = 0
+  const client = {
+    cancelResults() {},
+    async create(question, clientRequestId, options) {
+      createAttempt++
+      calls.push({ kind: 'create', question, clientRequestId, options })
+      if (createAttempt === 1) throw { status: 503, code: 'TASK_SERVICE_UNAVAILABLE' }
+      return attachAcceptedSessionId({ taskId: t1, turnId: turn1, runId: run1, version: 1, duplicate: false }, s1)
+    },
+    async lookup(action, key) {
+      calls.push({ kind: 'lookup', action, key })
+      throw { status: 404, code: 'TASK_NOT_AVAILABLE' }
+    },
+  }
+  const flow = createRuleTaskWorkflow({
+    client, session, history: fakeHistory(),
+    keyFactory: () => t1,
+    now: () => clockMs,
+    schedule: () => 1,
+    unschedule() {},
+  })
+  try {
+    await flow.start('不确定503问题', { cohort: '2025' })
+    assert.deepEqual(flow.state.pending, { action: 'CREATE', clientRequestId: t1 })
+    await flow.recover()
+    assert.deepEqual(calls.map(c => c.kind), ['create', 'lookup', 'create'])
+    assert.equal(calls[2].clientRequestId, t1)
+    assert.equal(calls[2].options?.cohort, '2025')
+    assert.equal(flow.state.activeSessionId, s1)
+    assert.equal(flow.state.pending, null)
+  } finally {
+    flow.dispose()
+  }
+
+  // 超过 15 分钟过期后不得静默重发。
+  const callsExpired = []
+  const flow2 = createRuleTaskWorkflow({
+    client: {
+      cancelResults() {},
+      async create() { callsExpired.push('create'); throw { status: 503, code: 'TASK_SERVICE_UNAVAILABLE' } },
+      async lookup() { callsExpired.push('lookup'); throw { status: 404 } },
+    },
+    session, history: fakeHistory(),
+    keyFactory: () => t1,
+    now: () => clockMs,
+    schedule: () => 1,
+    unschedule() {},
+  })
+  try {
+    await flow2.start('超时测试')
+    assert.equal(flow2.state.pending?.clientRequestId, t1)
+    clockMs += 900001
+    await flow2.recover()
+    assert.deepEqual(callsExpired, ['create'])
+    assert.equal(flow2.state.pending, null)
+  } finally {
+    flow2.dispose()
   }
 })
 

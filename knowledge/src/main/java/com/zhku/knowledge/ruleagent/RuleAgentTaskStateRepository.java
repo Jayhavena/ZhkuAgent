@@ -174,6 +174,29 @@ public interface RuleAgentTaskStateRepository {
         }
     }
 
+    /**
+     * 任务创建同事务历史会话绑定意图：
+     * {@link #NONE} 不绑定；{@link #autoCreate()} 自动新建并关联；{@link #attachExisting(UUID)} 仅关联既有归属会话。
+     */
+    record SessionBinding(boolean enabled, UUID targetSessionId) {
+        public static final SessionBinding NONE = new SessionBinding(false, null);
+
+        public static SessionBinding autoCreate() {
+            return new SessionBinding(true, null);
+        }
+
+        public static SessionBinding attachExisting(UUID sessionId) {
+            return new SessionBinding(true, Objects.requireNonNull(sessionId, "sessionId 不能为空"));
+        }
+
+        public String canonicalIntent() {
+            if (!enabled) {
+                return "NONE";
+            }
+            return targetSessionId == null ? "AUTO_CREATE" : "SESSION:" + targetSessionId;
+        }
+    }
+
     CreateOutcome createTask(
             Owner owner,
             String question,
@@ -185,6 +208,22 @@ public interface RuleAgentTaskStateRepository {
             RuleAgentTaskStore.Limits limits,
             String traceId,
             Instant now);
+
+    default CreateOutcome createTask(
+            Owner owner,
+            String question,
+            String idempotencyKey,
+            String requestSha256,
+            Map<String, String> initialConditions,
+            Instant expiresAt,
+            int maxRetries,
+            RuleAgentTaskStore.Limits limits,
+            String traceId,
+            Instant now,
+            SessionBinding sessionBinding) {
+        return createTask(owner, question, idempotencyKey, requestSha256, initialConditions,
+                expiresAt, maxRetries, limits, traceId, now);
+    }
 
     /** 事务 A：毫秒级 CAS 抢占 QUEUED -> RUNNING 并写入租约截止时间，立即提交释放数据库连接。 */
     Optional<ClaimedExecution> claimForExecution(

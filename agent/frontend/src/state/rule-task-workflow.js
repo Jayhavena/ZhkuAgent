@@ -1,5 +1,5 @@
 import {effectScope,reactive,watch} from 'vue'
-import {ruleTaskClient,validateAccepted,feedbackReasons,ruleTaskErrorMessage} from '../api/rule-task.js'
+import {ruleTaskClient,validateAccepted,feedbackReasons,ruleTaskErrorMessage,acceptedSessionId} from '../api/rule-task.js'
 import {validateRuleAgentSnapshot} from '../api/rule-agent-contract.js'
 import {ruleCheckSession} from './rule-check-session.js'
 import {ruleTaskHistory} from './rule-task-history.js'
@@ -19,7 +19,7 @@ function sessionPreviews(session){
 export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckSession,history=ruleTaskHistory,keyFactory=()=>crypto.randomUUID(),schedule=(fn,ms)=>setTimeout(fn,ms),unschedule=id=>clearTimeout(id),now=()=>Date.now()}={}){
   const state=reactive({question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,polling:false,cancelRequested:false,error:'',original:null,originalBusy:false,originalError:'',originalToken:null,evidenceUnavailable:false,lastQuestion:'',recent:[],feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:'',sessions:[],sessionsNextCursor:null,sessionsBusy:false,sessionsError:'',sessionsEnabled:false,activeSessionId:null,activeSessionTitle:'',activeSessionVersion:0,historyReadOnly:false,historyEvidenceState:null,historyEvidenceReason:'',historyClarificationExpired:false,historyClarificationQuestion:'',sessionItems:[]})
   const previews=sessionPreviews(session)
-  let generation=0,originalGeneration=0,sessionListGeneration=0,timer=null,alive=true,deadline=0
+  let generation=0,originalGeneration=0,sessionListGeneration=0,timer=null,alive=true,deadline=0,pendingMeta=null
   const usable=()=>alive&&!session.state.identityBusy&&session.state.actor?.role==='USER'
   const guard=()=>{const g=generation,e=session.state.epoch;return()=>alive&&g===generation&&e===session.state.epoch}
   function stopPolling(){if(timer!==null)unschedule(timer);timer=null;state.polling=false}
@@ -40,7 +40,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     clearActiveSession()
   }
   // P0-B：reset 撤回任务现场，但保留上一次问题文本，供依据变化后一键重查；身份边界另行清空。
-  function reset(){generation++;closeOriginal();stopPolling();client.cancelResults();const keep=state.question;Object.assign(state,{question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,cancelRequested:false,error:'',evidenceUnavailable:false,lastQuestion:keep||state.lastQuestion,feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''});clearHistoryView()}
+  function reset(){generation++;pendingMeta=null;closeOriginal();stopPolling();client.cancelResults();const keep=state.question;Object.assign(state,{question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,cancelRequested:false,error:'',evidenceUnavailable:false,lastQuestion:keep||state.lastQuestion,feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''});clearHistoryView()}
   function newSession(){clearActiveSession();reset()}
   // clear先递增epoch，再写reason；此处只撤回内容，不能用上一轮reason误删恢复元数据。
   const stop=watch(()=>session.state.epoch,()=>{reset();clearSessions();state.lastQuestion='';state.recent=[]},{flush:'sync'})
@@ -271,21 +271,43 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     validateAccepted(ticket)
     if(action!=='CREATE'&&state.ticket&&ticket.taskId!==state.ticket.taskId)throw new Error('BAD_RESPONSE')
     if(action==='MESSAGE'){closeOriginal();state.snapshot=null;state.cancelRequested=false;Object.assign(state,{feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''})}
-    if(action==='CREATE'&&state.question)previews.set(ticket.taskId,state.question.trim())
-    state.ticket=ticket;remember(ticket);state.pending=null;state.abandonedRequest=null;state.error='';state.originalError='';if(action==='CANCEL')state.cancelRequested=true
+    if(action==='CREATE'){
+      if(state.question)previews.set(ticket.taskId,state.question.trim())
+      // 仅绑定服务端回传的真实会话 ID，严禁按历史列表最新项猜测。
+      const boundSessionId=acceptedSessionId(ticket)
+      if(boundSessionId)state.activeSessionId=boundSessionId
+    }
+    state.ticket=ticket;remember(ticket);state.pending=null;pendingMeta=null;state.abandonedRequest=null;state.error='';state.originalError='';if(action==='CANCEL')state.cancelRequested=true
     if(action==='CREATE'&&typeof client.listSessions==='function')loadSessions()
     deadline=now()+900000;queuePoll(0)
   }
+  const MAX_SAFE_CREATE_RETRIES=1
+  const PENDING_TTL_MS=900000
   async function mutate(action,body){
     if(!usable()||state.busy||state.pending)return
-    const current=guard(),task=state.ticket?.taskId;stopPolling();state.busy=true;state.error='';state.pending={action,clientRequestId:body.clientRequestId}
+    const current=guard(),task=state.ticket?.taskId;stopPolling();state.busy=true;state.error=''
+    state.pending={action,clientRequestId:body.clientRequestId}
+    pendingMeta={
+      action,
+      clientRequestId:body.clientRequestId,
+      body:action==='CREATE'?structuredClone(body):null,
+      createdAt:now(),
+      epoch:session.state.epoch,
+      retries:0,
+      allowRetry:action==='CREATE'
+    }
     try{
       const ticket=await(action==='CREATE'?client.create(body.question,body.clientRequestId,body.options):action==='MESSAGE'?client.message(task,body):client.cancel(task,body));if(current())install(ticket,action)
     }catch(error){if(current()&&error.code!=='STALE_RESPONSE'){
-      const unknown=error.code==='NETWORK_UNAVAILABLE'||error.code==='BAD_RESPONSE'||!error.status
-      if(unknown)state.error='受理结果尚未确认，请按原请求查询；不会自动重新提交。'
-      else {
+      const uncertain503=error.status===503
+      const unknown=error.code==='NETWORK_UNAVAILABLE'||error.code==='BAD_RESPONSE'||!error.status||uncertain503
+      if(unknown){
+        state.error=uncertain503
+          ? ruleTaskErrorMessage(error)
+          : '受理结果尚未确认，请按原请求查询；不会自动重新提交。'
+      } else {
         state.pending = null
+        pendingMeta = null
         state.error = action === 'CREATE' && body.options?.parentTaskId && [404, 409].includes(error.status)
           ? '上一题已过期或无法继续，请补全问题后独立查证。'
           : ruleTaskErrorMessage(error)
@@ -301,20 +323,64 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
       if (options?.parentTaskId && (state.evidenceUnavailable || state.snapshot?.taskStatus !== 'RESOLVED'
         || state.snapshot.execution.mode !== 'ONLINE'
         || state.snapshot.taskId !== options.parentTaskId || state.ticket?.taskId !== options.parentTaskId)) return
-      const keepSession = options?.parentTaskId && state.activeSessionId && !state.historyReadOnly
-      if (!keepSession && state.historyReadOnly) clearActiveSession()
-      const existingSessionId = keepSession ? state.activeSessionId : (!state.historyReadOnly ? state.activeSessionId : null)
+      const isFollowUp = Boolean(options?.parentTaskId)
+      const keepSession = isFollowUp && Boolean(state.activeSessionId) && !state.historyReadOnly
+      if (!keepSession) clearActiveSession()
+      const existingSessionId = options?.sessionId ?? (keepSession ? state.activeSessionId : null)
       reset()
       state.question = question
-      // 后端 POST /tasks 已在未传 sessionId 时原子创建持久化会话，避免预建空会话与额外往返。
+      // 后端 POST /tasks 已在未传 sessionId 时同事务创建持久化会话；明确追问沿用实际 sessionId，主动新聊天独立建会话。
       const finalOptions = existingSessionId
         ? { ...(options || {}), sessionId: existingSessionId }
         : options
       await mutate('CREATE', { question, options: finalOptions, clientRequestId: keyFactory() })
     },
-    async recover(){const request=state.pending||state.abandonedRequest;if(!usable()||state.busy||!request)return;const current=guard(),pending={...request};state.busy=true;try{const ticket=await client.lookup(pending.action,pending.clientRequestId);if(current())install(ticket,pending.action)}catch(error){if(current()&&error.code!=='STALE_RESPONSE')state.error='原请求受理情况仍未确认，请稍后按原请求查询。'}finally{if(current())state.busy=false}},
+    async recover(){
+      const request=state.pending||state.abandonedRequest
+      if(!usable()||state.busy||!request)return
+      const meta=state.pending===request&&pendingMeta?.clientRequestId===request.clientRequestId?pendingMeta:null
+      if(meta&&(meta.epoch!==session.state.epoch||now()-meta.createdAt>=PENDING_TTL_MS)){
+        state.pending=null
+        pendingMeta=null
+        state.error='原请求已超过有效期或登录身份已变化，未自动重发，请重新提问。'
+        return
+      }
+      const current=guard(),pending={...request};state.busy=true
+      try{
+        // 优先查询原请求；查询 404 不代表一定未受理，仅在未过期且同账号下允许有限次同键同参安全重试。
+        const ticket=await client.lookup(pending.action,pending.clientRequestId)
+        if(current())install(ticket,pending.action)
+      }catch(error){
+        if(!current()||error.code==='STALE_RESPONSE')return
+        const canSafeRetry=error.status===404
+          && meta?.allowRetry
+          && meta.action==='CREATE'
+          && meta.body
+          && meta.retries<MAX_SAFE_CREATE_RETRIES
+          && meta.epoch===session.state.epoch
+          && now()-meta.createdAt<PENDING_TTL_MS
+        if(canSafeRetry){
+          meta.retries++
+          try{
+            const retried=await client.create(meta.body.question,pending.clientRequestId,meta.body.options)
+            if(current())install(retried,'CREATE')
+            return
+          }catch(retryError){
+            if(!current()||retryError.code==='STALE_RESPONSE')return
+            const retryUncertain=retryError.code==='NETWORK_UNAVAILABLE'||retryError.code==='BAD_RESPONSE'||!retryError.status||retryError.status===503
+            if(!retryUncertain){
+              state.pending=null
+              pendingMeta=null
+              state.error=ruleTaskErrorMessage(retryError)
+              return
+            }
+          }
+        }
+        state.error='原请求受理情况仍未确认，请稍后按原请求查询。'
+      }finally{if(current())state.busy=false}
+    },
     // P0-B：放弃等待是用户显式动作；原 clientRequestId 仍可按原请求查询，新提交使用新键，不把受理未知当作未受理。
-    abandonPending(){if(!usable()||state.busy||!state.pending)return;state.abandonedRequest={...state.pending};state.pending=null;state.error='已停止等待本次结果。可稍后查询原请求；重新提问不会重复原请求。'},
+    abandonPending(){if(!usable()||state.busy||!state.pending)return;state.abandonedRequest={...state.pending};state.pending=null;pendingMeta=null;state.error='已停止等待本次结果。可稍后查询原请求；重新提问不会重复原请求。'},
     async clarify(value){const s=state.snapshot,c=s?.result?.items.flatMap(q=>q.clarification)[0];if(state.historyReadOnly||s?.taskStatus!=='WAITING_USER'||!c||!c.allowedValues.includes(value)){state.error='请只确认本轮要求的条件。';return}await mutate('MESSAGE',{message:value,continuationToken:s.continuationToken,expectedVersion:s.version,clientRequestId:keyFactory()})},
     async cancel(){const s=state.snapshot,t=state.ticket;if(state.historyReadOnly||!t||s&&s.taskStatus!=='ACTIVE'||state.cancelRequested)return;await mutate('CANCEL',{runId:t.runId,expectedVersion:s?.version??t.version,clientRequestId:keyFactory()})},
     // 反馈只接受终态回答与固定枚举；runId 绑定当前已发布终态运行，由服务端反查运行 traceId，不在客户端拼装全局 trace。

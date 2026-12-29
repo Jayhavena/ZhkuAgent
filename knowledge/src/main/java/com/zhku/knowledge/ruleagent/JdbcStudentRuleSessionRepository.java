@@ -319,6 +319,26 @@ public final class JdbcStudentRuleSessionRepository implements StudentRuleSessio
         });
     }
 
+    @Override
+    public Optional<UUID> findSessionIdByTaskId(UUID ownerActorId, UUID taskId) {
+        Objects.requireNonNull(ownerActorId);
+        Objects.requireNonNull(taskId);
+        return readTx.execute(status -> {
+            List<UUID> rows = jdbc.query(
+                    """
+                    SELECT i.session_id
+                    FROM student_rule_session_item i
+                    JOIN student_rule_session s
+                      ON s.session_id = i.session_id
+                     AND s.owner_actor_id = i.owner_actor_id
+                    WHERE i.task_id = ? AND i.owner_actor_id = ?
+                    """,
+                    (rs, rowNum) -> rs.getObject("session_id", UUID.class),
+                    taskId, ownerActorId);
+            return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+        });
+    }
+
     private SessionSummary mapSummary(ResultSet rs, int rowNum) throws SQLException {
         return new SessionSummary(
                 rs.getObject("session_id", UUID.class),

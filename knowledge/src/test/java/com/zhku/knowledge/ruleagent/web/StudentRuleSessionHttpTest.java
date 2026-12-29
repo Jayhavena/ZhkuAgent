@@ -231,11 +231,26 @@ class StudentRuleSessionHttpTest {
             assertThat(admin.get("/sessions").statusCode()).isEqualTo(403);
 
             // 创建 7 个会话（超过旧 5 条上限），其中第 1 个绑定 RESOLVED 任务、第 2 个绑定 WAITING_USER 任务。
+            String resolvedReqId = UUID.randomUUID().toString();
             var resolvedAccept = browser1.sendJson("POST", "/tasks",
-                    Map.of("question", "公选课学分要求", "clientRequestId", UUID.randomUUID().toString()), true);
+                    Map.of("question", "公选课学分要求", "clientRequestId", resolvedReqId), true);
             assertThat(resolvedAccept.statusCode()).isEqualTo(202);
-            String resolvedTaskId = JSON.readTree(resolvedAccept.body()).path("taskId").asText();
+            JsonNode acceptedBody = JSON.readTree(resolvedAccept.body());
+            // 严格 5 字段兼容旧客户端，并通过兼容响应头回传 sessionId。
+            assertThat(acceptedBody.size()).isEqualTo(5);
+            String headerSessionId = resolvedAccept.headers().firstValue(RuleAgentTaskController.SESSION_ID_HEADER).orElse(null);
+            assertThat(headerSessionId).isNotNull();
+            String resolvedTaskId = acceptedBody.path("taskId").asText();
             queue.remove().run();
+
+            // 原请求恢复查询返回严格 5 字段与同一 X-Zhku-Session-Id；同键更换目标会话返回 409。
+            var lookupResp = browser1.get("/tasks/requests/CREATE/" + resolvedReqId);
+            assertThat(lookupResp.statusCode()).isEqualTo(200);
+            assertThat(JSON.readTree(lookupResp.body()).size()).isEqualTo(5);
+            assertThat(lookupResp.headers().firstValue(RuleAgentTaskController.SESSION_ID_HEADER)).contains(headerSessionId);
+            assertThat(browser1.sendJson("POST", "/tasks",
+                    Map.of("question", "公选课学分要求", "clientRequestId", resolvedReqId, "sessionId", UUID.randomUUID().toString()), true)
+                    .statusCode()).isEqualTo(409);
 
             var waitingAccept = browser1.sendJson("POST", "/tasks",
                     Map.of("question", "需要澄清", "clientRequestId", UUID.randomUUID().toString()), true);

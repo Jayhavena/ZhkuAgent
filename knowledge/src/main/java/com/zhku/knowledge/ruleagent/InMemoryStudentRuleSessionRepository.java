@@ -39,6 +39,17 @@ public final class InMemoryStudentRuleSessionRepository implements StudentRuleSe
 
     public InMemoryStudentRuleSessionRepository(RuleAgentTaskStateRepository taskRepository) {
         this.taskRepository = Objects.requireNonNull(taskRepository, "taskRepository 不能为空");
+        if (taskRepository instanceof InMemoryRuleAgentTaskStateRepository mem) {
+            mem.setSessionBinder((ownerActorId, taskId, question, targetSessionId, now) -> {
+                if (targetSessionId != null) {
+                    if (!attachTaskIfExists(ownerActorId, targetSessionId, taskId, question, now)) {
+                        throw new RuleAgentTaskStore.Failure(RuleAgentTaskStore.Code.NOT_AVAILABLE);
+                    }
+                } else {
+                    createAndAttachTask(ownerActorId, taskId, question, now);
+                }
+            });
+        }
     }
 
     @Override
@@ -235,6 +246,23 @@ public final class InMemoryStudentRuleSessionRepository implements StudentRuleSe
             }
         }
         return toTaskRow(link, ownerActorId);
+    }
+
+    @Override
+    public Optional<UUID> findSessionIdByTaskId(UUID ownerActorId, UUID taskId) {
+        Objects.requireNonNull(ownerActorId);
+        Objects.requireNonNull(taskId);
+        synchronized (monitor) {
+            ItemLink link = itemsByTask.get(taskId);
+            if (link == null || !link.ownerActorId().equals(ownerActorId)) {
+                return Optional.empty();
+            }
+            MutableSession s = sessions.get(link.sessionId());
+            if (s == null || !s.ownerActorId().equals(ownerActorId)) {
+                return Optional.empty();
+            }
+            return Optional.of(link.sessionId());
+        }
     }
 
     private Optional<SessionTaskRow> toTaskRow(ItemLink link, UUID ownerActorId) {

@@ -38,11 +38,21 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
             Instant expiresAt) {
     }
 
+    @FunctionalInterface
+    interface AtomicSessionBinder {
+        void bind(UUID ownerActorId, UUID taskId, String question, UUID targetSessionId, Instant now);
+    }
+
     private final Object monitor = new Object();
     private final Map<UUID, TaskRecord> tasks = new LinkedHashMap<>();
     private final Map<UUID, Instant> updatedAtByTask = new LinkedHashMap<>();
     private final Map<IdempotencyKey, IdempotencyEntry> idempotency = new LinkedHashMap<>();
     private final List<AuditEvent> auditEvents = new ArrayList<>();
+    private volatile AtomicSessionBinder sessionBinder;
+
+    void setSessionBinder(AtomicSessionBinder sessionBinder) {
+        this.sessionBinder = sessionBinder;
+    }
 
     @Override
     public CreateOutcome createTask(
@@ -56,6 +66,23 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
             Limits limits,
             String traceId,
             Instant now) {
+        return createTask(owner, question, idempotencyKey, requestSha256, initialConditions,
+                expiresAt, maxRetries, limits, traceId, now, SessionBinding.NONE);
+    }
+
+    @Override
+    public CreateOutcome createTask(
+            Owner owner,
+            String question,
+            String idempotencyKey,
+            String requestSha256,
+            Map<String, String> initialConditions,
+            Instant expiresAt,
+            int maxRetries,
+            Limits limits,
+            String traceId,
+            Instant now,
+            SessionBinding sessionBinding) {
         Objects.requireNonNull(owner);
         Objects.requireNonNull(question);
         Objects.requireNonNull(idempotencyKey);
@@ -63,6 +90,7 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
         Objects.requireNonNull(expiresAt);
         Objects.requireNonNull(limits);
         Objects.requireNonNull(now);
+        SessionBinding resolvedBinding = sessionBinding == null ? SessionBinding.NONE : sessionBinding;
         String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
 
         synchronized (monitor) {
@@ -88,6 +116,12 @@ public final class InMemoryRuleAgentTaskStateRepository implements RuleAgentTask
             UUID taskId = UUID.randomUUID();
             UUID turnId = UUID.randomUUID();
             UUID runId = UUID.randomUUID();
+            if (resolvedBinding.enabled()) {
+                AtomicSessionBinder binder = this.sessionBinder;
+                if (binder != null) {
+                    binder.bind(owner.actorId(), taskId, question, resolvedBinding.targetSessionId(), now);
+                }
+            }
             TaskRecord record = new TaskRecord(
                     taskId, owner, question, DbTaskStatus.QUEUED, 0L, 1L, turnId, runId,
                     null, null, null, 0, maxRetries, 1, 0, 0, resolvedTrace, null,

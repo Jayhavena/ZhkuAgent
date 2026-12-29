@@ -76,8 +76,22 @@ function validateSessionDetail(x) {
   x.items.forEach(validateSessionItem)
   return x
 }
+const sessionIdsByTicket = new WeakMap()
+export function attachAcceptedSessionId(ticket, sessionId) {
+  if (ticket && typeof ticket === 'object' && uuid(sessionId)) {
+    sessionIdsByTicket.set(ticket, sessionId)
+  }
+  return ticket
+}
+export function acceptedSessionId(ticket) {
+  return ticket && typeof ticket === 'object' ? (sessionIdsByTicket.get(ticket) ?? null) : null
+}
 export function createRuleTaskClient(options={}){
-  const auth=createRuleCheckClient(options),read=path=>auth.taskRequest('GET',path),write=async(path,body)=>validateAccepted(await auth.taskRequest('POST',path,body))
+  const auth=createRuleCheckClient(options),read=(path,reqOptions)=>auth.taskRequest('GET',path,undefined,reqOptions),write=async(path,body,reqOptions)=>validateAccepted(await auth.taskRequest('POST',path,body,reqOptions))
+  const readSessionHeader = response => {
+    const raw = response?.headers?.get?.('x-zhku-session-id')
+    return typeof raw === 'string' && uuid(raw.trim()) ? raw.trim() : null
+  }
   return {
     ...auth,
     capabilities:async()=>{const x=await read('/tasks/capabilities');if(x.schemaVersion!==3||x.asynchronous!==true||Object.keys(x).length!==2)throw new RuleCheckError('BAD_RESPONSE');return x},
@@ -87,7 +101,11 @@ export function createRuleTaskClient(options={}){
       if (Object.keys(options).some(key => !allowed.includes(key))) throw new RuleCheckError('INVALID_TASK_REQUEST')
       if (Object.hasOwn(options, 'parentTaskId')) requireId(options.parentTaskId)
       if (Object.hasOwn(options, 'sessionId') && options.sessionId != null) requireId(options.sessionId)
-      return write('/tasks', { ...options, question, clientRequestId: requireId(clientRequestId) })
+      let headerSessionId = null
+      const accepted = await write('/tasks', { ...options, question, clientRequestId: requireId(clientRequestId) }, {
+        onResponse: response => { headerSessionId = readSessionHeader(response) }
+      })
+      return attachAcceptedSessionId(accepted, headerSessionId)
     },
     listSessions: async ({ limit = 30, cursor = null } = {}) => {
       const qs = new URLSearchParams({ limit: String(limit) })
@@ -109,7 +127,14 @@ export function createRuleTaskClient(options={}){
     snapshot:async task=>validateRuleAgentSnapshot(await read(`/tasks/${requireId(task)}`)),
     message:(task,body)=>write(`/tasks/${requireId(task)}/messages`,body),
     cancel:(task,body)=>write(`/tasks/${requireId(task)}/cancel`,body),
-    lookup:async(action,key)=>{if(!['CREATE','MESSAGE','CANCEL'].includes(action))throw new RuleCheckError('INVALID_TASK_REQUEST');return validateAccepted(await read(`/tasks/requests/${action}/${requireId(key)}`))},
+    lookup:async(action,key)=>{
+      if(!['CREATE','MESSAGE','CANCEL'].includes(action))throw new RuleCheckError('INVALID_TASK_REQUEST')
+      let headerSessionId = null
+      const accepted = validateAccepted(await read(`/tasks/requests/${action}/${requireId(key)}`, action === 'CREATE'
+        ? { onResponse: response => { headerSessionId = readSessionHeader(response) } }
+        : undefined))
+      return action === 'CREATE' ? attachAcceptedSessionId(accepted, headerSessionId) : accepted
+    },
     feedback:async(taskId,body)=>{
       // 后端只接受 runId/rating/reason 且由服务端从终态运行解析 traceId；多余字段或非法枚举直接在客户端拦截。
       const keys=['runId','rating','reason']
