@@ -5,7 +5,6 @@ import com.zhku.knowledge.feedback.AnswerFeedbackService;
 import com.zhku.knowledge.feedback.InMemoryAnswerFeedbackRepository;
 import com.zhku.knowledge.feedback.JdbcAnswerFeedbackRepository;
 import com.zhku.knowledge.ruleagent.BoundedVirtualTaskExecutor;
-import com.zhku.knowledge.ruleagent.HybridOnlinePipelineConfig;
 import com.zhku.knowledge.ruleagent.InMemoryRuleAgentTaskStateRepository;
 import com.zhku.knowledge.ruleagent.InMemoryStudentRuleSessionRepository;
 import com.zhku.knowledge.ruleagent.JdbcRuleAgentTaskStateRepository;
@@ -103,18 +102,14 @@ public class RuleAgentHttpConfiguration {
     RuleAgentSessionEvidenceValidator ruleAgentSessionEvidenceValidator(
             ObjectProvider<DataSource> dataSources,
             RuleAgentTaskController.OriginalReader originals,
-            RuleCheckOriginalEvidenceService locator,
-            Environment environment) {
-        String defaultRevision = environment.getProperty(
-                "zhku.rule-agent.online.default-reference-revision",
-                HybridOnlinePipelineConfig.DEFAULT_REFERENCE_REVISION);
+            RuleCheckOriginalEvidenceService locator) {
         DataSource dataSource = dataSources.getIfAvailable();
         RuleAgentSessionEvidenceValidator.LiveEvidenceReader reader = dataSource != null
                 ? RuleAgentSessionEvidenceValidator.jdbcReader(dataSource)
                 : (owner, taskId, proof) -> originals.read(owner, taskId, proof.originalToken())
                         .map(quote -> new RuleAgentSessionEvidenceValidator.LiveEvidence(
                                 quote, quote.revision(), quote.revision()));
-        return new RuleAgentSessionEvidenceValidator(reader, locator, defaultRevision);
+        return new RuleAgentSessionEvidenceValidator(reader, locator);
     }
 
     @Bean

@@ -8,12 +8,10 @@ import com.zhku.knowledge.ruleagent.StudentRuleSessionRepository.SessionTaskRow;
 import com.zhku.knowledge.rulecheck.RuleCheckOriginalEvidenceService;
 import com.zhku.knowledge.rulecheck.RuleCheckVerifiedExcerpt;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -52,17 +50,12 @@ public final class RuleAgentSessionEvidenceValidator {
 
     private final LiveEvidenceReader reader;
     private final RuleCheckOriginalEvidenceService locator;
-    private final String defaultRevision;
 
     public RuleAgentSessionEvidenceValidator(
             LiveEvidenceReader reader,
-            RuleCheckOriginalEvidenceService locator,
-            String defaultRevision) {
+            RuleCheckOriginalEvidenceService locator) {
         this.reader = Objects.requireNonNull(reader, "reader 不能为空");
         this.locator = Objects.requireNonNull(locator, "locator 不能为空");
-        this.defaultRevision = (defaultRevision == null || defaultRevision.isBlank())
-                ? HybridOnlinePipelineConfig.DEFAULT_REFERENCE_REVISION
-                : defaultRevision;
     }
 
     /**
@@ -115,7 +108,7 @@ public final class RuleAgentSessionEvidenceValidator {
                     proof.id(),
                     proof.sourceId(),
                     proof.chunkId(),
-                    proof.revision(),
+                    sourceVersion,
                     checksum,
                     start,
                     end,
@@ -136,41 +129,24 @@ public final class RuleAgentSessionEvidenceValidator {
             return EvidenceCheck.NOT_APPLICABLE;
         }
         List<Evidence> evidenceList = snapshot.result().evidence();
-        Set<String> observedVersions = new LinkedHashSet<>();
         List<RuleCheckVerifiedExcerpt> excerpts = new ArrayList<>(evidenceList.size());
         try {
+            // 逐条按各自真实来源与版本核验：混合来源回答中手册与通知各自携带真实 doc_version，
+            // 不能统一退化为默认手册版本；旧快照若错误覆盖过版本，此处会因版本不匹配直接拒绝。
             for (Evidence proof : evidenceList) {
                 Optional<LiveEvidence> liveOpt = reader.read(owner, taskId, proof);
                 if (liveOpt.isEmpty()) {
                     return new EvidenceCheck(EvidenceState.INVALIDATED, "EVIDENCE_CHANGED_OR_RETRACTED");
                 }
                 LiveEvidence live = liveOpt.get();
+                if (!matchesVersion(proof, live)) {
+                    return new EvidenceCheck(EvidenceState.INVALIDATED, "EVIDENCE_VERSION_CHANGED");
+                }
                 RuleCheckVerifiedExcerpt quote = live.excerpt();
                 if (!matchesProof(proof, quote)) {
                     return new EvidenceCheck(EvidenceState.INVALIDATED, "EVIDENCE_CHANGED");
                 }
-                if (live.sourceDocVersion() == null || live.chunkDocVersion() == null
-                        || !live.sourceDocVersion().equals(live.chunkDocVersion())) {
-                    return new EvidenceCheck(EvidenceState.INVALIDATED, "EVIDENCE_VERSION_CHANGED");
-                }
-                observedVersions.add(live.sourceDocVersion());
                 excerpts.add(quote);
-            }
-            // 单版本答案严格比对源文档版本（捕获摘要未变但版本号已升级的情形）；
-            // 多版本混合答案（如 2025 手册 + 当期选课通知）按管线规则须匹配默认修订号。
-            if (observedVersions.size() == 1) {
-                String currentVersion = observedVersions.iterator().next();
-                for (Evidence proof : evidenceList) {
-                    if (!currentVersion.equals(proof.revision())) {
-                        return new EvidenceCheck(EvidenceState.INVALIDATED, "EVIDENCE_VERSION_CHANGED");
-                    }
-                }
-            } else {
-                for (Evidence proof : evidenceList) {
-                    if (!defaultRevision.equals(proof.revision())) {
-                        return new EvidenceCheck(EvidenceState.INVALIDATED, "EVIDENCE_VERSION_CHANGED");
-                    }
-                }
             }
             for (RuleCheckVerifiedExcerpt quote : excerpts) {
                 var located = locator.locate(quote);
@@ -208,7 +184,7 @@ public final class RuleAgentSessionEvidenceValidator {
         }
         LiveEvidence live = reader.read(owner, taskId, target)
                 .orElseThrow(() -> new RuleAgentTaskStore.Failure(RuleAgentTaskStore.Code.EXPIRED));
-        if (!matchesProof(target, live.excerpt())) {
+        if (!matchesVersion(target, live) || !matchesProof(target, live.excerpt())) {
             throw new RuleAgentTaskStore.Failure(RuleAgentTaskStore.Code.EXPIRED);
         }
         var located = locator.locate(live.excerpt());
@@ -219,6 +195,13 @@ public final class RuleAgentSessionEvidenceValidator {
             throw new RuleAgentTaskStore.Failure(RuleAgentTaskStore.Code.EXPIRED);
         }
         return located;
+    }
+
+    private static boolean matchesVersion(Evidence proof, LiveEvidence live) {
+        return live.sourceDocVersion() != null
+                && live.chunkDocVersion() != null
+                && live.sourceDocVersion().equals(live.chunkDocVersion())
+                && live.sourceDocVersion().equals(proof.revision());
     }
 
     private static boolean matchesProof(Evidence proof, RuleCheckVerifiedExcerpt quote) {

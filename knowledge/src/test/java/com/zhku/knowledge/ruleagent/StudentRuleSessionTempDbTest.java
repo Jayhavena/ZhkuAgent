@@ -263,7 +263,7 @@ class StudentRuleSessionTempDbTest {
         }, "2025.9.2", Set.of());
 
         var validator = new RuleAgentSessionEvidenceValidator(
-                RuleAgentSessionEvidenceValidator.jdbcReader(ds), locator, "2025.9.2");
+                RuleAgentSessionEvidenceValidator.jdbcReader(ds), locator);
         var owner = new Owner(UUID.randomUUID(), UUID.randomUUID());
         var snap = resolvedSnapshot(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2L,
                 sourceId, chunkId, "2025.9.2", quote, UUID.randomUUID());
@@ -303,5 +303,222 @@ class StudentRuleSessionTempDbTest {
         // 5) 索引条目停用。
         jdbc.update("UPDATE retrieval_index_entry SET effective_status = 'SUPERSEDED' WHERE id = ?", entryId);
         assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.INVALIDATED);
+    }
+
+    @Test
+    void verifiesMixedSourceCrossPageNoticeAndLegacySnapshotRejectionOnRealPg16() {
+        var ds = openMigratedDb();
+        var jdbc = new JdbcTemplate(ds);
+
+        UUID handbookSource = UUID.randomUUID();
+        UUID handbookChunk = UUID.randomUUID();
+        UUID noticeSource = UUID.randomUUID();
+        UUID noticeId = UUID.randomUUID();
+        UUID noticeChunkP2 = UUID.randomUUID();
+        UUID noticeChunkP3 = UUID.randomUUID();
+        UUID evidenceGroupId = UUID.randomUUID();
+        UUID indexRunId = UUID.randomUUID();
+        String profileId = "mixed-profile-" + UUID.randomUUID();
+
+        String handbookQuote = "仲恺学生手册测试条文：公选课修读学分须符合培养方案。";
+        String noticeP2Quote = "2026春选课通知第2页：第一轮选课面向全校本科生开放。";
+        String noticeP3Quote = "2026春选课通知第3页：补退选阶段结束后不再受理退课。";
+        String handbookHash = sha256(handbookQuote);
+        String noticeP2Hash = sha256(noticeP2Quote);
+        String noticeP3Hash = sha256(noticeP3Quote);
+
+        jdbc.update("""
+                INSERT INTO knowledge_source(
+                    id, doc_family_id, document_family, doc_version, source_version, title, source_type, knowledge_scope,
+                    applicable_cohorts, effective_status, publication_status, published_at, visibility_scope,
+                    target_visibility_scope, sharing_rights_confirmed, content_checksum
+                ) VALUES (?, 'zhku-handbook', 'STUDENT_HANDBOOK', '2025.9.2', '2025.9.2', '2025学生手册测试版', 'HANDBOOK', 'UNDERGRAD_REGULATIONS',
+                          ARRAY['ALL']::text[], 'ACTIVE', 'PUBLISHED', CURRENT_TIMESTAMP, 'STUDENT_VISIBLE',
+                          'STUDENT_VISIBLE', TRUE, ?)
+                """, handbookSource, handbookHash);
+
+        jdbc.update("""
+                INSERT INTO knowledge_chunk(
+                    id, source_id, doc_family_id, doc_version, applicable_cohorts,
+                    chunk_role, chunk_index, content, content_checksum, effective_status, source_locator, page_number
+                ) VALUES (?, ?, 'zhku-handbook', '2025.9.2', ARRAY['ALL']::text[],
+                          'PARENT', 0, ?, ?, 'ACTIVE', '第二章第8条', 18)
+                """, handbookChunk, handbookSource, handbookQuote, handbookHash);
+
+        jdbc.update("""
+                INSERT INTO knowledge_source(
+                    id, doc_family_id, document_family, doc_version, source_version, title, source_type, knowledge_scope,
+                    applicable_cohorts, effective_status, publication_status, published_at, visibility_scope,
+                    target_visibility_scope, sharing_rights_confirmed, content_checksum
+                ) VALUES (?, 'zhku-course-notice', 'OFFICIAL_NOTICE', '2026-spring-v1', '2026-spring-v1', '2026春选课通知测试版', 'NOTICE', 'COURSE_SELECTION_NOTICES',
+                          ARRAY['ALL']::text[], 'ACTIVE', 'PUBLISHED', CURRENT_TIMESTAMP, 'STUDENT_VISIBLE',
+                          'STUDENT_VISIBLE', TRUE, ?)
+                """, noticeSource, noticeP2Hash);
+
+        jdbc.update("""
+                INSERT INTO official_notice(
+                    id, source_id, academic_term, notice_type, lifecycle_status, valid_from, valid_to,
+                    official_url, snapshot_storage_key, snapshot_checksum, snapshot_captured_at, snapshot_media_type,
+                    student_visible, sharing_rights_confirmed
+                ) VALUES (?, ?, '2025-2026-2', 'COURSE_SELECTION', 'PUBLISHED',
+                          CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP + INTERVAL '30 day',
+                          'https://jwc.zhku.edu.cn/notice-test', ?, ?, CURRENT_TIMESTAMP, 'application/pdf',
+                          TRUE, TRUE)
+                """, noticeId, noticeSource, "notice-" + noticeId + ".pdf", noticeP2Hash.toUpperCase());
+
+        jdbc.update("""
+                INSERT INTO knowledge_chunk(
+                    id, source_id, doc_family_id, doc_version, applicable_cohorts,
+                    chunk_role, chunk_index, content, content_checksum, effective_status, source_locator, page_number
+                ) VALUES (?, ?, 'zhku-course-notice', '2026-spring-v1', ARRAY['ALL']::text[],
+                          'PARENT', 0, ?, ?, 'ACTIVE', '第2页', 2)
+                """, noticeChunkP2, noticeSource, noticeP2Quote, noticeP2Hash);
+
+        jdbc.update("""
+                INSERT INTO knowledge_chunk(
+                    id, source_id, doc_family_id, doc_version, applicable_cohorts,
+                    chunk_role, chunk_index, content, content_checksum, effective_status, source_locator, page_number
+                ) VALUES (?, ?, 'zhku-course-notice', '2026-spring-v1', ARRAY['ALL']::text[],
+                          'PARENT', 1, ?, ?, 'ACTIVE', '第3页', 3)
+                """, noticeChunkP3, noticeSource, noticeP3Quote, noticeP3Hash);
+
+        jdbc.update("""
+                INSERT INTO official_notice_scoped_fact(
+                    notice_id, chunk_id, category, fact_type, evidence_group_id, evidence_part_index, evidence_part_count
+                ) VALUES (?, ?, 'COMMON', 'GENERAL_RULE', ?, 1, 2),
+                         (?, ?, 'COMMON', 'GENERAL_RULE', ?, 2, 2)
+                """, noticeId, noticeChunkP2, evidenceGroupId, noticeId, noticeChunkP3, evidenceGroupId);
+
+        jdbc.update("""
+                INSERT INTO embedding_profile(profile_id, provider, model, dimensions, status, activated_at)
+                VALUES (?, 'offline', 'test-model', 1024, 'RETIRED', CURRENT_TIMESTAMP)
+                """, profileId);
+
+        jdbc.update("""
+                INSERT INTO retrieval_index_run(id, profile_id, chunking_version, status, finished_at, indexed_entries)
+                VALUES (?, ?, 'v1', 'COMPLETED', CURRENT_TIMESTAMP, 3)
+                """, indexRunId, profileId);
+
+        for (Object[] item : List.of(
+                new Object[]{UUID.randomUUID(), handbookChunk, "zhku-handbook", "2025.9.2", handbookHash},
+                new Object[]{UUID.randomUUID(), noticeChunkP2, "zhku-course-notice", "2026-spring-v1", noticeP2Hash},
+                new Object[]{UUID.randomUUID(), noticeChunkP3, "zhku-course-notice", "2026-spring-v1", noticeP3Hash})) {
+            jdbc.update("""
+                    INSERT INTO retrieval_index_entry(
+                        id, run_id, profile_id, chunk_id, source_version, chunking_version,
+                        doc_family_id, doc_version, content_checksum, effective_status, embedding_1024
+                    ) VALUES (?, ?, ?, ?, ?, 'v1', ?, ?, ?, 'ACTIVE',
+                              array_fill(0.1::real, ARRAY[1024])::vector)
+                    """, item[0], indexRunId, profileId, item[1], item[3], item[2], item[3], item[4]);
+        }
+
+        // 与 RuleAgentOnlineHttpConfiguration 一致：默认版本走通用读取器，非默认版本走选课通知专用读取器。
+        java.util.function.Function<Boolean, RuleCheckOriginalEvidenceService.Reader> pgReader = noticesOnly -> (s, c) -> {
+            var rows = jdbc.queryForList("""
+                    SELECT chunk.id, chunk.source_id, chunk.doc_version,
+                           COALESCE(chunk.generation_content, chunk.content) AS content,
+                           chunk.content_checksum, chunk.effective_status AS chunk_status,
+                           chunk.source_locator, chunk.page_number,
+                           source.title, source.effective_status AS source_status,
+                           source.publication_status, source.visibility_scope, source.sharing_rights_confirmed,
+                           EXISTS (
+                               SELECT 1 FROM retrieval_index_entry e
+                               WHERE e.chunk_id = chunk.id AND e.effective_status = 'ACTIVE'
+                           ) AS indexed_eligible
+                    FROM knowledge_chunk chunk
+                    JOIN knowledge_source source ON source.id = chunk.source_id
+                    WHERE chunk.source_id = ? AND chunk.id = ?
+                      AND %s
+                      AND %s
+                      AND (NOT ? OR (source.document_family = 'OFFICIAL_NOTICE'
+                           AND source.knowledge_scope = 'COURSE_SELECTION_NOTICES'))
+                    """.formatted(
+                    com.zhku.knowledge.publication.StudentSourceVisibility.SQL,
+                    RuleAgentOnlineSupport.COMPLETE_NOTICE_GROUP_SQL), s, c, noticesOnly);
+            if (rows.isEmpty()) return Optional.empty();
+            var r = rows.getFirst();
+            boolean eligible = "ACTIVE".equals(r.get("chunk_status"))
+                    && "ACTIVE".equals(r.get("source_status"))
+                    && "PUBLISHED".equals(r.get("publication_status"))
+                    && "STUDENT_VISIBLE".equals(r.get("visibility_scope"))
+                    && Boolean.TRUE.equals(r.get("sharing_rights_confirmed"))
+                    && Boolean.TRUE.equals(r.get("indexed_eligible"));
+            Integer page = r.get("page_number") instanceof Number n ? n.intValue() : null;
+            return Optional.of(new RuleCheckLocatedEvidence(
+                    new RuleCheckEvidenceSnapshot("cur", s, c, String.valueOf(r.get("doc_version")),
+                            String.valueOf(r.get("content_checksum")), String.valueOf(r.get("content")), eligible),
+                    String.valueOf(r.get("title")), null, String.valueOf(r.get("source_locator")), page, "选课"));
+        };
+        var locator = new RuleCheckOriginalEvidenceService(pgReader.apply(false), "2025.9.2", Set.of(), pgReader.apply(true));
+        var validator = new RuleAgentSessionEvidenceValidator(
+                RuleAgentSessionEvidenceValidator.jdbcReader(ds), locator);
+
+        var owner = new Owner(UUID.randomUUID(), UUID.randomUUID());
+        UUID handbookToken = UUID.randomUUID();
+        UUID noticeP2Token = UUID.randomUUID();
+        UUID noticeP3Token = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+
+        var e1 = new Evidence("e1", handbookSource, handbookChunk, "2025.9.2", handbookHash, 0, handbookQuote.length(), handbookQuote, handbookToken);
+        var e2 = new Evidence("e2", noticeSource, noticeChunkP2, "2026-spring-v1", noticeP2Hash, 0, noticeP2Quote.length(), noticeP2Quote, noticeP2Token);
+        var e3 = new Evidence("e3", noticeSource, noticeChunkP3, "2026-spring-v1", noticeP3Hash, 0, noticeP3Quote.length(), noticeP3Quote, noticeP3Token);
+        var claim = new Claim("c1", "f1", "综合手册与跨页选课通知结论", Map.of(), ConditionSource.USER_DECLARED);
+        var subq = new Subquestion("q1", Coverage.COMPLETE, List.of(claim), List.of(), List.of());
+        var mixedEnv = new ResultEnvelope(2L, runId, "pg16-mixed", "MIXED", Coverage.COMPLETE, List.of(subq),
+                List.of(e1, e2, e3),
+                List.of(new EvidenceRelation("e1", "q1", EvidenceRole.CLAIM, "c1"),
+                        new EvidenceRelation("e2", "q1", EvidenceRole.CLAIM, "c1"),
+                        new EvidenceRelation("e3", "q1", EvidenceRole.CLAIM, "c1")));
+        var mixedSnap = new TaskSnapshot(3, taskId, UUID.randomUUID(), runId, 2L, TaskStatus.RESOLVED,
+                AgentRunState.SUCCEEDED, true, mixedEnv, null,
+                new Execution(Mode.ONLINE, 1, 3, true, AnswerSource.LIVE_AGENT, ReplayCoverage.NOT_APPLICABLE));
+
+        // 1) 混合来源（手册 2025.9.2 + 跨页通知 2026-spring-v1）在真实 PG16 上核验有效且三条原文均可读。
+        assertThat(validator.checkSnapshot(owner, taskId, mixedSnap).state()).isEqualTo(EvidenceState.VALID);
+        assertThat(validator.locateIfValid(owner, taskId, mixedSnap, handbookToken).original().revision()).isEqualTo("2025.9.2");
+        assertThat(validator.locateIfValid(owner, taskId, mixedSnap, noticeP2Token).original().revision()).isEqualTo("2026-spring-v1");
+        assertThat(validator.locateIfValid(owner, taskId, mixedSnap, noticeP3Token).original().revision()).isEqualTo("2026-spring-v1");
+
+        // 2) 历史旧快照（通知 revision 被错误覆盖为默认版本 2025.9.2）必须直接判失效并拒绝读取原文。
+        UUID legacyRunId = UUID.randomUUID();
+        var legacyNotice = new Evidence("e2", noticeSource, noticeChunkP2, "2025.9.2", noticeP2Hash, 0, noticeP2Quote.length(), noticeP2Quote, UUID.randomUUID());
+        var legacyEnv = new ResultEnvelope(2L, legacyRunId, "pg16-legacy", "2025.9.2", Coverage.COMPLETE, List.of(subq),
+                List.of(e1, legacyNotice),
+                List.of(new EvidenceRelation("e1", "q1", EvidenceRole.CLAIM, "c1"),
+                        new EvidenceRelation("e2", "q1", EvidenceRole.CLAIM, "c1")));
+        var legacySnap = new TaskSnapshot(3, UUID.randomUUID(), UUID.randomUUID(), legacyRunId, 2L, TaskStatus.RESOLVED,
+                AgentRunState.SUCCEEDED, true, legacyEnv, null,
+                new Execution(Mode.ONLINE, 1, 2, true, AnswerSource.LIVE_AGENT, ReplayCoverage.NOT_APPLICABLE));
+        assertThat(validator.checkSnapshot(owner, legacySnap.taskId(), legacySnap).state()).isEqualTo(EvidenceState.INVALIDATED);
+        assertThat(validator.checkSnapshot(owner, legacySnap.taskId(), legacySnap).reasonCode()).isEqualTo("EVIDENCE_VERSION_CHANGED");
+        assertThatThrownBy(() -> validator.locateIfValid(owner, legacySnap.taskId(), legacySnap, legacyNotice.originalToken()))
+                .isInstanceOf(RuleAgentTaskStore.Failure.class);
+
+        // 3) 跨页整体失效：仅停用第 3 页片段，即使只引用第 2 页的快照也因 COMPLETE_NOTICE_GROUP_SQL 整组失效不可读。
+        UUID p2OnlyRunId = UUID.randomUUID();
+        var p2OnlyEnv = new ResultEnvelope(2L, p2OnlyRunId, "pg16-p2", "MIXED", Coverage.COMPLETE, List.of(subq),
+                List.of(e1, e2),
+                List.of(new EvidenceRelation("e1", "q1", EvidenceRole.CLAIM, "c1"),
+                        new EvidenceRelation("e2", "q1", EvidenceRole.CLAIM, "c1")));
+        var p2OnlySnap = new TaskSnapshot(3, UUID.randomUUID(), UUID.randomUUID(), p2OnlyRunId, 2L, TaskStatus.RESOLVED,
+                AgentRunState.SUCCEEDED, true, p2OnlyEnv, null,
+                new Execution(Mode.ONLINE, 1, 2, true, AnswerSource.LIVE_AGENT, ReplayCoverage.NOT_APPLICABLE));
+        assertThat(validator.checkSnapshot(owner, p2OnlySnap.taskId(), p2OnlySnap).state()).isEqualTo(EvidenceState.VALID);
+
+        jdbc.update("UPDATE knowledge_chunk SET effective_status = 'SUPERSEDED' WHERE id = ?", noticeChunkP3);
+        assertThat(validator.checkSnapshot(owner, p2OnlySnap.taskId(), p2OnlySnap).state()).isEqualTo(EvidenceState.INVALIDATED);
+        assertThatThrownBy(() -> validator.locateIfValid(owner, p2OnlySnap.taskId(), p2OnlySnap, noticeP2Token))
+                .isInstanceOf(RuleAgentTaskStore.Failure.class);
+        jdbc.update("UPDATE knowledge_chunk SET effective_status = 'ACTIVE' WHERE id = ?", noticeChunkP3);
+        assertThat(validator.checkSnapshot(owner, p2OnlySnap.taskId(), p2OnlySnap).state()).isEqualTo(EvidenceState.VALID);
+
+        // 4) 撤回通知来源后，混合来源历史回答整体失效且原文不可读。
+        jdbc.update("UPDATE knowledge_source SET effective_status = 'SUPERSEDED' WHERE id = ?", noticeSource);
+        assertThat(validator.checkSnapshot(owner, taskId, mixedSnap).state()).isEqualTo(EvidenceState.INVALIDATED);
+        assertThatThrownBy(() -> validator.locateIfValid(owner, taskId, mixedSnap, noticeP2Token))
+                .isInstanceOf(RuleAgentTaskStore.Failure.class);
+        assertThatThrownBy(() -> validator.locateIfValid(owner, taskId, mixedSnap, handbookToken))
+                .isInstanceOf(RuleAgentTaskStore.Failure.class);
     }
 }

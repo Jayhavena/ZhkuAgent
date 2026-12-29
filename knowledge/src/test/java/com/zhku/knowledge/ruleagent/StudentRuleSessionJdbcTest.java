@@ -324,7 +324,7 @@ class StudentRuleSessionJdbcTest {
                                 currentChecksum.get(), quote, active.get()),
                         "2025学生手册", null, "第三章", 12, "考核与成绩")),
                 "2025.9.2", Set.of());
-        var validator = new RuleAgentSessionEvidenceValidator(reader, locator, "2025.9.2");
+        var validator = new RuleAgentSessionEvidenceValidator(reader, locator);
 
         var owner = new Owner(UUID.randomUUID(), UUID.randomUUID());
         var snap = resolvedSnapshot(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2L,
@@ -350,5 +350,106 @@ class StudentRuleSessionJdbcTest {
         // 校验器异常必须失败封闭为 UNAVAILABLE。
         throwError.set(true);
         assertThat(validator.checkSnapshot(owner, snap.taskId(), snap).state()).isEqualTo(EvidenceState.UNAVAILABLE);
+    }
+
+    @Test
+    void evidenceValidatorValidatesMixedSourcePerEvidenceVersionAndRejectsLegacyOverwrittenSnapshot() {
+        UUID handbookSource = UUID.randomUUID();
+        UUID handbookChunk = UUID.randomUUID();
+        UUID handbookToken = UUID.randomUUID();
+        String handbookQuote = "学生手册条文：必修课考核不及格须按规定重修。";
+        String handbookHash = sha256(handbookQuote);
+
+        UUID noticeSource = UUID.randomUUID();
+        UUID noticeChunk = UUID.randomUUID();
+        UUID noticeToken = UUID.randomUUID();
+        String noticeQuote = "2026春选课通知：补退选截止时间为开学第二周五。";
+        String noticeHash = sha256(noticeQuote);
+
+        var noticeVersion = new AtomicReference<>("2026-spring-v1");
+        var noticeActive = new AtomicBoolean(true);
+
+        RuleAgentSessionEvidenceValidator.LiveEvidenceReader reader = (owner, taskId, proof) -> {
+            if (proof.sourceId().equals(handbookSource) && proof.chunkId().equals(handbookChunk)) {
+                var ex = new RuleCheckVerifiedExcerpt(
+                        proof.id(), handbookSource, handbookChunk, "2025.9.2",
+                        handbookHash, 0, handbookQuote.length(), handbookQuote);
+                return Optional.of(new LiveEvidence(ex, "2025.9.2", "2025.9.2"));
+            }
+            if (proof.sourceId().equals(noticeSource) && proof.chunkId().equals(noticeChunk) && noticeActive.get()) {
+                String v = noticeVersion.get();
+                var ex = new RuleCheckVerifiedExcerpt(
+                        proof.id(), noticeSource, noticeChunk, v,
+                        noticeHash, 0, noticeQuote.length(), noticeQuote);
+                return Optional.of(new LiveEvidence(ex, v, v));
+            }
+            return Optional.empty();
+        };
+        var locator = new RuleCheckOriginalEvidenceService(
+                (s, c) -> s.equals(handbookSource) && c.equals(handbookChunk)
+                        ? Optional.of(new RuleCheckLocatedEvidence(
+                                new RuleCheckEvidenceSnapshot("cur", handbookSource, handbookChunk, "2025.9.2",
+                                        handbookHash, handbookQuote, true),
+                                "2025学生手册", null, "第三章", 12, "考核与成绩"))
+                        : Optional.empty(),
+                "2025.9.2",
+                Set.of(),
+                (s, c) -> s.equals(noticeSource) && c.equals(noticeChunk)
+                        ? Optional.of(new RuleCheckLocatedEvidence(
+                                new RuleCheckEvidenceSnapshot("cur", noticeSource, noticeChunk, noticeVersion.get(),
+                                        noticeHash, noticeQuote, noticeActive.get()),
+                                "2026春选课通知", null, "第2页", 2, "补退选安排"))
+                        : Optional.empty());
+        var validator = new RuleAgentSessionEvidenceValidator(reader, locator);
+        var owner = new Owner(UUID.randomUUID(), UUID.randomUUID());
+
+        // 1) PR #48 混合来源快照（referenceRevision=MIXED，手册 2025.9.2 + 通知 2026-spring-v1）逐条核验通过且两条原文均可读。
+        UUID taskId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        var e1 = new Evidence("e1", handbookSource, handbookChunk, "2025.9.2", handbookHash, 0, handbookQuote.length(), handbookQuote, handbookToken);
+        var e2 = new Evidence("e2", noticeSource, noticeChunk, "2026-spring-v1", noticeHash, 0, noticeQuote.length(), noticeQuote, noticeToken);
+        var claim = new Claim("c1", "f1", "综合手册与选课通知结论", Map.of(), ConditionSource.USER_DECLARED);
+        var subq = new Subquestion("q1", Coverage.COMPLETE, List.of(claim), List.of(), List.of());
+        var mixedEnv = new ResultEnvelope(2L, runId, "cat-v1", "MIXED", Coverage.COMPLETE, List.of(subq),
+                List.of(e1, e2),
+                List.of(new EvidenceRelation("e1", "q1", EvidenceRole.CLAIM, "c1"),
+                        new EvidenceRelation("e2", "q1", EvidenceRole.CLAIM, "c1")));
+        var mixedSnap = new TaskSnapshot(3, taskId, UUID.randomUUID(), runId, 2L, TaskStatus.RESOLVED,
+                AgentRunState.SUCCEEDED, true, mixedEnv, null,
+                new Execution(Mode.ONLINE, 1, 2, true, AnswerSource.LIVE_AGENT, ReplayCoverage.NOT_APPLICABLE));
+
+        assertThat(validator.checkSnapshot(owner, taskId, mixedSnap).state()).isEqualTo(EvidenceState.VALID);
+        assertThat(validator.locateIfValid(owner, taskId, mixedSnap, handbookToken).original().revision()).isEqualTo("2025.9.2");
+        assertThat(validator.locateIfValid(owner, taskId, mixedSnap, noticeToken).original().revision()).isEqualTo("2026-spring-v1");
+
+        // 2) 历史旧快照（修复前将通知 revision 错误覆盖为默认手册版本 2025.9.2）必须被拒绝，绝不伪造旧版本。
+        UUID legacyRunId = UUID.randomUUID();
+        var legacyNotice = new Evidence("e2", noticeSource, noticeChunk, "2025.9.2", noticeHash, 0, noticeQuote.length(), noticeQuote, UUID.randomUUID());
+        var legacyEnv = new ResultEnvelope(2L, legacyRunId, "cat-v1", "2025.9.2", Coverage.COMPLETE, List.of(subq),
+                List.of(e1, legacyNotice),
+                List.of(new EvidenceRelation("e1", "q1", EvidenceRole.CLAIM, "c1"),
+                        new EvidenceRelation("e2", "q1", EvidenceRole.CLAIM, "c1")));
+        var legacySnap = new TaskSnapshot(3, UUID.randomUUID(), UUID.randomUUID(), legacyRunId, 2L, TaskStatus.RESOLVED,
+                AgentRunState.SUCCEEDED, true, legacyEnv, null,
+                new Execution(Mode.ONLINE, 1, 2, true, AnswerSource.LIVE_AGENT, ReplayCoverage.NOT_APPLICABLE));
+
+        var legacyCheck = validator.checkSnapshot(owner, legacySnap.taskId(), legacySnap);
+        assertThat(legacyCheck.state()).isEqualTo(EvidenceState.INVALIDATED);
+        assertThat(legacyCheck.reasonCode()).isEqualTo("EVIDENCE_VERSION_CHANGED");
+        assertThatThrownBy(() -> validator.locateIfValid(owner, legacySnap.taskId(), legacySnap, legacyNotice.originalToken()))
+                .isInstanceOf(RuleAgentTaskStore.Failure.class);
+
+        // 3) 仅通知升级版本或撤回时，整条混合来源历史回答与原文均失效不可读。
+        noticeVersion.set("2026-spring-v2");
+        assertThat(validator.checkSnapshot(owner, taskId, mixedSnap).state()).isEqualTo(EvidenceState.INVALIDATED);
+        assertThatThrownBy(() -> validator.locateIfValid(owner, taskId, mixedSnap, noticeToken))
+                .isInstanceOf(RuleAgentTaskStore.Failure.class);
+        noticeVersion.set("2026-spring-v1");
+        assertThat(validator.checkSnapshot(owner, taskId, mixedSnap).state()).isEqualTo(EvidenceState.VALID);
+
+        noticeActive.set(false);
+        assertThat(validator.checkSnapshot(owner, taskId, mixedSnap).state()).isEqualTo(EvidenceState.INVALIDATED);
+        assertThatThrownBy(() -> validator.locateIfValid(owner, taskId, mixedSnap, noticeToken))
+                .isInstanceOf(RuleAgentTaskStore.Failure.class);
     }
 }
