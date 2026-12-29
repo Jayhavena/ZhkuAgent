@@ -15,11 +15,11 @@ function sessionPreviews(session){
   return previewsBySession.get(session)
 }
 
-/** 本地只管理请求和显示；任务成功、资料缺失、取消退出均取服务端快照。 */
+/** 本地只管理请求和显示；任务成功、资料缺失、取消退出及长期会话均取服务端快照。 */
 export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckSession,history=ruleTaskHistory,keyFactory=()=>crypto.randomUUID(),schedule=(fn,ms)=>setTimeout(fn,ms),unschedule=id=>clearTimeout(id),now=()=>Date.now()}={}){
-  const state=reactive({question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,polling:false,cancelRequested:false,error:'',original:null,originalBusy:false,originalError:'',originalToken:null,evidenceUnavailable:false,lastQuestion:'',recent:[],feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''})
+  const state=reactive({question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,polling:false,cancelRequested:false,error:'',original:null,originalBusy:false,originalError:'',originalToken:null,evidenceUnavailable:false,lastQuestion:'',recent:[],feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:'',sessions:[],sessionsNextCursor:null,sessionsBusy:false,sessionsError:'',sessionsEnabled:false,activeSessionId:null,activeSessionTitle:'',activeSessionVersion:0,historyReadOnly:false,historyEvidenceState:null,historyEvidenceReason:'',historyClarificationExpired:false,historyClarificationQuestion:'',sessionItems:[]})
   const previews=sessionPreviews(session)
-  let generation=0,originalGeneration=0,timer=null,alive=true,deadline=0
+  let generation=0,originalGeneration=0,sessionListGeneration=0,timer=null,alive=true,deadline=0
   const usable=()=>alive&&!session.state.identityBusy&&session.state.actor?.role==='USER'
   const guard=()=>{const g=generation,e=session.state.epoch;return()=>alive&&g===generation&&e===session.state.epoch}
   function stopPolling(){if(timer!==null)unschedule(timer);timer=null;state.polling=false}
@@ -28,13 +28,194 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     originalGeneration++
     Object.assign(state,{original:null,originalBusy:false,originalError:'',originalToken:null})
   }
+  function clearHistoryView(){
+    Object.assign(state,{historyReadOnly:false,historyEvidenceState:null,historyEvidenceReason:'',historyClarificationExpired:false,historyClarificationQuestion:'',sessionItems:[]})
+  }
+  function clearActiveSession(){
+    Object.assign(state,{activeSessionId:null,activeSessionTitle:'',activeSessionVersion:0})
+  }
+  function clearSessions(){
+    sessionListGeneration++
+    Object.assign(state,{sessions:[],sessionsNextCursor:null,sessionsBusy:false,sessionsError:'',sessionsEnabled:false})
+    clearActiveSession()
+  }
   // P0-B：reset 撤回任务现场，但保留上一次问题文本，供依据变化后一键重查；身份边界另行清空。
-  function reset(){generation++;closeOriginal();stopPolling();client.cancelResults();const keep=state.question;Object.assign(state,{question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,cancelRequested:false,error:'',evidenceUnavailable:false,lastQuestion:keep||state.lastQuestion,feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''})}
+  function reset(){generation++;closeOriginal();stopPolling();client.cancelResults();const keep=state.question;Object.assign(state,{question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,cancelRequested:false,error:'',evidenceUnavailable:false,lastQuestion:keep||state.lastQuestion,feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''});clearHistoryView()}
+  function newSession(){clearActiveSession();reset()}
   // clear先递增epoch，再写reason；此处只撤回内容，不能用上一轮reason误删恢复元数据。
-  const stop=watch(()=>session.state.epoch,()=>{reset();state.lastQuestion='';state.recent=[]},{flush:'sync'})
+  const stop=watch(()=>session.state.epoch,()=>{reset();clearSessions();state.lastQuestion='';state.recent=[]},{flush:'sync'})
   const stopReason=watch(()=>session.state.reason,reason=>{
     if(['LOGOUT','LOGOUT_UNCONFIRMED','IDENTITY_CHANGED','IDENTITY_CHANGED_ELSEWHERE'].includes(reason))history.clear()
   },{flush:'sync'})
+  function upsertSessionSummary(summary){
+    if(!summary?.sessionId)return
+    const rest=state.sessions.filter(item=>item.sessionId!==summary.sessionId)
+    state.sessions=[summary,...rest]
+    if(state.activeSessionId===summary.sessionId){
+      state.activeSessionTitle=summary.title
+      state.activeSessionVersion=summary.version
+    }
+  }
+  async function loadSessions({append=false}={}){
+    if(!usable()||typeof client.listSessions!=='function')return
+    const listRound=++sessionListGeneration,epoch=session.state.epoch
+    const cursor=append?state.sessionsNextCursor:null
+    if(append&&!cursor)return
+    state.sessionsBusy=true;state.sessionsError=''
+    try{
+      const page=await client.listSessions({limit:30,cursor})
+      if(!alive||epoch!==session.state.epoch||listRound!==sessionListGeneration)return
+      state.sessionsEnabled=true
+      if(append){
+        const existing=new Set(state.sessions.map(item=>item.sessionId))
+        state.sessions=[...state.sessions,...page.sessions.filter(item=>!existing.has(item.sessionId))]
+      }else{
+        state.sessions=page.sessions
+      }
+      state.sessionsNextCursor=page.nextCursor
+    }catch(error){
+      if(alive&&epoch===session.state.epoch&&listRound===sessionListGeneration&&error.code!=='STALE_RESPONSE'){
+        state.sessionsError='历史会话列表暂不可用，请稍后重试。'
+      }
+    }finally{
+      if(alive&&epoch===session.state.epoch&&listRound===sessionListGeneration)state.sessionsBusy=false
+    }
+  }
+  async function openSession(sessionId){
+    if(!usable()||state.busy||state.pending||state.snapshot?.taskStatus==='ACTIVE'||typeof client.getSession!=='function')return
+    reset();const current=guard();state.busy=true
+    try{
+      const detail=await client.getSession(sessionId);if(!current())return
+      state.sessionsEnabled=true
+      Object.assign(state,{activeSessionId:detail.sessionId,activeSessionTitle:detail.title,activeSessionVersion:detail.version})
+      upsertSessionSummary({sessionId:detail.sessionId,title:detail.title,userRenamed:detail.userRenamed,version:detail.version,itemCount:detail.itemCount,lastActivityAt:detail.lastActivityAt,createdAt:detail.createdAt,updatedAt:detail.updatedAt})
+      if(!detail.items.length){
+        return
+      }
+      const latest=detail.items[detail.items.length-1]
+      state.sessionItems=detail.items.slice(0,-1)
+      state.question=latest.question
+      // 同会话未过期任务仍走 /tasks/{taskId} 实时恢复，保留轮询、取消与主动澄清。
+      if(latest.liveResumable){
+        state.historyReadOnly=false
+        state.historyEvidenceState=latest.evidenceState
+        state.historyEvidenceReason=latest.evidenceReason||''
+        try{
+          const live=validateRuleAgentSnapshot(await client.snapshot(latest.taskId));if(!current())return
+          if(live.taskId!==latest.taskId)throw new Error('BAD_RESPONSE')
+          state.ticket={taskId:live.taskId,runId:live.runId,turnId:live.turnId,version:live.version,duplicate:false}
+          state.snapshot=live
+          remember(state.ticket)
+          deadline=now()+900000
+          if(live.taskStatus==='ACTIVE')queuePoll(0)
+          return
+        }catch(liveError){
+          if(!current())return
+          // 若运行态快照在并发瞬间过期/撤销，立即回落到历史只读与证据状态判定，不伪造有效结论。
+          if(![404,409].includes(liveError.status))throw liveError
+          if(liveError.status===409){
+            state.historyReadOnly=true
+            state.historyEvidenceState='INVALIDATED'
+            state.historyEvidenceReason='EVIDENCE_CHANGED_OR_RETRACTED'
+            state.evidenceUnavailable=true
+            state.error='该记录引用的资料已撤回、变更或版本更新，旧回答不再作为有效证据展示，请重新提问查证。'
+            return
+          }
+        }
+      }
+      state.historyReadOnly=true
+      state.historyEvidenceState=latest.evidenceState
+      state.historyEvidenceReason=latest.evidenceReason||''
+      state.historyClarificationExpired=latest.clarificationExpired
+      state.historyClarificationQuestion=latest.clarificationQuestion||''
+      if(latest.evidenceState==='INVALIDATED'){
+        state.evidenceUnavailable=true
+        state.error='该记录引用的资料已撤回、变更或版本更新，旧回答不再作为有效证据展示，请重新提问查证。'
+        return
+      }
+      if(latest.evidenceState==='UNAVAILABLE'){
+        state.evidenceUnavailable=true
+        state.error='暂时无法核验该记录引用的依据，旧回答已暂停展示，请稍后重试。'
+        return
+      }
+      if(latest.clarificationExpired){
+        state.snapshot=null
+        state.ticket=null
+        return
+      }
+      if(latest.snapshot){
+        state.snapshot=latest.snapshot
+        state.ticket={taskId:latest.taskId,runId:latest.runId,turnId:latest.turnId,version:latest.snapshot.version,duplicate:false}
+      }else{
+        state.snapshot=null
+        state.ticket=null
+      }
+    }catch(error){
+      if(current()&&error.code!=='STALE_RESPONSE'){
+        if(error.status===404){
+          state.sessions=state.sessions.filter(item=>item.sessionId!==sessionId)
+          if(state.activeSessionId===sessionId)clearActiveSession()
+          state.error='未找到该查证会话，可能已被删除或不属于当前账号。'
+        }else{
+          state.error='会话加载未确认，请稍后重试。'
+        }
+      }
+    }finally{
+      if(current())state.busy=false
+    }
+  }
+  async function renameSession(sessionId,title){
+    if(!usable()||typeof client.renameSession!=='function')return false
+    const trimmed=typeof title==='string'?title.trim():''
+    if(!trimmed||trimmed.length>120){state.sessionsError='会话名称需为 1 至 120 个字符。';return false}
+    const epoch=session.state.epoch
+    const existing=state.sessions.find(item=>item.sessionId===sessionId)
+    state.sessionsError=''
+    try{
+      const updated=await client.renameSession(sessionId,trimmed,existing?.version??null)
+      if(!alive||epoch!==session.state.epoch)return false
+      state.sessions=state.sessions.map(item=>item.sessionId===sessionId?updated:item)
+      if(state.activeSessionId===sessionId){
+        state.activeSessionTitle=updated.title
+        state.activeSessionVersion=updated.version
+      }
+      return true
+    }catch(error){
+      if(!alive||epoch!==session.state.epoch||error.code==='STALE_RESPONSE')return false
+      if(error.status===409){
+        state.sessionsError='会话已在其他窗口更新，已刷新列表，请重试重命名。'
+        await loadSessions()
+      }else if(error.status===404){
+        state.sessions=state.sessions.filter(item=>item.sessionId!==sessionId)
+        if(state.activeSessionId===sessionId)newSession()
+        state.sessionsError='该会话已不存在或不属于当前账号。'
+      }else{
+        state.sessionsError='重命名未成功，请稍后重试。'
+      }
+      return false
+    }
+  }
+  async function deleteSession(sessionId){
+    if(!usable()||typeof client.deleteSession!=='function')return false
+    const epoch=session.state.epoch
+    state.sessionsError=''
+    try{
+      await client.deleteSession(sessionId)
+      if(!alive||epoch!==session.state.epoch)return false
+      state.sessions=state.sessions.filter(item=>item.sessionId!==sessionId)
+      if(state.activeSessionId===sessionId)newSession()
+      return true
+    }catch(error){
+      if(!alive||epoch!==session.state.epoch||error.code==='STALE_RESPONSE')return false
+      if(error.status===404){
+        state.sessions=state.sessions.filter(item=>item.sessionId!==sessionId)
+        if(state.activeSessionId===sessionId)newSession()
+        return true
+      }
+      state.sessionsError='删除未成功，请稍后重试。'
+      return false
+    }
+  }
   function recent(){
     if(!usable()){state.recent=[];return}
     const entries=history.list(session.state.actor.userId)
@@ -67,7 +248,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
   }
   function queuePoll(delay=800){stopPolling();if(!alive||!state.ticket)return;state.polling=true;timer=schedule(()=>{timer=null;return refresh()},delay)}
   async function refresh(){
-    if(!usable()||!state.ticket||state.busy)return
+    if(!usable()||!state.ticket||state.busy||state.historyReadOnly)return
     const current=guard(),ticket={...state.ticket};stopPolling()
     try{
       const value=validateRuleAgentSnapshot(await client.snapshot(ticket.taskId));if(!current())return
@@ -92,6 +273,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     if(action==='MESSAGE'){closeOriginal();state.snapshot=null;state.cancelRequested=false;Object.assign(state,{feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:''})}
     if(action==='CREATE'&&state.question)previews.set(ticket.taskId,state.question.trim())
     state.ticket=ticket;remember(ticket);state.pending=null;state.abandonedRequest=null;state.error='';state.originalError='';if(action==='CANCEL')state.cancelRequested=true
+    if(action==='CREATE'&&typeof client.listSessions==='function')loadSessions()
     deadline=now()+900000;queuePoll(0)
   }
   async function mutate(action,body){
@@ -111,7 +293,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     }}finally{if(current())state.busy=false}
   }
   return {
-    state,reset,refresh,resume,closeOriginal,
+    state,reset,newSession,refresh,resume,closeOriginal,loadSessions,openSession,renameSession,deleteSession,
     async restoreLatest(){recent();if(!state.ticket&&state.recent.length)await resume(state.recent[0].taskId)},
     async start(question, options) {
       if (!usable() || state.busy || state.pending || state.ticket && state.snapshot?.taskStatus === 'ACTIVE') return
@@ -119,18 +301,25 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
       if (options?.parentTaskId && (state.evidenceUnavailable || state.snapshot?.taskStatus !== 'RESOLVED'
         || state.snapshot.execution.mode !== 'ONLINE'
         || state.snapshot.taskId !== options.parentTaskId || state.ticket?.taskId !== options.parentTaskId)) return
+      const keepSession = options?.parentTaskId && state.activeSessionId && !state.historyReadOnly
+      if (!keepSession && state.historyReadOnly) clearActiveSession()
+      const existingSessionId = keepSession ? state.activeSessionId : (!state.historyReadOnly ? state.activeSessionId : null)
       reset()
       state.question = question
-      await mutate('CREATE', { question, options, clientRequestId: keyFactory() })
+      // 后端 POST /tasks 已在未传 sessionId 时原子创建持久化会话，避免预建空会话与额外往返。
+      const finalOptions = existingSessionId
+        ? { ...(options || {}), sessionId: existingSessionId }
+        : options
+      await mutate('CREATE', { question, options: finalOptions, clientRequestId: keyFactory() })
     },
     async recover(){const request=state.pending||state.abandonedRequest;if(!usable()||state.busy||!request)return;const current=guard(),pending={...request};state.busy=true;try{const ticket=await client.lookup(pending.action,pending.clientRequestId);if(current())install(ticket,pending.action)}catch(error){if(current()&&error.code!=='STALE_RESPONSE')state.error='原请求受理情况仍未确认，请稍后按原请求查询。'}finally{if(current())state.busy=false}},
     // P0-B：放弃等待是用户显式动作；原 clientRequestId 仍可按原请求查询，新提交使用新键，不把受理未知当作未受理。
     abandonPending(){if(!usable()||state.busy||!state.pending)return;state.abandonedRequest={...state.pending};state.pending=null;state.error='已停止等待本次结果。可稍后查询原请求；重新提问不会重复原请求。'},
-    async clarify(value){const s=state.snapshot,c=s?.result?.items.flatMap(q=>q.clarification)[0];if(s?.taskStatus!=='WAITING_USER'||!c||!c.allowedValues.includes(value)){state.error='请只确认本轮要求的条件。';return}await mutate('MESSAGE',{message:value,continuationToken:s.continuationToken,expectedVersion:s.version,clientRequestId:keyFactory()})},
-    async cancel(){const s=state.snapshot,t=state.ticket;if(!t||s&&s.taskStatus!=='ACTIVE'||state.cancelRequested)return;await mutate('CANCEL',{runId:t.runId,expectedVersion:s?.version??t.version,clientRequestId:keyFactory()})},
+    async clarify(value){const s=state.snapshot,c=s?.result?.items.flatMap(q=>q.clarification)[0];if(state.historyReadOnly||s?.taskStatus!=='WAITING_USER'||!c||!c.allowedValues.includes(value)){state.error='请只确认本轮要求的条件。';return}await mutate('MESSAGE',{message:value,continuationToken:s.continuationToken,expectedVersion:s.version,clientRequestId:keyFactory()})},
+    async cancel(){const s=state.snapshot,t=state.ticket;if(state.historyReadOnly||!t||s&&s.taskStatus!=='ACTIVE'||state.cancelRequested)return;await mutate('CANCEL',{runId:t.runId,expectedVersion:s?.version??t.version,clientRequestId:keyFactory()})},
     // 反馈只接受终态回答与固定枚举；runId 绑定当前已发布终态运行，由服务端反查运行 traceId，不在客户端拼装全局 trace。
     async submitFeedback(rating,reason=null){
-      if(!usable()||!state.ticket||!state.snapshot?.terminated||state.snapshot.taskStatus==='WAITING_USER'||state.evidenceUnavailable||state.feedbackStatus==='submitting'||state.feedbackStatus==='submitted')return
+      if(!usable()||state.historyReadOnly||!state.ticket||!state.snapshot?.terminated||state.snapshot.taskStatus==='WAITING_USER'||state.evidenceUnavailable||state.feedbackStatus==='submitting'||state.feedbackStatus==='submitted')return
       const valid=rating==='HELPFUL'?reason==null:rating==='INACCURATE'&&feedbackReasons.includes(reason)
       if(!valid){state.feedbackError='反馈未提交，请选择有效的反馈选项。';return}
       const current=guard(),taskId=state.ticket.taskId,runId=state.snapshot.runId
@@ -143,27 +332,31 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
       }
     },
     // P0-B：原文失败与任务失败分离——非资格类错误只写 originalError，避免结果区「继续查询」误导；originalToken 供面板重试。
-    async openOriginal(token){
+    async openOriginal(token, targetTaskId = null, targetEvidence = null){
       if(!usable()||!state.ticket||!state.snapshot?.result||state.evidenceUnavailable)return
-      const evidence=state.snapshot.result.evidence.find(e=>e.originalToken===token)
+      const useTaskId=targetTaskId||state.ticket.taskId
+      const evidence=targetEvidence||state.snapshot.result.evidence.find(e=>e.originalToken===token)
       if(!evidence)return
       const current=guard(),originalRound=++originalGeneration
       Object.assign(state,{original:null,originalBusy:true,originalError:'',originalToken:token})
       try{
-        const value=await client.original(state.ticket.taskId,token,evidence)
+        const value=state.historyReadOnly&&state.activeSessionId&&typeof client.sessionOriginal==='function'
+          ? await client.sessionOriginal(state.activeSessionId,useTaskId,token,evidence)
+          : await client.original(useTaskId,token,evidence)
         if(current()&&originalRound===originalGeneration)state.original=value
       }catch(error){
         if(current()&&originalRound===originalGeneration&&error.code!=='STALE_RESPONSE'){
           if([404,409].includes(error.status)){
-            previews.delete(state.ticket.taskId)
+            previews.delete(useTaskId)
             recent()
             closeOriginal()
             state.evidenceUnavailable=true
+            if(state.historyReadOnly)state.historyEvidenceState='INVALIDATED'
             state.error='依据资格或版本已变化，旧结果暂停展示；请重新查证。'
           }else state.originalError='原文查询未确认，请稍后重试。'
         }
       }finally{if(current()&&originalRound===originalGeneration)state.originalBusy=false}
     },
-    dispose(){alive=false;stop();stopReason();reset()}
+    dispose(){alive=false;stop();stopReason();reset();clearSessions()}
   }
 }

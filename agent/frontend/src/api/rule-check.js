@@ -173,6 +173,17 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
       if (session.state.identityBusy) throw new RuleCheckError("AUTH_TRANSITION")
       return method === "POST" ? write(path, body, { expectedRound: round }) : request("GET", path, undefined, { expectedRound: round })
     },
+    async sessionRequest(method, path, body) {
+      if (!/^\/sessions(?:\/|\?|$)/.test(path) || !['GET', 'POST', 'PATCH', 'DELETE'].includes(method)) {
+        throw new RuleCheckError('INVALID_SESSION_REQUEST')
+      }
+      if (session.state.identityBusy) throw new RuleCheckError('AUTH_TRANSITION')
+      if (method === 'GET') return request('GET', path)
+      const epoch = session.state.epoch
+      const token = session.csrf || await csrf()
+      current(epoch)
+      return request(method, path, body, { token })
+    },
     async taskOriginal(taskId, token, evidence) {
       if (!id(taskId) || !id(token)) throw new RuleCheckError("INVALID_ORIGINAL_TOKEN")
       const value = await request("GET", `/tasks/${taskId}/originals/${token}`, undefined, { expectedRound: round })
@@ -182,6 +193,18 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
         || value.quoteStartInclusive !== evidence.startInclusive || value.quoteEndExclusive !== evidence.endExclusive
         || value.contextText.slice(value.quoteStartInclusive - value.contextStartInclusive,
           value.quoteEndExclusive - value.contextStartInclusive) !== evidence.quote) throw new RuleCheckError("BAD_RESPONSE")
+      return value
+    },
+    async sessionOriginal(sessionId, taskId, token, evidence) {
+      if (!id(sessionId) || !id(taskId) || !id(token)) throw new RuleCheckError('INVALID_ORIGINAL_TOKEN')
+      if (session.state.identityBusy) throw new RuleCheckError('AUTH_TRANSITION')
+      const value = await request('GET', `/sessions/${sessionId}/items/${taskId}/originals/${token}`, undefined, { expectedRound: round })
+      if (!evidence || evidence.originalToken !== token || !text(evidence.revision, 128)
+        || !located(value, evidence.revision) || value.citationId !== evidence.id
+        || value.sourceId !== evidence.sourceId || value.chunkId !== evidence.chunkId
+        || value.quoteStartInclusive !== evidence.startInclusive || value.quoteEndExclusive !== evidence.endExclusive
+        || value.contextText.slice(value.quoteStartInclusive - value.contextStartInclusive,
+          value.quoteEndExclusive - value.contextStartInclusive) !== evidence.quote) throw new RuleCheckError('BAD_RESPONSE')
       return value
     },
     async fetchRegisterPolicy() {

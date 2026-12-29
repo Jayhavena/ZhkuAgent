@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, nextTick, inject, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import QuestionOptions from '../components/rule-check/QuestionOptions.vue'
 import TaskContext from '../components/rule-check/TaskContext.vue'
 import { useStudentContext } from '../state/use-student-context.js'
@@ -18,6 +19,9 @@ import { ruleCheckSession } from '../state/rule-check-session.js'
 import { createRuleTaskWorkflow } from '../state/rule-task-workflow.js'
 import { ruleCheckConditionLabel } from '../state/rule-check-labels.js'
 
+const route = useRoute()
+const router = useRouter()
+const SESSION_QUERY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const runtime = inject('rule-task-runtime', null)
 // 受控试点 v2 已封锁 /tasks/runtime 调试接口，前端不再在加载或登录后探测宿主执行模式。
 const simulated = computed(() => runtime?.simulated ?? import.meta.env.VITE_DEMO_MODE === 'simulated')
@@ -40,6 +44,8 @@ const originalOpen = computed(() => !!state.originalToken)
 let alive = true
 
 const student = computed(() => session.state.actor?.role === 'USER')
+const persistentSessionsActive = computed(() => student.value && !runtime && !simulated.value && !httpFixture
+  && !session.state.identityBusy && !authChecking.value && typeof api.listSessions === 'function')
 const contextOwner = computed(() => student.value && !runtime && !simulated.value && !httpFixture
   && !session.state.identityBusy && !authChecking.value ? session.state.actor.userId : null)
 const {
@@ -48,12 +54,15 @@ const {
 } = useStudentContext(api, contextOwner, state)
 const result = computed(() => state.evidenceUnavailable ? null : state.snapshot?.result)
 const nextCondition = computed(() => result.value?.items.flatMap(item => item.clarification)[0])
-const active = computed(() => !!state.ticket && (!state.snapshot || state.snapshot.taskStatus === 'ACTIVE'))
-const hasConversation = computed(() => !!state.question || !!state.ticket || !!state.pending)
-const waitingForClarification = computed(() => state.snapshot?.taskStatus === 'WAITING_USER')
+const active = computed(() => !!state.ticket && !state.historyReadOnly && (!state.snapshot || state.snapshot.taskStatus === 'ACTIVE'))
+const hasConversation = computed(() => !!state.question || !!state.ticket || !!state.pending || state.historyReadOnly)
+const waitingForClarification = computed(() => !state.historyReadOnly && state.snapshot?.taskStatus === 'WAITING_USER')
 const hasClarificationForm = computed(() => waitingForClarification.value && !!nextCondition.value)
-const terminal = computed(() => ['RESOLVED', 'STOPPED', 'FAILED'].includes(state.snapshot?.taskStatus))
+const terminal = computed(() => ['RESOLVED', 'STOPPED', 'FAILED'].includes(state.snapshot?.taskStatus) || (state.historyReadOnly && (state.evidenceUnavailable || state.historyClarificationExpired)))
 const composerDisabled = computed(() => authChecking.value || session.state.identityBusy || state.busy || !!state.pending || active.value || waitingForClarification.value)
+const sessionItems = computed(() => state.sessionItems || [])
+const historyEvidenceInvalid = computed(() => state.historyReadOnly && state.historyEvidenceState === 'INVALIDATED')
+const historyEvidenceUnavailable = computed(() => state.historyReadOnly && state.historyEvidenceState === 'UNAVAILABLE')
 
 const hasProcessingFailure = computed(() => !!result.value?.items.some(item => item.issues.some(issue => issue.kind === 'PROCESSING_FAILURE')))
 const answerKind = computed(() => {
@@ -209,13 +218,43 @@ watch(() => session.state.epoch, () => {
   loginError.value = ''
 }, { flush: 'sync' })
 
+function syncSessionQuery(sessionId) {
+  if (runtime || !router) return
+  const current = typeof route?.query?.session === 'string' ? route.query.session : null
+  const target = sessionId || null
+  if (current === target) return
+  const nextQuery = { ...(route?.query || {}) }
+  if (target) nextQuery.session = target
+  else delete nextQuery.session
+  router.replace({ query: nextQuery }).catch(() => {})
+}
+watch(() => state.activeSessionId, sessionId => {
+  if (persistentSessionsActive.value || !sessionId) syncSessionQuery(sessionId)
+})
+
+async function hydrateAfterAuth() {
+  if (!alive) return
+  if (persistentSessionsActive.value && router) {
+    await flow.loadSessions()
+    if (!alive) return
+    const requested = typeof route?.query?.session === 'string' && SESSION_QUERY_RE.test(route.query.session)
+      ? route.query.session : null
+    if (requested) {
+      await flow.openSession(requested)
+      if (alive && !state.activeSessionId) syncSessionQuery(null)
+      return
+    }
+  }
+  await flow.restoreLatest()
+}
+
 onMounted(async () => {
   if (runtime || session.state.identityBusy) {
     authChecking.value = false
     return
   }
   await checkLogin()
-  if (alive) await flow.restoreLatest()
+  if (alive) await hydrateAfterAuth()
 })
 onUnmounted(() => {
   alive = false
@@ -233,7 +272,7 @@ async function login() {
   try {
     await pending
     if (session.state.epoch === epoch) session.state.reason = ''
-    if (alive) await flow.restoreLatest()
+    if (alive) await hydrateAfterAuth()
   } catch (error) {
     if (error.code !== 'STALE_RESPONSE') {
       const unknown = error.code === 'NETWORK_UNAVAILABLE' || error.code === 'BAD_RESPONSE'
@@ -264,7 +303,9 @@ async function checkLogin() {
 }
 async function logout() {
   loginError.value = ''
-  flow.reset()
+  if (flow.newSession) flow.newSession()
+  else flow.reset()
+  syncSessionQuery(null)
   try {
     await api.logout()
   } catch (error) {
@@ -288,12 +329,33 @@ function useExample(value) {
 }
 function newQuestion(prefill) {
   if (active.value || state.pending || state.busy) return
-  flow.reset()
+  if (flow.newSession) flow.newSession()
+  else flow.reset()
+  syncSessionQuery(null)
   resetOptions()
   // 依据变化后的重查保留原问题：预填输入框由用户确认提交，仍走 start() 生成新 clientRequestId。
   question.value = typeof prefill === 'string' ? prefill : ''
   choice.value = ''
   nextTick(() => appEl.value?.querySelector('#question-home')?.focus())
+}
+async function openSession(sessionId) {
+  if (!flow.openSession) return
+  await flow.openSession(sessionId)
+  if (alive) syncSessionQuery(state.activeSessionId)
+}
+async function renameSession({ sessionId, title }) {
+  if (flow.renameSession) await flow.renameSession(sessionId, title)
+}
+async function deleteSession(sessionId) {
+  if (!flow.deleteSession) return
+  await flow.deleteSession(sessionId)
+  if (alive && !state.activeSessionId) syncSessionQuery(null)
+}
+async function loadMoreSessions() {
+  if (flow.loadSessions) await flow.loadSessions({ append: true })
+}
+async function retryHistoryCheck() {
+  if (state.activeSessionId && flow.openSession) await flow.openSession(state.activeSessionId)
 }
 async function retryOriginal() {
   if (state.originalToken) await flow.openOriginal(state.originalToken)
@@ -360,7 +422,28 @@ watch(
 
 <template>
   <main ref="appEl" class="rule-app za-shell" :class="{ 'chat-page': student, 'rule-app--conversation': hasConversation && student }">
-    <RuleHeader :chat="student" :actor="session.state.actor" :identity-busy="session.state.identityBusy" :can-ask-new="hasConversation && student" :new-question-disabled="authChecking || state.busy || !!state.pending || active" :recent-tasks="student ? state.recent : []" :recent-disabled="state.busy || !!state.pending || active || session.state.identityBusy" @resume="flow.resume" @logout="logout" @new-question="newQuestion" />
+    <RuleHeader
+      :chat="student"
+      :actor="session.state.actor"
+      :identity-busy="session.state.identityBusy"
+      :can-ask-new="hasConversation && student"
+      :new-question-disabled="authChecking || state.busy || !!state.pending || active"
+      :recent-tasks="student ? state.recent : []"
+      :recent-disabled="state.busy || !!state.pending || active || session.state.identityBusy"
+      :sessions="student ? state.sessions : []"
+      :sessions-enabled="student && state.sessionsEnabled"
+      :sessions-busy="state.sessionsBusy"
+      :sessions-has-more="!!state.sessionsNextCursor"
+      :sessions-error="state.sessionsError"
+      :active-session-id="state.activeSessionId"
+      @resume="flow.resume"
+      @open-session="openSession"
+      @load-more-sessions="loadMoreSessions"
+      @rename-session="renameSession"
+      @delete-session="deleteSession"
+      @logout="logout"
+      @new-question="newQuestion"
+    />
 
     <UiNotice v-if="student && state.error && !hasConversation" as="p" class="shell-notice" variant="danger" role="alert">{{ state.error }}</UiNotice>
 
@@ -385,11 +468,54 @@ watch(
       <div class="conversation-main">
         <!-- 只有查证报告流进入滚动区，底部输入区留在滚动区之外，避免长回答顶走输入框。 -->
         <div class="conversation-scroll">
+          <div v-for="item in sessionItems" :key="item.taskId" class="history-item-archive" data-testid="history-archive-item">
+            <header class="question-bar" aria-label="历史提问">
+              <span class="question-bar-label">查证问题</span>
+              <p class="question-bar-text">{{ item.question }}</p>
+            </header>
+            <div class="history-archive-answer">
+              <template v-if="item.evidenceState === 'INVALIDATED' || item.evidenceState === 'UNAVAILABLE'">
+                <UiNotice variant="warn" role="status">
+                  {{ item.evidenceState === 'INVALIDATED'
+                    ? '该条历史记录引用的资料已撤回、变更或版本更新，旧回答不再作为有效证据展示。'
+                    : '暂时无法核验该条历史记录引用的依据，已暂停展示。' }}
+                </UiNotice>
+              </template>
+              <template v-else-if="item.clarificationExpired">
+                <p>该次待补充条件已过期或属于其他登录会话。</p>
+              </template>
+              <template v-else-if="item.snapshot?.result">
+                <p v-for="claim in item.snapshot.result.items.flatMap(sub => sub.claims)" :key="claim.id">{{ claim.text }}</p>
+                <p v-if="!item.snapshot.result.items.some(sub => sub.claims.length)">当时未得出可确认结论。</p>
+              </template>
+              <p v-else>当时未完成查证。</p>
+              <div class="history-archive-meta">
+                <span>历史记录</span>
+                <span v-if="item.evidenceState === 'VALID'">已重新核验依据</span>
+              </div>
+            </div>
+          </div>
+
           <header class="question-bar" aria-label="本次提问">
             <span class="question-bar-label">查证问题</span>
             <p class="question-bar-text" data-testid="question-heading" :title="displayQuestion">{{ displayQuestion }}</p>
-            <UiBadge v-if="restoredTask && displayQuestion !== '已恢复的查证任务'" variant="neutral" class="question-bar-tag">已恢复</UiBadge>
+            <UiBadge v-if="state.historyReadOnly" variant="neutral" class="question-bar-tag" data-testid="history-readonly-badge">历史记录</UiBadge>
+            <UiBadge v-else-if="restoredTask && displayQuestion !== '已恢复的查证任务'" variant="neutral" class="question-bar-tag">已恢复</UiBadge>
           </header>
+
+          <UiNotice v-if="state.historyReadOnly && !state.evidenceUnavailable && !state.historyClarificationExpired"
+            variant="info" role="status" class="history-inline-notice" data-testid="history-archive-notice">
+            <span>历史记录仅供阅读，不会作为多轮对话记忆。</span>
+            <UiButton v-if="historyEvidenceUnavailable" variant="secondary" size="sm" @click="retryHistoryCheck">重试核验</UiButton>
+          </UiNotice>
+
+          <UiNotice v-if="state.historyClarificationExpired"
+            variant="info" role="status" class="history-inline-notice" data-testid="history-clarification-expired">
+            <span>该次待补充的澄清已超过有效期或属于其他登录会话{{ state.historyClarificationQuestion ? '（' + state.historyClarificationQuestion + '）' : '' }}，请重新发起查证。</span>
+            <template #action>
+              <UiButton variant="secondary" size="sm" @click="newQuestion(state.question)">用原问题重新查证</UiButton>
+            </template>
+          </UiNotice>
 
           <RuleAnswer
             :detailed="memory?.detail === 'DETAILED'" v-model:choice="choice" :state="state" :result="result"
@@ -410,7 +536,7 @@ watch(
               <TaskContext :context="taskContext" :skills="skills" />
             </template>
             <template #memory>
-              <div v-if="suggestion || saveMessage" class="flex items-center flex-wrap gap-2 text-[13px] text-ink-secondary" data-testid="memory-suggestion">
+              <div v-if="!state.historyReadOnly && (suggestion || saveMessage)" class="flex items-center flex-wrap gap-2 text-[13px] text-ink-secondary" data-testid="memory-suggestion">
                 <template v-if="suggestion">
                   <span>将本题提到的「<strong>{{ suggestion }}</strong>」设为提问时的默认资料？</span>
                   <UiButton variant="secondary" size="sm" class="min-h-[40px]" :disabled="saving || state.busy" @click="saveSuggestion">
@@ -424,7 +550,7 @@ watch(
         </div>
 
         <RuleComposer v-if="!hasClarificationForm" v-model:question="question" :busy="state.busy" :follow-up="canFollowUp && followUp" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :evidence-unavailable="state.evidenceUnavailable" :terminal="terminal" @submit="submitQuestion">
-          <QuestionOptions v-model:follow-up="followUp" :can-follow-up="canFollowUp" v-model:choices="choices" v-model:skill="skill" :memory="memory" :skills="skills" :disabled="composerDisabled" />
+          <QuestionOptions v-model:follow-up="followUp" :can-follow-up="canFollowUp && !state.historyReadOnly" v-model:choices="choices" v-model:skill="skill" :memory="memory" :skills="skills" :disabled="composerDisabled" />
         </RuleComposer>
       </div>
 

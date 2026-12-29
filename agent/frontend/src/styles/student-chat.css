@@ -499,3 +499,169 @@ body.rule-check-page .chat-page:has(.has-sidebar) {
 .chat-page .claim-text strong { font-weight: 600; display: inline-block; max-width: 100%; }
 .chat-page .item-sources { display: flex; flex-wrap: wrap; gap: 4px; }
 .chat-page .item-sources button { min-height: 44px; color: var(--za-ink-secondary); }
+
+/* 持久化会话列表：保持暖纸侧栏克制节奏，单行仅保留标题与低干扰溢出菜单。 */
+.chat-page .session-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chat-page .session-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  min-width: 0;
+}
+.chat-page .session-row:hover,
+.chat-page .session-row:focus-within,
+.chat-page .session-row--active {
+  background-color: var(--za-bg-hover);
+}
+.chat-page .session-row-main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 4px;
+}
+.chat-page .session-row-main:hover {
+  background-color: transparent;
+}
+.chat-page .session-row--active .session-row-main {
+  font-weight: 500;
+}
+.chat-page .session-menu {
+  flex: none;
+}
+.chat-page .session-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--za-ink-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 160ms var(--za-ease);
+}
+.chat-page .session-row:hover .session-more-btn,
+.chat-page .session-row:focus-within .session-more-btn,
+.chat-page .session-row--active .session-more-btn,
+.chat-page .session-more-btn[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: none), (max-width: 1099px) {
+  .chat-page .session-more-btn {
+    opacity: 1;
+    width: 40px;
+    height: 40px;
+  }
+}
+.chat-page .session-more-btn:hover {
+  background-color: var(--za-border-hairline);
+  color: var(--za-ink-primary);
+}
+.chat-page .session-menu-item {
+  font-size: 13.5px;
+  min-height: 40px;
+  color: var(--za-ink-primary);
+}
+.chat-page .session-menu-item--danger {
+  color: var(--za-status-danger-fg);
+  font-weight: 500;
+}
+.chat-page .session-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 4px;
+}
+.chat-page .session-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--za-border-strong);
+  border-radius: 8px;
+  background: var(--za-bg-surface);
+  color: var(--za-ink-primary);
+  font: 400 13.5px/1.4 var(--za-font-sans);
+}
+.chat-page .session-rename-input:focus-visible {
+  outline: 2px solid var(--za-accent);
+  outline-offset: 0;
+}
+.chat-page .session-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--za-ink-secondary);
+  cursor: pointer;
+}
+.chat-page .session-mini-btn:hover {
+  background: var(--za-border-hairline);
+  color: var(--za-ink-primary);
+}
+.chat-page .session-load-more {
+  justify-content: center;
+  font-size: 13px;
+  color: var(--za-ink-secondary);
+  margin-top: 4px;
+}
+.chat-page .sidebar-history-error {
+  color: var(--za-status-danger-fg);
+}
+.chat-page .sidebar-history-note {
+  color: var(--za-ink-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.chat-page .history-inline-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 10px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.chat-page .history-item-archive {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--za-border-hairline);
+}
+.chat-page .history-archive-answer {
+  align-self: flex-start;
+  max-width: 94%;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--za-bg-subtle), var(--chat-rail));
+  font: 400 15px/1.7 var(--za-font-sans);
+  color: var(--za-ink-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-page .history-archive-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--za-ink-muted);
+}

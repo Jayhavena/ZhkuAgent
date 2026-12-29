@@ -28,18 +28,83 @@ function validateContext(value) {
     || !validSuggestions(value.suggestions)) throw new RuleCheckError('BAD_RESPONSE')
   return value
 }
+const evidenceStates = ['NOT_APPLICABLE', 'VALID', 'INVALIDATED', 'UNAVAILABLE']
+const sessionTaskStatuses = ['ACTIVE', 'WAITING_USER', 'RESOLVED', 'STOPPED', 'FAILED']
+function validateSessionSummary(x) {
+  const keys = ['sessionId', 'title', 'userRenamed', 'version', 'itemCount', 'lastActivityAt', 'createdAt', 'updatedAt']
+  if (!x || typeof x !== 'object' || Array.isArray(x)
+    || keys.some(k => !Object.hasOwn(x, k))
+    || !uuid(x.sessionId) || typeof x.title !== 'string' || !x.title.trim() || x.title.length > 120
+    || typeof x.userRenamed !== 'boolean'
+    || !Number.isSafeInteger(x.version) || x.version < 0
+    || !Number.isSafeInteger(x.itemCount) || x.itemCount < 0
+    || typeof x.lastActivityAt !== 'string' || typeof x.createdAt !== 'string' || typeof x.updatedAt !== 'string') {
+    throw new RuleCheckError('BAD_RESPONSE')
+  }
+  return x
+}
+function validateSessionPage(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)
+    || !Array.isArray(x.sessions)
+    || (x.nextCursor !== null && typeof x.nextCursor !== 'string')) {
+    throw new RuleCheckError('BAD_RESPONSE')
+  }
+  x.sessions.forEach(validateSessionSummary)
+  return x
+}
+function validateSessionItem(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)
+    || !uuid(x.taskId) || !uuid(x.turnId) || !uuid(x.runId)
+    || !Number.isSafeInteger(x.snapshotVersion) || x.snapshotVersion < 1
+    || typeof x.question !== 'string' || !sessionTaskStatuses.includes(x.status)
+    || typeof x.liveResumable !== 'boolean'
+    || !evidenceStates.includes(x.evidenceState)
+    || (x.evidenceReason !== null && typeof x.evidenceReason !== 'string')
+    || typeof x.clarificationExpired !== 'boolean'
+    || (x.clarificationQuestion !== null && typeof x.clarificationQuestion !== 'string')) {
+    throw new RuleCheckError('BAD_RESPONSE')
+  }
+  if (x.snapshot !== null) {
+    validateRuleAgentSnapshot(x.snapshot)
+    if (x.snapshot.taskId !== x.taskId) throw new RuleCheckError('BAD_RESPONSE')
+  }
+  return x
+}
+function validateSessionDetail(x) {
+  validateSessionSummary(x)
+  if (!Array.isArray(x.items)) throw new RuleCheckError('BAD_RESPONSE')
+  x.items.forEach(validateSessionItem)
+  return x
+}
 export function createRuleTaskClient(options={}){
   const auth=createRuleCheckClient(options),read=path=>auth.taskRequest('GET',path),write=async(path,body)=>validateAccepted(await auth.taskRequest('POST',path,body))
   return {
     ...auth,
     capabilities:async()=>{const x=await read('/tasks/capabilities');if(x.schemaVersion!==3||x.asynchronous!==true||Object.keys(x).length!==2)throw new RuleCheckError('BAD_RESPONSE');return x},
     async create(question, clientRequestId, options = {}) {
-      // 追问只引用任务 ID，不让上题正文、依据或确认令牌进入新任务。
-      const allowed = ['skill', 'cohort', 'educationLevel', 'parentTaskId']
+      // 追问只引用任务 ID，不让上题正文、依据或确认令牌进入新任务；可选 sessionId 用于归档到持久化会话。
+      const allowed = ['skill', 'cohort', 'educationLevel', 'parentTaskId', 'sessionId']
       if (Object.keys(options).some(key => !allowed.includes(key))) throw new RuleCheckError('INVALID_TASK_REQUEST')
       if (Object.hasOwn(options, 'parentTaskId')) requireId(options.parentTaskId)
+      if (Object.hasOwn(options, 'sessionId') && options.sessionId != null) requireId(options.sessionId)
       return write('/tasks', { ...options, question, clientRequestId: requireId(clientRequestId) })
     },
+    listSessions: async ({ limit = 30, cursor = null } = {}) => {
+      const qs = new URLSearchParams({ limit: String(limit) })
+      if (cursor) qs.set('cursor', cursor)
+      return validateSessionPage(await auth.sessionRequest('GET', `/sessions?${qs.toString()}`))
+    },
+    createSession: async (title = null) => {
+      const body = typeof title === 'string' && title.trim() ? { title: title.trim() } : {}
+      return validateSessionSummary(await auth.sessionRequest('POST', '/sessions', body))
+    },
+    getSession: async sessionId => validateSessionDetail(await auth.sessionRequest('GET', `/sessions/${requireId(sessionId)}`)),
+    renameSession: async (sessionId, title, expectedVersion = null) => {
+      const body = { title, ...(Number.isSafeInteger(expectedVersion) && expectedVersion >= 0 ? { expectedVersion } : {}) }
+      return validateSessionSummary(await auth.sessionRequest('PATCH', `/sessions/${requireId(sessionId)}`, body))
+    },
+    deleteSession: async sessionId => { await auth.sessionRequest('DELETE', `/sessions/${requireId(sessionId)}`) },
+    sessionOriginal: (sessionId, taskId, token, evidence) => auth.sessionOriginal(sessionId, taskId, token, evidence),
     context: async task => validateContext(await read(`/tasks/${requireId(task)}/context?includeChecks=true`)),
     snapshot:async task=>validateRuleAgentSnapshot(await read(`/tasks/${requireId(task)}`)),
     message:(task,body)=>write(`/tasks/${requireId(task)}/messages`,body),
