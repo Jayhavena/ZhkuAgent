@@ -79,7 +79,8 @@ public final class DeterministicCitationVerifier {
         INVALID_CONCLUSION_TYPE,
         MISSING_APPLICABILITY_CONDITION,
         UNSUPPORTED_ELIGIBILITY_CONCLUSION,
-        UNSUPPORTED_CLARIFICATION
+        UNSUPPORTED_CLARIFICATION,
+        CROSS_PAGE_GROUP_INCOMPLETE
     }
 
     public record RawCitation(String passageId, String clauseNo, String quote, Integer sourceStart) {
@@ -198,6 +199,8 @@ public final class DeterministicCitationVerifier {
                                     + "请改用 decision=\"ANSWER\"：基于已有片段忠实作答（一般校规/限额用 PROCESS_GUIDE，明示的 14 类资格许可或禁止按 ELIGIBILITY_AFFIRM / ELIGIBILITY_DENY 填写前提），"
                                     + "并将未覆盖情形以简短中性句式写入 unaddressed_gaps（如“手册未写明各专业具体总学分与门数，以本专业人才培养方案为准”或“片段未说明首次考核不及格能否补考”，严禁在缺口中出现“一定能”、复述“可申请重修/只能重修/不能补考”或任何资格断言）；仅当整问完全无依据时用 ABSTAIN。\n";
                         }
+                        case CROSS_PAGE_GROUP_INCOMPLETE ->
+                                "【定向修正】该结论引用了跨页证据组中的部分句段；请在同一 claim 的 spanIds 中补齐该组全部相邻页句段，或改为 ABSTAIN。\n";
                         default -> "";
                     });
                 }

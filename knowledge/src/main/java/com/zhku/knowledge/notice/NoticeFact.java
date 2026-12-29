@@ -14,26 +14,34 @@ public record NoticeFact(
         Instant endsAt,
         String officialEntryUrl,
         boolean startsAtConfirmed,
-        boolean endsAtConfirmed
+        boolean endsAtConfirmed,
+        NoticeScope scope
 ) {
+
+    public NoticeFact(NoticeFactType type, Instant startsAt, Instant endsAt, String officialEntryUrl,
+                      boolean startsAtConfirmed, boolean endsAtConfirmed) {
+        this(type, startsAt, endsAt, officialEntryUrl, startsAtConfirmed, endsAtConfirmed, null);
+    }
 
     public NoticeFact {
         type = Objects.requireNonNull(type, "通知事实类型不能为空");
-        if (startsAt == null || endsAt == null
-                || !startsAtConfirmed || !endsAtConfirmed) {
-            throw new IllegalArgumentException("通知事实必须有已确认的开始和结束时间");
+        if (type.requiresWindow()) {
+            if (startsAt == null || endsAt == null || !startsAtConfirmed || !endsAtConfirmed) {
+                throw new IllegalArgumentException("通知事实必须有已确认的开始和结束时间");
+            }
+            if (!startsAt.isBefore(endsAt)) {
+                throw new IllegalArgumentException("通知事实开始时间必须早于结束时间");
+            }
+        } else if (scope == null || startsAt != null || endsAt != null || startsAtConfirmed || endsAtConfirmed) {
+            throw new IllegalArgumentException("学期规则须绑定范围且不得虚构办理时间");
         }
-        if (!startsAt.isBefore(endsAt)) {
-            throw new IllegalArgumentException("通知事实开始时间必须早于结束时间");
+        if (scope == null || officialEntryUrl != null) {
+            officialEntryUrl = OfficialWebSnapshot.requireHttpsUrl(officialEntryUrl, "通知事实必须提供 HTTPS 官方入口");
         }
-        officialEntryUrl = OfficialWebSnapshot.requireHttpsUrl(
-                officialEntryUrl,
-                "通知事实必须提供 HTTPS 官方入口"
-        );
     }
 
     public boolean isActiveAt(Instant now) {
         Objects.requireNonNull(now, "当前时间不能为空");
-        return !now.isBefore(startsAt) && now.isBefore(endsAt);
+        return type.requiresWindow() && !now.isBefore(startsAt) && now.isBefore(endsAt);
     }
 }

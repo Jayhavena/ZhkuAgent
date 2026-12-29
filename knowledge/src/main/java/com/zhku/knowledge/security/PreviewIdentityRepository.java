@@ -147,7 +147,8 @@ public final class PreviewIdentityRepository implements AutoCloseable {
                 statement.setQueryTimeout(1); statement.setObject(1,actor.userId()); statement.setString(2,actor.role().name()); statement.setLong(3,actor.authRevision());
                 try (var row=statement.executeQuery()) { if (!row.next()) throw new Failure(Code.AUTH_REVOKED); String name=row.getString(1); return new Account(actor.userId(),name,name,"ACTIVE",row.getTimestamp(2).toInstant()); }
             }
-        });
+        // 只读主键核验与requireCurrent共享有界等待预算，避免正常并发读在SQL执行前被503拒绝。
+        }, true);
     }
 
     public StudentMemory memory(TrustedActor actor) {
@@ -165,7 +166,7 @@ public final class PreviewIdentityRepository implements AutoCloseable {
                     return new StudentMemory(row.getString(1), row.getString(2), row.getString(3));
                 }
             }
-        });
+        }, true);
     }
 
     public void updateMemory(TrustedActor actor, Optional<StudentMemory> replacement) {
@@ -255,7 +256,8 @@ public final class PreviewIdentityRepository implements AutoCloseable {
                     return Optional.of(new PreviewPrincipal(new TrustedActor(row.getObject(1,UUID.class),TrustedActor.Role.USER,row.getLong(2))));
                 }
             }
-        });
+        // 与requireCurrent/requirePersistent共享2秒预算与32等待上限，避免仅携remember Cookie的并发恢复被立即拒绝为503。
+        }, true);
     }
 
     /** 按数据库时间原子节流；条件更新不会重建已撤销的凭据，也不会把旧请求的期限写短。 */
@@ -266,7 +268,8 @@ public final class PreviewIdentityRepository implements AutoCloseable {
                 statement.setQueryTimeout(1); statement.setString(1,digest); statement.setObject(2,actor.userId()); statement.setLong(3,actor.authRevision());
                 return statement.executeUpdate()==1;
             }
-        });
+        // 与requireCurrent共享2秒总预算与32等待上限，避免正常并发下在SQL执行前被立即拒绝为503。
+        }, true);
     }
 
     /** 持久登录建立的会话每次重新检查凭据，防止并发恢复在注销后继续授权。 */
@@ -277,7 +280,8 @@ public final class PreviewIdentityRepository implements AutoCloseable {
                 try (var row=statement.executeQuery()) { if (!row.next()) throw new Failure(Code.AUTH_REVOKED); }
             }
             return null;
-        });
+        // 每次仍执行fresh SQL复核；仅在2物理并发短暂占满时有界等待，真实过载或超时仍抛IDENTITY_UNAVAILABLE。
+        }, true);
     }
 
     public void revokePersistent(String digest) {

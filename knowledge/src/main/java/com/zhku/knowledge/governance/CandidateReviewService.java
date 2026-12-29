@@ -28,7 +28,12 @@ public final class CandidateReviewService {
             UUID candidateId,
             CandidateEditCommand command
     ) {
-        KnowledgeCandidate current = editableCandidate(candidateId);
+        var review = editableCandidate(candidateId);
+        KnowledgeCandidate current = review.candidate();
+        if (review.courseNotice() && (command.startPageNumber() != current.startPageNumber()
+                || command.endPageNumber() != current.endPageNumber())) {
+            throw new IllegalArgumentException("选课通知须保留原始 PDF 物理页码");
+        }
         Instant now = clock.instant();
         KnowledgeCandidate updated = new KnowledgeCandidate(
                 current.id(), current.submissionId(), command.startPageNumber(),
@@ -47,7 +52,13 @@ public final class CandidateReviewService {
     }
 
     public KnowledgeCandidate approve(UUID candidateId, String reviewNote) {
-        KnowledgeCandidate current = editableCandidate(candidateId);
+        var review = editableCandidate(candidateId);
+        KnowledgeCandidate current = review.candidate();
+        // 通知只允许摘录连续原文，不能让改写的条件、时间或拼接后的正文成为逐字引文。
+        if (review.courseNotice() && (current.editedText() == null
+                || !current.rawText().contains(current.editedText()))) {
+            throw new IllegalArgumentException("选课通知审核正文须为本页连续原文");
+        }
         Instant now = clock.instant();
         KnowledgeCandidate approved = new KnowledgeCandidate(
                 current.id(), current.submissionId(), current.startPageNumber(),
@@ -66,7 +77,7 @@ public final class CandidateReviewService {
     }
 
     public KnowledgeCandidate discard(UUID candidateId, String discardReason) {
-        KnowledgeCandidate current = editableCandidate(candidateId);
+        KnowledgeCandidate current = editableCandidate(candidateId).candidate();
         Instant now = clock.instant();
         KnowledgeCandidate discarded = new KnowledgeCandidate(
                 current.id(), current.submissionId(), current.startPageNumber(),
@@ -88,7 +99,7 @@ public final class CandidateReviewService {
             UUID candidateId,
             CandidateSplitCommand command
     ) {
-        KnowledgeCandidate current = editableCandidate(candidateId);
+        KnowledgeCandidate current = editableCandidate(candidateId).candidate();
         Instant now = clock.instant();
         KnowledgeCandidate first = pendingSplitPart(
                 current, current.id(), command.firstEditedText(), now
@@ -106,7 +117,9 @@ public final class CandidateReviewService {
         return List.of(first, second);
     }
 
-    private KnowledgeCandidate editableCandidate(UUID candidateId) {
+    private record ReviewTarget(KnowledgeCandidate candidate, boolean courseNotice) { }
+
+    private ReviewTarget editableCandidate(UUID candidateId) {
         Objects.requireNonNull(candidateId, "候选片段编号不能为空");
         KnowledgeCandidate candidate = repository.findCandidate(candidateId)
                 .orElseThrow(() -> new IllegalArgumentException("候选片段不存在"));
@@ -126,7 +139,8 @@ public final class CandidateReviewService {
         if (candidate.reviewStatus() != CandidateReviewStatus.PENDING_REVIEW) {
             throw new IllegalStateException("只有待审核候选片段可以继续操作");
         }
-        return candidate;
+        return new ReviewTarget(candidate, "OFFICIAL_NOTICE".equals(submission.documentFamily())
+                && "COURSE_SELECTION_NOTICES".equals(submission.knowledgeScope()));
     }
 
     private void moveSubmissionIntoReview(UUID submissionId) {

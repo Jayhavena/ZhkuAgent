@@ -53,7 +53,7 @@ export function createRuleTaskClient(options={}){
       if(!feedbackRatings.includes(rating)||(rating==='HELPFUL'?reason!=null:!feedbackReasons.includes(reason)))throw new RuleCheckError('INVALID_TASK_REQUEST')
       return validateAnswerFeedbackReceipt(await auth.taskRequest('POST',`/tasks/${requireId(taskId)}/feedback`,{runId,rating,...(reason!=null?{reason}:{})}))
     },
-    original:(task,token)=>auth.taskOriginal(task,token)
+    original:(task,token,evidence)=>auth.taskOriginal(task,token,evidence)
   }
 }
 export const ruleTaskClient=createRuleTaskClient()

@@ -30,6 +30,14 @@ final class EvidencePromptAssembler {
             PromptTokenBudget budget, String systemPrompt, String question, Map<String, String> conditions,
             List<String> historyTurns, Map<String, RulePassage> labeledPassages, Map<String, Span> spans,
             String retryFeedback) {
+        return assemble(budget, systemPrompt, question, conditions, historyTurns, labeledPassages, spans,
+                retryFeedback, Map.of());
+    }
+
+    static AssembledPrompt assemble(
+            PromptTokenBudget budget, String systemPrompt, String question, Map<String, String> conditions,
+            List<String> historyTurns, Map<String, RulePassage> labeledPassages, Map<String, Span> spans,
+            String retryFeedback, Map<String, String> labelGroups) {
         String queryAndConditions = renderQueryAndConditions(question, conditions);
         String feedback = retryFeedback.isEmpty() ? ""
                 : "\n请根据以下核验反馈修正 JSON。\n<verification_feedback>\n"
@@ -40,14 +48,50 @@ final class EvidencePromptAssembler {
         labeledPassages.forEach((label, passage) ->
                 renderedEvidence.put(label, renderPassage(label, passage, spans)));
 
+        List<String> allLabels = List.copyOf(labeledPassages.keySet());
+        List<String> groupKeys = labelGroups == null || labelGroups.isEmpty()
+                ? List.of()
+                : allLabels.stream().map(labelGroups::get).toList();
+
         // 固定围栏和重写反馈随问题一起计入不可淘汰的输入，按未舍入单位合并后取整以对齐渲染结果。
-        var ledger = budget.fitUnits(PromptTokenBudget.estimateTokens(systemPrompt),
+        var ledger = budget.fitUnitsGrouped(PromptTokenBudget.estimateTokens(systemPrompt),
                 PromptTokenBudget.estimateUnits(queryAndConditions + EVIDENCE_START + EVIDENCE_END + feedback),
                 PromptTokenBudget.estimateUnits(HISTORY_START + HISTORY_END),
                 renderedHistory.stream().map(PromptTokenBudget::estimateUnits).toList(),
-                renderedEvidence.values().stream().map(PromptTokenBudget::estimateUnits).toList());
+                renderedEvidence.values().stream().map(PromptTokenBudget::estimateUnits).toList(),
+                groupKeys);
 
-        var keptLabels = List.copyOf(labeledPassages.keySet()).subList(0, ledger.retainedEvidencePassages());
+        List<String> keptLabels = new ArrayList<>(allLabels.subList(0, ledger.retainedEvidencePassages()));
+        // 兜底复核：若跨页组因非连续排列导致只剩部分成员，整组剔除，绝不把半组送入模型。
+        if (!groupKeys.isEmpty()) {
+            Map<String, Integer> expectedCounts = new LinkedHashMap<>();
+            Map<String, Integer> keptCounts = new LinkedHashMap<>();
+            for (String label : allLabels) {
+                String g = labelGroups.get(label);
+                if (g != null) expectedCounts.merge(g, 1, Integer::sum);
+            }
+            for (String label : keptLabels) {
+                String g = labelGroups.get(label);
+                if (g != null) keptCounts.merge(g, 1, Integer::sum);
+            }
+            keptLabels.removeIf(label -> {
+                String g = labelGroups.get(label);
+                return g != null && !expectedCounts.get(g).equals(keptCounts.getOrDefault(g, 0));
+            });
+            if (keptLabels.isEmpty() && !allLabels.isEmpty()) {
+                ledger = new PromptTokenBudget.Ledger(
+                        ledger.systemTokens(), ledger.queryAndConditionsTokens(),
+                        ledger.retainedHistoryTurns(), 0,
+                        ledger.evictedHistoryTurns(), allLabels.size(),
+                        ledger.estimatedTokens(), true);
+            } else if (keptLabels.size() != ledger.retainedEvidencePassages()) {
+                ledger = new PromptTokenBudget.Ledger(
+                        ledger.systemTokens(), ledger.queryAndConditionsTokens(),
+                        ledger.retainedHistoryTurns(), keptLabels.size(),
+                        ledger.evictedHistoryTurns(), allLabels.size() - keptLabels.size(),
+                        ledger.estimatedTokens(), ledger.overBudgetAfterEviction());
+            }
+        }
         Map<String, RulePassage> keptPassages = new LinkedHashMap<>();
         keptLabels.forEach(label -> keptPassages.put(label, labeledPassages.get(label)));
         Map<String, Span> keptSpans = new LinkedHashMap<>();

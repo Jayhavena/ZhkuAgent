@@ -64,7 +64,7 @@ public final class CourseSelectionNoticeService {
             NoticeFactType requestedFact
     ) {
         return notice.facts().stream()
-                .filter(fact -> fact.type() == requestedFact)
+                .filter(fact -> fact.scope() == null && fact.type() == requestedFact)
                 .findFirst()
                 .map(fact -> new ElectiveRetakeReply(
                         ElectiveRetakeReplyType.ANSWER,
@@ -116,6 +116,7 @@ public final class CourseSelectionNoticeService {
             case COURSE_WITHDRAWAL -> "退改选";
             case COURSE_SUPPLEMENT -> "补选";
             case COURSE_CHANGE -> "改选";
+            case CREDIT_RULE, SUPPLEMENT_RULE, GENERAL_RULE -> throw new IllegalArgumentException("不是办理时段");
         };
     }
 

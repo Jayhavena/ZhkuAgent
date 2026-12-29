@@ -9,6 +9,8 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -55,6 +57,10 @@ public final class JdbcNoticeRepository implements NoticeRepository {
             throws SQLException {
         Objects.requireNonNull(connection, "数据库连接不能为空");
         validatePublishedStudentVisibleNotice(notice);
+        if (notice.officialSnapshot().origin().channel() == NoticeEvidenceChannel.USER_PROVIDED
+                && !"zhkuagent_rulecheck_e2e".equals(connection.getCatalog())) {
+            throw new IllegalArgumentException("用户材料仅限隔离验收库");
+        }
         List<UUID> replacedIds = lockAndSupersedeCurrent(connection, notice);
         insertNotice(connection, notice);
         insertFacts(connection, notice);
@@ -129,22 +135,64 @@ public final class JdbcNoticeRepository implements NoticeRepository {
         }
     }
 
+    private record Coverage(NoticeFactType type, NoticeScope.Category category, String cohort) { }
+
+    // 年级并集相同仍可能漏掉某一课型或办理事项。允许换页、换候选编号及调整时段，
+    // 不允许在普通更正中增减各年级的事实数。旧格式仍按原投稿范围判断。
+    private static Map<Coverage, Integer> coverage(List<NoticeFact> facts) {
+        Map<Coverage, Integer> counts = new HashMap<>();
+        for (var fact : facts) {
+            if (fact.scope() == null) continue;
+            for (var cohort : fact.scope().cohorts()) {
+                counts.merge(new Coverage(fact.type(), fact.scope().category(), cohort), 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
     private static List<UUID> lockAndSupersedeCurrent(
             Connection connection,
             PublishedNotice replacement
     ) throws SQLException {
         List<UUID> replacedIds = new ArrayList<>();
         try (PreparedStatement select = connection.prepareStatement("""
-                SELECT id FROM official_notice
-                WHERE academic_term = ? AND notice_type = ?
-                  AND lifecycle_status = 'PUBLISHED'
+                SELECT n.id, previous_source.publication_scope, next_source.publication_scope,
+                       CURRENT_TIMESTAMP AS publication_time,
+                       (n.valid_from <= CURRENT_TIMESTAMP AND CURRENT_TIMESTAMP < n.valid_to) AS current_window,
+                       (next_source.publication_status = 'PUBLISHED'
+                        AND next_source.visibility_scope = 'STUDENT_VISIBLE'
+                        AND next_source.sharing_rights_confirmed = TRUE
+                        AND next_source.published_at <= CURRENT_TIMESTAMP) AS source_ready
+                FROM official_notice n
+                JOIN knowledge_source previous_source ON previous_source.id = n.source_id
+                JOIN knowledge_source next_source ON next_source.id = ?
+                WHERE n.academic_term = ? AND n.notice_type = ?
+                  AND n.lifecycle_status = 'PUBLISHED'
                 FOR UPDATE
                 """)) {
-            select.setString(1, replacement.academicTerm().value());
-            select.setString(2, replacement.type().name());
+            select.setObject(1, replacement.sourceId());
+            select.setString(2, replacement.academicTerm().value());
+            select.setString(3, replacement.type().name());
             try (ResultSet result = select.executeQuery()) {
                 while (result.next()) {
-                    replacedIds.add(result.getObject(1, UUID.class));
+                    // V6 每学期每类型仅容纳一条当前通知。范围不同必须拒绝并回滚整个发布事务。
+                    String previousScope = result.getString(2);
+                    if (previousScope == null || previousScope.isBlank() || !previousScope.equals(result.getString(3))) {
+                        throw new IllegalArgumentException("通知适用范围不一致，不能替代当前通知");
+                    }
+                    // 旧来源可能已在外层事务内归档，仍按旧通知窗口保护它。拒绝后外层统一回滚。
+                    // 与学生召回复用事务时刻和左闭右开窗口，INDEXING 暂存不能提前占用当前版本。
+                    Instant now = instantOf(result, "publication_time");
+                    if (result.getBoolean("current_window")
+                            && (!result.getBoolean("source_ready")
+                                || now.isBefore(replacement.validFrom()) || !now.isBefore(replacement.validTo()))) {
+                        throw new IllegalArgumentException("替代通知尚未生效、已过期或来源未公开，不能替代当前有效通知");
+                    }
+                    UUID previousId = result.getObject(1, UUID.class);
+                    if (!coverage(factsFor(connection, previousId)).equals(coverage(replacement.facts()))) {
+                        throw new IllegalArgumentException("年级、课型或事项覆盖有变化，不能直接替代当前通知");
+                    }
+                    replacedIds.add(previousId);
                 }
             }
         }
@@ -201,6 +249,10 @@ public final class JdbcNoticeRepository implements NoticeRepository {
 
     private static void insertFacts(Connection connection, PublishedNotice notice)
             throws SQLException {
+        if (notice.facts().getFirst().scope() != null) {
+            insertScopedFacts(connection, notice);
+            return;
+        }
         String sql = """
                 INSERT INTO official_notice_fact (
                     id, notice_id, fact_type, starts_at, ends_at,
@@ -220,6 +272,73 @@ public final class JdbcNoticeRepository implements NoticeRepository {
                 statement.addBatch();
             }
             statement.executeBatch();
+        }
+    }
+
+    private static void insertScopedFacts(Connection connection, PublishedNotice notice) throws SQLException {
+        try (var insert = connection.prepareStatement("""
+                INSERT INTO official_notice_scoped_fact
+                    (notice_id,chunk_id,category,fact_type,starts_at,ends_at,official_entry_url,
+                     evidence_group_id,evidence_part_index,evidence_part_count)
+                SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ? FROM knowledge_chunk
+                WHERE source_id = ? AND notice_candidate_id = ? AND applicable_cohorts = ?
+                """)) {
+            for (var fact : notice.facts()) {
+                var cont = fact.scope().continuation();
+                insert.setObject(1, notice.noticeId());
+                insert.setString(2, fact.scope().category().name());
+                insert.setString(3, fact.type().name());
+                insert.setTimestamp(4, fact.startsAt() == null ? null : Timestamp.from(fact.startsAt()));
+                insert.setTimestamp(5, fact.endsAt() == null ? null : Timestamp.from(fact.endsAt()));
+                insert.setString(6, fact.officialEntryUrl());
+                insert.setObject(7, cont == null ? null : cont.groupId());
+                if (cont == null) {
+                    insert.setNull(8, java.sql.Types.INTEGER);
+                    insert.setNull(9, java.sql.Types.INTEGER);
+                } else {
+                    insert.setInt(8, cont.partIndex());
+                    insert.setInt(9, cont.partCount());
+                }
+                insert.setObject(10, notice.sourceId());
+                insert.setObject(11, fact.scope().candidateId());
+                var cohorts = connection.createArrayOf("text", fact.scope().cohorts().toArray());
+                try {
+                    insert.setArray(12, cohorts);
+                    if (insert.executeUpdate() != 1) throw new IllegalStateException("通知事实与审核摘录不一致");
+                } finally {
+                    cohorts.free();
+                }
+            }
+        }
+    }
+
+    private static List<NoticeFact> scopedFacts(Connection connection, UUID noticeId) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                SELECT f.*, c.notice_candidate_id, c.applicable_cohorts
+                FROM official_notice_scoped_fact f JOIN knowledge_chunk c ON c.id = f.chunk_id
+                JOIN official_notice n ON n.id = f.notice_id AND n.source_id = c.source_id
+                WHERE f.notice_id = ? ORDER BY c.chunk_index
+                """)) {
+            statement.setObject(1, noticeId);
+            var facts = new ArrayList<NoticeFact>();
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    UUID groupId = rows.getObject("evidence_group_id", UUID.class);
+                    NoticeScope.Continuation cont = groupId == null ? null
+                            : new NoticeScope.Continuation(groupId,
+                                    rows.getInt("evidence_part_index"),
+                                    rows.getInt("evidence_part_count"));
+                    var scope = new NoticeScope(rows.getObject("notice_candidate_id", UUID.class),
+                            NoticeScope.Category.valueOf(rows.getString("category")),
+                            List.of((String[]) rows.getArray("applicable_cohorts").getArray()), cont);
+                    var type = NoticeFactType.valueOf(rows.getString("fact_type"));
+                    facts.add(new NoticeFact(type,
+                            type.requiresWindow() ? instantOf(rows, "starts_at") : null,
+                            type.requiresWindow() ? instantOf(rows, "ends_at") : null,
+                            rows.getString("official_entry_url"), type.requiresWindow(), type.requiresWindow(), scope));
+                }
+            }
+            return List.copyOf(facts);
         }
     }
 
@@ -264,7 +383,7 @@ public final class JdbcNoticeRepository implements NoticeRepository {
                             result.getBoolean("ends_at_confirmed")
                     ));
                 }
-                return List.copyOf(facts);
+                return facts.isEmpty() ? scopedFacts(connection, noticeId) : List.copyOf(facts);
             }
         }
     }

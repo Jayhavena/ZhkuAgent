@@ -387,11 +387,10 @@ STATUS_KEYS = ("PASS", "FAIL", "UNJUDGEABLE", "REVIEW_REQUIRED", "JUDGE_ERROR", 
 
 def _counts(rows):
     counts = Counter(row["verdict"] for row in rows)
+    # 未知状态会进入全体分母却消失在分项中，不能静默算作未通过或混入 OTHER。
+    if counts.keys() - set(STATUS_KEYS):
+        raise ValueError("UNKNOWN_EVALUATION_VERDICT")
     status_counts = {key: counts[key] for key in STATUS_KEYS}
-    # 若旧归档或外部导入出现未知状态，单列 OTHER 保证状态和恒等于总数。
-    other = len(rows) - sum(status_counts.values())
-    if other:
-        status_counts["OTHER"] = other
     return {
         "total": len(rows),
         "pass": counts["PASS"],
