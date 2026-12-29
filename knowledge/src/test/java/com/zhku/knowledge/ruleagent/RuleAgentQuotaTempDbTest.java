@@ -98,6 +98,83 @@ class RuleAgentQuotaTempDbTest {
         jdbc.update("DELETE FROM rule_agent_daily_quota");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"notice", "cross-reference", "before-execute"})
+    void stopDuringHybridLookup(String site) throws Exception {
+        var context = com.zhku.agent.agent.runtime.AgentRunContext.create("hybrid-lookup");
+        var deadline = new RuleAgentRunDeadline(context, Duration.ofSeconds(10));
+        var hits = new AtomicInteger();
+        var executed = new AtomicInteger();
+        var returned = new AtomicInteger();
+        var clean = new AtomicInteger();
+        Runnable stop = () -> {
+            hits.incrementAndGet();
+            context.requestStop(com.zhku.agent.agent.runtime.AgentStopReason.USER_REQUEST);
+            deadline.interruptWorker();
+        };
+        var probe = new org.springframework.jdbc.datasource.DelegatingDataSource(dataSource) {
+            @Override
+            public java.sql.Connection getConnection() throws java.sql.SQLException {
+                var raw = super.getConnection();
+                return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(), new Class<?>[]{java.sql.Connection.class},
+                        (proxy, method, args) -> {
+                            Object result = invokeJdbc(raw, method, args);
+                            if (method.getName().equals("close") && !Thread.currentThread().isInterrupted()) {
+                                clean.incrementAndGet();
+                            }
+                            if (!(result instanceof java.sql.Statement statement)) return result;
+                            if (site.equals("before-execute")) stop.run();
+                            return java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                                    new Class<?>[]{method.getReturnType()}, (ignored, operation, parameters) -> {
+                                        if (!operation.getName().equals("executeQuery")) {
+                                            return invokeJdbc(statement, operation, parameters);
+                                        }
+                                        if (!site.equals("before-execute")) stop.run();
+                                        executed.incrementAndGet();
+                                        Object rows = invokeJdbc(statement, operation, parameters);
+                                        returned.incrementAndGet();
+                                        return rows;
+                                    });
+                        });
+            }
+        };
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            pool.submit(() -> {
+                try (var ignored = deadline.start()) {
+                    Throwable failure = org.assertj.core.api.Assertions.catchThrowable(() -> {
+                        if (site.equals("cross-reference")) {
+                            RuleAgentOnlineSupport.jdbcCrossReferenceLookup(probe).listKnownRegulationRoots("synthetic");
+                        } else {
+                            NoticeScopePrompt.ask("明天可以选课吗", java.util.Map.of(),
+                                    RuleAgentOnlineSupport.jdbcNoticeEvidenceGroupPort(probe));
+                        }
+                    });
+                    System.out.printf("lookup=%s hits=%d executed=%d returned=%d cleanClose=%d restored=%s outcome=%s%n",
+                            site, hits.get(), executed.get(), returned.get(), clean.get(),
+                            Thread.currentThread().isInterrupted(), failure == null ? "none" : failure.getClass().getName());
+                    assertThat(hits).hasValue(1);
+                    assertThat(executed).hasValue(site.equals("before-execute") ? 0 : 1);
+                    assertThat(returned.get()).isEqualTo(executed.get());
+                    assertThat(clean).hasValue(1);
+                    assertThat(Thread.currentThread().isInterrupted()).isTrue();
+                    assertThat(failure).isInstanceOf(java.util.concurrent.CancellationException.class);
+                    assertThat(context.stopReason()).isEqualTo(com.zhku.agent.agent.runtime.AgentStopReason.USER_REQUEST);
+                }
+            }).get(12, TimeUnit.SECONDS);
+        }
+        assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+        assertThat(jdbc.queryForObject("SELECT 1", Integer.class)).isOne();
+    }
+
+    private static Object invokeJdbc(Object target, java.lang.reflect.Method method, Object[] args) throws Throwable {
+        try {
+            return method.invoke(target, args);
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            throw failure.getCause();
+        }
+    }
+
     @Test
     void stopAtQuotaCommitRefundsOnceAndLeavesTimerFree() throws Exception {
         var context = com.zhku.agent.agent.runtime.AgentRunContext.create("quota-stop");
