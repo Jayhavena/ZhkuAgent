@@ -4,7 +4,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.properties.HasName;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.zhku.knowledge.ruleagent.DashScopeHttpTransport;
@@ -79,12 +82,20 @@ class ArchitectureBoundaryTest {
 
     @Test
     void studentEntryPointsMustNotDependOnOfflineEvaluation() {
-        // 在编译后的依赖上核验；评测 CLI 仍可单向调用线上组件。
-        noClasses()
-                .that().resideInAnyPackage("com.zhku.knowledge.ruleagent.web..", "com.zhku.knowledge.rulecheck.web..")
-                .or().haveNameMatching("com\\.zhku\\.knowledge\\.ruleagent\\."
-                        + "(HybridOnlineRuleAgentPipeline|HybridOnlineRuleAgentFactory|RuleAgentTaskStore)(\\$.*)?")
-                .or().haveNameMatching("com\\.zhku\\.knowledge\\.retrieval\\.structured\\.PgHybridRuleRetriever(\\$.*)?")
+        // 新增路由、补查与证据复核默认受检。只豁免同包已知的离线入口，不按 Cli/Eval 后缀放行。
+        var online = JavaClass.Predicates.resideInAnyPackage(
+                "com.zhku.knowledge.ruleagent..", "com.zhku.knowledge.rulecheck..",
+                "com.zhku.knowledge.notice..", "com.zhku.knowledge.retrieval.structured..")
+                .and(DescribedPredicate.not(HasName.Predicates.nameMatching(
+                        "com\\.zhku\\.knowledge\\.ruleagent\\.((RuleAgentEvalBatchCli|RuleAgentTraceEvaluator|"
+                                + "EvalBatchCase|EvalBatchRun|EvalCorpus|EvalScenario)(\\$.*)?|RuleAgentTraceInspectCli)")));
+        assertThat(PRODUCTION_CLASSES.stream().filter(online).map(JavaClass::getName).toList())
+                .contains("com.zhku.knowledge.notice.NoticeQuery",
+                        "com.zhku.knowledge.retrieval.structured.PgHybridRuleRetriever",
+                        "com.zhku.knowledge.ruleagent.HybridOnlineRuleAgentPipeline",
+                        "com.zhku.knowledge.ruleagent.RuleAgentOnlineSupport")
+                .doesNotContain("com.zhku.knowledge.ruleagent.RuleAgentEvalBatchCli");
+        noClasses().that(online)
                 .should().dependOnClassesThat().resideInAPackage("com.zhku.knowledge.eval..")
                 .check(PRODUCTION_CLASSES);
     }
