@@ -1,6 +1,7 @@
 package com.zhku.knowledge.ruleagent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhku.agent.agent.runtime.AgentRunContext;
@@ -348,6 +349,22 @@ class CrossReferenceFollowTest {
         assertThat(ambigTarget.auditDetail()).containsEntry("skill_loop_stop", "AMBIGUOUS");
         assertThat(fetchCalls.get()).isZero();
         assertThat(plans).isEmpty();
+    }
+
+    @Test
+    void independentSourcesKeepTheirOwnRevisionsWithoutFollowingAcrossVersions() {
+        config = config.withCrossRefFollow(false);
+        var first = primaryPassages.getFirst();
+        var second = passage("other-family", "other-v1", "第四十一条", HIER_TARGET, TARGET_TEXT, "ALL");
+        primaryPassages = List.of(first, second);
+
+        var result = run("延长学习年限条件是什么？", "auto").snapshot().result();
+
+        assertThat(result.evidence()).extracting(RuleAgentContract.Evidence::sourceId,
+                RuleAgentContract.Evidence::revision).containsExactlyInAnyOrder(
+                tuple(first.sourceId(), first.docVersion()), tuple(second.sourceId(), second.docVersion()));
+        assertThat(result.referenceRevision()).isEqualTo("MIXED");
+        assertThat(fetchCalls.get()).isZero();
     }
 
     @Test
