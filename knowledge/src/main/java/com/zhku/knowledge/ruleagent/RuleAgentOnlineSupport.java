@@ -7,15 +7,20 @@ import com.zhku.knowledge.retrieval.structured.StructuredRuleDocument;
 import com.zhku.knowledge.ruleagent.RuleAgentContract.Evidence;
 import java.sql.Array;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.RowMapper;
 
 /** 让 HTTP 宿主和只读批处理共用发布资格与管线配置，避免评测依赖 Web 装配。 */
 public final class RuleAgentOnlineSupport {
@@ -130,9 +135,48 @@ public final class RuleAgentOnlineSupport {
         };
     }
 
+    // 只保护轮次内的通知和交叉引用。澄清请求的 revalidate 在执行轮次外。
+    private static final class LookupJdbc {
+        private static final Duration MAX_QUERY = Duration.ofSeconds(5);
+        private final JdbcTemplate delegate;
+
+        LookupJdbc(DataSource source) {
+            delegate = new JdbcTemplate(source) {
+                @Override
+                protected void applyStatementSettings(Statement statement) throws SQLException {
+                    super.applyStatementSettings(statement);
+                    // 借池和创建语句也会耗时。每条 SQL 在执行前重新检查，不共享可变超时。
+                    long nanos = RuleAgentRunDeadline.limit(MAX_QUERY).toNanos();
+                    statement.setQueryTimeout((int) Math.ceilDiv(nanos, 1_000_000_000L));
+                }
+            };
+        }
+
+        <T> List<T> query(String sql, RowMapper<T> mapper, Object... args) {
+            return read(() -> args.length == 0 ? delegate.query(sql, mapper) : delegate.query(sql, mapper, args));
+        }
+
+        void query(String sql, RowCallbackHandler callback, Object... args) {
+            read(() -> {
+                delegate.query(sql, callback, args);
+                return null;
+            });
+        }
+
+        private static <T> T read(Supplier<T> query) {
+            RuleAgentRunDeadline.limit(MAX_QUERY);
+            T result;
+            try (var ignored = RuleAgentRunDeadline.jdbcWindow()) {
+                result = query.get();
+            }
+            // JdbcTemplate 已关闭结果集和语句、释放连接，停止后不得消费结果或启动下一次查询。
+            RuleAgentRunDeadline.limit(MAX_QUERY);
+            return result;
+        }
+    }
+
     public static CrossReferenceLookupPort jdbcCrossReferenceLookup(DataSource source) {
-        var jdbc = new JdbcTemplate(source);
-        jdbc.setQueryTimeout(5);
+        var jdbc = new LookupJdbc(source);
         return new CrossReferenceLookupPort() {
             @Override
             public List<ClauseTarget> resolveTargets(ClauseLookupRequest request) {
@@ -266,8 +310,7 @@ public final class RuleAgentOnlineSupport {
      * </ul>
      */
     public static NoticeEvidenceGroupPort jdbcNoticeEvidenceGroupPort(DataSource source) {
-        var jdbc = new JdbcTemplate(source);
-        jdbc.setQueryTimeout(5);
+        var jdbc = new LookupJdbc(source);
         return new NoticeEvidenceGroupPort() {
             @Override
             public List<Scope> scopes() {
