@@ -398,11 +398,20 @@ class HybridOnlineRuleAgentPipelineTest {
 
     @Test
     void crossPageClaimExceedingFinalEvidenceFragmentBudgetIsSkippedWithoutHalfGroup() throws Exception {
+        checkFinalGroupBudget(true);
+    }
+
+    @Test
+    void completeGroupAtExactBudgetCoversBothTopics() throws Exception {
+        checkFinalGroupBudget(false);
+    }
+
+    private void checkFinalGroupBudget(boolean fillLastSlot) throws Exception {
         UUID groupId = UUID.randomUUID();
         List<RulePassage> passages = new ArrayList<>();
         StringBuilder claimsJson = new StringBuilder();
         for (int i = 1; i <= 6; i++) {
-            String text = i + ".合成单页示例条款第" + i + "条，说明独立规则。";
+            String text = i + ".合成单页示例条款第" + i + "条，说明冲突规则。";
             passages.add(passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
                     "notice-v1", List.of("2025"), "课表", text, 0.99 - i * 0.001));
             if (i > 1) claimsJson.append(',');
@@ -411,13 +420,13 @@ class HybridOnlineRuleAgentPipelineTest {
                     """.formatted(i, i));
         }
         // 使用第 7、8 个片段槽位构造 2 段跨页组，再在首条单页片段内提供第二个独立句段，共占满 7 槽。
-        String extra = "1.合成单页示例条款第1条，说明独立规则。另附第二句独立规定内容说明。";
+        String extra = "1.合成单页示例条款第1条，说明冲突规则。另附第二句独立规定内容说明。";
         passages.set(0, passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
                 "notice-v1", List.of("2025"), "课表", extra, 0.99));
         RulePassage g1 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
-                "notice-v1", List.of("2025"), "课表", "9.合成跨页第一段文字，满额边界测试。", 0.90);
+                "notice-v1", List.of("2025"), "课表", "9.停开处理须查阅下一页。", 0.90);
         RulePassage g2 = passage(SRC_ACADEMIC, "course_notice:2026-2027-2:COMMON:GENERAL_RULE",
-                "notice-v1", List.of("2025"), "课表", "排以合成跨页第二段最终规定为准。", 0.89);
+                "notice-v1", List.of("2025"), "课表", "停开后按补充规定处理。", 0.89);
         passages.add(g1);
         passages.add(g2);
         Map<UUID, UUID> groups = Map.of(g1.chunkId(), groupId, g2.chunkId(), groupId);
@@ -431,8 +440,10 @@ class HybridOnlineRuleAgentPipelineTest {
             public ChatResponse complete(ChatRequest request) {
                 // 7 个单页引用先占 7 个证据槽，第 8 条跨页 claim 需要 2 槽（7+2=9 > maxEvidenceFragments=8）。
                 String json = """
-                        {"decision":"ANSWER","claims":[%s,{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"","statement":"单页补充条款","spanIds":["P1-S2"]},{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"","statement":"跨页边界条款","spanIds":["P7-S1","P8-S1"]}],"unaddressed_gaps":[]}
-                        """.formatted(claimsJson);
+                        {"decision":"ANSWER","claims":[%s,%s{"conclusion_type":"PROCESS_GUIDE","applicability_condition":"","statement":"跨页边界条款","spanIds":["P7-S1","P8-S1"]}],"unaddressed_gaps":[]}
+                        """.formatted(claimsJson, fillLastSlot ? """
+                        {"conclusion_type":"PROCESS_GUIDE","applicability_condition":"","statement":"单页补充条款","spanIds":["P1-S2"]},
+                        """ : "");
                 return new ChatResponse(json, "stub", TokenUsage.ZERO, 1L, "stop");
             }
             public String model() { return "stub"; }
@@ -452,16 +463,23 @@ class HybridOnlineRuleAgentPipelineTest {
                 com.zhku.knowledge.retrieval.structured.CrossReferenceLookupPort.NOOP, port);
         try (var store = new RuleAgentTaskStore(executorQueue::add, factory, clock, RuleAgentTaskStore.DEFAULT_LIMITS,
                 repository, ReliabilityConfig.defaults())) {
-            var ticket = store.create(owner, new CreateTask("2025级什么时候打印最终版课表？", UUID.randomUUID()));
+            var ticket = store.create(owner, new CreateTask("2025级选课冲突和停开怎么办？", UUID.randomUUID()));
             drainQueue();
             var snapshot = store.snapshot(owner, ticket.taskId());
             var emittedChunks = snapshot.result().evidence().stream()
                     .map(RuleAgentContract.Evidence::chunkId).toList();
+            var item = snapshot.result().items().getFirst();
+            if (!fillLastSlot) {
+                assertThat(emittedChunks).hasSize(8).contains(g1.chunkId(), g2.chunkId());
+                assertThat(item.coverage()).isEqualTo(Coverage.COMPLETE);
+                return;
+            }
             assertThat(emittedChunks).hasSize(7);
             assertThat(emittedChunks).doesNotContain(g1.chunkId()).doesNotContain(g2.chunkId());
             assertThat(snapshot.result().items().getFirst().claims())
                     .extracting(RuleAgentContract.Claim::text)
                     .doesNotContain("跨页边界条款");
+            assertThat(item.coverage()).isEqualTo(Coverage.PARTIAL);
         }
     }
 

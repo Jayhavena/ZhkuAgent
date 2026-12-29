@@ -853,17 +853,9 @@ public final class HybridOnlineRuleAgentPipeline {
                             if (StudentProfilePolicy.asksAcrossCohorts(input.question())) {
                                 mergedGaps.add("NOTICE_COHORT_COMPARISON");
                             }
-                            var cited = new LinkedHashMap<String, String>();
-                            for (var claim : publishableClaims) {
-                                for (var citation : claim.citations()) {
-                                    String family = citation.passage().docFamilyId();
-                                    if (family != null && family.startsWith(NoticeQuery.PREFIX)) {
-                                        cited.merge(family, citation.verbatimQuote(), (left, right) -> left + "。" + right);
-                                    }
-                                }
-                            }
-                            if (!cited.isEmpty() && !noticePlan.coveredBy(cited)) mergedGaps.add("NOTICE_SCOPE_GAP");
-                            if (!cited.isEmpty() && input.question().contains("补选")
+                            if (publishableClaims.stream().flatMap(claim -> claim.citations().stream())
+                                    .anyMatch(cite -> isNotice(cite.passage()))
+                                    && input.question().contains("补选")
                                     && input.question().matches("(?s).*我.{0,12}(能|可以|允许).{0,8}(参加|补选).*")) {
                                 mergedGaps.add("NOTICE_PERSONAL_ELIGIBILITY_UNVERIFIED");
                             }
@@ -910,7 +902,7 @@ public final class HybridOnlineRuleAgentPipeline {
                         }
                         return completeVerifiedAnswer(
                                 context, input, mergedConditions,
-                                publishableClaims, List.copyOf(mergedGaps),
+                                publishableClaims, List.copyOf(mergedGaps), noticePlan,
                                 postAssemblyFailSafePassages, noticeGroupByChunk,
                                 modelAttempts, providerResponseReceived, turn, verifierAttempts,
                                 auditDetail, preAudits, runnerEvents);
@@ -1407,12 +1399,17 @@ public final class HybridOnlineRuleAgentPipeline {
         return new Outcome(snapshot, runnerEvents, buildTurnSummaryTokenUsageJson(turn), auditDetail, preAudits);
     }
 
+    private static boolean isNotice(RulePassage passage) {
+        return passage.docFamilyId() != null && passage.docFamilyId().startsWith(NoticeQuery.PREFIX);
+    }
+
     private Outcome completeVerifiedAnswer(
             AgentRunContext context,
             RuleAgentRunner.Input input,
             Map<String, String> mergedConditions,
             List<VerifiedClaim> verifiedClaims,
             List<String> unaddressedGaps,
+            NoticePlan noticePlan,
             List<RulePassage> allPassages,
             Map<UUID, UUID> noticeGroupByChunk,
             int modelAttempts,
@@ -1436,6 +1433,7 @@ public final class HybridOnlineRuleAgentPipeline {
         List<EvidenceRelation> relations = new ArrayList<>();
         int totalEvidenceBytes = 0;
 
+        var visibleNoticeQuotes = new LinkedHashMap<String, String>();
         for (int i = 0; i < verifiedClaims.size() && claims.size() < 16; i++) {
             VerifiedClaim vc = verifiedClaims.get(i);
             String claimId = "c" + (i + 1);
@@ -1495,6 +1493,13 @@ public final class HybridOnlineRuleAgentPipeline {
                 continue;
             }
             evidenceByKey.putAll(stagedNew);
+            // 仅在整条主张和跨页组装入配额后计入覆盖。被舍弃的引文不能证明事项已回答。
+            for (var citation : vc.citations()) {
+                if (isNotice(citation.passage())) {
+                    visibleNoticeQuotes.merge(citation.passage().docFamilyId(), citation.verbatimQuote(),
+                            (left, right) -> left + "。" + right);
+                }
+            }
             totalEvidenceBytes = stagedBytes;
             for (String eId : stagedLinkedIds) {
                 relations.add(new EvidenceRelation(eId, subqId, EvidenceRole.CLAIM, claimId));
@@ -1512,12 +1517,16 @@ public final class HybridOnlineRuleAgentPipeline {
         }
 
         List<Issue> issues = new ArrayList<>();
-        if (unaddressedGaps != null && !unaddressedGaps.isEmpty()) {
+        boolean noticeGap = !noticePlan.required().isEmpty()
+                && citedPassages.stream().anyMatch(HybridOnlineRuleAgentPipeline::isNotice)
+                && !noticePlan.coveredBy(visibleNoticeQuotes);
+        if (noticeGap) auditDetail.put("notice_scope_gap", true);
+        if (noticeGap || !unaddressedGaps.isEmpty()) {
             issues.add(new Issue(
                     "gap-unaddressed",
                     IssueKind.DATA_GAP,
                     ReasonCode.REVIEWED_FACT_COVERAGE_GAP,
-                    unaddressedGaps.contains("NOTICE_COHORT_COMPARISON")
+                    !noticePlan.required().isEmpty() && StudentProfilePolicy.asksAcrossCohorts(input.question())
                             ? "当前仅核实所问年级，其他年级是否一致尚未核实，请分别指定年级查询。"
                             : TEMPLATE_PARTIAL_EVIDENCE_GAP,
                     "如有进一步疑问，请补充条件或向教务处确认。"));
