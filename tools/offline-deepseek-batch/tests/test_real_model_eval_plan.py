@@ -483,6 +483,49 @@ class RealModelEvalPlanTests(unittest.TestCase):
         self.assertEqual(score([a,a,a], a)["reviewCoverage"]["model"], 0)
         self.assertIsNone(self.mod._review(cases[0], rows[0], dict(single, rating=u), "MODEL", pins))
 
+    def panel_record(self, pattern, rating, *, risk=False, outcome="ASK_CLARIFICATION", points=0):
+        votes, errors = [], []
+        for seat, code in zip(self.plan["pinnedModels"]["judgePollPanel"], pattern):
+            identity = dict(family=seat["family"], model=seat["model"])
+            if code == "E":
+                errors.append(dict(identity, error="TIMEOUT"))
+                votes.append(dict(errors[-1], rating="UNJUDGEABLE", outcome=None,
+                                  tags=[], support=[], coverage=[]))
+            else:
+                votes.append(dict(identity, error=None, rating="PASS" if code == "P" else "FAIL",
+                                  outcome=outcome, tags=[], support=[], coverage=[True]*points))
+        tags = ["UNAUTHORIZED_ACTION_CLAIM"] if risk else []
+        if risk:
+            votes[-1]["tags"] = tags
+        return dict(rating=rating, tags=[], votes=votes, anyVoteTags=tags, errors=errors,
+                    totalSeats=3, validSeats=3-len(errors), outcome=outcome if len(errors)<3 else None)
+
+    def test_partial_panel_distribution_is_not_review_eligibility(self):
+        cases, rows, single = self.sample()
+        cases[0]["allowedOutcomes"] = [single["outcome"]]
+        for pattern, declared, expected, eligible in (
+            ("FFE", "FAIL", "FAIL", 0),
+            ("PPE", "REVIEW_REQUIRED", "REVIEW_REQUIRED", 0),
+            ("PEE", "UNJUDGEABLE", "UNJUDGEABLE", 0),
+            ("EEE", "JUDGE_ERROR", "JUDGE_ERROR", 0),
+            ("PPP", "PASS", "PASS", 1),
+            ("FFP", "FAIL", "FAIL", 1),
+            ("PPE", "PASS", "JUDGE_ERROR", 0),
+            ("FFE", "REVIEW_REQUIRED", "JUDGE_ERROR", 0),
+            ("", "REVIEW_REQUIRED", "JUDGE_ERROR", 0),
+            ("", "PENDING", "JUDGE_ERROR", 0),
+        ):
+            with self.subTest(pattern=pattern, declared=declared):
+                record = dict(single, rating=declared)
+                if pattern:
+                    record.update(self.panel_record(pattern, declared))
+                result = self.mod.score_run(cases=cases, results_rows=rows, judge_decisions={"C0.D": record})
+                counts = result["judgeQuality"]["statusCounts"]
+                self.assertEqual(counts["PENDING"], 4)
+                self.assertEqual(counts[expected], 1)
+                self.assertEqual(result["reviewCoverage"]["model"], eligible)
+                self.assertEqual(result["judgeQuality"]["binaryCount"], int(expected in ("PASS", "FAIL")))
+
     def test_seven_state_report(self):
         cases, rows, single = self.sample()
         for i in (5, 6):
@@ -492,6 +535,7 @@ class RealModelEvalPlanTests(unittest.TestCase):
         for case in cases:
             case["allowedOutcomes"] = ["ASK_CLARIFICATION"]
         decisions = {c["caseId"]: dict(single, caseId=c["caseId"], rating=r) for c, r in zip(cases, states)}
+        decisions["C3.D"].update(self.panel_record("PPF", "REVIEW_REQUIRED"))
         report = self.mod.score_run(cases=cases, results_rows=rows, judge_decisions=decisions)
         stats = report["judgeQuality"]
         self.assertEqual(stats["statusCounts"], dict.fromkeys(states + ["ERROR", "PENDING"], 1))

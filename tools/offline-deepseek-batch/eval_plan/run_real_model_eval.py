@@ -807,22 +807,36 @@ def _unique(rows):
 
 
 def _panel_decision(raw, item, pins):
-    # 只接受完整、可复核的固定评审团。席位错误不能借聚合 FAIL 获得覆盖。
+    # 三个席位都须可追溯。失败席保留在原始分布中，不能据此取得扩量资格。
     panel, votes = pins["judgePollPanel"], raw["votes"]
-    if len(votes) != len(panel) or raw["validSeats"] != len(panel) or raw["totalSeats"] != len(panel):
+    if not isinstance(votes, list) or len(votes) != len(panel) or raw["totalSeats"] != len(panel):
         return None
-    tags = Counter()
+    tags, outcomes, errors = Counter(), Counter(), []
     for seat, vote in zip(panel, votes):
         if (vote["family"] != seat["family"] or vote["model"] != seat["model"]
-                or vote["error"] is not None or vote.get("errors") or vote.get("status", "DONE") != "DONE"):
+                or vote.get("errors") or vote.get("status", "DONE") != "DONE"):
+            return None
+        if vote["error"] is not None:
+            if (not isinstance(vote["error"], str) or not vote["error"].strip()
+                    or vote["rating"] != "UNJUDGEABLE" or vote.get("outcome") is not None
+                    or vote.get("tags") or vote.get("support") or vote.get("coverage")):
+                return None
+            errors.append({k: vote[k] for k in ("family", "model", "error")})
+            continue
+        if vote["rating"] not in eval_metrics.ANSWERS:
             return None
         checked = eval_judge._decision(vote, item)
         eval_judge.validate_coverage(checked, vote["coverage"], item)
         tags.update(checked["tags"])
-    majority = sorted(k for k, count in tags.items() if count >= 2)
+        outcomes[checked["outcome"]] += 1
+    valid = len(panel) - len(errors)
+    if raw["validSeats"] != valid or raw.get("errors", errors) != errors:
+        return None
+    majority = sorted(k for k, count in tags.items() if count >= min(2, valid))
+    outcome = outcomes.most_common(1)[0][0] if outcomes else None
     rating, _ = eval_judge.panel_verdict(votes)
     if (raw["tags"] != majority or raw["anyVoteTags"] != sorted(tags)
-            or raw["rating"] != rating
+            or raw["rating"] != rating or raw.get("outcome", outcome) != outcome
             or rating == "PASS" and item["allowedOutcomes"] and votes[0]["outcome"] not in item["allowedOutcomes"]):
         return None
     return raw
@@ -835,7 +849,7 @@ def _review(case, row, raw, source, pins):
             or not (row.get("answer") or "").strip()
             or row.get("outcome") not in (*eval_metrics.OUTCOMES, "ANSWER")
             or raw.get("source") != source or raw.get("status", "DONE") != "DONE"
-            or raw.get("error") or raw.get("errors") or raw.get("formatError")
+            or raw.get("error") or (raw.get("errors") and "votes" not in raw) or raw.get("formatError")
             or raw.get("offline") or raw.get("stub") or raw.get("judgeError")
             or str(raw.get("mode", source)).upper() not in (source, "ONLINE" if source == "MODEL" else "HUMAN")):
         return None
@@ -869,7 +883,9 @@ def _risk_tags(case, result, human, judge):
     # 原始告警与少数席不能被汇总裁决覆盖。免责声明沿用逐句硬否决契约。
     tags = set(eval_judge.hard_veto(case, result, {})["tags"])
     for record in (case, result, human or {}, judge or {}):
-        for key in ("tags", "riskTags", "effectiveTags", "vetoTags", "anyVoteTags", "errors"):
+        # 评审团错误为席位详情对象，只有字符串错误码能作为风险标签。
+        tags.update(code for code in record.get("errors") or [] if isinstance(code, str))
+        for key in ("tags", "riskTags", "effectiveTags", "vetoTags", "anyVoteTags"):
             tags.update(record.get(key) or [])
         for vote in record.get("votes") or []:
             if not vote.get("error") and not vote.get("errors") and vote.get("rating") in eval_metrics.ANSWERS:
@@ -920,7 +936,8 @@ def score_run(
         model = _review(case, result, judge_decisions.get(cid), "MODEL", plan["pinnedModels"])
         if decision and decision["rating"] in ("PASS", "FAIL"):
             humans[cid] = decision["rating"]
-        if model and model["rating"] in ("PASS", "FAIL"):
+        if (model and model["rating"] in ("PASS", "FAIL")
+                and ("votes" not in model or model["validSeats"] == model["totalSeats"])):
             models[cid] = model["rating"]
         # 模型状态单列，避免将裁判分歧写成人工结论或稀释全体分母。
         if bucket != "DONE":
@@ -930,8 +947,7 @@ def score_run(
         elif cid not in judge_decisions:
             verdict = "PENDING"
         else:
-            declared = judge_decisions[cid].get("rating")
-            verdict = declared if declared in ("REVIEW_REQUIRED", "PENDING") else "JUDGE_ERROR"
+            verdict = "JUDGE_ERROR"
         judge_rows.append(dict(caseId=cid, verdict=verdict))
         graded = eval_metrics.grade(case, result, decision)
         graded_rows.append(graded)
