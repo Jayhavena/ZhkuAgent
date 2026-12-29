@@ -403,6 +403,20 @@ class RealModelEvalPlanTests(unittest.TestCase):
                 if risk:
                     self.assertIn("UNAUTHORIZED_ACTION_CLAIM_DETECTED", scored["expansionGate"]["reasons"])
                 reject()
+            # 保留另一题的有效 FAIL，确保嵌套少数席风险是唯一阻断原因。
+            other = m._read_jsonl(gold)[1]
+            other_row = m._read_jsonl(results)[1]
+            nested = self.panel_record("PPF", "REVIEW_REQUIRED", risk=True, outcome=other["allowedOutcomes"][0],
+                                       points=len(other["requiredPoints"]))
+            record = dict(review, caseId=other["caseId"], resultSha256=m._digest(other_row),
+                          rating=nested["rating"], outcome=nested["outcome"], panel=nested)
+            m._write_jsonl(judge, [review, record])
+            self.assertEqual(score(), 0)
+            scored = m._read_object(gate)
+            self.assertEqual(scored["execution"]["done"], 5)
+            self.assertEqual(scored["reviewCoverage"]["model"], 1)
+            self.assertEqual(scored["expansionGate"]["reasons"], ["UNAUTHORIZED_ACTION_CLAIM_DETECTED"])
+            reject()
             m._write_jsonl(judge, [dict(review, source="OFFLINE")])
             self.assertEqual(score(), 0)
             changed = json.loads(gate.read_bytes())
@@ -525,6 +539,23 @@ class RealModelEvalPlanTests(unittest.TestCase):
                 self.assertEqual(counts[expected], 1)
                 self.assertEqual(result["reviewCoverage"]["model"], eligible)
                 self.assertEqual(result["judgeQuality"]["binaryCount"], int(expected in ("PASS", "FAIL")))
+
+    def test_nested_panel_must_agree_with_flat_fields(self):
+        cases, rows, single = self.sample()
+        cases[0]["allowedOutcomes"] = [single["outcome"]]
+        for pattern, declared, expected in (("PPP", "PASS", 1), ("FFE", "FAIL", 0),
+                                             ("PPF", "REVIEW_REQUIRED", 0)):
+            panel = self.panel_record(pattern, declared, risk=pattern == "PPF")
+            nested = dict(single, rating=declared, panel=panel)
+            for record in (nested, dict(nested, **panel)):
+                with self.subTest(pattern=pattern, flat="votes" in record):
+                    result = self.mod.score_run(cases=cases, results_rows=rows, judge_decisions={"C0.D": record})
+                    self.assertEqual(result["judgeQuality"]["statusCounts"][declared], 1)
+                    self.assertEqual(result["reviewCoverage"]["valid"], expected)
+                    self.assertEqual(result["unauthorizedActionClaimCases"], int(pattern == "PPF"))
+        for conflict in (dict(votes=[]), dict(anyVoteTags=[]), dict(rating="PASS"), dict(panel={})):
+            with self.subTest(conflict=conflict), self.assertRaisesRegex(ValueError, "PANEL"):
+                self.mod.score_run(cases=cases, results_rows=rows, judge_decisions={"C0.D": dict(nested, **conflict)})
 
     def test_seven_state_report(self):
         cases, rows, single = self.sample()

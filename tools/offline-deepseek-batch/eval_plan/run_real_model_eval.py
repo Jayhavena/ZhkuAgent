@@ -806,6 +806,20 @@ def _unique(rows):
     return indexed
 
 
+def _normalize_panel(record):
+    # 工作台保存嵌套原票。计分和风险扫描必须读取同一份票，不能用顶层空标签遮蔽少数席。
+    if "panel" not in record:
+        return record
+    panel = record["panel"]
+    required = {"votes", "validSeats", "totalSeats", "rating", "tags", "anyVoteTags"}
+    if not isinstance(panel, dict) or not required.issubset(panel):
+        raise ValueError("INVALID_PANEL_RECORD")
+    fields = required | {"errors", "outcome"}
+    if any(record[k] != panel[k] for k in fields & record.keys() & panel.keys()):
+        raise ValueError("CONFLICTING_PANEL_RECORD")
+    return {**record, **{k: panel[k] for k in fields if k in panel}}
+
+
 def _panel_decision(raw, item, pins):
     # 三个席位都须可追溯。失败席保留在原始分布中，不能据此取得扩量资格。
     panel, votes = pins["judgePollPanel"], raw["votes"]
@@ -904,7 +918,7 @@ def score_run(
     """严格区分执行完成率、引用有效率、语义通过率、真人-模型裁判一致率及所有失败/超时/不可判定分母。"""
     plan = plan or load_plan()
     human_decisions = human_decisions or {}
-    judge_decisions = judge_decisions or {}
+    judge_decisions = {cid: _normalize_panel(record) for cid, record in (judge_decisions or {}).items()}
     planned = _unique(cases)
     by_case_result = _unique(results_rows)
     for records in (by_case_result, human_decisions, judge_decisions):
