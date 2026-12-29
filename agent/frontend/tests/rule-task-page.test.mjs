@@ -96,8 +96,8 @@ test('frozen T05 processing reasons and five simulated attempts preserve safe pa
 test('minimal student home centers one prompt and avoids a permanent evidence panel', async () => {
   const html = await render(null, { role: 'USER' }, { question: '' })
   // 首页按 V3：一句话主张 + 直接提问的输入框 + 输入框内的自然语言提示 + 两条例题与更多入口。
-  assert.match(html, /今天想问点什么？/)
-  assert.match(html, /查校园规章，核对原文依据。/)
+  assert.match(html, /想查哪条校园规章？/)
+  assert.match(html, /直接提问，结论附原文出处。/)
   assert.match(html, /aria-controls="chat-sidebar"/)
   assert.match(html, /aria-controls="chat-sidebar" aria-expanded="false"/)
   assert.doesNotMatch(html, /自然语言提问即可/)

@@ -6,7 +6,7 @@ import UiButton from '../ui/UiButton.vue'
 import UiPopover from '../ui/UiPopover.vue'
 
 // 顶栏只转发操作，身份与查证状态继续由页面管理。
-const props = defineProps(['chat', 'actor', 'identityBusy', 'canAskNew', 'newQuestionDisabled', 'recentTasks', 'recentDisabled'])
+const props = defineProps(['chat', 'actor', 'identityBusy', 'canAskNew', 'newQuestionDisabled', 'recentTasks', 'activeTaskId', 'recentDisabled'])
 const emit = defineEmits(['logout', 'new-question', 'resume'])
 
 // 切换时，迟到的关闭事件只能关闭它自己的浮层，避免收起刚打开的面板。
@@ -99,19 +99,21 @@ function logout() {
         v-show="!wide || expanded" class="chat-sidebar" aria-label="查证导航"
         @keydown.esc.capture="onSidebarEscape" @close="closeDrawer" @click.self="dismissBackdrop">
         <div class="sidebar-top">
-          <BookOpen :size="23" aria-hidden="true" />
+          <BookOpen class="sidebar-brand-icon" :size="21" aria-hidden="true" />
           <button class="chat-icon" type="button" aria-label="收起侧栏" @click="toggleSidebar">
             <component :is="wide ? PanelLeft : X" :size="20" aria-hidden="true" />
           </button>
         </div>
-        <button class="chat-link" type="button" :disabled="newQuestionDisabled" @click="startNew">
-          <SquarePen :size="18" aria-hidden="true" />新提问
+        <button class="chat-link sidebar-new-question" type="button" :disabled="newQuestionDisabled" @click="startNew">
+          <SquarePen :size="17" aria-hidden="true" />新提问
         </button>
         <section v-if="expanded" class="sidebar-history" aria-labelledby="history-heading">
           <h2 id="history-heading">最近查证</h2>
           <p v-if="!recentEntries.length">暂无查证记录</p>
-          <button v-for="entry in recentEntries" :key="entry.taskId" class="chat-link" type="button"
-            :disabled="recentDisabled" :title="entry.preview" @click="resume(entry.taskId)">
+          <button v-for="entry in recentEntries" :key="entry.taskId" class="chat-link"
+            :class="{ 'chat-link--active': entry.taskId === activeTaskId }"
+            :aria-current="entry.taskId === activeTaskId ? 'true' : undefined"
+            type="button" :disabled="recentDisabled" :title="entry.preview" @click="resume(entry.taskId)">
             <span>{{ entry.preview || '查证记录 · ' + time.format(entry.recordedAt) }}</span>
           </button>
           <p v-if="recentEntries.length">本次登录仅在此标签页暂存最近 5 条，约 15 分钟。重新登录后需重新提问。</p>
@@ -129,9 +131,11 @@ function logout() {
             <RouterLink v-if="!identityBusy" to="/account" class="chat-link" @click="setMenu('identity', false)">
               <UserRoundCog :size="17" aria-hidden="true" />账号设置与密码
             </RouterLink>
-            <button type="button" class="chat-link" data-testid="logout" :disabled="identityBusy" @click="logout">
-              <LogOut :size="17" aria-hidden="true" />退出登录
-            </button>
+            <div class="account-actions-danger">
+              <button type="button" class="chat-link account-logout-link" data-testid="logout" :disabled="identityBusy" @click="logout">
+                <LogOut :size="17" aria-hidden="true" />退出登录
+              </button>
+            </div>
           </UiPopover>
         </div>
       </component>

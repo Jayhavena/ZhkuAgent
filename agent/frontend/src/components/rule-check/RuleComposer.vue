@@ -106,7 +106,7 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
       </div>
     </form>
     <p v-if="evidenceUnavailable" class="composer-note">旧结果已暂停展示，请重新查证。</p>
-    <p v-else-if="waitingForClarification" class="composer-note">当前任务待补充，也可用方框铅笔按钮重新提问。</p>
+    <p v-else-if="waitingForClarification" class="composer-note">当前任务待补充，也可点「新提问」重新开始。</p>
     <p v-else-if="terminal" id="follow-up-note" :class="followUp ? 'composer-note' : 'visually-hidden'" aria-live="polite">
       {{ followUp ? '只沿用上题可识别的主题和明确条件，以本题为准，不沿用证据。' : '新问题将独立查证，不会自动沿用上一题条件。' }}
     </p>

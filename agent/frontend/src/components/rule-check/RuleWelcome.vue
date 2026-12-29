@@ -4,17 +4,27 @@ import { ChevronDown } from '@lucide/vue'
 const expanded = ref(false)
 import RuleComposer from './RuleComposer.vue'
 import UiButton from '../ui/UiButton.vue'
-defineProps(['question', 'composerDisabled', 'busy', 'sampleQuestions'])
-defineEmits(['update:question', 'submit', 'example'])
+import UiNotice from '../ui/UiNotice.vue'
+defineProps(['question', 'composerDisabled', 'busy', 'sampleQuestions', 'pendingExample'])
+defineEmits(['update:question', 'submit', 'example', 'confirmExample', 'cancelExample'])
 </script>
 
 <template>
   <section class="welcome-view" aria-labelledby="welcome-title">
-    <h1 id="welcome-title" data-testid="welcome-title">今天想问点什么？</h1>
-    <p class="welcome-description">查校园规章，核对原文依据。</p>
+    <h1 id="welcome-title" data-testid="welcome-title">想查哪条校园规章？</h1>
+    <p class="welcome-description">直接提问，结论附原文出处。</p>
     <RuleComposer :hero="true" :question="question" :disabled="composerDisabled" :busy="busy" @update:question="$emit('update:question', $event)" @submit="$emit('submit')">
       <slot />
     </RuleComposer>
+    <UiNotice v-if="pendingExample" variant="info" role="status" class="example-confirm" data-testid="example-confirm">
+      <span>当前输入框已有内容，要替换为该示例吗？</span>
+      <template #action>
+        <span class="example-confirm-actions">
+          <UiButton variant="secondary" size="sm" data-testid="confirm-example" @click="$emit('confirmExample')">替换</UiButton>
+          <UiButton variant="ghost" size="sm" data-testid="cancel-example" @click="$emit('cancelExample')">保留原内容</UiButton>
+        </span>
+      </template>
+    </UiNotice>
     <div v-if="sampleQuestions.length" class="example-prompts" aria-label="示例问题" data-testid="example-prompts">
       <span class="example-label">试试这样问</span>
       <UiButton
