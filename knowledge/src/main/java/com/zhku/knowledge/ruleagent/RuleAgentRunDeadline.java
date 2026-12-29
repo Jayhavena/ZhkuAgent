@@ -28,6 +28,7 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     private RuleAgentRunDeadline previous;
     private boolean interrupted;
     private boolean inPreWorkRead;
+    private boolean inAuditRead;
     private volatile boolean closed;
     private ScheduledFuture<?> timeout;
 
@@ -83,8 +84,37 @@ public final class RuleAgentRunDeadline implements AutoCloseable {
     synchronized void interruptWorker() {
         if (worker != null && !interrupted && !inPreWorkRead) {
             interrupted = true;
-            worker.interrupt();
+            if (!inAuditRead) {
+                worker.interrupt();
+            }
         }
+    }
+
+    // 终止审计早于事务 B，停止回调可能已中断虚拟线程，也可能在 JDBC 读取期间才送达。
+    // 只推迟本轮工作线程的中断投递，停止意图不变；绝不持有计时器需要的锁执行 SQL。
+    static Window terminalAuditRead() {
+        var active = CURRENT.get();
+        if (active != null) {
+            synchronized (active) {
+                if (active.worker == Thread.currentThread() && !active.inAuditRead) {
+                    active.inAuditRead = true;
+                    boolean pending = Thread.interrupted();
+                    boolean alreadySent = active.interrupted;
+                    return () -> {
+                        synchronized (active) {
+                            active.inAuditRead = false;
+                            if (pending || (!alreadySent && active.interrupted)) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }
+                    };
+                }
+            }
+        }
+        boolean pending = Thread.interrupted();
+        return () -> {
+            if (pending) Thread.currentThread().interrupt();
+        };
     }
 
     boolean interruptedWorker() {

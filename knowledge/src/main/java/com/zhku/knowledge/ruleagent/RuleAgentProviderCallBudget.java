@@ -282,7 +282,10 @@ public final class RuleAgentProviderCallBudget {
     }
 
     public Map<String, Object> toAuditMap() {
-        Snapshot snapshot = snapshot();
+        Snapshot snapshot;
+        try (var ignored = RuleAgentRunDeadline.terminalAuditRead()) {
+            snapshot = snapshot();
+        }
         return Map.of("bounded", snapshot.bounded(), "limit", snapshot.limit(), "consumed", snapshot.consumed(),
                 "remaining", snapshot.remaining(), "rejected", snapshot.rejected());
     }

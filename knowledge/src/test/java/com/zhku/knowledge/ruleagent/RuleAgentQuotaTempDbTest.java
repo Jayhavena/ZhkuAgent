@@ -99,6 +99,61 @@ class RuleAgentQuotaTempDbTest {
     }
 
     @Test
+    void interruptedVirtualWorkerReadsPersistedTerminalAuditAndRestoresInterrupt() throws Exception {
+        var clock = Clock.fixed(Instant.parse("2026-12-09T04:00:00Z"), SHANGHAI);
+        var budget = RuleAgentProviderCallBudget.persistentDaily(
+                6, new JdbcRuleAgentQuotaRepository(dataSource), clock, SHANGHAI);
+        budget.acquire("first");
+        // 另一实例也已扣费，终止审计不能用本地计数替代数据库快照。
+        var peer = RuleAgentProviderCallBudget.persistentDaily(
+                6, new JdbcRuleAgentQuotaRepository(dataSource), clock, SHANGHAI);
+        peer.acquire("second");
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var audit = workers.submit(() -> {
+                var context = com.zhku.agent.agent.runtime.AgentRunContext.create(UUID.randomUUID(), "停止审计");
+                try (var deadline = new RuleAgentRunDeadline(context, Duration.ofSeconds(10)).start()) {
+                    deadline.interruptWorker();
+                    assertThat(Thread.currentThread().isInterrupted()).isTrue();
+                    var result = budget.toAuditMap();
+                    assertThat(Thread.currentThread().isInterrupted()).isTrue();
+                    return result;
+                }
+            }).get(15, TimeUnit.SECONDS);
+            assertThat(audit).containsEntry("consumed", 2).containsEntry("remaining", 4)
+                    .containsEntry("limit", 6).containsEntry("rejected", 0);
+        }
+        assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+        assertThat(peer.snapshot().consumed()).isEqualTo(2);
+        peer.acquire("next");
+        assertThat(budget.snapshot().consumed()).isEqualTo(3);
+    }
+
+    @Test
+    void stopArrivingInsideAuditTransactionIsDeliveredAfterCommit() throws Exception {
+        var context = com.zhku.agent.agent.runtime.AgentRunContext.create(UUID.randomUUID(), "审计读竞争");
+        var deadline = new RuleAgentRunDeadline(context, Duration.ofSeconds(10));
+        var txManager = new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource) {
+            @Override
+            protected void doBegin(Object tx, org.springframework.transaction.TransactionDefinition definition) {
+                super.doBegin(tx, definition);
+                deadline.interruptWorker();
+                assertThat(Thread.currentThread().isInterrupted()).isFalse();
+            }
+        };
+        var budget = RuleAgentProviderCallBudget.persistentDaily(
+                6, new JdbcRuleAgentQuotaRepository(dataSource, txManager), Clock.systemUTC(), SHANGHAI);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            workers.submit(() -> {
+                try (var ignored = deadline.start()) {
+                    assertThat(budget.toAuditMap()).containsEntry("consumed", 0).containsEntry("remaining", 6);
+                    assertThat(Thread.currentThread().isInterrupted()).isTrue();
+                }
+            }).get(15, TimeUnit.SECONDS);
+        }
+        assertThat(dataSource.getHikariPoolMXBean().getActiveConnections()).isZero();
+    }
+
+    @Test
     void v34MigrationAddsTablesConstraintsAndIndexes() {
         List<String> quotaCols = jdbc.queryForList(
                 "SELECT column_name FROM information_schema.columns WHERE table_name = 'rule_agent_daily_quota'",
