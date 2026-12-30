@@ -1,13 +1,12 @@
 <script setup>
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Check, Circle, Copy, KeyRound, LogIn, LogOut, RefreshCw, UserPlus } from '@lucide/vue'
+import { AlertCircle, ArrowLeft, Check, Circle, Copy, KeyRound, LogIn, LogOut, RefreshCw, UserPlus } from '@lucide/vue'
 import { ruleTaskClient as api } from '../api/rule-task.js'
 import { ruleCheckSession as session } from '../state/rule-check-session.js'
 import { safeRuleReturn } from '../router/rule-auth.js'
 import StudentMemory from '../components/rule-check/StudentMemory.vue'
 import RuleHeader from '../components/rule-check/RuleHeader.vue'
-import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiInput from '../components/ui/UiInput.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
@@ -34,7 +33,8 @@ const confirmMatchState = computed(() => !confirmPassword.value ? 'idle' : passw
 const showSessionResetHint = computed(() =>
   mode.value === 'login' && (!!route.query.return || !!route.query.changed || !!route.query.changeUnknown || !!route.query.reason || route.query.identityBusy === '1'))
 const reasonNotice = computed(() => {
-  if (mode.value !== 'login') return ''
+  // 登录提交产生更具体的错误提示时，不再同时叠出顶部的会话过期横幅，避免同一张卡里堆两条同类警告。
+  if (mode.value !== 'login' || message.value) return ''
   const reason = route.query.reason || session.state.reason
   if (reason === 'IDENTITY_CHANGED_ELSEWHERE') return '登录状态已在其他窗口变更，请重新登录。'
   if (reason === 'AUTH_EXPIRED') return '登录已失效，请重新登录。'
@@ -42,6 +42,7 @@ const reasonNotice = computed(() => {
 })
 let alive = true
 const copyStatus = ref(null)
+const showFullUserId = ref(false)
 async function copyUserId() {
   const id = session.state.actor?.userId
   if (!id) return
@@ -76,9 +77,9 @@ async function loadAccount() {
   try { const value = await api.account(); if (alive && mode.value === 'account') account.value = value }
   catch (error) { if (alive && error.code !== 'STALE_RESPONSE') message.value = '无法读取账号信息，请稍后重试。' }
 }
-watch(mode, () => { clearSecrets(true); message.value = ''; copyStatus.value = null; loadAccount(); loadRegisterPolicy() })
+watch(mode, () => { clearSecrets(true); message.value = ''; copyStatus.value = null; showFullUserId.value = false; loadAccount(); loadRegisterPolicy() })
 // 跨窗口身份换代后立即移除账号详情；不能等到用户下次导航才清理。
-watch(() => session.state.epoch, () => { account.value = null; copyStatus.value = null; clearSecrets(true) }, { flush: 'sync' })
+watch(() => session.state.epoch, () => { account.value = null; copyStatus.value = null; showFullUserId.value = false; clearSecrets(true) }, { flush: 'sync' })
 watch(() => [session.state.actor, session.state.identityBusy], ([actor, transitioning]) => {
   if (alive && mode.value === 'account' && !actor && !transitioning && !busy.value) router.replace('/login')
   // 守卫恢复身份与组件挂载存在竞态：挂载时 actor 可能尚未就绪，loadAccount 会提前返回。
@@ -177,21 +178,32 @@ async function logout() {
       <UiNotice v-if="reasonNotice" variant="warn" role="status">{{ reasonNotice }}</UiNotice>
       <template v-if="mode === 'account'">
         <div class="account-identity">
-          <dl class="account-profile">
-            <dt>账号</dt><dd class="account-name"><UiBadge :variant="account ? 'accent' : 'neutral'" class="text-[length:inherit] font-bold whitespace-normal">{{ account?.loginName || '未提供' }}</UiBadge></dd>
-            <dt>用户 ID</dt><dd class="account-user-id">{{ session.state.actor?.userId || '未提供' }}</dd>
-          </dl>
-          <UiButton v-if="session.state.actor?.userId" class="account-copy" variant="ghost" size="icon-sm"
-            aria-label="复制用户 ID" title="复制用户 ID" @click="copyUserId">
-            <Check v-if="copyStatus === true" :size="16" aria-hidden="true" />
-            <Copy v-else :size="16" aria-hidden="true" />
-          </UiButton>
+          <div class="account-identity-row">
+            <dl class="account-profile">
+              <dt>账号</dt>
+              <dd class="account-name">{{ account?.loginName || '未提供' }}</dd>
+              <dt>用户 ID</dt>
+              <dd
+                class="account-user-id"
+                :class="{ 'account-user-id--full': showFullUserId }"
+                :title="session.state.actor?.userId || undefined"
+                @click="session.state.actor?.userId && (showFullUserId = !showFullUserId)"
+              >{{ session.state.actor?.userId || '未提供' }}</dd>
+            </dl>
+            <UiButton v-if="session.state.actor?.userId" class="account-copy" variant="ghost" size="icon-sm"
+              aria-label="复制用户 ID" title="复制用户 ID" @click="copyUserId">
+              <Check v-if="copyStatus === true" :size="15" aria-hidden="true" />
+              <Copy v-else :size="15" aria-hidden="true" />
+            </UiButton>
+          </div>
+          <p v-if="copyStatus !== null" class="account-copy-status" :class="copyStatus ? 'account-copy-status--ok' : 'account-copy-status--warn'" role="status">
+            <Check v-if="copyStatus" :size="13" aria-hidden="true" />
+            <AlertCircle v-else :size="13" aria-hidden="true" />
+            <span>{{ copyStatus ? '用户 ID 已复制。' : '复制失败，可选中用户 ID 手动复制。' }}</span>
+          </p>
         </div>
-        <UiNotice v-if="copyStatus !== null" :variant="copyStatus ? 'ok' : 'warn'">
-          {{ copyStatus ? '用户 ID 已复制。' : '复制失败，可选中用户 ID 手动复制。' }}
-        </UiNotice>
-        <StudentMemory v-if="supportsMemory && account && session.state.actor?.role === 'USER'" :key="session.state.epoch" />
-        <h2>修改密码</h2>
+        <StudentMemory v-if="supportsMemory && account && session.state.actor?.role === 'USER'" :key="session.state.epoch" class="account-section" />
+        <h2 class="account-section-title">修改密码</h2>
       </template>
       <form @submit.prevent="submit">
         <div v-if="mode !== 'account'" class="auth-field">
@@ -199,6 +211,7 @@ async function logout() {
           <UiInput id="account-username" v-model="username" autocomplete="username" required :maxlength="mode === 'register' ? 32 : 100" :placeholder="mode === 'register' ? '例如：zhangsan-2025' : '输入账号'" :disabled="busy" />
           <p v-if="mode === 'register'" class="field-hint rule-check-item" :class="'rule-check-item--' + usernameState" data-testid="username-rule">
             <Check v-if="usernameState === 'ok'" :size="13" aria-hidden="true" />
+            <AlertCircle v-else-if="usernameState === 'warn'" :size="13" aria-hidden="true" />
             <Circle v-else :size="12" aria-hidden="true" />
             <span>账号须以小写字母开头、3–32 位（仅小写字母、数字和短横线 -）。</span>
           </p>
@@ -221,11 +234,13 @@ async function logout() {
           <ul v-if="mode === 'register' || mode === 'account'" class="password-rules" aria-label="密码格式要求" data-testid="password-rules">
             <li class="rule-check-item" :class="passwordLengthOk ? 'rule-check-item--ok' : password.length ? 'rule-check-item--warn' : 'rule-check-item--idle'">
               <Check v-if="passwordLengthOk" :size="13" aria-hidden="true" />
+              <AlertCircle v-else-if="password.length" :size="13" aria-hidden="true" />
               <Circle v-else :size="12" aria-hidden="true" />
               <span>{{ registerPolicy.minPasswordLength }}–64 位</span>
             </li>
             <li class="rule-check-item" :class="passwordCharsOk ? 'rule-check-item--ok' : password.length ? 'rule-check-item--warn' : 'rule-check-item--idle'">
               <Check v-if="passwordCharsOk" :size="13" aria-hidden="true" />
+              <AlertCircle v-else-if="password.length" :size="13" aria-hidden="true" />
               <Circle v-else :size="12" aria-hidden="true" />
               <span>仅英文、数字或常见符号</span>
             </li>
@@ -237,7 +252,7 @@ async function logout() {
           <UiPasswordInput id="confirm-password" v-model="confirmPassword" placeholder="再次输入新密码" autocomplete="new-password" maxlength="64" required :disabled="busy" />
           <p v-if="confirmMatchState !== 'idle'" class="field-hint rule-check-item" :class="'rule-check-item--' + confirmMatchState" data-testid="confirm-rule">
             <Check v-if="confirmMatchState === 'ok'" :size="13" aria-hidden="true" />
-            <Circle v-else :size="12" aria-hidden="true" />
+            <AlertCircle v-else :size="13" aria-hidden="true" />
             <span>{{ confirmMatchState === 'ok' ? '两次密码一致' : '两次输入的密码不一致' }}</span>
           </p>
         </div>

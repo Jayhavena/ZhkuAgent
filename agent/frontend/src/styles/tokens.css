@@ -19,12 +19,12 @@
   /* 语义状态色（低饱和克制态，禁止高饱和大色块） */
   --za-status-ok-fg: #173B2E;
   --za-status-ok-bg: #E8F0EC;
-  --za-status-warn-fg: #7A4F10;    /* 部分确认 / 暂时无法确认 / 资料缺口 */
-  --za-status-warn-bg: #FBF6EC;
-  --za-status-warn-border: #E8D5B0;
+  --za-status-warn-fg: #9A4D00;    /* 部分确认 / 暂时无法确认 / 表单校验警告（在白底与暖黄底均 >= 5.4:1） */
+  --za-status-warn-bg: #FEF3C7;
+  --za-status-warn-border: #D97706;
   --za-status-danger-fg: #8E2C24;  /* 失败 / 撤回 / 退出登录 */
   --za-status-danger-bg: #FDF2F1;
-  --za-status-danger-border: #EBC8C4;
+  --za-status-danger-border: #C4453B;
   --za-mark-bg: #F6E9C3;           /* 原文逐字高亮底色（深墨字高对比） */
 
   /* 边框与极轻阴影 */

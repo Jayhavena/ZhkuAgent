@@ -170,13 +170,60 @@ body.rule-check-page .rule-app.rule-app--conversation {
   font: 14px/1.6 var(--za-font-sans);
 }
 .za-account-shell .account-card { margin: clamp(20px, 5vh, 48px) auto 0; }
-.za-account-shell .account-card h2 { margin-top: 18px; font-size: 17px; font-weight: 700; }
+.za-account-shell .account-card h2 { margin-top: 20px; font-size: 16px; font-weight: 700; }
 .za-account-shell .account-card > :is(p, [role="status"]) { margin-top: 10px; }
-.za-account-shell .account-identity { display: flex; flex-wrap: wrap; align-items: end; gap: 2px 8px; margin-top: 14px; }
-.za-account-shell .account-profile dt { color: var(--za-ink-secondary); font-size: 13px; }
-.za-account-shell .account-name { margin-bottom: 8px; font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
-.za-account-shell .account-user-id { display: inline-block; max-width: 100%; color: var(--za-ink-muted); font: 12px/1.6 var(--za-font-mono); overflow-wrap: anywhere; }
-.za-account-shell form { display: grid; gap: 14px; margin-top: 20px; }
+.za-account-shell .account-identity { margin-top: 14px; }
+.za-account-shell .account-identity-row { display: flex; flex-wrap: wrap; align-items: end; gap: 4px 6px; }
+.za-account-shell .account-profile { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 10px; margin: 0; }
+.za-account-shell .account-profile dt { color: var(--za-ink-muted); font-size: 12.5px; line-height: 1.5; white-space: nowrap; }
+.za-account-shell .account-name {
+  margin: 0;
+  color: var(--za-ink-primary);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.za-account-shell .account-user-id {
+  margin: 0;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--za-ink-muted);
+  font: 12px/1.6 var(--za-font-mono);
+  cursor: pointer;
+}
+.za-account-shell .account-user-id--full {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.za-account-shell .account-copy { width: 28px; height: 28px; color: var(--za-ink-muted); }
+.za-account-shell .account-copy:hover:not(:disabled) { color: var(--za-accent); }
+.za-account-shell .account-copy-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.za-account-shell .account-copy-status--ok { color: var(--za-status-ok-fg); }
+.za-account-shell .account-copy-status--warn { color: var(--za-status-warn-fg); }
+.za-account-shell .account-section {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--za-border-hairline);
+}
+.za-account-shell .account-section h2 { margin-top: 0; }
+.za-account-shell .account-section-title {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--za-border-hairline);
+}
+.za-account-shell form { display: grid; gap: 14px; margin-top: 16px; }
 .za-account-shell .auth-field { display: grid; gap: 6px; }
 .za-account-shell form label { font-size: 14px; font-weight: 600; color: var(--za-ink-primary); }
 .za-account-shell form input:not([type=checkbox]) { font-size: 16px; }
@@ -251,7 +298,7 @@ body.rule-check-page .rule-app.rule-app--conversation {
 }
 .za-account-shell .rule-check-item svg { flex: 0 0 auto; }
 .za-account-shell .rule-check-item--ok { color: var(--za-status-ok-fg); }
-.za-account-shell .rule-check-item--warn { color: var(--za-status-warn-fg); }
+.za-account-shell .rule-check-item--warn { color: var(--za-status-warn-fg); font-weight: 500; }
 .za-account-shell .auth-switch {
   display: flex;
   align-items: center;
@@ -953,7 +1000,7 @@ body.rule-check-page .rule-app.rule-app--conversation {
   border-radius: var(--za-radius-md);
   transition: background-color var(--za-duration) var(--za-ease), border-color var(--za-duration) var(--za-ease);
 }
-.rule-app .evidence-panel--selected { border-color: var(--za-accent); background: color-mix(in srgb, var(--za-accent) 4%, transparent); padding: 8px 10px; }
+.rule-app .evidence-panel--selected { border: 0; border-left: 2px solid var(--za-accent); border-radius: 0 var(--za-radius-sm) var(--za-radius-sm) 0; background: color-mix(in srgb, var(--za-accent) 4%, transparent); padding: 6px 10px; }
 .rule-app .evidence-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .rule-app .evidence-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .rule-app .evidence-index { color: var(--za-ink-primary); font-size: 13.5px; font-weight: 700; }
@@ -1128,8 +1175,17 @@ body.rule-check-page .rule-app.rule-app--conversation {
 .rule-app .original-notes > summary .disclosure-chevron { width: 14px; height: 14px; }
 .rule-app .original-notes { border-top: 1px solid var(--za-border-hairline); padding-top: 8px; color: var(--za-ink-muted); font-size: 12px; }
 .rule-app .original-unknown { margin-top: 8px; padding-left: 18px; color: var(--za-ink-muted); font-size: 12px; line-height: 1.65; }
-.rule-app .original-retry { gap: 8px 10px; }
-.rule-app .original-unavailable, .rule-app .original-placeholder { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+/* 原文面板本身已是独立 L1 卡片；失败或占位提示直接落于面板表面，不再套一层红/灰小卡片造成割裂。 */
+.rule-app .original-body > .original-retry,
+.rule-app .original-body > .original-unavailable,
+.rule-app .original-body > .original-placeholder {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 6px 0;
+}
+.rule-app .original-retry { gap: 10px 12px; align-items: center; }
+.rule-app .original-unavailable, .rule-app .original-placeholder { font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
 
 /* ---------- 页脚 ---------- */
 .rule-app .app-footer {
