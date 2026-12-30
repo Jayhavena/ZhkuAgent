@@ -26,8 +26,6 @@ python3 ../../knowledge/scripts/verify_replay_css.py \
   --replay-dist ../../target/frontend-replay-dist
 ```
 
-> `tests/controlled-browser-fixture.mjs` 为显式离线测试夹具，不进入生产构建。
-
 ## 本地预览与部署
 
 - **Windows 本机 Nginx 预览**：`.\start-nginx-preview.cmd -BackendPort <端口>`（仅检查配置加 `-Action Check`，停止加 `-Action Stop`，切回模式时需重新构建且不传 `-SkipBuild`）。

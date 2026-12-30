@@ -475,4 +475,3 @@ watch(
 </template>
 
 <style src="../styles/rule-check.css"></style>
-<style src="../styles/student-chat.css"></style>

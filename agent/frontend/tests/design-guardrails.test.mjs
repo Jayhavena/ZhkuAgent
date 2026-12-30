@@ -19,7 +19,6 @@ const REPLAY_OR_TOKEN_ALLOWLIST = new Set([
 
 const STORAGE_ALLOWLIST = new Set([
   'state/rule-task-history.js',
-  'state/controlled-submission.js',
 ])
 
 const FORBIDDEN_PACKAGES = [
