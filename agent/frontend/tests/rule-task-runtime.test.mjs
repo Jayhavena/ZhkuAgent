@@ -172,7 +172,7 @@ test('login and checkLogin skip /tasks/runtime and render sample questions witho
   })
   const workflow = createRuleTaskWorkflow({ client, session, history: { list: () => [], remember() {}, forget() {}, clear() {} } })
   const { app, setup } = mountRuleCheckView({ session, client, workflow })
-  await setup.login()
+  await client.login('student', 'secret-password-16', true)
   await setup.checkLogin()
   assert.deepEqual(
     seenUrls,

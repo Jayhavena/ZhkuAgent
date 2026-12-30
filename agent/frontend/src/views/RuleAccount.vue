@@ -32,7 +32,14 @@ const passwordLengthOk = computed(() => password.value.length >= registerPolicy.
 const passwordCharsOk = computed(() => password.value.length > 0 && PRINTABLE_ASCII_RE.test(password.value))
 const confirmMatchState = computed(() => !confirmPassword.value ? 'idle' : password.value === confirmPassword.value ? 'ok' : 'warn')
 const showSessionResetHint = computed(() =>
-  mode.value === 'login' && (!!route.query.return || !!route.query.changed || !!route.query.changeUnknown || route.query.identityBusy === '1'))
+  mode.value === 'login' && (!!route.query.return || !!route.query.changed || !!route.query.changeUnknown || !!route.query.reason || route.query.identityBusy === '1'))
+const reasonNotice = computed(() => {
+  if (mode.value !== 'login') return ''
+  const reason = route.query.reason || session.state.reason
+  if (reason === 'IDENTITY_CHANGED_ELSEWHERE') return '登录状态已在其他窗口变更，请重新登录。'
+  if (reason === 'AUTH_EXPIRED') return '登录已失效，请重新登录。'
+  return ''
+})
 let alive = true
 const copyStatus = ref(null)
 async function copyUserId() {
@@ -167,6 +174,7 @@ async function logout() {
       <UiNotice v-if="route.query.registered" variant="ok">注册成功，请登录。</UiNotice>
       <UiNotice v-if="route.query.changed" variant="ok">密码已修改，请重新登录。</UiNotice>
       <UiNotice v-if="route.query.changeUnknown" variant="warn">修改结果尚未确认，请尝试登录以核对，不要重复提交。</UiNotice>
+      <UiNotice v-if="reasonNotice" variant="warn" role="status">{{ reasonNotice }}</UiNotice>
       <template v-if="mode === 'account'">
         <div class="account-identity">
           <dl class="account-profile">

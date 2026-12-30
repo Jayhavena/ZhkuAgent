@@ -107,19 +107,19 @@
   box-shadow: var(--za-shadow-card);
 }
 .za-shell .login-card h1, .za-account-shell .account-card h1 { font-size: 26px; line-height: 1.3; font-weight: 700; letter-spacing: -.015em; }
-.za-shell .login-description, .za-account-shell .auth-subtitle { margin-top: 6px; color: var(--za-ink-secondary); font-size: 13.5px; line-height: 1.55; }
-.za-shell .login-form, .za-account-shell form { display: grid; gap: 14px; margin-top: 20px; }
-:is(.za-shell, .za-account-shell) .auth-field { display: grid; gap: 6px; }
-.za-shell .login-form label, .za-account-shell form label { font-size: 14px; font-weight: 600; color: var(--za-ink-primary); }
-.za-shell .login-form input:not([type=checkbox]),
+:is(.za-shell, .za-account-shell) .auth-subtitle { margin-top: 6px; color: var(--za-ink-secondary); font-size: 13.5px; line-height: 1.55; }
+.za-shell .auth-redirect-actions { display: grid; gap: 8px; margin-top: 20px; }
+.za-account-shell form { display: grid; gap: 14px; margin-top: 20px; }
+.za-account-shell .auth-field { display: grid; gap: 6px; }
+.za-account-shell form label { font-size: 14px; font-weight: 600; color: var(--za-ink-primary); }
 .za-account-shell form input:not([type=checkbox]) { font-size: 16px; }
-:is(.za-shell, .za-account-shell) form > .auth-field > input:focus-visible {
+.za-account-shell form > .auth-field > input:focus-visible {
   outline: none;
   border-color: var(--za-accent);
   box-shadow: 0 0 0 3px var(--za-accent-soft);
 }
-/* 登录、注册与改密统一把显隐按钮与密码输入放在同一边框内，样式限定在学生端宿主以隔离回放。 */
-:is(.za-shell, .za-account-shell) .password-field {
+/* 登录、注册与改密统一把显隐按钮与密码输入放在同一边框内，样式限定在学生端账号宿主以隔离回放。 */
+.za-account-shell .password-field {
   display: flex;
   align-items: center;
   width: 100%;
@@ -129,12 +129,12 @@
   background: var(--za-bg-subtle);
   transition: background-color var(--za-duration) var(--za-ease), border-color var(--za-duration) var(--za-ease), box-shadow var(--za-duration) var(--za-ease);
 }
-:is(.za-shell, .za-account-shell) .password-field:focus-within {
+.za-account-shell .password-field:focus-within {
   border-color: var(--za-accent);
   background: var(--za-bg-surface);
   box-shadow: 0 0 0 3px var(--za-accent-soft);
 }
-:is(.za-shell, .za-account-shell) .password-field input {
+.za-account-shell .password-field input {
   width: 100%;
   min-width: 0;
   height: 100%;
@@ -145,7 +145,7 @@
   color: var(--za-ink-primary);
   outline: none;
 }
-:is(.za-shell, .za-account-shell) .password-field button.password-toggle {
+.za-account-shell .password-field button.password-toggle {
   display: grid;
   place-items: center;
   width: 40px;
@@ -157,14 +157,14 @@
   color: var(--za-ink-secondary);
   outline-offset: -2px;
 }
-:is(.za-shell, .za-account-shell) .password-field button.password-toggle:hover:not(:disabled) {
+.za-account-shell .password-field button.password-toggle:hover:not(:disabled) {
   background: var(--za-bg-hover);
   color: var(--za-accent);
 }
-:is(.za-shell, .za-account-shell) .remember { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 500; color: var(--za-ink-secondary); }
-:is(.za-shell, .za-account-shell) .remember input { accent-color: var(--za-accent); width: 15px; height: 15px; }
+.za-account-shell .remember { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 500; color: var(--za-ink-secondary); }
+.za-account-shell .remember input { accent-color: var(--za-accent); width: 15px; height: 15px; }
 :is(.za-shell, .za-account-shell) .field-hint, .za-shell .inline-status { color: var(--za-ink-secondary); font-size: 13px; line-height: 1.5; }
-:is(.za-shell, .za-account-shell) .password-rules {
+.za-account-shell .password-rules {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
@@ -172,7 +172,7 @@
   padding: 0;
   list-style: none;
 }
-:is(.za-shell, .za-account-shell) .rule-check-item {
+.za-account-shell .rule-check-item {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -181,10 +181,10 @@
   color: var(--za-ink-muted);
   transition: color var(--za-duration) var(--za-ease);
 }
-:is(.za-shell, .za-account-shell) .rule-check-item svg { flex: 0 0 auto; }
-:is(.za-shell, .za-account-shell) .rule-check-item--ok { color: var(--za-status-ok-fg); }
-:is(.za-shell, .za-account-shell) .rule-check-item--warn { color: var(--za-status-warn-fg); }
-:is(.za-shell, .za-account-shell) .auth-switch {
+.za-account-shell .rule-check-item svg { flex: 0 0 auto; }
+.za-account-shell .rule-check-item--ok { color: var(--za-status-ok-fg); }
+.za-account-shell .rule-check-item--warn { color: var(--za-status-warn-fg); }
+.za-account-shell .auth-switch {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -196,8 +196,8 @@
   color: var(--za-ink-secondary);
   font-size: 13.5px;
 }
-.za-shell .login-submit { width: 100%; margin-top: 2px; }
-.za-shell .recovery-button { margin-top: 8px; }
+.za-shell .login-submit { width: 100%; }
+.za-shell .recovery-button { width: 100%; }
 .za-shell .access-notice { width: fit-content; max-width: 100%; margin: 28px auto; }
 .za-shell .welcome-view { width: min(100%, 760px); margin: clamp(44px, 10vh, 96px) auto 40px; text-align: center; }
 .za-shell .welcome-view h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.25; letter-spacing: -.035em; font-weight: 700; }
@@ -1123,7 +1123,6 @@ body.rule-check-page .rule-app.rule-app--conversation .app-footer {
   .za-account-shell { padding-inline: 14px; }
   .za-account-shell .account-card { margin-top: 16px; padding: 20px; border-radius: var(--za-radius-lg); }
   .za-shell .login-card { padding: 24px; border-radius: var(--za-radius-lg); }
-  .za-shell .login-form input:not([type=checkbox]) { font-size: 16px; }
   :is(.za-shell, .za-account-shell) .header-actions { gap: 4px; }
   :is(.za-shell, .za-account-shell) .header-button { padding-inline: 5px; }
 

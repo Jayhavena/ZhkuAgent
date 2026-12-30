@@ -640,9 +640,22 @@ test('UI popover SSR uses a single native trigger with controlled ARIA state', a
 })
 
 test('workbench, composer and original panel use Lucide SVG icons, native disclosures and unified login input sizing', async () => {
-  const loginHtml = await render(null, null)
-  assert.match(loginHtml, /<input[^>]*id="username"[^>]*text-\[16px\]/)
-  assert.match(loginHtml, /<input[^>]*id="password"[^>]*text-\[16px\]/)
+  const { default: AccountPage } = await server.ssrLoadModule('/src/views/RuleAccount.vue')
+  const loginApp = createSSRApp(AccountPage)
+  const loginRouter = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/login', component: { render: () => null }, meta: { accountMode: 'login' } },
+      { path: '/register', component: { render: () => null }, meta: { accountMode: 'register' } },
+      { path: '/rules', component: { render: () => null } },
+    ]
+  })
+  loginApp.use(loginRouter)
+  await loginRouter.push('/login')
+  await loginRouter.isReady()
+  const loginHtml = await renderToString(loginApp)
+  assert.match(loginHtml, /<input[^>]*id="account-username"[^>]*text-base/)
+  assert.match(loginHtml, /<input[^>]*id="account-password"[^>]*text-base/)
 
   const homeHtml = await render(null, { role: 'USER' }, { question: '' })
   assert.match(homeHtml, /data-testid="submit-question"[^>]*><svg[^>]*lucide-arrow-up/)

@@ -117,12 +117,15 @@ test('RuleAccount.vue exposes policy hints, conditional invite input, and INVALI
   assert.match(source, /UiPasswordInput/)
 })
 
-test('RuleLogin.vue shares UiPasswordInput and avoids hardcoding minlength=16 on login', async () => {
-  const { readFileSync } = await import('node:fs')
-  const loginSource = readFileSync(new URL('../src/components/rule-check/RuleLogin.vue', import.meta.url), 'utf8')
+test('student auth consolidates into single /login page with UiPasswordInput and redirects from /rules', async () => {
+  const { existsSync, readFileSync } = await import('node:fs')
+  assert.equal(existsSync(new URL('../src/components/rule-check/RuleLogin.vue', import.meta.url)), false)
+  const rulesSource = readFileSync(new URL('../src/views/RuleCheckView.vue', import.meta.url), 'utf8')
+  const accountSource = readFileSync(new URL('../src/views/RuleAccount.vue', import.meta.url), 'utf8')
   const pwdSource = readFileSync(new URL('../src/components/ui/UiPasswordInput.vue', import.meta.url), 'utf8')
-  assert.match(loginSource, /UiPasswordInput/)
-  assert.doesNotMatch(loginSource, /minlength="16"/)
+  assert.match(rulesSource, /path:\s*'\/login'/)
+  assert.doesNotMatch(rulesSource, /RuleLogin/)
+  assert.doesNotMatch(accountSource, /minlength="16"/)
   assert.match(pwdSource, /type="button"/)
   assert.match(pwdSource, /if \(!value\) visible\.value = false/)
 })

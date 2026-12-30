@@ -41,14 +41,13 @@ const TARGET_BLANK_TAG_RE = /<(?:a|UiButton)\b[^>]*\btarget="_blank"[^>]*>/gs
 
 // 这些运行时类名、ID 与测试钩子同时被组件脚本、SSR 断言与浏览器验收脚本依赖，禁止误删或改名。
 const REQUIRED_HOOKS = [
-  { file: 'views/RuleCheckView.vue', tokens: ['conversation-scroll', 'clarification-form', 'answer-title', 'answer-status', 'retry-original'] },
+  { file: 'views/RuleCheckView.vue', tokens: ['conversation-scroll', 'clarification-form', 'answer-title', 'answer-status', 'retry-original', 'login-redirect-card'] },
   { file: 'components/rule-check/RuleComposer.vue', tokens: ['id="question-home"', 'id="question-next"', 'class="composer composer--hero"', 'class="composer-bottom"', 'class="composer composer--bottom"', 'class="composer-note"', 'aria-label="提交问题"', 'aria-label="提交新问题"'] },
   { file: 'components/rule-check/RuleClarification.vue', tokens: ['clarification-form'] },
   { file: 'components/rule-check/RuleAnswer.vue', tokens: ['answer-title', 'answer-status', 'no-claim', 'inline-ref', 'issue-next-step'] },
   { file: 'components/rule-check/RuleEvidence.vue', tokens: ['evidence-panel--selected', 'evidence-quote', 'open-original'] },
   { file: 'components/rule-check/RuleOriginal.vue', tokens: ['original-panel', 'original-mark', 'original-page', 'retry-original'] },
   { file: 'components/rule-check/RuleHeader.vue', tokens: ['identity-button', 'data-testid="logout"'] },
-  { file: 'components/rule-check/RuleLogin.vue', tokens: ['rule-login', 'label class="remember"', 'role="status"', 'type="submit"'] },
   { file: 'views/RuleAccount.vue', tokens: ['account-card', 'account-username', 'account-password', 'confirm-password', 'current-password', 'class="remember"', 'role="status"', '<dt>用户 ID</dt>', 'data-testid="logout"', 'type="submit"'] },
   { file: 'router/index.js', tokens: ['rule-check-page'] },
 ]

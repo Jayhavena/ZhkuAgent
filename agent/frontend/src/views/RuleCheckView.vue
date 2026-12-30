@@ -1,10 +1,11 @@
 <script setup>
 import { ref, computed, watch, nextTick, inject, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { LogIn, LogOut, RefreshCw } from '@lucide/vue'
 import QuestionOptions from '../components/rule-check/QuestionOptions.vue'
 import TaskContext from '../components/rule-check/TaskContext.vue'
 import { useStudentContext } from '../state/use-student-context.js'
 import RuleHeader from '../components/rule-check/RuleHeader.vue'
-import RuleLogin from '../components/rule-check/RuleLogin.vue'
 import RuleWelcome from '../components/rule-check/RuleWelcome.vue'
 import RuleComposer from '../components/rule-check/RuleComposer.vue'
 import RuleAnswer from '../components/rule-check/RuleAnswer.vue'
@@ -18,6 +19,7 @@ import { ruleCheckSession } from '../state/rule-check-session.js'
 import { createRuleTaskWorkflow } from '../state/rule-task-workflow.js'
 import { ruleCheckConditionLabel } from '../state/rule-check-labels.js'
 
+const router = useRouter()
 const runtime = inject('rule-task-runtime', null)
 // 受控试点 v2 已封锁 /tasks/runtime 调试接口，前端不再在加载或登录后探测宿主执行模式。
 const simulated = computed(() => runtime?.simulated ?? import.meta.env.VITE_DEMO_MODE === 'simulated')
@@ -27,14 +29,10 @@ const api = runtime?.client || ruleTaskClient
 const flow = runtime?.workflow || createRuleTaskWorkflow({ client: api, session })
 const state = flow.state
 
-const username = ref('')
-const password = ref('')
-const rememberMe = ref(true)
 const question = ref('')
 const pendingExample = ref('')
 const choice = ref('')
 const loginError = ref('')
-const loginBusy = ref(false)
 const authChecking = ref(!runtime)
 // 原文请求凭据随任务一起撤回，面板也随之关闭，避免恢复任务时留下空壳。
 const originalOpen = computed(() => !!state.originalToken)
@@ -205,8 +203,6 @@ watch(() => state.snapshot, () => {
 watch(() => session.state.epoch, () => {
   question.value = ''
   pendingExample.value = ''
-  username.value = ''
-  password.value = ''
   choice.value = ''
   loginError.value = ''
 }, { flush: 'sync' })
@@ -214,44 +210,35 @@ watch(question, () => {
   if (pendingExample.value) pendingExample.value = ''
 })
 
+// 统一登录入口到 /login：未登录、会话失效或跨标签页退出时自动回到独立登录页，避免维护两套登录表单。
+const loginRoute = computed(() => {
+  const query = { return: '/rules' }
+  if (['IDENTITY_CHANGED_ELSEWHERE', 'AUTH_EXPIRED'].includes(session.state.reason)) {
+    query.reason = session.state.reason
+  }
+  return { path: '/login', query }
+})
+watch(
+  () => [session.state.actor, authChecking.value, session.state.identityBusy, session.state.reason, loginError.value],
+  ([actor, checking, transitioning, reason, error]) => {
+    if (!alive || runtime || actor || checking || transitioning || reason === 'LOGOUT_UNCONFIRMED' || error) return
+    router?.replace(loginRoute.value)
+  }
+)
+
 onMounted(async () => {
   if (runtime || session.state.identityBusy) {
     authChecking.value = false
     return
   }
   await checkLogin()
-  if (alive) await flow.restoreLatest()
+  if (alive && session.state.actor) await flow.restoreLatest()
 })
 onUnmounted(() => {
   alive = false
-  password.value = ''
   flow.dispose()
 })
 
-async function login() {
-  if (loginBusy.value || session.state.identityBusy || session.state.reason === 'LOGIN_UNCONFIRMED') return
-  loginBusy.value = true
-  loginError.value = ''
-  const pending = api.login(username.value.trim(), password.value, rememberMe.value)
-  const epoch = session.state.epoch
-  session.state.reason = 'LOGIN_UNCONFIRMED'
-  try {
-    await pending
-    if (session.state.epoch === epoch) session.state.reason = ''
-    if (alive) await flow.restoreLatest()
-  } catch (error) {
-    if (error.code !== 'STALE_RESPONSE') {
-      const unknown = error.code === 'NETWORK_UNAVAILABLE' || error.code === 'BAD_RESPONSE'
-      if (!unknown && session.state.epoch === epoch) session.state.reason = ''
-      if (alive && !unknown) loginError.value = error.status === 401
-        ? '登录未成功，请检查账号和密码。'
-        : '登录暂不可用，请稍后再试。'
-    }
-  } finally {
-    password.value = ''
-    if (alive) loginBusy.value = false
-  }
-}
 async function checkLogin() {
   if (session.state.identityBusy) return
   authChecking.value = true
@@ -272,6 +259,7 @@ async function logout() {
   flow.reset()
   try {
     await api.logout()
+    if (alive && !runtime) await router?.replace('/login')
   } catch (error) {
     if (alive && error.code !== 'STALE_RESPONSE') loginError.value = '退出尚未确认，请重试退出。'
   }
@@ -393,7 +381,27 @@ watch(
       工程模拟：仅支持下方固定问题，不调用在线模型。示例：我这门选修课没过，能不能重修？可补充公共选修课或专业选修课；仅验证历史资料的查证流程。
     </UiNotice>
 
-    <RuleLogin v-if="!session.state.actor" v-model:username="username" v-model:password="password" v-model:remember-me="rememberMe" :auth-checking="authChecking" :login-busy="loginBusy" :identity-busy="session.state.identityBusy" :reason="session.state.reason" :login-error="loginError" :identity-message="identityMessage" @login="login" @logout="logout" @check-login="checkLogin" />
+    <section v-if="!session.state.actor" class="login-view" aria-labelledby="login-title" data-testid="login-redirect-card">
+      <div class="login-card">
+        <h1 id="login-title">登录规则查证</h1>
+        <p class="field-hint auth-subtitle">使用学生账号登录后即可查证校园规章并核对原文依据。</p>
+        <UiNotice v-if="authChecking" class="mt-3">正在核对登录状态…</UiNotice>
+        <UiNotice v-else-if="loginError || identityMessage" class="mt-3" variant="warn" role="status" aria-live="polite">{{ loginError || identityMessage }}</UiNotice>
+        <div class="auth-redirect-actions">
+          <RouterLink v-slot="{ href, navigate }" :to="loginRoute" custom>
+            <UiButton as="a" class="login-submit" :href="href" @click="navigate">
+              <LogIn :size="16" aria-hidden="true" />前往登录
+            </UiButton>
+          </RouterLink>
+          <UiButton v-if="session.state.reason === 'LOGOUT_UNCONFIRMED'" class="recovery-button" size="sm" variant="secondary" :disabled="session.state.identityBusy" @click="logout">
+            <LogOut :size="15" aria-hidden="true" />重试退出
+          </UiButton>
+          <UiButton v-if="loginError && session.state.reason !== 'LOGOUT_UNCONFIRMED'" class="recovery-button" size="sm" variant="secondary" :disabled="authChecking || session.state.identityBusy" @click="checkLogin">
+            <RefreshCw :size="15" aria-hidden="true" />重试核对
+          </UiButton>
+        </div>
+      </div>
+    </section>
 
     <UiNotice v-else-if="!student" class="access-notice" variant="warn" role="status">
       当前账号不是学生查证身份，请退出后使用学生查证身份登录。
