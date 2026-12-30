@@ -343,6 +343,18 @@ class ControlledPilotDockerServerTempDbTest {
                 }
                 assertThat(JSON.readTree(client.get("/memory").body()).path("cohort").isNull()).isTrue();
 
+                // 另一会话已清空资料，迟到的确认不能恢复旧字段；重新读取后仍可显式确认。
+                var stale = client.writeMemory("PUT", JSON.writeValueAsString(Map.of(
+                        "cohort", "2026", "detail", "DETAILED", "expected", JSON.readTree(memory))), true);
+                assertThat(stale.statusCode()).isEqualTo(409);
+                assertThat(JSON.readTree(stale.body()).path("code").asText()).isEqualTo("MEMORY_CONFLICT");
+                var cleared = JSON.readTree(client.get("/memory").body());
+                assertThat(cleared.path("cohort").isNull()).isTrue();
+                assertThat(cleared.path("detail").asText()).isEqualTo("BRIEF");
+                assertThat(client.writeMemory("PUT", JSON.writeValueAsString(Map.of(
+                        "cohort", "2026", "detail", "BRIEF", "expected", cleared)), true).statusCode()).isEqualTo(200);
+                assertThat(client.writeMemory("DELETE", "", true).statusCode()).isEqualTo(200);
+
                 // 锁定路由仍必须保持 403 denyAll。
                 assertThat(client.get("/tasks/runtime").statusCode()).isEqualTo(403);
                 assertThat(client.postJson("/rule-check", "{\"question\":\"毕业学分\"}").statusCode()).isEqualTo(403);

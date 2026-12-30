@@ -390,10 +390,22 @@ public final class RuleAgentTaskStore implements AutoCloseable {
     }
 
     public Accepted create(Owner owner, CreateTask request, String idempotencyKey, String traceId, TaskOptions options) {
+        return create(owner, request, idempotencyKey, traceId, options, RuleAgentTaskStateRepository.SessionBinding.NONE);
+    }
+
+    public Accepted create(
+            Owner owner,
+            CreateTask request,
+            String idempotencyKey,
+            String traceId,
+            TaskOptions options,
+            RuleAgentTaskStateRepository.SessionBinding sessionBinding) {
         ensureOpen();
         Objects.requireNonNull(owner);
         Objects.requireNonNull(request);
         Objects.requireNonNull(idempotencyKey);
+        RuleAgentTaskStateRepository.SessionBinding resolvedBinding =
+                sessionBinding == null ? RuleAgentTaskStateRepository.SessionBinding.NONE : sessionBinding;
 
         String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
         List<RuleAgentRunner.Question> questions = splitQuestions(request.question());
@@ -404,8 +416,19 @@ public final class RuleAgentTaskStore implements AutoCloseable {
 
         Instant now = clock.instant();
         Instant expiresAt = now.plusMillis(DEFAULT_BUDGET.taskTtlMillis());
-        String requestSha256 = sha256(canonicalPayload(TaskOptions.NONE.equals(options)
-                ? List.of(request.question()) : List.of(request.question(), options)));
+        Object hashInput;
+        if (!resolvedBinding.enabled()) {
+            hashInput = TaskOptions.NONE.equals(options)
+                    ? List.of(request.question())
+                    : List.of(request.question(), options);
+        } else {
+            // 将目标会话意图（显式 sessionId 或稳定的 AUTO_CREATE）纳入幂等摘要，
+            // 保证同键同参数安全恢复，同键切换目标会话直接 409 拒绝。
+            hashInput = TaskOptions.NONE.equals(options)
+                    ? List.of(request.question(), resolvedBinding.canonicalIntent())
+                    : List.of(request.question(), options, resolvedBinding.canonicalIntent());
+        }
+        String requestSha256 = sha256(canonicalPayload(hashInput));
 
         // 幂等重放或同键载荷冲突不得重复扣减单用户日配额与滑窗频控；并发冲突未建新任务时在 finally 立即退还。
         boolean knownExistingIdempotency = false;
@@ -464,7 +487,8 @@ public final class RuleAgentTaskStore implements AutoCloseable {
                     reliabilityConfig.maxRetries(),
                     limits,
                     resolvedTrace,
-                    now);
+                    now,
+                    resolvedBinding);
             createdNewTask = outcome.createdTask() != null;
         } finally {
             if (reservation != null && !createdNewTask) {

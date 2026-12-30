@@ -156,31 +156,32 @@ const hasRecoveryNotice = computed(() =>
 
     <UiNotice v-if="state.evidenceUnavailable" variant="warn" role="alert" class="notice-banner flex-wrap items-center">
       <span class="notice-copy">
-        <UiBadge variant="warn" class="notice-badge">依据已变化</UiBadge>
-        <span class="notice-text"><strong>上一轮结果已暂停展示</strong>：原文依据的资格或版本发生变化，为避免继续展示可能失效的结论，请重新查证。</span>
+        <UiBadge variant="warn" class="notice-badge">{{ state.historyEvidenceState === 'UNAVAILABLE' ? '暂无法核验' : '依据已变化' }}</UiBadge>
+        <span class="notice-text" v-if="state.historyEvidenceState === 'UNAVAILABLE'"><strong>历史回答已暂停展示</strong>：暂时无法核验原文依据，请稍后重试或重新查证。</span>
+        <span class="notice-text" v-else><strong>上一轮结果已暂停展示</strong>：原文依据的资格或版本发生变化，为避免继续展示可能失效的结论，请重新查证。</span>
       </span>
       <template #action>
         <UiButton
           variant="secondary"
           size="sm"
           :disabled="active || state.pending || state.busy"
-          @click="$emit('newQuestion', state.lastQuestion)"
+          @click="$emit('newQuestion', state.historyReadOnly ? state.question : state.lastQuestion)"
         >
           <RotateCw :size="14" aria-hidden="true" />
-          {{ state.lastQuestion ? '用原问题重新查证' : '重新查证' }}
+          {{ (state.historyReadOnly ? state.question : state.lastQuestion) ? '用原问题重新查证' : '重新查证' }}
         </UiButton>
       </template>
     </UiNotice>
 
     <UiNotice
-      v-if="hasRecoveryNotice"
+      v-if="hasRecoveryNotice && !(state.historyReadOnly && state.evidenceUnavailable)"
       :variant="state.error ? 'danger' : 'warn'"
       :role="state.error ? 'alert' : 'status'"
       class="notice-banner flex-wrap items-center"
     >
       <span v-if="state.error" class="notice-text">{{ state.error }}</span>
       <template
-        v-if="state.pending || (state.abandonedRequest && !state.ticket) || (state.ticket && !state.polling && !state.busy && (state.error || !state.snapshot))"
+        v-if="!state.historyReadOnly && (state.pending || (state.abandonedRequest && !state.ticket) || (state.ticket && !state.polling && !state.busy && (state.error || !state.snapshot)))"
         #action
       >
         <span v-if="state.pending" class="notice-actions">
@@ -338,9 +339,9 @@ const hasRecoveryNotice = computed(() =>
           <slot name="context" />
         </RuleEvidence>
 
-        <!-- 回答级反馈：只对终态结果展示，提交后收敛为单行确认，不重复滚动区主内容。 -->
+        <!-- 回答级反馈：只对当前会话的终态结果展示，历史归档仅作只读回看。 -->
         <section
-          v-if="terminal && result && !state.evidenceUnavailable"
+          v-if="terminal && result && !state.evidenceUnavailable && !state.historyReadOnly"
           class="answer-feedback"
           data-testid="answer-feedback"
           aria-label="回答反馈"

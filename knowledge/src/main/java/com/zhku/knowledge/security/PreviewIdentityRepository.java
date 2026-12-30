@@ -152,25 +152,32 @@ public final class PreviewIdentityRepository implements AutoCloseable {
     }
 
     public StudentMemory memory(TrustedActor actor) {
-        return execute(new Work<>(() -> {}), (connection, budget) -> {
-            try (var st = connection.prepareStatement("""
-                    SELECT m.cohort, m.education_level, coalesce(m.detail,'BRIEF')
-                    FROM preview_identity i LEFT JOIN student_memory m ON i.user_id=m.user_id
-                    WHERE i.user_id=? AND i.enabled AND i.role='USER' AND i.auth_revision=?
-                    """)) {
-                st.setQueryTimeout(1);
-                st.setObject(1, actor.userId());
-                st.setLong(2, actor.authRevision());
-                try (var row = st.executeQuery()) {
-                    if (!row.next()) throw new Failure(Code.AUTH_REVOKED);
-                    return new StudentMemory(row.getString(1), row.getString(2), row.getString(3));
-                }
+        return execute(new Work<>(() -> {}), (connection, budget) -> readMemory(connection, actor), true);
+    }
+
+    private StudentMemory readMemory(Connection connection, TrustedActor actor) throws SQLException {
+        try (var st = connection.prepareStatement("""
+                SELECT m.cohort, m.education_level, coalesce(m.detail,'BRIEF')
+                FROM preview_identity i LEFT JOIN student_memory m ON i.user_id=m.user_id
+                WHERE i.user_id=? AND i.enabled AND i.role='USER' AND i.auth_revision=?
+                """)) {
+            st.setQueryTimeout(1);
+            st.setObject(1, actor.userId());
+            st.setLong(2, actor.authRevision());
+            try (var row = st.executeQuery()) {
+                if (!row.next()) throw new Failure(Code.AUTH_REVOKED);
+                return new StudentMemory(row.getString(1), row.getString(2), row.getString(3));
             }
-        }, true);
+        }
     }
 
     public void updateMemory(TrustedActor actor, Optional<StudentMemory> replacement) {
-        execute(new Work<Void>(() -> {}), (connection, budget) -> {
+        updateMemory(actor, replacement, Optional.empty());
+    }
+
+    public boolean updateMemory(TrustedActor actor, Optional<StudentMemory> replacement,
+                                Optional<StudentMemory> expected) {
+        return execute(new Work<Boolean>(() -> {}), (connection, budget) -> {
             connection.setAutoCommit(false);
             try {
                 // 与改密、撤销登录串行化，避免旧页面的迟到写入。
@@ -184,6 +191,11 @@ public final class PreviewIdentityRepository implements AutoCloseable {
                     try (var row = check.executeQuery()) {
                         if (!row.next()) throw new Failure(Code.AUTH_REVOKED);
                     }
+                }
+                // 身份行锁也串行化无记忆记录时的写入。锁到手后再取快照，避免等待期间读到旧值。
+                if (expected.isPresent() && !expected.get().equals(readMemory(connection, actor))) {
+                    connection.rollback();
+                    return false;
                 }
                 String sql = replacement.isEmpty() ? "DELETE FROM student_memory WHERE user_id=?" : """
                         INSERT INTO student_memory(user_id,cohort,education_level,detail) VALUES (?,?,?,?)
@@ -203,7 +215,7 @@ public final class PreviewIdentityRepository implements AutoCloseable {
                 }
                 budget.check();
                 connection.commit();
-                return null;
+                return true;
             } catch (Exception ex) {
                 connection.rollback();
                 throw ex;

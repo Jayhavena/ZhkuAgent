@@ -435,10 +435,10 @@ test('HTTP 429 quota, rate limit and capacity codes map to explicit Chinese mess
 
 test('401, 403, 409, 422 and 503 task errors keep existing recovery and auth semantics', async () => {
   for (const row of [
-    { status: 403, code: 'ROLE_DENIED', expected: '请求未获确认，请保留任务并稍后查询。' },
-    { status: 409, code: 'TASK_CONFLICT', expected: '任务版本或条件已更新，请继续查询最新状态。' },
-    { status: 422, code: 'NEW_TASK_REQUIRED', expected: '补充未获确认，请只回答本轮必要条件。' },
-    { status: 503, code: 'TASK_SERVICE_UNAVAILABLE', expected: '请求未获确认，请保留任务并稍后查询。' }
+    { status: 403, code: 'ROLE_DENIED', expected: '请求未获确认，请保留任务并稍后查询。', keepsPending: false },
+    { status: 409, code: 'TASK_CONFLICT', expected: '任务版本或条件已更新，请继续查询最新状态。', keepsPending: false },
+    { status: 422, code: 'NEW_TASK_REQUIRED', expected: '补充未获确认，请只回答本轮必要条件。', keepsPending: false },
+    { status: 503, code: 'TASK_SERVICE_UNAVAILABLE', expected: '请求未获确认，请保留任务并稍后查询。', keepsPending: true }
   ]) {
     const session = createControlledSession()
     session.state.actor = { userId: ID, role: 'USER', authRevision: 0 }
@@ -460,7 +460,11 @@ test('401, 403, 409, 422 and 503 task errors keep existing recovery and auth sem
       now: () => 0
     })
     await flow.start('回归检查问题')
-    assert.equal(flow.state.pending, null)
+    if (row.keepsPending) {
+      assert.equal(flow.state.pending?.clientRequestId, ID)
+    } else {
+      assert.equal(flow.state.pending, null)
+    }
     assert.equal(flow.state.error, row.expected)
     flow.dispose()
   }

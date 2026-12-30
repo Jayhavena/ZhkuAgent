@@ -66,6 +66,7 @@
 | [ADR-059](adr/ADR-059-human-review-workbench.md) | 人工审阅工作台 | 本机评测 | 隔离服务、双人草稿、分歧仲裁与候选回看 | 手编盲表、展示机器建议后评判 | 4 轮浏览器模拟不可判未产生错题，另用同源副本模拟失败得到 1 条候选。真人判定 0 条 | 本地浏览器演练 | [报告](evidence/human-review-workbench/report.md) |
 | [ADR-061](adr/ADR-061-course-notice-safety.md) | 选课通知范围与时效 | B 组本地 | 拒绝跨范围替代，三处复用时窗 | 无对象查询能力时扩大唯一键 | 12 条合成来源可见数 9→2，定向测试 22/22 | MOCK_OR_H2 | [course-notice-safety](evidence/course-notice-safety/report.md) |
 | [ADR-062](adr/ADR-062-notice-atomic.md) | 选课通知单来源激活与分项查证 | B3 | ADR-024 加发布事务回调 | 公开后索引 | 旧路径 0 条索引，失败旧版保留，重试只切换新版 | REAL_PG16 + MOCK_OR_H2 | [notice-atomic](evidence/notice-atomic/report.md) |
+| [ADR-063](adr/ADR-063-persistent-student-sessions.md) | 学生端持久化查证会话与历史证据重验 | feat/persistent-student-sessions | `V38` 会话表按 `owner_actor_id` 隔离关联 `rule_agent_task` + 读取时 fail-closed 实时证据重验 + 前端游标分页与只读标注 | 仅放大 `sessionStorage`/放宽 `sessionNonce`；复制 `snapshot_json`；伪装多轮记忆 | PG16 `V38` 迁移 `34` 项、`2/2` 通过；离线反应器 `48/48` + 配额 `4/4`；前端 `288/288` + 回放 CSS 守卫通过；三浏览器 E2E：`b1=7`、`b2` 恢复 `7/7`、重命名刷新保留、失效拦截隐藏旧答案、删除后 `6`、手机端无溢出、账号 B `0` 条且跨账号拦截、控制台报错 `0` | `REAL_PG16 + MOCK_OR_H2 + LOCAL_FRONTEND_BUILD + LOCAL_CHROMIUM_FIXTURE` | [persistent-student-sessions](evidence/persistent-student-sessions/report.md) |
 
 ## 2. 验证级别图例（Honesty Legend）
 

@@ -3,6 +3,7 @@ package com.zhku.knowledge.ruleagent.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.zhku.knowledge.ruleagent.RuleAgentContract;
 import com.zhku.knowledge.ruleagent.RuleAgentTaskStore;
+import com.zhku.knowledge.ruleagent.StudentRuleSessionRepository;
 import com.zhku.knowledge.ruleagent.TaskOptions;
 import com.zhku.knowledge.rulecheck.RuleCheckOriginalEvidenceService;
 import com.zhku.knowledge.rulecheck.RuleCheckVerifiedExcerpt;
@@ -10,10 +11,13 @@ import com.zhku.knowledge.security.PreviewIdentityRepository;
 import com.zhku.knowledge.security.PreviewPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -39,6 +43,7 @@ import static com.zhku.knowledge.ruleagent.web.RuleAgentWebSupport.uuid;
 public final class RuleAgentTaskController {
     public static final String OWNER_ATTRIBUTE = "ZHKU_RULE_AGENT_OWNER";
     public static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
+    public static final String SESSION_ID_HEADER = "X-Zhku-Session-Id";
     private static final Pattern IDEMPOTENCY_PATTERN = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
 
     @FunctionalInterface
@@ -54,16 +59,43 @@ public final class RuleAgentTaskController {
     private final RuleAgentWebSupport web;
     private final OriginalReader originals;
     private final RuleCheckOriginalEvidenceService locator;
+    private final StudentRuleSessionRepository sessions;
+    private final Clock clock;
 
     public RuleAgentTaskController(
             RuleAgentTaskStore tasks,
             PreviewIdentityRepository identities,
             OriginalReader originals,
             RuleCheckOriginalEvidenceService locator) {
+        this(tasks, identities, originals, locator, null, Clock.systemUTC());
+    }
+
+    @Autowired
+    public RuleAgentTaskController(
+            RuleAgentTaskStore tasks,
+            PreviewIdentityRepository identities,
+            OriginalReader originals,
+            RuleCheckOriginalEvidenceService locator,
+            ObjectProvider<StudentRuleSessionRepository> sessionsProvider,
+            ObjectProvider<Clock> clockProvider) {
+        this(tasks, identities, originals, locator,
+                sessionsProvider.getIfAvailable(),
+                clockProvider.getIfAvailable(Clock::systemUTC));
+    }
+
+    public RuleAgentTaskController(
+            RuleAgentTaskStore tasks,
+            PreviewIdentityRepository identities,
+            OriginalReader originals,
+            RuleCheckOriginalEvidenceService locator,
+            StudentRuleSessionRepository sessions,
+            Clock clock) {
         this.tasks = tasks;
         this.web = new RuleAgentWebSupport(identities);
         this.originals = originals;
         this.locator = locator;
+        this.sessions = sessions;
+        this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
     @GetMapping("/capabilities")
@@ -77,18 +109,30 @@ public final class RuleAgentTaskController {
             @RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String idempotencyHeader,
             @AuthenticationPrincipal PreviewPrincipal p,
             HttpServletRequest r) {
-        return web.invoke(p, r, 202, () -> {
+        return web.invoke(p, r, () -> {
             String headerKey = optionalIdempotencyKey(idempotencyHeader);
             var required = headerKey == null ? Set.of("question", "clientRequestId") : Set.of("question");
-            JsonNode n = payload(body, required, Set.of("question", "clientRequestId", "cohort", "educationLevel", "skill", "parentTaskId"));
+            JsonNode n = payload(body, required,
+                    Set.of("question", "clientRequestId", "cohort", "educationLevel", "skill", "parentTaskId", "sessionId"));
             var options = new TaskOptions(n.has("cohort") ? string(n, "cohort") : null,
                     n.has("educationLevel") ? string(n, "educationLevel") : null,
                     n.has("skill") ? string(n, "skill") : "off",
                     n.has("parentTaskId") ? uuid(n, "parentTaskId") : null);
+            UUID sessionId = n.hasNonNull("sessionId") ? uuid(n, "sessionId") : null;
+            var taskOwner = owner(r);
             UUID clientRequestId = resolveClientRequestId(n, RequestAction.CREATE, headerKey);
             String idempotencyKey = headerKey != null ? headerKey : clientRequestId.toString();
             String traceId = traceId(r);
-            return tasks.create(owner(r), new CreateTask(string(n, "question"), clientRequestId), idempotencyKey, traceId, options);
+            String question = string(n, "question");
+            var binding = sessions == null
+                    ? com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.SessionBinding.NONE
+                    : (sessionId != null
+                            ? com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.SessionBinding.attachExisting(sessionId)
+                            : com.zhku.knowledge.ruleagent.RuleAgentTaskStateRepository.SessionBinding.autoCreate());
+            var accepted = tasks.create(taskOwner, new CreateTask(question, clientRequestId), idempotencyKey, traceId, options, binding);
+            UUID boundSessionId = sessions == null ? null
+                    : sessions.findSessionIdByTaskId(taskOwner.actorId(), accepted.taskId()).orElse(null);
+            return acceptedReply(202, accepted, traceId, boundSessionId);
         });
     }
 
@@ -97,17 +141,26 @@ public final class RuleAgentTaskController {
             @PathVariable UUID taskId,
             @AuthenticationPrincipal PreviewPrincipal p,
             HttpServletRequest r) {
-        return web.invoke(p, r, 200, () -> {
-            var owner = owner(r);
-            var snapshot = tasks.snapshot(owner, taskId);
+        return web.invoke(p, r, () -> {
+            var taskOwner = owner(r);
+            var snapshot = tasks.snapshot(taskOwner, taskId);
             // 发布时有效不代表现在仍可展示；刷新/恢复不能绕过原文入口重放已撤销的证据和结论。
             // 读取在TaskStore锁外，复用现有有界句柄校验，不重新执行Agent或消耗模型预算。
             if (snapshot.result() != null) {
                 for (var proof : snapshot.result().evidence()) {
-                    currentEvidence(owner, taskId, proof);
+                    currentEvidence(taskOwner, taskId, proof);
                 }
             }
-            return snapshot;
+            UUID boundSessionId = sessions == null ? null
+                    : sessions.findSessionIdByTaskId(taskOwner.actorId(), taskId).orElse(null);
+            var builder = ResponseEntity.ok()
+                    .header("Cache-Control", "no-store")
+                    .header(com.zhku.knowledge.ruleagent.RuleAgentTraceContext.TRACE_HEADER, traceId(r));
+            // 仅在严格校验 owner/nonce/TTL 与现行证据通过后以可选响应头回传真实会话 ID，不改动快照 JSON 契约。
+            if (boundSessionId != null) {
+                builder.header(SESSION_ID_HEADER, boundSessionId.toString());
+            }
+            return builder.body(snapshot);
         });
     }
 
@@ -117,12 +170,29 @@ public final class RuleAgentTaskController {
             @PathVariable String requestId,
             @AuthenticationPrincipal PreviewPrincipal p,
             HttpServletRequest r) {
-        return web.invoke(p, r, 200, () -> {
+        return web.invoke(p, r, () -> {
             if (requestId == null || !IDEMPOTENCY_PATTERN.matcher(requestId).matches()) {
                 throw new IllegalArgumentException();
             }
-            return tasks.lookup(owner(r), action, requestId);
+            var taskOwner = owner(r);
+            var accepted = tasks.lookup(taskOwner, action, requestId);
+            UUID boundSessionId = (action == RequestAction.CREATE && sessions != null)
+                    ? sessions.findSessionIdByTaskId(taskOwner.actorId(), accepted.taskId()).orElse(null)
+                    : null;
+            return acceptedReply(200, accepted, traceId(r), boundSessionId);
         });
+    }
+
+    private static ResponseEntity<?> acceptedReply(int status, RuleAgentTaskStore.Accepted accepted,
+                                                   String traceId, UUID sessionId) {
+        var builder = ResponseEntity.status(status)
+                .header("Cache-Control", "no-store")
+                .header(com.zhku.knowledge.ruleagent.RuleAgentTraceContext.TRACE_HEADER, traceId);
+        // 通过兼容响应头回传会话 ID，保持 Accepted 严格五字段 JSON 契约对旧客户端 100% 兼容。
+        if (sessionId != null) {
+            builder.header(SESSION_ID_HEADER, sessionId.toString());
+        }
+        return builder.body(accepted);
     }
 
     @PostMapping("/{taskId}/messages")

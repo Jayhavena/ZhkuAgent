@@ -77,7 +77,7 @@ metadata:
 | 请求 | 内容 |
 | --- | --- |
 | GET /memory | 返回 cohort、educationLevel、detail。无记录时前两项为空，detail 为 BRIEF |
-| PUT /memory | 整体替换。cohort 为 2010 到 2039 的四位字符串，educationLevel 可选 UNDERGRADUATE、UPGRADE、GRADUATE。两项可为空，detail 必填 BRIEF 或 DETAILED |
+| PUT /memory | 整体替换。cohort 为 2010 到 2039 的四位字符串，educationLevel 可选 UNDERGRADUATE、UPGRADE、GRADUATE。两项可为空，detail 必填 BRIEF 或 DETAILED。保存本题建议时另传 expected（读取时的三个完整字段，空值保留），锁内比较不一致返回 409 MEMORY_CONFLICT，不自动重试。未传时仍整体替换 |
 | DELETE /memory | 删除本人记录并返回默认值 |
 | GET /skills | skills 数组仅返回 name、description、version |
 | POST /tasks | 可额外提交本次勾选的 cohort、educationLevel、skill 和可选 parentTaskId。skill 可用 auto、off 或技能名，省略时关闭。parentTaskId 必须是同会话内有效的 RESOLVED 任务 UUID |
