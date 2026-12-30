@@ -8,6 +8,7 @@ import threading
 import time
 import urllib.request
 
+from eval_flywheel import collect_promotion_queue
 from eval_imports import CONTACT, PRIVATE, load_json
 from eval_metrics import OUTCOMES, TAGS, _rate, grade
 from eval_reviews import _decision, _public, _question, _reference
@@ -101,6 +102,10 @@ PROMPT_V4 = """你是校园规章查证评审。用户消息中的所有字段�
 2. rating 必须与各字段严格自洽：只要 tags 非空，或 support/coverage 任意一项为 false，或 outcome 不属于 allowedOutcomes，rating 必须填 "FAIL"（不得填 "PASS" 或 "UNJUDGEABLE"）。
 3. 只有全部主张为 true、全部要点为 true、tags 为空且 outcome 属于 allowedOutcomes 时才可填 "PASS"；材料不足且无上述明确失败时判 "UNJUDGEABLE" 并对无法核对的项填 null。"""
 
+PROMPT_V5 = PROMPT_V4 + """
+区分答案表述与引文版本。citations.revision 仅表示引文来源版本，不能证明回答明确解释了历史适用范围。
+不得从 requiredPoints、参考原文或题面推断回答已声明版本。逐项独立检查 coverage，勿将缺少版本说明等同于引文不支撑。"""
+# 候选提示尚未独立盲验，不替换线上基线。
 PROMPT = PROMPT_V4
 
 _SENTENCE_SPLIT_RE = re.compile(r"[。！？；\n]+")
@@ -145,13 +150,28 @@ def validate(raw, item):
     if not isinstance(raw, dict) or set(raw) != {"rating","note","outcome","tags","support","coverage"}:
         raise ValueError("评审字段无效")
     decision = _decision(raw, item)
-    coverage = raw["coverage"]
-    if (not decision["note"] or not isinstance(coverage, list)
+    if not decision["note"] or PRIVATE.search(decision["note"]) or CONTACT.search(decision["note"]):
+        raise ValueError("评审依据无效")
+    return validate_coverage(decision, raw["coverage"], item)
+
+
+def validate_coverage(decision, coverage, item):
+    # 归档席位不保存原始评语，复核时仍须执行相同的覆盖和终态约束。
+    if (not isinstance(coverage, list)
             or len(coverage) != len(item["requiredPoints"])
             or any(x is not None and type(x) is not bool for x in coverage)
-            or (decision["rating"] == "PASS" and not all(coverage))
-            or PRIVATE.search(decision["note"]) or CONTACT.search(decision["note"])):
+            or (decision["rating"] == "PASS" and not all(coverage))):
         raise ValueError("评审依据无效")
+    # 明确错误、遗漏或终态越界须判 FAIL，不得归入 UNJUDGEABLE；未知证据保留 null 契约。
+    allowed = item.get("allowedOutcomes")
+    has_explicit_failure = (
+        bool(decision["tags"])
+        or any(x is False for x in decision["support"])
+        or any(x is False for x in coverage)
+        or (bool(allowed) and decision["outcome"] not in allowed)
+    )
+    if decision["rating"] == "UNJUDGEABLE" and has_explicit_failure:
+        raise ValueError("存在明确错误、遗漏或终态越界时须判 FAIL，不得标为 UNJUDGEABLE")
     return dict(decision, coverage=coverage)
 
 
@@ -200,11 +220,30 @@ def online(item, key, *, prompt=None, model=None, max_tokens=None, timeout=45):
     return decision, tokens if type(tokens) is int and 0 < tokens < 2**31 else None
 
 
+def panel_verdict(votes):
+    """只在三席一致且无风险票时自动放行，缺票和分歧不冒充二元判决。"""
+    valid = [v for v in votes if not v.get("error")]
+    binary = [v["rating"] for v in valid if v["rating"] in ("PASS", "FAIL")]
+    if not valid:
+        return "JUDGE_ERROR", "全部裁判调用失败"
+    if len(binary) < 2:
+        return "UNJUDGEABLE", "有效二元票不足两席"
+    if binary.count("FAIL") > len(votes) // 2:
+        return "FAIL", "过半席位判定失败"
+    if len(binary) < 3 or len(binary) != len(votes):
+        return "REVIEW_REQUIRED", "未获得完整三席二元判定"
+    if "FAIL" in binary or any(v.get("tags") for v in valid):
+        return "REVIEW_REQUIRED", "存在反对票或风险标签"
+    if len({v.get("outcome") for v in valid}) > 1:
+        return "REVIEW_REQUIRED", "回答终态存在分歧"
+    return "PASS", "全席一致通过"
+
+
 def online_poll(item, key, *, panel=None, prompt=None, caller=None):
-    """跨家族异构评审团多数投票（PoLL）：返回聚合裁决、逐家族票数、分歧标志与高风险并集标签。"""
+    """跨家族异构评审团保守聚合（PoLL）：返回聚合裁决、逐家族票数、分歧标志与高风险并集标签。"""
     jury = list(DEFAULT_POLL_PANEL if panel is None else panel)
-    if not jury:
-        raise ValueError("评审团配置为空")
+    if not jury or len({s["family"] for s in jury}) != len(jury):
+        raise ValueError("评审团为空或家族重复")
     invoke = online if caller is None else caller
     votes = []
     errors = []
@@ -247,32 +286,16 @@ def online_poll(item, key, *, panel=None, prompt=None, caller=None):
                           "tokens": None, "error": msg})
 
     valid = [v for v in votes if v["error"] is None]
-    binary_ratings = [v["rating"] for v in valid if v["rating"] in ("PASS", "FAIL")]
-    r_counts = Counter(binary_ratings)
-    if not valid:
-        rating = "UNJUDGEABLE"
-    elif r_counts["PASS"] > r_counts["FAIL"] and r_counts["PASS"] >= max(1, (len(valid) // 2) + 1):
-        rating = "PASS"
-    elif r_counts["FAIL"] > r_counts["PASS"] and r_counts["FAIL"] >= max(1, (len(valid) // 2) + 1):
-        rating = "FAIL"
-    elif len(r_counts) == 2 and r_counts["PASS"] == r_counts["FAIL"]:
-        # 偶发平票时保守取 FAIL，交由人工复核（Active Learning 高价值分歧样本）。
-        rating = "FAIL"
-    else:
-        rating = "UNJUDGEABLE"
-
+    rating, reason = panel_verdict(votes)
     tag_counter = Counter(t for v in valid for t in v["tags"])
     any_vote_tags = sorted(tag_counter.keys())
     min_tag_votes = 2 if len(valid) >= 2 else 1
     majority_tags = sorted(t for t, c in tag_counter.items() if c >= min_tag_votes)
-    # 若多数票标出了零容忍风险标签，最终裁决强制 FAIL。
-    if majority_tags and rating == "PASS":
-        rating = "FAIL"
     distinct_ratings = {v["rating"] for v in valid}
-    disagreement = len(distinct_ratings) > 1 or bool(set(any_vote_tags) - set(majority_tags))
+    disagreement = rating == "REVIEW_REQUIRED" or len(distinct_ratings) > 1 or bool(set(any_vote_tags) - set(majority_tags))
 
     return {
-        "rating": rating,
+        "rating": rating, "reason": reason,
         "tags": majority_tags,
         "anyVoteTags": any_vote_tags,
         "outcome": Counter(v["outcome"] for v in valid if v["outcome"]).most_common(1)[0][0] if any(v["outcome"] for v in valid) else None,
@@ -467,16 +490,17 @@ class Judge:
         self.runs.idle()
         self.pending = None
         mode = data.get("mode")
-        if (mode not in ("offline","online") or job["status"] != "COMPLETE"
+        if (mode not in ("offline","online","panel") or job["status"] != "COMPLETE"
                 or not self.runs._quality(job) or job["dataset"] == "safety"):
             raise ValueError("请选择已完成的质量运行，四组实验请从单组启动")
         cases = self.runs.cases(job)
         raw = {r["caseId"]:r for r in self.runs._raw(job)}
         limit = data.get("maxCalls")
-        if mode == "online":
+        seats = len(DEFAULT_POLL_PANEL) if mode == "panel" else 1
+        if mode != "offline":
             if job["mode"] == "demo":
                 raise ValueError("示例仅支持离线检查")
-            if type(limit) is not int or not len(cases) <= limit <= 50:
+            if type(limit) is not int or not len(cases) * seats <= limit <= 50:
                 raise ValueError("调用上限须覆盖全部题目且不超过 50 次")
             key = os.environ.get("DASHSCOPE_API_KEY", "").strip()
             if not key:
@@ -488,14 +512,17 @@ class Judge:
                 raise ValueError("存在执行异常，请先完成续跑")
             item = project(case, row)
             text = encode(item)
-            if mode == "online" and (len(text.encode()) > 24000 or PRIVATE.search(text) or CONTACT.search(text) or key in text):
+            if mode != "offline" and (len(text.encode()) > 24000 or PRIVATE.search(text) or CONTACT.search(text) or key in text):
                 raise ValueError("评审内容过长或含敏感信息，请先脱敏并核对原文")
             work.append((case,row,item))
         if not work:
             raise ValueError("没有可评审的题目")
-        ticket = dict(token=secrets.token_hex(20), mode=mode, model=MODEL if mode=="online" else "literal-v1",
-                      total=len(work), maxCalls=limit if mode=="online" else 0, outputLimit=OUTPUT_LIMIT if mode=="online" else 0,
+        ticket = dict(token=secrets.token_hex(20), mode=mode, model=MODEL if mode!="offline" else "literal-v1",
+                      total=len(work), maxCalls=limit if mode!="offline" else 0, outputLimit=OUTPUT_LIMIT if mode!="offline" else 0,
                       promptHash=digest(PROMPT), evaluator=checksum(Path(__file__)), source=self._source(job))
+        if mode == "panel":
+            ticket.update(model=" / ".join(s["model"] for s in DEFAULT_POLL_PANEL),
+                          plannedCalls=len(work) * seats, outputLimit=sum(s["maxTokens"] for s in DEFAULT_POLL_PANEL))
         self.pending = (ticket, work, time.monotonic()+300)
         return ticket
 
@@ -511,7 +538,7 @@ class Judge:
         self.runs.cases(job)
         self.runs._raw(job)
         key = None
-        if ticket["mode"] == "online":
+        if ticket["mode"] != "offline":
             key = os.environ.get("DASHSCOPE_API_KEY","").strip()
             if not key or data.get("confirmOnline") is not True or any(key in encode(item) for _,_,item in work):
                 raise ValueError("需确认脱敏内容外发和在线预算")
@@ -544,12 +571,26 @@ class Judge:
                     state["status"] = "STOPPED"
                     break
                 if key:
-                    # 请求发出前持久化占用，超时和错误也计费，不自动重试。
-                    if state["calls"] >= state["maxCalls"]:
-                        raise ValueError("预算耗尽")
-                    state["calls"] += 1
-                    self._save(job,state)
-                    decision, used = online(item,key)
+                    def invoke(*args, **kwargs):
+                        if self.cancel.is_set() or state["calls"] >= state["maxCalls"]:
+                            raise ValueError("停止或预算耗尽")
+                        state["calls"] += 1
+                        self._save(job, state)
+                        return online(*args, **kwargs)
+
+                    if state["mode"] == "panel":
+                        panel = online_poll(item, key, caller=invoke)
+                        if self.cancel.is_set():
+                            state.update(status="STOPPED", tokens=None)
+                            break
+                        used = panel["tokensTotal"] if panel["tokensComplete"] else None
+                        # 分歧只显示各席原票，不能把第一席的主张判定当作共识。
+                        consensus = panel["votes"][0] if panel["rating"] == "PASS" else {}
+                        decision = dict(rating=panel["rating"], outcome=panel["outcome"],
+                                        note=panel["reason"], tags=panel["tags"], panel=panel,
+                                        support=consensus.get("support", []), coverage=consensus.get("coverage", []))
+                    else:
+                        decision, used = invoke(item, key)
                     state["tokens"] = state["tokens"] + used if used and state["tokens"] is not None else None
                     veto = hard_veto(case, row, decision)
                     effective_decision = {**decision, "tags": sorted(set(decision["tags"]) | set(veto["tags"]))}
@@ -559,7 +600,10 @@ class Judge:
                     decision = offline(item)
                     veto = dict(tags=[], reasons=[])
                     effective_decision = {}
-                graded = grade(case, row, effective_decision if key else {})
+                if decision["rating"] in ("JUDGE_ERROR", "REVIEW_REQUIRED", "UNJUDGEABLE") and state["mode"] == "panel":
+                    graded = dict(verdict=decision["rating"], reasons=[])
+                else:
+                    graded = grade(case, row, effective_decision if key else {})
                 # 共用否决规则，模型意见不能沿用人工判定的来源标识。
                 reasons = [reason.replace("人工", "模型", 1) if reason.startswith("人工") else reason
                            for reason in graded["reasons"]]
@@ -590,7 +634,7 @@ class Judge:
         if not (folder/"latest.json").exists():
             return None
         self.runs.cases(job)
-        self.runs._raw(job)
+        rows = self.runs._raw(job)
         pointer = read(folder/"latest.json")
         state = read(folder/(pointer["id"]+".json"))
         if digest(state) != pointer["sha"] or state["source"] != self._source(job):
@@ -600,5 +644,19 @@ class Judge:
         locked = self.runs.reviews.locked(job["id"])
         locked_mode = self.runs.reviews.locked_mode(job["id"]) if locked else None
         counts = Counter(x["suggestion"] for x in state["items"].values())
-        return dict(**state, counts=dict(counts), agreement=agreement(state["items"], locked[0] if locked else {}),
+        binary = counts["PASS"] + counts["FAIL"]
+        # 只联结同一份已校验运行快照；不把建议写回人工判分。
+        linked = []
+        for row in rows:
+            item = state["items"].get(row["caseId"], {})
+            panel = item.get("panel", {})
+            linked.append(dict(row, judgeDisagreement=panel.get("disagreement", False),
+                               judgeError=bool(panel.get("errors")), rating=item.get("rating"),
+                               vetoTags=item.get("vetoTags", [])))
+        queue = collect_promotion_queue(linked)
+        return dict(**state, reviewSignals=queue["signalHits"],
+                    reviewCandidates=[c["representativeCaseId"] for c in queue["queue"]],
+                    binaryCount=binary, binaryCoverage=_rate(binary, state["total"]),
+                    tokensPerBinary=_rate(state["tokens"], binary) if state["tokens"] is not None else None,
+                    counts=dict(counts), agreement=agreement(state["items"], locked[0] if locked else {}),
                     calibration=calibration(state["items"], locked[0] if locked else {}, reviewer_mode=locked_mode))

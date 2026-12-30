@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
-import App from './App.vue'
 import './style.css'
 
-createApp(App).mount('#app')
+const app = document.getElementById('app')
+const view = app.dataset.desk ? import('./ReviewDesk.vue') : import('./App.vue')
+view.then(({default: component}) => createApp(component).mount(app))

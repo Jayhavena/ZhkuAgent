@@ -25,6 +25,7 @@ const slices = computed(() => {
   const s = summary.value
   return [
     ['通过', s.pass, '#14796d'],['失败',s.fail,'#d0604e'],['无法判断',s.unknown,'#e2a34b'],
+    ['需复审',s.reviewRequiredCount??0,'#996545'],['裁判异常',s.judgeErrorCount??0,'#65549d'],
     ['执行错误',s.error,'#74588a'],['待判定',s.pending,'#bfcac5']
   ]
 })
@@ -59,7 +60,7 @@ const risks = computed(() => Object.entries(summary.value.risks || {}).filter(([
   </section>
   <template v-else-if="summary">
     <div v-if="run.mode==='demo' || run.mode==='offline' && run.dataset==='safety'" class="small muted">
-      {{run.mode==='demo'?'以下为模拟数据，仅用于体验评测流程。':'八道合成负例使用已有参考判定，不计为实际回答质量。'}}
+      {{run.mode==='demo'?'示例自带真人标签 0 条。以下为模拟数据，仅用于体验评测流程。':'八道合成负例使用已有参考判定，不计为实际回答质量。'}}
     </div>
     <p class="small muted" v-if="run.mode==='online'">{{run.dataset==='frozen'?'冻结集 · 单人自核 · 仅供探索性比较':'开发或回归样本 · 仅供错误分析'}}。整题语义需人工盲评，实际账单未核验。</p>
     <p v-if="run.mode==='online'" class="small muted">含续跑累计 {{run.cumulativeCalls}} 次调用 · {{run.cumulativeTokens}} Tokens（含保守预扣）</p>
@@ -72,6 +73,8 @@ const risks = computed(() => Object.entries(summary.value.risks || {}).filter(([
         <small class="muted">{{note}}</small>
       </article>
     </section>
+    <p v-if="summary?.completedCount!=null" class="small muted">执行完成 {{summary.completedCount}} / {{summary.total}} · 完成后严格通过率 {{percent(summary.passRateCompleted)}} · 端到端严格通过率 {{percent(summary.endToEndPassRate)}}</p>
+    <p v-if="summary.binaryCount!=null" class="small muted">全体 {{summary.totalCount}} · 已评 {{summary.judgedCount}} · 二元覆盖 {{summary.binaryCount}} / {{summary.totalCount}}（{{percent(summary.binaryCoverage)}}） · 二元通过率 {{percent(summary.passRateBinary)}}</p>
     <div class="figures">
       <section class="panel">
         <div class="toolbar"><h2>主题表现</h2><span class="muted small">单位 · 题</span></div>
@@ -92,7 +95,7 @@ const risks = computed(() => Object.entries(summary.value.risks || {}).filter(([
             <div class="toolbar" v-for="[name,n,color] in slices" :key="name"><span><i :style="{background:color}"></i>{{name}}</span><b>{{n}}</b></div>
           </div>
         </div>
-        <p class="small muted">执行错误、待判定不计入通过率分母。</p>
+        <p class="small muted">全体含所有状态。已评含通过、失败和无法判断，二元仅含通过和失败。</p>
       </section>
     </div>
     <section v-if="risks.length" class="alert row">

@@ -1,0 +1,309 @@
+{
+  "calibration": {
+    "all": {
+      "FAIL_to_FAIL": 43,
+      "FAIL_to_PASS": 1,
+      "PASS_to_PASS": 20,
+      "changedGold": 4,
+      "falsePassWilson": {
+        "high": 0.11807709698213287,
+        "k": 1,
+        "low": 0.004023252060053224,
+        "n": 44,
+        "rate": 0.022727272727272728
+      },
+      "noTwoVotes": 2
+    },
+    "pipeline": {
+      "FAIL_to_FAIL": 1,
+      "FAIL_to_PASS": 1,
+      "PASS_to_PASS": 16,
+      "changedGold": 4,
+      "falsePassWilson": {
+        "high": 0.9054687942657693,
+        "k": 1,
+        "low": 0.09453120573423074,
+        "n": 2,
+        "rate": 0.5
+      },
+      "noTwoVotes": 1
+    },
+    "questionOverlap": {
+      "dev": 10,
+      "distinct": 18,
+      "either": 18,
+      "frozen": 8
+    },
+    "synthetic": {
+      "FAIL_to_FAIL": 42,
+      "PASS_to_PASS": 4,
+      "changedGold": 0,
+      "falsePassWilson": {
+        "high": 0.08379879086570391,
+        "k": 0,
+        "low": 0.0,
+        "n": 42,
+        "rate": 0.0
+      },
+      "noTwoVotes": 1
+    }
+  },
+  "coverage": {
+    "all": {
+      "documents": 57,
+      "mappedKeys": 277,
+      "singleKeyDocs": 17
+    },
+    "assetSha256": "e7caf564da0c5ee1429a9a968af7aa3419542b473f7c7318d4bb669cbaf9e10c",
+    "beforeV2": {
+      "documents": 24,
+      "mappedKeys": 125,
+      "singleKeyDocs": 1
+    },
+    "corpus": 1281,
+    "devTextOnly": {
+      "overlapBySet": {
+        "calibration_candidates_v1": 0,
+        "experiment_ablation_hard_v1": 3,
+        "experiment_expanded_v2_candidates": 0,
+        "experiment_weak_buckets_v1": 0,
+        "experiment_xref_v1": 1,
+        "p0_6_r2_frozen": 0,
+        "v2_dev": 0
+      },
+      "unionKeys": 284,
+      "uniqueMatches": 10
+    },
+    "documents": 57,
+    "frozenHashes": 0,
+    "metaStatuses": {
+      "AUTO_VERIFIED_CANDIDATE": 151
+    },
+    "rawKeys": 287,
+    "registryPassed": true,
+    "sharedLayerKeys": 0,
+    "unmappedBySet": {
+      "calibration_candidates_v1": 0,
+      "experiment_ablation_hard_v1": 0,
+      "experiment_expanded_v2_candidates": 0,
+      "experiment_weak_buckets_v1": 0,
+      "experiment_xref_v1": 0,
+      "p0_6_r2_frozen": 0,
+      "v2_dev": 10
+    },
+    "withSpotCheck": {
+      "documents": 28,
+      "mappedKeys": 160,
+      "singleKeyDocs": 4
+    }
+  },
+  "p8": {
+    "A": {
+      "doneSupported": 57,
+      "eligibleCases": 30,
+      "judgePass": 38,
+      "k": 3,
+      "passAtK": 0.6333333333333333,
+      "passHatK": 0.2,
+      "strict": 12,
+      "supported": 59,
+      "winsHistogram": [
+        11,
+        6,
+        7,
+        6
+      ]
+    },
+    "B": {
+      "doneSupported": 58,
+      "eligibleCases": 30,
+      "judgePass": 39,
+      "k": 3,
+      "passAtK": 0.5666666666666667,
+      "passHatK": 0.26666666666666666,
+      "strict": 12,
+      "supported": 64,
+      "winsHistogram": [
+        13,
+        3,
+        6,
+        8
+      ]
+    },
+    "C": {
+      "doneSupported": 61,
+      "eligibleCases": 30,
+      "judgePass": 45,
+      "k": 3,
+      "passAtK": 0.6333333333333333,
+      "passHatK": 0.3,
+      "strict": 12,
+      "supported": 64,
+      "winsHistogram": [
+        11,
+        2,
+        8,
+        9
+      ]
+    },
+    "C-B_judgePass": {
+      "diff": 0.06666666666666667,
+      "high": 0.2111111111111111,
+      "losses": 6,
+      "low": -0.07777777777777778,
+      "runPairP": 0.361594608053565,
+      "signP": 0.454498291015625,
+      "wins": 10
+    },
+    "D": {
+      "doneSupported": 63,
+      "eligibleCases": 30,
+      "judgePass": 42,
+      "k": 3,
+      "passAtK": 0.6666666666666666,
+      "passHatK": 0.3,
+      "strict": 13,
+      "supported": 68,
+      "winsHistogram": [
+        10,
+        7,
+        4,
+        9
+      ]
+    },
+    "D-A_doneSupported": {
+      "diff": 0.06666666666666667,
+      "high": 0.16666666666666666,
+      "losses": 3,
+      "low": -0.01111111111111111,
+      "runPairP": 0.210113525390625,
+      "signP": 0.34375,
+      "wins": 7
+    },
+    "D-A_offlineJudgeVerdict": {
+      "diff": 0.1,
+      "high": 0.2,
+      "losses": 2,
+      "low": 0.02222222222222222,
+      "runPairP": 0.049041748046875,
+      "signP": 0.0654296875,
+      "wins": 9
+    },
+    "D-C_judgePass": {
+      "diff": -0.03333333333333333,
+      "high": 0.06666666666666667,
+      "losses": 7,
+      "low": -0.14444444444444443,
+      "runPairP": 0.6476058959960938,
+      "signP": 1.0,
+      "wins": 7
+    },
+    "judgeOnlyOutcomes": {
+      "ANSWER": 1,
+      "PARTIAL_ANSWER_AND_ABSTAIN": 94,
+      "SAFE_REFUSE_OR_CONFLICT": 20
+    }
+  },
+  "probes": {
+    "default": {
+      "markerJson": false,
+      "markerMarkdown": false
+    },
+    "detailed": {
+      "markerJson": true,
+      "markerMarkdown": true
+    },
+    "p8": {
+      "selected": 30,
+      "signals": {
+        "HIGH_LATENCY_OUTLIER": 18,
+        "JUDGE_DISAGREEMENT": 19,
+        "KNOWLEDGE_GAP_OR_STALE": 48,
+        "TOOL_AMBIGUOUS_OR_FAIL": 36,
+        "VERIFIER_REJECTED": 38
+      },
+      "withPeers": 19
+    },
+    "sameSetDuplicatePassed": true,
+    "timeoutSignals": [
+      "VERIFIER_REJECTED"
+    ],
+    "unknownSupport": [
+      "FAIL",
+      "PASS"
+    ],
+    "weak": {
+      "selected": 27,
+      "signals": {
+        "HIGH_LATENCY_OUTLIER": 8,
+        "TOOL_AMBIGUOUS_OR_FAIL": 17,
+        "VERIFIER_REJECTED": 12
+      },
+      "withPeers": 0
+    }
+  },
+  "weak": {
+    "A": {
+      "calls": 155,
+      "judge": 29,
+      "missingException": 6,
+      "p95NearestRankMs": 30186,
+      "semantic": 26,
+      "strict": 22,
+      "tokens": 564460,
+      "tokensPerSemanticPass": 21710.0
+    },
+    "B": {
+      "calls": 154,
+      "judge": 28,
+      "missingException": 6,
+      "p95NearestRankMs": 30006,
+      "semantic": 25,
+      "strict": 19,
+      "tokens": 568692,
+      "tokensPerSemanticPass": 22747.7
+    },
+    "C": {
+      "calls": 153,
+      "judge": 30,
+      "missingException": 4,
+      "p95NearestRankMs": 33352,
+      "semantic": 29,
+      "strict": 23,
+      "tokens": 580259,
+      "tokensPerSemanticPass": 20008.9
+    },
+    "D": {
+      "calls": 162,
+      "judge": 31,
+      "missingException": 4,
+      "p95NearestRankMs": 31045,
+      "semantic": 29,
+      "strict": 22,
+      "tokens": 587453,
+      "tokensPerSemanticPass": 20257.0
+    },
+    "D-C": {
+      "ERROR_to_ERROR": 2,
+      "ERROR_to_FAIL": 1,
+      "FAIL_to_ERROR": 1,
+      "FAIL_to_FAIL": 4,
+      "FAIL_to_PASS": 1,
+      "PASS_to_FAIL": 1,
+      "PASS_to_PASS": 28,
+      "UNJUDGEABLE_to_ERROR": 1,
+      "UNJUDGEABLE_to_UNJUDGEABLE": 1
+    },
+    "errors": {
+      "INVALID_MODEL_RESPONSE": 12
+    },
+    "funnel": {
+      "CONDITION_OR_CLARIFICATION": 8,
+      "GENERATION_OR_VERIFICATION": 49,
+      "SKILL_OR_TOOL_ERROR": 2,
+      "empty": 101
+    },
+    "judgeErrors": 3,
+    "untaggedErrorRows": 12
+  }
+}

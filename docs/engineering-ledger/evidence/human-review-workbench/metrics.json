@@ -1,0 +1,17 @@
+{
+  "verification_level": ["LOCAL_CHROMIUM_E2E", "OFFLINE_SAVED_EVIDENCE", "SIMULATED_REVIEWERS"],
+  "onlineApiCalls": 0,
+  "sample_size": {"turns": 4, "tasks": 3, "batches": 2, "humanReviews": 0},
+  "baseline": {"commit": "a4124924f313c4a5495eb56cc887dca7253de323", "workflow": "JSON", "unchangedInputFiles": 8},
+  "candidate": {
+    "workflow": "LOCAL_BROWSER",
+    "simulatedUnknown": 4,
+    "negativesFromUnknown": 0,
+    "reusedTurnSimulatedFail": 1,
+    "negativesFromFail": 1,
+    "humanSecondsMedian": null,
+    "humanSecondsP90": null,
+    "humanSpeedup": null,
+    "humanKappa": null
+  }
+}

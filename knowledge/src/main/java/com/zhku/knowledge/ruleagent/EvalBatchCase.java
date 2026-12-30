@@ -148,6 +148,7 @@ record EvalBatchCase(Settings settings, EvalCorpus corpus,
             var citation = row.withArray("citations").addObject()
                     .put("id", proof.id()).put("key", corpus.citationKey(proof))
                     .put("quote", visible ? proof.quote() : "").put("valid", valid)
+                    .put("revision", valid ? proof.revision() : "")
                     .put("locator", visible ? corpus.locator(proof.chunkId()) : "");
             if (!valid) {
                 citation.put("invalidReason", visible ? "CITATION_MISMATCH" : "EVIDENCE_CHANGED");

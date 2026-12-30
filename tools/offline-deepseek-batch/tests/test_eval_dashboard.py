@@ -178,7 +178,7 @@ class Dashboard(unittest.TestCase):
                      reportedAt="2026-12-12T01:00:00Z", weekBucket="2026-W50", finalCoverage="COMPLETE",
                      failureCode=None, latencyMs=90, answerSummary=dict(claims=["请提前申请"], owner_actor_id="secret-b"),
                      citations=[dict(id="e1", chunkId="c1", quote="缓考", owner_session_nonce="secret-c")],
-                     topKCandidates=[dict(chunkId="c1", hierarchyPath="学籍", actorHash="secret-d")])
+                     topKCandidates=[dict(chunkId="c1", hierarchyPath="学籍", rrfScore=0.012345678901234567, actorHash="secret-d")])
         url = "/imports/bad-cases"
         self.request(url, dict(jsonl=json.dumps(dict(entry,question="owner_actor_id=secret-x"))), 400)
         self.assertFalse(self.server.runs.jobs)
@@ -187,6 +187,7 @@ class Dashboard(unittest.TestCase):
         row = self.request("/runs/"+job["id"])["rows"][0]
         self.assertEqual(row["answer"], "请提前申请")
         self.assertEqual(row["topKCandidates"][0]["hierarchyPath"], "学籍")
+        self.assertEqual(row["topKCandidates"][0]["rrfScore"], 0.012345678901234567)
         self.assertEqual(row["citations"][0]["quote"],"缓考")
         self.assertEqual(row["verdict"],"PENDING")
         body = dict(runId=job["id"],caseId=row["caseId"],state="OPEN",fix="",enrolled=True,rootCause="")

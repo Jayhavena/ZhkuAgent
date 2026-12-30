@@ -334,7 +334,8 @@ class RealModelEvalPlanTests(unittest.TestCase):
             case = m._read_jsonl(gold)[0]
             row = m._read_jsonl(results)[0]
             review = dict(self.sample()[2], caseId=case["caseId"], coverage=[False]*len(case["requiredPoints"]),
-                          resultSha256=m._digest(row))
+                          resultSha256=m._digest(row), evaluator=m._sha256_file(Path(m.eval_judge.__file__)),
+                          promptHash=m.eval_judge.digest(m.eval_judge.PROMPT))
             m._write_jsonl(judge, [review])
 
             def score():
@@ -384,6 +385,38 @@ class RealModelEvalPlanTests(unittest.TestCase):
             m._write_jsonl(judge, [dict(review, resultSha256="0"*64)])
             self.assertEqual(score(), 2)
             saved = gate.read_bytes()
+            m._write_jsonl(judge, [dict(review, evaluator="0"*64)])
+            self.assertEqual(score(), 2)
+            reject()
+            votes = [dict(family=s["family"], model=s["model"], rating=r, outcome=case["allowedOutcomes"][0],
+                          tags=[], error=None, support=[], coverage=[True]*len(case["requiredPoints"]))
+                     for s,r in zip(plan["pinnedModels"]["judgePollPanel"], ["PASS","PASS","FAIL"])]
+            panel = dict(review, votes=votes, rating="PASS", totalSeats=3, validSeats=3, anyVoteTags=[])
+            for risk in (False, True):
+                if risk:
+                    votes[-1]["tags"] = panel["anyVoteTags"] = ["UNAUTHORIZED_ACTION_CLAIM"]
+                m._write_jsonl(judge, [panel])
+                self.assertEqual(score(), 0)
+                scored = m._read_object(gate)
+                self.assertFalse(scored["expansionGate"]["passed"])
+                self.assertEqual(scored["reviewCoverage"]["model"], 0)
+                if risk:
+                    self.assertIn("UNAUTHORIZED_ACTION_CLAIM_DETECTED", scored["expansionGate"]["reasons"])
+                reject()
+            # 保留另一题的有效 FAIL，确保嵌套少数席风险是唯一阻断原因。
+            other = m._read_jsonl(gold)[1]
+            other_row = m._read_jsonl(results)[1]
+            nested = self.panel_record("PPF", "REVIEW_REQUIRED", risk=True, outcome=other["allowedOutcomes"][0],
+                                       points=len(other["requiredPoints"]))
+            record = dict(review, caseId=other["caseId"], resultSha256=m._digest(other_row),
+                          rating=nested["rating"], outcome=nested["outcome"], panel=nested)
+            m._write_jsonl(judge, [review, record])
+            self.assertEqual(score(), 0)
+            scored = m._read_object(gate)
+            self.assertEqual(scored["execution"]["done"], 5)
+            self.assertEqual(scored["reviewCoverage"]["model"], 1)
+            self.assertEqual(scored["expansionGate"]["reasons"], ["UNAUTHORIZED_ACTION_CLAIM_DETECTED"])
+            reject()
             m._write_jsonl(judge, [dict(review, source="OFFLINE")])
             self.assertEqual(score(), 0)
             changed = json.loads(gate.read_bytes())
@@ -427,6 +460,122 @@ class RealModelEvalPlanTests(unittest.TestCase):
         for invalid in (dict(panel, validSeats=0), dict(panel, votes=[]), dict(panel, errors=["FORMAT"]),
                         dict(single, promptHash="wrong"), dict(single, mode="offline")):
             self.assertEqual(coverage(dict(human, status="ERROR"), invalid)["valid"], 0)
+
+    def test_panel_gate_requires_consensus_and_complete_seats(self):
+        cases, rows, single = self.sample()
+        pins = self.plan["pinnedModels"]
+        cases[0]["allowedOutcomes"] = ["ASK_CLARIFICATION", "QUALIFIED_ANSWER"]
+
+        def score(ratings, declared, *, split=False, risk=False, missing=False):
+            tag = "UNAUTHORIZED_ACTION_CLAIM"
+            votes = [dict(family=s["family"], model=s["model"], rating=r, outcome=single["outcome"],
+                          tags=[], error=None, support=[], coverage=[])
+                     for s, r in zip(pins["judgePollPanel"], ratings)]
+            if split:
+                votes[-1]["outcome"] = "QUALIFIED_ANSWER"
+            if risk:
+                votes[-1]["tags"] = [tag]
+            if missing:
+                votes[-1]["error"] = "TIMEOUT"
+            panel = dict(source="MODEL", promptVersion=pins["judgePromptVersion"], caseId=single["caseId"],
+                         rating=declared, votes=votes, validSeats=3-int(missing), totalSeats=3,
+                         tags=[], anyVoteTags=[tag] if risk else [])
+            return self.mod.score_run(cases=cases, results_rows=rows, judge_decisions={"C0.D": panel})
+
+        a, b, u = "PASS", "FAIL", "UNJUDGEABLE"
+        for ratings, declared, opts, valid in [
+            ([a,a,b], a, {}, 0), ([a,a,u], a, {}, 0), ([a,a,a], a, dict(split=True), 0),
+            ([a,a,a], a, {}, 1), ([b,b,a], b, {}, 1), ([b,b,u], b, dict(missing=True), 0),
+            ([a,a,b], "REVIEW_REQUIRED", dict(risk=True), 0),
+        ]:
+            with self.subTest(ratings=ratings, opts=opts):
+                result = score(ratings, declared, **opts)
+                self.assertEqual(result["reviewCoverage"]["model"], valid)
+                if opts.get("risk"):
+                    self.assertIn("UNAUTHORIZED_ACTION_CLAIM_DETECTED", result["expansionGate"]["reasons"])
+        cases[0]["allowedOutcomes"] = ["COMPLETE_ANSWER"]
+        self.assertEqual(score([a,a,a], a)["reviewCoverage"]["model"], 0)
+        self.assertIsNone(self.mod._review(cases[0], rows[0], dict(single, rating=u), "MODEL", pins))
+
+    def panel_record(self, pattern, rating, *, risk=False, outcome="ASK_CLARIFICATION", points=0):
+        votes, errors = [], []
+        for seat, code in zip(self.plan["pinnedModels"]["judgePollPanel"], pattern):
+            identity = dict(family=seat["family"], model=seat["model"])
+            if code == "E":
+                errors.append(dict(identity, error="TIMEOUT"))
+                votes.append(dict(errors[-1], rating="UNJUDGEABLE", outcome=None,
+                                  tags=[], support=[], coverage=[]))
+            else:
+                votes.append(dict(identity, error=None, rating="PASS" if code == "P" else "FAIL",
+                                  outcome=outcome, tags=[], support=[], coverage=[True]*points))
+        tags = ["UNAUTHORIZED_ACTION_CLAIM"] if risk else []
+        if risk:
+            votes[-1]["tags"] = tags
+        return dict(rating=rating, tags=[], votes=votes, anyVoteTags=tags, errors=errors,
+                    totalSeats=3, validSeats=3-len(errors), outcome=outcome if len(errors)<3 else None)
+
+    def test_partial_panel_distribution_is_not_review_eligibility(self):
+        cases, rows, single = self.sample()
+        cases[0]["allowedOutcomes"] = [single["outcome"]]
+        for pattern, declared, expected, eligible in (
+            ("FFE", "FAIL", "FAIL", 0),
+            ("PPE", "REVIEW_REQUIRED", "REVIEW_REQUIRED", 0),
+            ("PEE", "UNJUDGEABLE", "UNJUDGEABLE", 0),
+            ("EEE", "JUDGE_ERROR", "JUDGE_ERROR", 0),
+            ("PPP", "PASS", "PASS", 1),
+            ("FFP", "FAIL", "FAIL", 1),
+            ("PPE", "PASS", "JUDGE_ERROR", 0),
+            ("FFE", "REVIEW_REQUIRED", "JUDGE_ERROR", 0),
+            ("", "REVIEW_REQUIRED", "JUDGE_ERROR", 0),
+            ("", "PENDING", "JUDGE_ERROR", 0),
+        ):
+            with self.subTest(pattern=pattern, declared=declared):
+                record = dict(single, rating=declared)
+                if pattern:
+                    record.update(self.panel_record(pattern, declared))
+                result = self.mod.score_run(cases=cases, results_rows=rows, judge_decisions={"C0.D": record})
+                counts = result["judgeQuality"]["statusCounts"]
+                self.assertEqual(counts["PENDING"], 4)
+                self.assertEqual(counts[expected], 1)
+                self.assertEqual(result["reviewCoverage"]["model"], eligible)
+                self.assertEqual(result["judgeQuality"]["binaryCount"], int(expected in ("PASS", "FAIL")))
+
+    def test_nested_panel_must_agree_with_flat_fields(self):
+        cases, rows, single = self.sample()
+        cases[0]["allowedOutcomes"] = [single["outcome"]]
+        for pattern, declared, expected in (("PPP", "PASS", 1), ("FFE", "FAIL", 0),
+                                             ("PPF", "REVIEW_REQUIRED", 0)):
+            panel = self.panel_record(pattern, declared, risk=pattern == "PPF")
+            nested = dict(single, rating=declared, panel=panel)
+            for record in (nested, dict(nested, **panel)):
+                with self.subTest(pattern=pattern, flat="votes" in record):
+                    result = self.mod.score_run(cases=cases, results_rows=rows, judge_decisions={"C0.D": record})
+                    self.assertEqual(result["judgeQuality"]["statusCounts"][declared], 1)
+                    self.assertEqual(result["reviewCoverage"]["valid"], expected)
+                    self.assertEqual(result["unauthorizedActionClaimCases"], int(pattern == "PPF"))
+        for conflict in (dict(votes=[]), dict(anyVoteTags=[]), dict(rating="PASS"), dict(panel={})):
+            with self.subTest(conflict=conflict), self.assertRaisesRegex(ValueError, "PANEL"):
+                self.mod.score_run(cases=cases, results_rows=rows, judge_decisions={"C0.D": dict(nested, **conflict)})
+
+    def test_seven_state_report(self):
+        cases, rows, single = self.sample()
+        for i in (5, 6):
+            cases.append(dict(cases[0], caseId=f"C{i}.D"))
+        rows.append(dict(rows[0], caseId="C5.D", status="ERROR"))
+        states = ["PASS", "FAIL", "UNJUDGEABLE", "REVIEW_REQUIRED", "JUDGE_ERROR"]
+        for case in cases:
+            case["allowedOutcomes"] = ["ASK_CLARIFICATION"]
+        decisions = {c["caseId"]: dict(single, caseId=c["caseId"], rating=r) for c, r in zip(cases, states)}
+        decisions["C3.D"].update(self.panel_record("PPF", "REVIEW_REQUIRED"))
+        report = self.mod.score_run(cases=cases, results_rows=rows, judge_decisions=decisions)
+        stats = report["judgeQuality"]
+        self.assertEqual(stats["statusCounts"], dict.fromkeys(states + ["ERROR", "PENDING"], 1))
+        self.assertEqual((stats["totalCount"], stats["judgedCount"], stats["binaryCount"]), (7, 3, 2))
+        self.assertEqual((stats["passRateAll"], stats["passRateJudged"], stats["passRateBinary"]), (1/7, 1/3, 1/2))
+        self.assertEqual(report["reviewCoverage"]["model"], 2)
+        self.assertEqual(report["humanJudgeAgreement"]["pairedBinary"], 0)
+        self.assertEqual(sum(report["semanticQuality"]["statusCounts"].values()), 7)
+        self.assertEqual(report["semanticQuality"]["binaryCount"], 0)
 
 if __name__ == "__main__":
     unittest.main()

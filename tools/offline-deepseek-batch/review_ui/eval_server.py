@@ -35,6 +35,9 @@ def export_report(run, judge=None):
         # 自由文本可能包含原文片段，导出仅保留模型、口径、数量和用量。
         summary = {k: judge[k] for k in ("mode", "model", "status", "promptHash", "evaluator", "calls", "tokens",
                                          "total", "counts", "agreement")}
+        for key in ("binaryCount", "binaryCoverage", "tokensPerBinary", "reviewSignals"):
+            if key in judge:
+                summary[key] = judge[key]
         if "calibration" in judge:
             summary["calibration"] = judge["calibration"]
         lines.extend(["## 自动评审", "", "自动建议独立于人工判定。离线检查只核对字面匹配。", "",
@@ -90,6 +93,9 @@ def route(runs, path, query, data):
     if match:
         job = runs.jobs[match[1]]
         action = match[2]
+        if action == "/human":
+            from eval_desk import manage
+            return manage(runs, job, data)
         if data is None:
             if not action:
                 return runs.describe(job, True)
@@ -162,9 +168,14 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/" or re.fullmatch(r"/assets/[a-zA-Z0-9_-]+\.(js|css)", path):
                 file = DIST / ("index.html" if path == "/" else path[1:])
                 kind = {".html":"text/html", ".css":"text/css", ".js":"text/javascript"}[file.suffix]
-                return self.send(file.read_bytes(), kind=kind)
+                content = file.read_bytes()
+                if path == "/" and hasattr(self.server, "desk"):
+                    content = content.replace(b'id="app"', b'id="app" data-desk="true"')
+                return self.send(content, kind=kind)
             if not path.startswith("/api/eval/"):
                 raise KeyError()
+            if hasattr(self.server, "desk"):
+                return self.send(self.server.desk.route(path, data))
             runs = self.server.runs
             with runs.lock:
                 payload = route(runs, path[9:], parse_qs(url.query), data)
@@ -177,6 +188,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(dict(error="数据格式不正确"), 400)
         except ValueError as exc:
             self.send(dict(error=str(exc)), 400)
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except OSError:
             self.send(dict(error="无法读取或保存评测数据，请检查本地构建和目录权限"), 500)
 
@@ -194,10 +207,14 @@ class EvalServer(ThreadingHTTPServer):
                 self.runs.guard.close()
 
 
-def make_eval_server(port, root=ROOT_DIR):
+def make_eval_server(port, root=ROOT_DIR, *, desk=None):
     server = EvalServer(("127.0.0.1", port), Handler)
     try:
-        server.runs = Runs(root)
+        if desk is not None:
+            from eval_desk import Desk
+            server.desk = Desk(desk)
+        else:
+            server.runs = Runs(root)
         return server
     except Exception:
         server.server_close()

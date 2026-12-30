@@ -1,0 +1,95 @@
+{
+  "verification_level": [
+    "OFFLINE_SAVED_JUDGE_RECOMPUTE",
+    "REAL_PG16",
+    "REAL_ONLINE_API"
+  ],
+  "sample_size": {
+    "singleReviewer": 64,
+    "savedVotes": 192,
+    "realPipelineSubset": 18,
+    "p8": 360,
+    "weak": 160
+  },
+  "baseline": {
+    "commit": "2ef5ae02a69143acd1a7622bdd953ebe0c3247e9",
+    "binary": 64,
+    "agreement": 63,
+    "falsePass": 1,
+    "falseFail": 0,
+    "weakCliRows": 0,
+    "scriptSha256": {
+      "tools/offline-deepseek-batch/review_ui/eval_metrics.py": "fb41c486234bdb851a6841536d0d846a1e09c50b73a920bdcfa27e43040c91d1",
+      "tools/offline-deepseek-batch/review_ui/eval_judge.py": "a9086891afab9081c40c5afe5be3539f3d2755308d710565ba1cb978b638b4f4",
+      "tools/offline-deepseek-batch/review_ui/eval_flywheel.py": "8c4aacccfccd8bc23f1ff5273ab5ae9eb3d7e858357cdfca21843795cec684c3",
+      "tools/offline-deepseek-batch/review_ui/eval_stats.py": "b7389ffef63e5ebd884dab0c5671f3bbfc9ac35ced448b27b62264f2e32c6c97"
+    }
+  },
+  "candidate": {
+    "binary": 56,
+    "binaryCoverage": 0.875,
+    "agreementAmongBinary": 56,
+    "passCount": 15,
+    "failCount": 41,
+    "reviewRequired": 7,
+    "unjudgeable": 1,
+    "realPipeline": {
+      "binary": 11,
+      "goldNegatives": 2,
+      "binaryNegatives": 0,
+      "falsePassRateAmongJudgedNegatives": null
+    },
+    "weakCliRows": 160
+  },
+  "onlineApiCalls": null,
+  "measuredCalls": {
+    "replay": 0,
+    "embeddingBatches": 124,
+    "workbenchAgent": 3,
+    "workbenchPanel": 3,
+    "studentPanel": 3,
+    "challengePanel": 3
+  },
+  "live": {
+    "chunks": 1281,
+    "vectors": 1233,
+    "cacheHits": 0,
+    "feedbackPending": 1,
+    "cleanupConfirmed": true,
+    "seatOrder": [
+      "qwen",
+      "kimi",
+      "deepseek"
+    ],
+    "challenge": {
+      "votes": [
+        "FAIL",
+        "FAIL",
+        "FAIL"
+      ],
+      "tokens": 4119
+    },
+    "workbench": {
+      "caseId": "RFE-001",
+      "agentTokens": 9439,
+      "agentMs": 10331,
+      "judgeTokens": 5246,
+      "votes": [
+        "FAIL",
+        "PASS",
+        "FAIL"
+      ]
+    },
+    "student": {
+      "caseId": "RFE-001",
+      "visibleClaims": 2,
+      "projectedCitations": 2,
+      "judgeTokens": 4973,
+      "votes": [
+        "FAIL",
+        "PASS",
+        "FAIL"
+      ]
+    }
+  }
+}

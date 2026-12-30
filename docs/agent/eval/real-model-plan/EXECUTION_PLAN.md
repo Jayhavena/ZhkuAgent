@@ -1,6 +1,7 @@
 # ZhkuAgent 可复现真实模型评测执行方案
 
-> 基线提交：`main` @ `87ffbea`（PR #42 合入后）· 计划 ID：`real-model-eval-2026-12-28`
+> 基线提交：`main` @ `c983fb0c`（PR #44 合入后）· 计划 ID：`real-model-eval-judge-consensus-v2`
+> 已提交的 v1 预检报告仅作历史记录。v2 锁定裁判、证据投影、计分和统计代码。旧探针与单审校准不能作为新版扩量依据。
 > 机器可读配置：[`tools/offline-deepseek-batch/eval_plan/real_model_eval_plan.json`](../../../../tools/offline-deepseek-batch/eval_plan/real_model_eval_plan.json)
 > 编排脚本：[`tools/offline-deepseek-batch/eval_plan/run_real_model_eval.py`](../../../../tools/offline-deepseek-batch/eval_plan/run_real_model_eval.py)
 > 离线预检报告：[`PREFLIGHT_REPORT.md`](PREFLIGHT_REPORT.md)
@@ -123,7 +124,8 @@
 在探针目录根下私存审阅 JSONL。每行必须含带臂的 `caseId`、`resultSha256`（对应 results 行解析后用 Python 的 `json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)` 编码为 UTF-8 再取 SHA-256）和明确来源。只接受实际取得的记录，不能把示例或自动判分补作审阅。
 
 - `--human-jsonl` 使用 `source=HUMAN` 和既有人工量表字段 rating、outcome、support、tags，可附 note 与 coverage。声明来源不能证明身份或独立双盲。
-- `--judge-jsonl` 使用 `source=MODEL`、`promptVersion=PROMPT_V4`。单裁判附钉扎 model 及原始六字段 rating、outcome、support、tags、coverage、note。PoLL 保留完整原始席位及聚合字段，只有按计划顺序、全部无错且二元过半的裁决可计覆盖。若附 promptHash，沿用 eval_judge 的提示词摘要。
+- `--judge-jsonl` 使用 `source=MODEL`、`promptVersion=PROMPT_V4`。单裁判附钉扎 model 及原始六字段 rating、outcome、support、tags、coverage、note。PoLL 保留完整原始席位及聚合字段，三席顺序、模型和字段须完整无错。三席无风险且终态一致方可通过，两席失败可判失败，分歧复核、不可判和裁判异常不计二元覆盖。探针每行须从实际工作台记录携带 evaluator 与 promptHash，分别对应裁判文件 SHA-256 和 eval_judge.digest(PROMPT)。若旧记录缺失，不可用现值补填。
+- v2 计分中 judgeQuality 按模型审阅统计，semanticQuality 保留人工与程序核验口径。两者均按七状态列示，全体包括待复核、裁判异常、执行错误和待判。已判为通过、失败、不可判之和，二元只含通过和失败。无配对时不报告真人一致率。
 - 旧档案和孤立评分不能放行。新版 prepare、run、score 必须使用同一计划和完整运行目录。Stage 2 重新生成预定题臂、校验运行文件、审阅输入与报告摘要并重算门槛。全量只允许已探测臂，允许探针子集扩至计划题集。两阶段使用同一受控 JAR，预检实际配置、提示词、语料摘要须一致。摘要用于发现错配，无法认证所有文件被同时改写的情况。
 
 ---

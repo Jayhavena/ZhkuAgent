@@ -138,3 +138,62 @@ python3 tools/offline-deepseek-batch/review_ui/smoke_dashboard.py
 python3 -B tools/offline-deepseek-batch/tests/eval_pg16_smoke.py --dev-only
 python3 -B tools/offline-deepseek-batch/tests/eval_pg16_smoke.py
 ```
+
+## 三席评审与复核
+
+在已完成且全部 DONE 的质量运行中选择三席模式，核对预检内容、调用上限和外发授权后启动。每题三次，单次任务最多 50 次，最多 16 题。取消不撤回已发出的调用。示例只支持离线检查。
+
+三席无风险一致通过仍需经过硬否决。两席判错即建议失败。其余情况区分 REVIEW_REQUIRED、UNJUDGEABLE、JUDGE_ERROR。结合二元覆盖、原票、错误和导出中的复核信号阅读结果。人工锁评独立保存。复现方法见 [ADR-057 实证](../../../docs/engineering-ledger/evidence/judge-reliability-foundation/report.md)。
+
+## 独立复核与仲裁（仅本机）
+
+按 [ADR-058 实证](../../../docs/engineering-ledger/evidence/judge-blind-adjudication/report.md) 准备材料。每个批次单独管理。管理员将 A.json、B.json 副本分别给两位未接触原票的审阅者。每人仅填 reviewer、每行 seconds 和 decision。代号以英文字母开头，长度 3 至 32，可含字母、数字、下划线及连字符。人工核实人员独立性，使用代号，不写真实身份。逐项填 true、false 或 null，说明具体依据。PASS 必须满足终态、全部支撑和全部要点，无风险标签。明确风险应判 FAIL，证据不足可判 UNJUDGEABLE。
+
+```bash
+tool=tools/offline-deepseek-batch/review_ui/eval_adjudicate.py
+python3 -B "$tool" "$BATCH" compare "$RETURN_A" "$RETURN_B"
+# 只有返回 WAITING_FOR_ARBITRATION 才将新生成的 C.json 副本交第三人独立填写
+python3 -B "$tool" "$BATCH" resolve "$RETURN_C"
+```
+
+BATCH 指单个批次目录，RETURN_A、RETURN_B、RETURN_C 为对应回收文件路径。结论、终态、标签、主张支撑或覆盖不同以及双方均不可判时进入仲裁。analysis.json 保存分析，negative-candidates.json 含敏感正文和已判错候选，禁止外传、提交或直接晋升。locked.json 只在本地分析目录生效。受控人员须保管整个目录，禁止向审阅者共享 private.json 或其他人的表。
+
+## 可视化人工审阅
+
+### 管理员建批
+
+在评测工作台中打开已完成的在线质量运行。完成三模型独立评审后，进入「运行详情 → 人工审阅」，选择范围并点击「冻结审阅批次」。同一轮三席票每种策略只能建一次，不能重抽。服务端保存本轮证据与票据快照。已按 ADR-058 准备的批次可直接跳过建批。
+
+| 范围 | 使用方法 |
+| --- | --- |
+| 全量双评 | 复核本轮所有已完成样本，适用于校准 |
+| 风险与分歧 | 收录未建议通过、风险标签、裁判分歧或调用错误。不能用来估计整体错误率 |
+| 独立随机抽检 | 从本轮全体无放回均匀抽取指定题数，包含一致通过题。与定向批次可能重叠 |
+
+在管理端复制批次对应的命令，或从仓库根目录执行以下命令。BATCH 指向包含 private.json 和 freeze.json 的单个批次目录。前端首次运行或源码变更后按上文重新构建。
+
+```bash
+python3 tools/offline-deepseek-batch/review_ui/server.py --mode desk --input "$BATCH" --port 8766
+```
+
+打开 <http://127.0.0.1:8766>。同一服务可接收不同角色的表。服务仅绑定本机，不提供管理 API。只向每人交付其本人的 JSON 文件，关闭或隔离管理端、私有目录及其他人的文件。盲表内随机编号用于识别权限，持有文件和代号即可恢复草稿。管理员负责核实人员独立性。这套机制适用于受控本机，不能承担多租户身份认证。请勿将批次目录或截图提交到 Git。
+
+### 审阅者操作
+
+1. 如果收到压缩包，先解压，选择对应批次文件。使用独立代号进入。页面按文件盲号向本机服务获取冻结证据，不采用本地编辑过的评分或正文。
+2. 点选主张定位引文，展开参考原文。高亮只辅助阅读。版本字段只能证明引文版本。请单独判断回答是否交代适用边界。
+3. 核对每条主张和必答要点。空白代表未审，点选「不确定」才代表主动存疑。选择实际回答方式、风险标签，填写依据。快捷短语可补充具体理由。
+4. 非输入状态按 1、2、3 选择通过、失败、不可判。左右方向键切题，S 暂存。切题前先保存。修改约 400 毫秒后自动保存，看到「已保存」再离开。重新选择同一文件和代号继续。遇到并发修改提示时请核对最新草稿，不会自动覆盖。
+5. 所有题填写完成后点击「提交本批」，再次确认后本份不可修改。若有分歧或双方均不可判，服务生成 C.json。管理员单独交第三人，琥珀色标出具体争议项。第三人仍需完整核验。请勿同时使用 CLI 回收同一批次。
+
+管理端新建批次可刷新查看提交进度、各人中位数和 P90、原始一致率、κ、误放及误杀分母和错题回看。旧批次使用原目录下的 analysis.json 和 negative-candidates.json。每份 desk-角色.json 含该人草稿及提交后的计时。页面按秒采样，暂停、切到后台和连续 60 秒无操作后的时间计入空闲。关闭页面、保存等待和最终确认时间不计。浏览器后台节流和异常关闭会造成误差。计时仅供流程改进。
+
+### 浏览器验收
+
+安装 Python Playwright 和本机 Chromium，完成构建后运行。BATCH 需包含至少一道有必答要点的题。可选 --run 指向有完整三席票及风险命中的 RFE-001 工作台运行目录，用于管理端建批、判错和回流演练。脚本仅操作临时副本，--capture 指定的截图目录必须受控。
+
+```bash
+python3 -B tools/offline-deepseek-batch/review_ui/smoke_desk.py "$BATCH"
+```
+
+详见 [ADR-059 浏览器验收](../../../docs/engineering-ledger/evidence/human-review-workbench/report.md)。

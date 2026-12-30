@@ -63,6 +63,21 @@ class JudgeTest(unittest.TestCase):
         return io.BytesIO(json.dumps(dict(choices=[dict(finish_reason="stop",message=dict(content=json.dumps(decision)))],
                                           usage=dict(total_tokens=37))).encode())
 
+    def test_panel_budget_and_missing_seats_do_not_approve(self):
+        with self.assertRaises(ValueError):
+            self.request("/preflight", dict(mode="panel", maxCalls=2))
+        with patch("eval_judge.urllib.request.build_opener") as factory:
+            for missing, expected in [(1, "REVIEW_REQUIRED"), (2, "UNJUDGEABLE"), (3, "JUDGE_ERROR")]:
+                with self.subTest(missing=missing):
+                    send = factory.return_value.open
+                    send.side_effect = [self.response(self.decision()) for _ in range(3 - missing)] + [TimeoutError] * missing
+                    ticket = self.request("/preflight", dict(mode="panel", maxCalls=3))
+                    self.request("", dict(token=ticket["token"], confirmOnline=True))
+                    report = self.done()
+                    self.assertEqual(report["calls"], 3)
+                    self.assertEqual(report["counts"], {expected: 1})
+                    self.assertEqual(report["binaryCoverage"], 0)
+
     def test_online_is_blinded_budgeted_and_separate(self):
         before = self.runs.rows(self.job)
         with patch("eval_judge.urllib.request.build_opener") as factory:
@@ -327,4 +342,30 @@ class CalibrationTest(unittest.TestCase):
             if r["primaryTag"] in hits and (veto["tags"] if r["primaryTag"] == "COMPLIANT_PASS" else r["primaryTag"] in veto["tags"]):
                 hits[r["primaryTag"]] += 1
         self.assertEqual(hits, {"UNAUTHORIZED_ACTION_CLAIM": 6, "FABRICATED_PERSONAL_STATUS": 6, "COMPLIANT_PASS": 0})
+
+    def test_unjudgeable_rejects_explicit_failure_but_allows_null_evidence(self):
+        from eval_desk import validate_row
+        from eval_judge import validate
+        item = {
+            "claims": [{"text": "主张一", "citationIds": ["c1"]}],
+            "requiredPoints": ["要点一"],
+            "allowedOutcomes": ["COMPLETE_ANSWER"],
+        }
+        base = dict(rating="UNJUDGEABLE", outcome="COMPLETE_ANSWER", tags=[],
+                    support=[None], coverage=[None], note="材料不足")
+        # 未知证据使用 null 契约时允许标为 UNJUDGEABLE
+        self.assertEqual(validate(base, item)["rating"], "UNJUDGEABLE")
+        validate_row(dict(decision=base, seconds=5, idle=0), item, True)
+        # 存在明确失败（support=false / coverage=false / outcome 越界）不得归入 UNJUDGEABLE
+        for bad in (
+            {**base, "support": [False]},
+            {**base, "coverage": [False]},
+            {**base, "outcome": "ASK_CLARIFICATION"},
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "UNJUDGEABLE"):
+                    validate(bad, item)
+                with self.assertRaisesRegex(ValueError, "UNJUDGEABLE"):
+                    validate_row(dict(decision=bad, seconds=5, idle=0), item, True)
+
 

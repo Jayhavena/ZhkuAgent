@@ -5,6 +5,7 @@ import {prefix, filterRows, comparable, statuses,tone,outcomes,funnelStepNames} 
 import Experiment from './Experiment.vue'
 import Answer from './Answer.vue'
 import Judge from './Judge.vue'
+import HumanBatches from './HumanBatches.vue'
 import Summary from './Summary.vue'
 const props=defineProps({run:Object,caseId:String,baseline:String,tags:Object})
 const emit=defineEmits(['refresh'])
@@ -37,6 +38,7 @@ async function action(type){
   <div class="alert problem" v-if="error">{{error}}</div>
   <a v-if="run.experimentId" class="text-btn" :href="'#detail/'+run.experimentId">返回四组对照 · 本组用量已计入原批次</a>
   <Judge v-if="canJudge && (!caseId||selected)" :run="run" :selected="selected" :tags="tags" @result="judge=$event"/>
+  <HumanBatches v-if="canJudge && !caseId && run.mode==='online'" :key="run.id" :run="run" :judge="judge"/>
   <template v-if="selected">
     <a class="text-btn" :href="'#detail/'+run.id">返回全部题目</a>
     <div class="panel stack">

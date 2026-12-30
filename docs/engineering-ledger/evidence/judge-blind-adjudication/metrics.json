@@ -1,0 +1,12 @@
+{
+  "verification_level": ["OFFLINE_SAVED_JUDGE_RECOMPUTE", "LOCAL_FILE_WORKFLOW"],
+  "onlineApiCalls": 0,
+  "sample_size": {"workbench": 1, "historicalRuns": 4, "eligibleTurns": 4, "eligibleTasks": 3},
+  "baseline": {"commit": "1b96c43e", "rfe001Votes": 3, "rfe001StoredRevisions": 0},
+  "candidate": {
+    "reviewForms": 4, "reviewerPackages": 2, "pendingTurns": 4,
+    "historicalCitationsWithRevision": 3, "excludedExecutionFailures": 1,
+    "turnsWithMatchedPanel": 1, "humanDecisions": 0, "confirmedIndependentNegatives": 0,
+    "falsePassRate": null, "falseFailRate": null, "humanKappa": null, "reviewSeconds": null
+  }
+}

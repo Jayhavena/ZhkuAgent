@@ -6,11 +6,22 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "review_ui"))
-from eval_flywheel import collect_promotion_queue  # noqa: E402
+from eval_flywheel import load_rows, collect_promotion_queue  # noqa: E402
 from eval_registry import validate_registry  # noqa: E402
 
 
 class FlywheelAndRegistryTest(unittest.TestCase):
+    def test_archive_must_be_recognized_and_errors_are_distinct(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "run.json"
+            row = dict(caseId="one", status="ERROR", errors=["PROVIDER_TIMEOUT"])
+            for malformed in ({"unknown": []}, {"rows": [row, row]}, {"weak_buckets_160_desensitized": []}):
+                src.write_text(json.dumps(malformed))
+                with self.assertRaises(ValueError):
+                    load_rows(src)
+            src.write_text(json.dumps({"rows": [row]}))
+            self.assertEqual(collect_promotion_queue(load_rows(src))["signalHits"], {"PROVIDER_TIMEOUT": 1})
+
     def test_flywheel_collects_all_five_signals_dedups_and_masks_pii(self):
         rows = [
             {"caseId": "C1.A", "baseCaseId": "C1", "status": "ERROR", "errors": ["VERIFIER_REJECTED: 13812345678"], "latencyMs": 1000},

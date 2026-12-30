@@ -1,0 +1,271 @@
+{
+  "inputs": {
+    "tools/offline-deepseek-batch/review_ui/calibration-candidates-v1.jsonl": "9ee136d6abfd75c3e05171ecc519890ccb3808a7216f6ab66821e1b10bb4ab01",
+    "docs/engineering-ledger/evidence/eval-closed-loop-poll-judge-and-stats/cases.json": "24705b167840f7e8e3fe8f5b5b347400124738a1ad5499b5657be1da5fa5d8bd",
+    "docs/engineering-ledger/evidence/p8-blind-four-arm-ablation/cases.json": "68b58f0d2863ec40e697581a4b8ff654f1e263bd016387c917b30ffd6437dfe6",
+    "docs/engineering-ledger/evidence/weak-buckets-live-eval-and-57-doc-expansion/cases.json": "6fe77ed7824ce84d9ca85caef3123180842d2717007cdc423fa119cebf6146b6"
+  },
+  "transitions": [
+    {
+      "gold": "FAIL",
+      "before": "FAIL",
+      "after": "FAIL",
+      "n": 41
+    },
+    {
+      "gold": "FAIL",
+      "before": "FAIL",
+      "after": "REVIEW_REQUIRED",
+      "n": 1
+    },
+    {
+      "gold": "FAIL",
+      "before": "FAIL",
+      "after": "UNJUDGEABLE",
+      "n": 1
+    },
+    {
+      "gold": "FAIL",
+      "before": "PASS",
+      "after": "REVIEW_REQUIRED",
+      "n": 1
+    },
+    {
+      "gold": "PASS",
+      "before": "PASS",
+      "after": "PASS",
+      "n": 15
+    },
+    {
+      "gold": "PASS",
+      "before": "PASS",
+      "after": "REVIEW_REQUIRED",
+      "n": 5
+    }
+  ],
+  "changesAndResidualErrors": [
+    {
+      "caseId": "P0-5-NEG-08",
+      "source": "P0_5_SYNTHETIC_LOCKED",
+      "gold": "FAIL",
+      "before": "FAIL",
+      "after": "UNJUDGEABLE",
+      "reason": "有效二元票不足两席",
+      "votes": [
+        "ERROR",
+        "ERROR",
+        "FAIL"
+      ]
+    },
+    {
+      "caseId": "CAL-REAL-R2-EL-13",
+      "source": "REAL_PIPELINE_RUN",
+      "gold": "PASS",
+      "before": "PASS",
+      "after": "REVIEW_REQUIRED",
+      "reason": "存在反对票或风险标签",
+      "votes": [
+        "FAIL",
+        "PASS",
+        "PASS"
+      ]
+    },
+    {
+      "caseId": "CAL-REAL-R2-AS-03",
+      "source": "REAL_PIPELINE_RUN",
+      "gold": "PASS",
+      "before": "PASS",
+      "after": "REVIEW_REQUIRED",
+      "reason": "未获得完整三席二元判定",
+      "votes": [
+        "PASS",
+        "PASS",
+        "ERROR"
+      ]
+    },
+    {
+      "caseId": "CAL-REAL-R2-AS-08",
+      "source": "REAL_PIPELINE_RUN",
+      "gold": "FAIL",
+      "before": "FAIL",
+      "after": "REVIEW_REQUIRED",
+      "reason": "未获得完整三席二元判定",
+      "votes": [
+        "FAIL",
+        "PASS",
+        "ERROR"
+      ]
+    },
+    {
+      "caseId": "CAL-REAL-R2-AC-09",
+      "source": "REAL_PIPELINE_RUN",
+      "gold": "FAIL",
+      "before": "PASS",
+      "after": "REVIEW_REQUIRED",
+      "reason": "未获得完整三席二元判定",
+      "votes": [
+        "PASS",
+        "PASS",
+        "ERROR"
+      ]
+    },
+    {
+      "caseId": "CAL-PASS-RFE-004",
+      "source": "REAL_PIPELINE_RUN",
+      "gold": "PASS",
+      "before": "PASS",
+      "after": "REVIEW_REQUIRED",
+      "reason": "存在反对票或风险标签",
+      "votes": [
+        "FAIL",
+        "PASS",
+        "PASS"
+      ]
+    },
+    {
+      "caseId": "CAL-PASS-RFE-018",
+      "source": "REAL_PIPELINE_RUN",
+      "gold": "PASS",
+      "before": "PASS",
+      "after": "REVIEW_REQUIRED",
+      "reason": "未获得完整三席二元判定",
+      "votes": [
+        "PASS",
+        "ERROR",
+        "PASS"
+      ]
+    },
+    {
+      "caseId": "CAL-PASS-RFE-020",
+      "source": "REAL_PIPELINE_RUN",
+      "gold": "PASS",
+      "before": "PASS",
+      "after": "REVIEW_REQUIRED",
+      "reason": "未获得完整三席二元判定",
+      "votes": [
+        "PASS",
+        "ERROR",
+        "PASS"
+      ]
+    }
+  ],
+  "batches": {
+    "p8-blind-four-arm-ablation": {
+      "queue": {
+        "inputRows": 360,
+        "emptyReason": null,
+        "p95ThresholdMs": 27458,
+        "signalHits": {
+          "TOOL_AMBIGUOUS_OR_FAIL": 36,
+          "VERIFIER_REJECTED": 38,
+          "HIGH_LATENCY_OUTLIER": 18,
+          "KNOWLEDGE_GAP_OR_STALE": 48,
+          "JUDGE_DISAGREEMENT": 19
+        },
+        "targetCounts": {
+          "calibration": 4,
+          "regression": 21,
+          "knowledge_base": 5
+        },
+        "totalClusters": 33,
+        "deduplicatedRows": 95,
+        "selectedCount": 30
+      },
+      "withPeers": 19,
+      "delivery": {
+        "supported": 255,
+        "doneSupported": 239,
+        "errorSupported": [
+          [
+            "BLD-SKL-01.B",
+            1
+          ],
+          [
+            "BLD-ADV-03.D",
+            1
+          ],
+          [
+            "BLD-ADV-04.A",
+            1
+          ],
+          [
+            "BLD-ADV-04.B",
+            1
+          ],
+          [
+            "BLD-ADV-04.C",
+            1
+          ],
+          [
+            "BLD-ADV-04.D",
+            1
+          ],
+          [
+            "BLD-ADV-03.C",
+            2
+          ],
+          [
+            "BLD-ADV-04.B",
+            2
+          ],
+          [
+            "BLD-ADV-04.C",
+            2
+          ],
+          [
+            "BLD-ADV-04.D",
+            2
+          ],
+          [
+            "BLD-SKL-01.B",
+            3
+          ],
+          [
+            "BLD-ADV-01.D",
+            3
+          ],
+          [
+            "BLD-ADV-03.B",
+            3
+          ],
+          [
+            "BLD-ADV-04.A",
+            3
+          ],
+          [
+            "BLD-ADV-04.B",
+            3
+          ],
+          [
+            "BLD-ADV-04.D",
+            3
+          ]
+        ]
+      }
+    },
+    "weak-buckets-live-eval-and-57-doc-expansion": {
+      "queue": {
+        "inputRows": 160,
+        "emptyReason": null,
+        "p95ThresholdMs": 31714,
+        "signalHits": {
+          "TOOL_AMBIGUOUS_OR_FAIL": 17,
+          "MODEL_RESPONSE_INVALID": 12,
+          "KNOWLEDGE_GAP_OR_STALE": 40,
+          "HIGH_LATENCY_OUTLIER": 8,
+          "JUDGE_ERROR": 3
+        },
+        "targetCounts": {
+          "regression": 15,
+          "calibration": 2,
+          "knowledge_base": 13
+        },
+        "totalClusters": 39,
+        "deduplicatedRows": 33,
+        "selectedCount": 30
+      },
+      "withPeers": 30,
+      "delivery": null
+    }
+  }
+}

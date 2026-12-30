@@ -8,6 +8,7 @@
 
 | 目录 / 文件 | 内容 |
 | --- | --- |
+| [Agent 评测与企业试点调研](reviews/2026-12-26-agent-eval/README.md) | 历史四臂结果复核、企业案例、评测盲区与试点验收方案 |
 | [`engineering-ledger/`](engineering-ledger/INDEX.md) | **最核心技术档案**：38 篇架构决策（ADR-001–038）与可复现消融/可靠性实证总账 |
 | [`learning-guide/`](learning-guide/00-README.md) | 系统学习指南（5 讲）：从全局地图、任务状态机到混合检索与前端核验 |
 | [`operations/`](operations/controlled-pilot-single-host-runbook.md) | 单机受控试点运维手册（`controlled-pilot-single-host-runbook.md`） |

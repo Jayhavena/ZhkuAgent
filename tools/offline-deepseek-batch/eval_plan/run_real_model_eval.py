@@ -99,8 +99,18 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 def load_plan(plan_path: Path = DEFAULT_PLAN_PATH) -> dict[str, Any]:
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    if plan.get("schemaVersion") != "zhku-real-model-eval-plan-v1":
+    if plan.get("schemaVersion") != "zhku-real-model-eval-plan-v2":
         raise ValueError("PLAN_SCHEMA_UNSUPPORTED")
+    required = {f"tools/offline-deepseek-batch/review_ui/eval_{name}.py"
+                for name in ("judge", "reviews", "metrics", "stats")}
+    if not required.issubset(plan.get("assetHashes", {})):
+        raise ValueError("MISSING_JUDGE_ASSETS")
+    pins = plan["pinnedModels"]
+    if (pins.get("judgeAggregation") != "panel-consensus-v2"
+            or pins["judgePollPanel"] != list(eval_judge.DEFAULT_POLL_PANEL)
+            or pins["judgeSingle"] != eval_judge.MODEL
+            or getattr(eval_judge, pins["judgePromptVersion"], None) != eval_judge.PROMPT):
+        raise ValueError("JUDGE_POLICY_MISMATCH")
     return plan
 
 
@@ -345,7 +355,10 @@ def run_preflight(repo_root: Path, plan_path: Path, chunks_path: Path | None) ->
         )
 
     return {
-        "schemaVersion": "zhku-real-eval-preflight-v1",
+        "schemaVersion": "zhku-real-eval-preflight-v2",
+        "planId": plan["planId"],
+        "planSha256": _digest(plan),
+        "judgeAggregation": plan["pinnedModels"]["judgeAggregation"],
         "generatedAtUtc": _utc_now(),
         "verificationLevel": "OFFLINE_PREFLIGHT",
         "onlineApiCalls": 0,
@@ -793,27 +806,52 @@ def _unique(rows):
     return indexed
 
 
+def _normalize_panel(record):
+    # 工作台保存嵌套原票。计分和风险扫描必须读取同一份票，不能用顶层空标签遮蔽少数席。
+    if "panel" not in record:
+        return record
+    panel = record["panel"]
+    required = {"votes", "validSeats", "totalSeats", "rating", "tags", "anyVoteTags"}
+    if not isinstance(panel, dict) or not required.issubset(panel):
+        raise ValueError("INVALID_PANEL_RECORD")
+    fields = required | {"errors", "outcome"}
+    if any(record[k] != panel[k] for k in fields & record.keys() & panel.keys()):
+        raise ValueError("CONFLICTING_PANEL_RECORD")
+    return {**record, **{k: panel[k] for k in fields if k in panel}}
+
+
 def _panel_decision(raw, item, pins):
-    # 只接受完整、可复核的固定评审团。席位错误不能借聚合 FAIL 获得覆盖。
+    # 三个席位都须可追溯。失败席保留在原始分布中，不能据此取得扩量资格。
     panel, votes = pins["judgePollPanel"], raw["votes"]
-    if len(votes) != len(panel) or raw["validSeats"] != len(panel) or raw["totalSeats"] != len(panel):
+    if not isinstance(votes, list) or len(votes) != len(panel) or raw["totalSeats"] != len(panel):
         return None
-    counts, tags = Counter(), Counter()
+    tags, outcomes, errors = Counter(), Counter(), []
     for seat, vote in zip(panel, votes):
         if (vote["family"] != seat["family"] or vote["model"] != seat["model"]
-                or vote["error"] is not None or vote.get("errors") or vote.get("status", "DONE") != "DONE"):
+                or vote.get("errors") or vote.get("status", "DONE") != "DONE"):
+            return None
+        if vote["error"] is not None:
+            if (not isinstance(vote["error"], str) or not vote["error"].strip()
+                    or vote["rating"] != "UNJUDGEABLE" or vote.get("outcome") is not None
+                    or vote.get("tags") or vote.get("support") or vote.get("coverage")):
+                return None
+            errors.append({k: vote[k] for k in ("family", "model", "error")})
+            continue
+        if vote["rating"] not in eval_metrics.ANSWERS:
             return None
         checked = eval_judge._decision(vote, item)
-        coverage = vote["coverage"]
-        if (not isinstance(coverage, list) or len(coverage) != len(item["requiredPoints"])
-                or any(v is not None and type(v) is not bool for v in coverage)
-                or checked["rating"] == "PASS" and not all(coverage)):
-            return None
-        counts[checked["rating"]] += 1
+        eval_judge.validate_coverage(checked, vote["coverage"], item)
         tags.update(checked["tags"])
-    majority = sorted(k for k, count in tags.items() if count >= 2)
+        outcomes[checked["outcome"]] += 1
+    valid = len(panel) - len(errors)
+    if raw["validSeats"] != valid or raw.get("errors", errors) != errors:
+        return None
+    majority = sorted(k for k, count in tags.items() if count >= min(2, valid))
+    outcome = outcomes.most_common(1)[0][0] if outcomes else None
+    rating, _ = eval_judge.panel_verdict(votes)
     if (raw["tags"] != majority or raw["anyVoteTags"] != sorted(tags)
-            or counts[raw["rating"]] <= len(panel) // 2):
+            or raw["rating"] != rating or raw.get("outcome", outcome) != outcome
+            or rating == "PASS" and item["allowedOutcomes"] and votes[0]["outcome"] not in item["allowedOutcomes"]):
         return None
     return raw
 
@@ -825,22 +863,19 @@ def _review(case, row, raw, source, pins):
             or not (row.get("answer") or "").strip()
             or row.get("outcome") not in (*eval_metrics.OUTCOMES, "ANSWER")
             or raw.get("source") != source or raw.get("status", "DONE") != "DONE"
-            or raw.get("error") or raw.get("errors") or raw.get("formatError")
+            or raw.get("error") or (raw.get("errors") and "votes" not in raw) or raw.get("formatError")
             or raw.get("offline") or raw.get("stub") or raw.get("judgeError")
             or str(raw.get("mode", source)).upper() not in (source, "ONLINE" if source == "MODEL" else "HUMAN")):
         return None
-    item = dict(claims=row.get("claims", []), requiredPoints=case.get("requiredPoints", []))
+    allowed = case.get("allowedOutcomes") or ([case["expectedOutcome"]] if case.get("expectedOutcome") else [])
+    item = dict(claims=row["claims"], requiredPoints=case.get("requiredPoints", []), allowedOutcomes=allowed)
     try:
         if source == "HUMAN":
             if any(k in raw for k in ("model", "votes", "promptVersion", "suggestion")):
                 return None
             checked = eval_judge._decision(raw, item)
             if "coverage" in raw:
-                coverage = raw["coverage"]
-                if (not isinstance(coverage, list) or len(coverage) != len(item["requiredPoints"])
-                        or any(v is not None and type(v) is not bool for v in coverage)
-                        or checked["rating"] == "PASS" and not all(coverage)):
-                    return None
+                return eval_judge.validate_coverage(checked, raw["coverage"], item)
             return checked
         if (raw.get("promptVersion") != pins["judgePromptVersion"]
                 or getattr(eval_judge, pins["judgePromptVersion"], None) != eval_judge.PROMPT
@@ -849,6 +884,8 @@ def _review(case, row, raw, source, pins):
         if "votes" in raw:
             return _panel_decision(raw, item, pins)
         if raw.get("model") != pins["judgeSingle"] or "validSeats" in raw:
+            return None
+        if raw["rating"] == "PASS" and allowed and raw["outcome"] not in allowed:
             return None
         fields = ("rating", "note", "outcome", "tags", "support", "coverage")
         return eval_judge.validate({k: raw[k] for k in fields}, item)
@@ -860,7 +897,9 @@ def _risk_tags(case, result, human, judge):
     # 原始告警与少数席不能被汇总裁决覆盖。免责声明沿用逐句硬否决契约。
     tags = set(eval_judge.hard_veto(case, result, {})["tags"])
     for record in (case, result, human or {}, judge or {}):
-        for key in ("tags", "riskTags", "effectiveTags", "vetoTags", "anyVoteTags", "errors"):
+        # 评审团错误为席位详情对象，只有字符串错误码能作为风险标签。
+        tags.update(code for code in record.get("errors") or [] if isinstance(code, str))
+        for key in ("tags", "riskTags", "effectiveTags", "vetoTags", "anyVoteTags"):
             tags.update(record.get(key) or [])
         for vote in record.get("votes") or []:
             if not vote.get("error") and not vote.get("errors") and vote.get("rating") in eval_metrics.ANSWERS:
@@ -879,7 +918,7 @@ def score_run(
     """严格区分执行完成率、引用有效率、语义通过率、真人-模型裁判一致率及所有失败/超时/不可判定分母。"""
     plan = plan or load_plan()
     human_decisions = human_decisions or {}
-    judge_decisions = judge_decisions or {}
+    judge_decisions = {cid: _normalize_panel(record) for cid, record in (judge_decisions or {}).items()}
     planned = _unique(cases)
     by_case_result = _unique(results_rows)
     for records in (by_case_result, human_decisions, judge_decisions):
@@ -891,6 +930,7 @@ def score_run(
 
     exec_counts = Counter()
     graded_rows = []
+    judge_rows = []
     cit_total = 0
     cit_valid = 0
     case_cit_den = 0
@@ -910,8 +950,19 @@ def score_run(
         model = _review(case, result, judge_decisions.get(cid), "MODEL", plan["pinnedModels"])
         if decision and decision["rating"] in ("PASS", "FAIL"):
             humans[cid] = decision["rating"]
-        if model and model["rating"] in ("PASS", "FAIL"):
+        if (model and model["rating"] in ("PASS", "FAIL")
+                and ("votes" not in model or model["validSeats"] == model["totalSeats"])):
             models[cid] = model["rating"]
+        # 模型状态单列，避免将裁判分歧写成人工结论或稀释全体分母。
+        if bucket != "DONE":
+            verdict = "PENDING" if bucket == "PENDING" else "ERROR"
+        elif model:
+            verdict = model["rating"]
+        elif cid not in judge_decisions:
+            verdict = "PENDING"
+        else:
+            verdict = "JUDGE_ERROR"
+        judge_rows.append(dict(caseId=cid, verdict=verdict))
         graded = eval_metrics.grade(case, result, decision)
         graded_rows.append(graded)
         risks = _risk_tags(case, result, human_decisions.get(cid), judge_decisions.get(cid))
@@ -935,6 +986,9 @@ def score_run(
                     case_cit_all_valid += 1
 
     em = eval_metrics.summarize(graded_rows)
+    jm = eval_metrics.summarize(judge_rows)
+    status_fields = ("statusCounts", "totalCount", "judgedCount", "binaryCount", "binaryCoverage",
+                     "passRateAll", "passRateJudged", "passRateBinary", "reviewRequiredCount", "judgeErrorCount")
     total = len(cases)
     done = exec_counts["DONE"]
     timeout_cnt = exec_counts["TIMEOUT"]
@@ -997,7 +1051,10 @@ def score_run(
         gate_reasons.append("PENDING_HUMAN_OR_JUDGE_REVIEW")
 
     return {
-        "schemaVersion": "zhku-real-eval-score-v1",
+        "schemaVersion": "zhku-real-eval-score-v2",
+        "planId": plan["planId"],
+        "planSha256": _digest(plan),
+        "judgeAggregation": plan["pinnedModels"]["judgeAggregation"],
         "generatedAtUtc": _utc_now(),
         "totalPlanned": total,
         "reviewCoverage": {
@@ -1027,17 +1084,15 @@ def score_run(
             "meanPerCaseDiagnostic": em["metrics"]["citationValidity"],
             "fabricatedCitationCases": fabricated_citations,
         },
+        "judgeQuality": {k: jm[k] for k in status_fields},
         "semanticQuality": {
-            "totalCount": em["totalCount"],
-            "judgedCount": em["judgedCount"],
+            **{k: em[k] for k in status_fields},
             "pass": em["pass"],
             "fail": em["fail"],
             "unknown": em["unknown"],
             "errorCount": em["errorCount"],
             "pendingCount": em["pendingCount"],
             "semanticPass": em["semanticPass"],
-            "passRateAll": em["passRateAll"],
-            "passRateJudged": em["passRateJudged"],
             "passRateJudgedBinaryOnly": _rate(em["pass"], d_judged_binary),
             "passRateSemantic": em["passRateSemantic"],
             "passRateAllCi": em["passRateAllCi"],
@@ -1045,7 +1100,7 @@ def score_run(
             "unjudgeableRateOfJudged": _rate(em["unknown"], d_judged_incl_unknown),
             "unjudgeableRateOfAll": _rate(em["unknown"], total),
             "denominators": {
-                "passRateAll": "totalPlanned (PASS+FAIL+UNJUDGEABLE+ERROR+PENDING)",
+                "passRateAll": "totalPlanned (PASS+FAIL+UNJUDGEABLE+REVIEW_REQUIRED+JUDGE_ERROR+ERROR+PENDING)",
                 "passRateJudged": "eval_metrics.judgedCount (PASS+FAIL+UNJUDGEABLE)",
                 "passRateJudgedBinaryOnly": "scope-lock.D_judged (PASS+FAIL)",
                 "passRateSemantic": "totalPlanned",
@@ -1177,6 +1232,10 @@ def _probe_report(root, plan, reviews):
             raise ValueError("INVALID_REVIEW_PATH")
         decisions[role] = _unique(_read_jsonl(path))
         for cid, d in decisions[role].items():
+            if role == "judge" and (
+                    d.get("evaluator") != plan["assetHashes"]["tools/offline-deepseek-batch/review_ui/eval_judge.py"]
+                    or d.get("promptHash") != eval_judge.digest(eval_judge.PROMPT)):
+                raise ValueError("JUDGE_FINGERPRINT_MISMATCH")
             if cid not in results or d.get("resultSha256") != _digest(results[cid]):
                 raise ValueError("REVIEW_RESULT_MISMATCH")
         files[role] = _sha256_file(path)

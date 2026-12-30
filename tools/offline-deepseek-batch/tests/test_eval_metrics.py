@@ -168,6 +168,35 @@ class GradingTest(unittest.TestCase):
         self.assertIsNone(summarize([rows[-1]])["passRateJudged"])
         self.assertIsNone(summarize([])["passRateAll"])
 
+    def test_status_counts_include_review_required_and_judge_error(self):
+        rows = [
+            {"caseId": "c1", "topic": "t", "status": "DONE", "verdict": "PASS"},
+            {"caseId": "c2", "topic": "t", "status": "DONE", "verdict": "FAIL"},
+            {"caseId": "c3", "topic": "t", "status": "DONE", "verdict": "UNJUDGEABLE"},
+            {"caseId": "c4", "topic": "t", "status": "DONE", "verdict": "REVIEW_REQUIRED"},
+            {"caseId": "c5", "topic": "t", "status": "DONE", "verdict": "JUDGE_ERROR"},
+            {"caseId": "c6", "topic": "t", "status": "PENDING", "verdict": "PENDING"},
+        ]
+        summary = summarize(rows)
+        self.assertEqual(summary["total"], 6)
+        self.assertEqual(summary["pass"], 1)
+        self.assertEqual(summary["fail"], 1)
+        self.assertEqual(summary["unknown"], 1)
+        self.assertEqual(summary["reviewRequired"], 1)
+        self.assertEqual(summary["judgeError"], 1)
+        self.assertEqual(summary["pending"], 1)
+        self.assertEqual(summary["error"], 0)
+        self.assertEqual(sum(summary["statusCounts"].values()), summary["total"])
+        self.assertEqual(summary["passRateAll"], 1 / 6)
+        self.assertEqual(summary["binaryCount"], 2)
+        self.assertEqual(summary["binaryCoverage"], 2 / 6)
+        self.assertEqual(summary["passRateJudged"], 1 / 3)
+        self.assertEqual(summary["passRateBinary"], 1 / 2)
+        self.assertEqual(summary["topics"][0]["reviewRequired"], 1)
+        self.assertEqual(summary["topics"][0]["judgeError"], 1)
+        self.assertIsNone(summarize([])["binaryCoverage"])
+
+
 
 class ComparisonTest(unittest.TestCase):
     def test_pair_on_case_id_not_row_order_and_exclude_missing_or_non_binary(self):
