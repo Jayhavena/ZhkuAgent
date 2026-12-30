@@ -124,7 +124,11 @@ public class PreviewSecurityConfiguration {
                             .requestMatchers(prefix+"/rule-check",prefix+"/rule-check/**",prefix+"/tasks/runtime").denyAll()
                             .requestMatchers(HttpMethod.POST,prefix+"/tasks",prefix+"/tasks/*/messages",prefix+"/tasks/*/cancel",
                                     prefix+"/tasks/*/feedback").hasRole("USER")
-                            .requestMatchers(HttpMethod.GET,prefix+"/tasks/capabilities",prefix+"/tasks/*",prefix+"/tasks/requests/*/*",prefix+"/tasks/*/originals/*").hasRole("USER");
+                            .requestMatchers(HttpMethod.GET,prefix+"/tasks/capabilities",prefix+"/tasks/*",prefix+"/tasks/requests/*/*",prefix+"/tasks/*/originals/*").hasRole("USER")
+                            .requestMatchers(HttpMethod.GET,prefix+"/sessions",prefix+"/sessions/*",prefix+"/sessions/*/items/*/originals/*").hasRole("USER")
+                            .requestMatchers(HttpMethod.POST,prefix+"/sessions").hasRole("USER")
+                            .requestMatchers(HttpMethod.PATCH,prefix+"/sessions/*").hasRole("USER")
+                            .requestMatchers(HttpMethod.DELETE,prefix+"/sessions/*").hasRole("USER");
                     } else {
                         access.requestMatchers(HttpMethod.POST, prefix + "/runs", prefix + "/runs/*/cancel").hasRole("USER")
                         .requestMatchers(HttpMethod.GET, prefix + "/runs/*", prefix + "/history", prefix + "/history/*",

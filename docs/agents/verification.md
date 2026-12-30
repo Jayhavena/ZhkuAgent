@@ -16,7 +16,7 @@
 
 ## 自动检查的边界
 
-- 分层契约识别直接调用 ZhkuFlywayTestSupport.migrate，以及通过 flyway/flywayIn 链式或局部声明初始化后执行 migrate() 的测试。重赋值后停止跟踪，别名、间接包装与动态加载仍需审查。发现器保留 81 类的审计快照和关键类名，新增时先比对实际清单，再解释增减。知识库、身份库分别检查迁移版本。知识库 P0 指纹只收录根目录整数版本，分段或嵌套版本须同步更新采集器。
+- 分层契约识别直接调用 ZhkuFlywayTestSupport.migrate，以及通过 flyway/flywayIn 链式或局部声明初始化后执行 migrate() 的测试。重赋值后停止跟踪，别名、间接包装与动态加载仍需审查。发现器保留 82 类的审计快照和关键类名，新增时先比对实际清单，再解释增减。知识库、身份库分别检查迁移版本。知识库 P0 指纹只收录根目录整数版本，分段或嵌套版本须同步更新采集器。
 - ArchitectureBoundaryTest 检查ruleagent、rulecheck、notice 和 retrieval.structured 包及其子包对 eval 包的直接字节码依赖。同包离线 CLI 和评测辅助类按明确名单豁免。动态路径、私有资料来源、是否硬编码答案由人复核。
 - 切片和台账（含 cases.json 外层对象与各行）中，显式候选记录、`labelStatus=CANDIDATE` 或 `status=CANDIDATE` 且 `reviewStatus=PENDING` 与 `humanGold=true` 冲突。缺少标签不能证明已人工审核。
 - 台账可在 metrics.json 顶层、baseline、candidate 或 candidates 各项保留 eval_metrics.summarize 的原始结构。已判 judgedCount 等于 pass、fail、unknown 之和，全体 totalCount 再加 pendingCount、errorCount。passRateAll 和 passRateJudged 分别使用全体和已判分母。语义通过数 semanticPass 独立计数，passRateSemantic 使用全体分母。各比例分母为零时填 null。请保留未舍入的比例。仅识别到双计数而字段不全时发出警告。其他历史结构和人工证据由审查者核对。

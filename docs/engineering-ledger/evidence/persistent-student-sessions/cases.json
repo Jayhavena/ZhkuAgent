@@ -1,0 +1,8 @@
+[
+  "PG16 V1-V38 migration + 10 sessions keyset cursor pagination without 5-item cap",
+  "PG16 8-thread concurrent rename CAS: 1 winner, 7 conflict",
+  "PG16 delete session does not resurrect on late attachTaskIfExists",
+  "PG16 live evidence invalidation: SUPERSEDED source, INTERNAL_ONLY/visibility, doc_version bump, checksum change, index entry SUPERSEDED",
+  "Spring Boot HTTP two independent cookie jars: CSRF, USER role check, cross-account 404 isolation, rename CAS 409, delete, source revocation",
+  "Chromium 3-profile E2E (b1/b2/b3) on real PG16: 7 sessions created, cross-browser recovery 7/7, original panel verified, reload persists rename, expired clarification honest without continuationToken, invalidated evidence withheld, delete persists 6, mobile 390x844 zero horizontal overflow, Student B isolated 0 sessions"
+]

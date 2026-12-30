@@ -1,0 +1,42 @@
+{
+  "verification_level": [
+    "REAL_PG16",
+    "MOCK_OR_H2",
+    "LOCAL_FRONTEND_BUILD",
+    "LOCAL_CHROMIUM_FIXTURE"
+  ],
+  "sample_size": 7,
+  "online_api_calls": 0,
+  "baseline": {
+    "max_history_items": 5,
+    "history_ttl_minutes": 15,
+    "cross_browser_recovery": false,
+    "live_evidence_revalidation_on_read": false
+  },
+  "candidate": {
+    "max_history_items_cap": null,
+    "b1_session_count_visible": 7,
+    "b2_cross_browser_recovered": 7,
+    "reload_persisted_rename": true,
+    "expired_clarification_honest": true,
+    "evidence_invalidated_withheld": true,
+    "delete_persisted_count": 6,
+    "mobile_horizontal_overflow": false,
+    "student_b_session_count": 0,
+    "browser_console_errors": 0,
+    "frontend_tests_passed": 288,
+    "frontend_tests_total": 288,
+    "offline_reactor_batch_passed": 48,
+    "offline_reactor_batch_total": 48,
+    "quota_test_passed": 4,
+    "quota_test_total": 4,
+    "pg16_tempdb_tests_passed": 2,
+    "pg16_tempdb_tests_total": 2,
+    "flyway_validated_migrations": 34,
+    "pg16_schema_version": 38,
+    "replay_css_bytes": 6685,
+    "replay_css_sha256": "49bc675b49d3c7bb1cb178558f02f5c10e57da92531392ee859b2c7044d7127f",
+    "shared_index_css_bytes": 11287,
+    "shared_index_css_sha256": "8df6d55eb2f44498789c2c989ccdcc32ec897976ae3a55ec73223cd7f125bc7c"
+  }
+}

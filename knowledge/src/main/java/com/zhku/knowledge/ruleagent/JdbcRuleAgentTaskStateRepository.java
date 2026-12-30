@@ -101,6 +101,23 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
             Limits limits,
             String traceId,
             Instant now) {
+        return createTask(owner, question, idempotencyKey, requestSha256, initialConditions,
+                expiresAt, maxRetries, limits, traceId, now, SessionBinding.NONE);
+    }
+
+    @Override
+    public CreateOutcome createTask(
+            Owner owner,
+            String question,
+            String idempotencyKey,
+            String requestSha256,
+            Map<String, String> initialConditions,
+            Instant expiresAt,
+            int maxRetries,
+            Limits limits,
+            String traceId,
+            Instant now,
+            SessionBinding sessionBinding) {
         Objects.requireNonNull(owner);
         Objects.requireNonNull(question);
         Objects.requireNonNull(idempotencyKey);
@@ -108,6 +125,7 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
         Objects.requireNonNull(expiresAt);
         Objects.requireNonNull(limits);
         Objects.requireNonNull(now);
+        SessionBinding resolvedBinding = sessionBinding == null ? SessionBinding.NONE : sessionBinding;
         String resolvedTrace = RuleAgentTraceContext.resolveOrGenerate(traceId);
 
         CreateOutcome fastDuplicate = readTx.execute(status -> {
@@ -170,6 +188,12 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                                 "dbVersion", 0)),
                         now);
 
+                // 同事务绑定持久化会话：任一步失败（含目标会话已删除/不存在/触发器异常）整笔回滚，
+                // 避免已建任务却丢历史或已扣额度且已启动 Worker。
+                if (resolvedBinding.enabled()) {
+                    bindSessionInCurrentTx(owner.actorId(), taskId, question, resolvedBinding.targetSessionId(), nowTs);
+                }
+
                 TaskRecord record = new TaskRecord(
                         taskId, owner, question, DbTaskStatus.QUEUED, 0L, 1L, turnId, runId,
                         null, null, null, 0, maxRetries, 1, 0, 0, resolvedTrace, null,
@@ -190,6 +214,53 @@ public final class JdbcRuleAgentTaskStateRepository implements RuleAgentTaskStat
                 findIdempotency(owner, RequestAction.CREATE, idempotencyKey, requestSha256, now)
                         .orElseThrow(() -> new Failure(Code.CONFLICT)));
         return new CreateOutcome(winner, null);
+    }
+
+    private void bindSessionInCurrentTx(UUID ownerActorId, UUID taskId, String question, UUID targetSessionId, Timestamp ts) {
+        String autoTitle = StudentRuleSessionRepository.deriveAutoTitle(question);
+        if (targetSessionId != null) {
+            int touched = jdbc.update("""
+                    UPDATE student_rule_session
+                    SET title = CASE WHEN user_renamed = FALSE AND title = ? THEN ? ELSE title END,
+                        last_activity_at = ?,
+                        updated_at = ?
+                    WHERE session_id = ? AND owner_actor_id = ?
+                    """,
+                    StudentRuleSessionRepository.DEFAULT_TITLE, autoTitle, ts, ts, targetSessionId, ownerActorId);
+            if (touched != 1) {
+                // 已删除或非本人会话绝不复活，也不自动新建替代会话。
+                throw new Failure(Code.NOT_AVAILABLE);
+            }
+            int inserted = jdbc.update("""
+                    INSERT INTO student_rule_session_item(task_id, session_id, owner_actor_id, created_at)
+                    SELECT ?, s.session_id, s.owner_actor_id, ?
+                    FROM student_rule_session s
+                    WHERE s.session_id = ?
+                      AND s.owner_actor_id = ?
+                      AND NOT EXISTS (SELECT 1 FROM student_rule_session_item existing WHERE existing.task_id = ?)
+                    """,
+                    taskId, ts, targetSessionId, ownerActorId, taskId);
+            if (inserted != 1) {
+                throw new Failure(Code.NOT_AVAILABLE);
+            }
+            return;
+        }
+        UUID newSessionId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO student_rule_session(
+                    session_id, owner_actor_id, title, user_renamed, version, last_activity_at, created_at, updated_at
+                ) VALUES (?, ?, ?, FALSE, 0, ?, ?, ?)
+                """,
+                newSessionId, ownerActorId, autoTitle, ts, ts, ts);
+        int inserted = jdbc.update("""
+                INSERT INTO student_rule_session_item(task_id, session_id, owner_actor_id, created_at)
+                SELECT ?, ?, ?, ?
+                WHERE NOT EXISTS (SELECT 1 FROM student_rule_session_item existing WHERE existing.task_id = ?)
+                """,
+                taskId, newSessionId, ownerActorId, ts, taskId);
+        if (inserted != 1) {
+            throw new IllegalStateException("自动创建会话并关联任务失败");
+        }
     }
 
     @Override
