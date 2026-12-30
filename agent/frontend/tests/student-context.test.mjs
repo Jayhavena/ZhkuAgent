@@ -191,3 +191,22 @@ test('a late PUT receipt cannot revive saved defaults or feedback after switchin
   assert.equal(ui.memory.value, null)
   assert.deepEqual(ui.optionsForQuestion(), {})
 })
+
+test('a suggestion carries its fresh baseline and does not retry a conflicting write', async t => {
+  const latest = { ...memory, detail: 'BRIEF' }
+  let reads = 0
+  const writes = []
+  const ui = fixture(t, {
+    async memory(method, body, expected) {
+      if (!method) return ++reads === 1 ? memory : latest
+      writes.push({ body, expected })
+      throw Object.assign(new Error(), { code: 'MEMORY_CONFLICT' })
+    }
+  })
+  ui.publish()
+  await tick()
+  await ui.saveSuggestion()
+  assert.deepEqual(writes, [{ body: { ...latest, cohort: '2026' }, expected: latest }])
+  assert.match(ui.saveMessage.value, /重新确认/)
+  assert.equal(ui.suggestion.value, '2026 级')
+})

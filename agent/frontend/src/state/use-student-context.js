@@ -84,7 +84,7 @@ export function useStudentContext(api, owner, state) {
         return
       }
       const update = { ...latest, ...patch }
-      const result = await api.memory('PUT', update)
+      const result = await api.memory('PUT', update, latest)
       if (generation !== contextGeneration) return
       memory.value = result
       if (Object.keys(update).some(key => result[key] !== update[key])) {
@@ -95,7 +95,9 @@ export function useStudentContext(api, owner, state) {
       saveMessage.value = '已保存到账户，下次提问时可取消使用。'
     } catch (error) {
       if (generation === contextGeneration && error.code !== 'STALE_RESPONSE') {
-        saveMessage.value = '保存结果未确认，请在账号页核对。'
+        saveMessage.value = error.code === 'MEMORY_CONFLICT'
+          ? '账户资料已变化，未保存，请重新确认。'
+          : '保存结果未确认，请在账号页核对。'
       }
     } finally {
       if (generation === contextGeneration) saving.value = false

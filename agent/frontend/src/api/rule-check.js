@@ -144,9 +144,13 @@ export function createRuleCheckClient({ session = ruleCheckSession, fetchImpl = 
   }
   return {
     csrf, me, cancelResults,
-    async memory(method = 'GET', body) {
+    async memory(method = 'GET', body, expected) {
       if (session.state.identityBusy) throw new RuleCheckError('AUTH_TRANSITION')
       if (!['GET', 'PUT', 'DELETE'].includes(method) || (method === 'PUT' && !validMemory(body))) throw new RuleCheckError('INVALID_MEMORY')
+      if (expected !== undefined) {
+        if (method !== 'PUT' || !validMemory(expected)) throw new RuleCheckError('INVALID_MEMORY')
+        body = { ...body, expected }
+      }
       const epoch = session.state.epoch
       const token = method === 'GET' ? undefined : session.csrf || await csrf()
       current(epoch)
