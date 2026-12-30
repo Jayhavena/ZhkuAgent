@@ -1285,10 +1285,20 @@ class RealSubprocessCliTests(unittest.TestCase):
         self.assertEqual(json.loads(completed.stdout)["reason"],
                          "TEMPDB_ARGUMENT_INVALID")
 
+    def _invoke_invalid_option(self, *args):
+        # 参数校验前会扫描 Java 测试树。仅缩小负例的扫描范围，正常 --list 仍走真实仓库。
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "knowledge/src/test/java"
+            _write_java(root, "fixture", "SampleTest",
+                        '@org.junit.jupiter.api.Tag("tempdb")',
+                        "@org.junit.jupiter.api.Test void sample() {}")
+            self.assertEqual(runner.discover_tempdb_classes(root), ["fixture.SampleTest"])
+            return self._invoke("--repo-root", tmp, *args)
+
     def test_invalid_ready_timeout_is_sanitized(self):
         for value in ("0", "-1", "abc", "1.5"):
             with self.subTest(value=value):
-                completed = self._invoke(
+                completed = self._invoke_invalid_option(
                     "--dry-run", "--ready-timeout-seconds", value)
                 self.assertEqual(completed.returncode, 1)
                 self.assertEqual(completed.stderr, "")
@@ -1296,7 +1306,7 @@ class RealSubprocessCliTests(unittest.TestCase):
                                  "TEMPDB_THRESHOLD_INVALID")
 
     def test_list_still_validates_ready_timeout(self):
-        completed = self._invoke("--list", "--ready-timeout-seconds", "0")
+        completed = self._invoke_invalid_option("--list", "--ready-timeout-seconds", "0")
         self.assertEqual(completed.returncode, 1)
         self.assertEqual(completed.stderr, "")
         self.assertEqual(json.loads(completed.stdout),
@@ -1305,7 +1315,7 @@ class RealSubprocessCliTests(unittest.TestCase):
     def test_path_like_image_is_sanitized_and_not_echoed(self):
         for value in ("/tmp/secret/path", "../escape", "bad image"):
             with self.subTest(value=value):
-                completed = self._invoke("--list", "--image", value)
+                completed = self._invoke_invalid_option("--list", "--image", value)
                 self.assertEqual(completed.returncode, 1)
                 self.assertEqual(completed.stderr, "")
                 self.assertEqual(
