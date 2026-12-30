@@ -438,6 +438,127 @@ test('resume binds authoritative snapshot X-Zhku-Session-Id header, refresh does
   }
 })
 
+test('persistent mode is decoupled from list load status: 503/network failure blocks unbound follow-up, allows bound follow-up, and keeps non-persistent entries compatible', async () => {
+  const session = fakeSession()
+  const t2 = '55555555-5555-4555-8555-555555555555'
+  const t3 = '66666666-6666-4666-8666-666666666666'
+  const history = { list: () => [{ taskId: t1 }], remember() {}, forget() {}, clear() {} }
+
+  // 1) 列表 503 与断网场景下，原会话已删（GET /tasks/{id} 无 X-Zhku-Session-Id）-> 禁止追问，零创建请求。
+  for (const listErr of [{ status: 503, code: 'SERVICE_UNAVAILABLE' }, { code: 'NETWORK_UNAVAILABLE' }]) {
+    const creates = []
+    const client = {
+      cancelResults() {},
+      async listSessions() { throw listErr },
+      async snapshot(taskId) { return completeSnap(taskId) },
+      async create(...args) {
+        creates.push(args)
+        return attachAcceptedSessionId({ taskId: t2, turnId: turn1, runId: run1, version: 1, duplicate: false }, s2)
+      },
+    }
+    const flow = createRuleTaskWorkflow({ client, session, history, schedule: () => 1, unschedule() {} })
+    try {
+      assert.equal(flow.state.sessionsEnabled, true)
+      assert.equal(flow.state.sessionsLoaded, false)
+      await flow.loadSessions()
+      assert.equal(flow.state.sessionsEnabled, true)
+      assert.equal(flow.state.sessionsLoaded, false)
+      assert.ok(flow.state.sessionsError)
+
+      await flow.resume(t1)
+      assert.equal(flow.state.activeSessionId, null)
+      await flow.start('列表失败且无绑定时追问', { parentTaskId: t1 })
+      assert.equal(creates.length, 0)
+      assert.match(flow.state.error, /重试|独立查证/)
+
+      // 主动新聊天仍独立正常。
+      flow.newSession()
+      await flow.start('主动新聊天')
+      assert.equal(creates.length, 1)
+      assert.equal(creates[0][2]?.sessionId, undefined)
+      assert.equal(creates[0][2]?.parentTaskId, undefined)
+      assert.equal(flow.state.activeSessionId, s2)
+    } finally {
+      flow.dispose()
+    }
+  }
+
+  // 2) 列表 503/断网，但恢复快照带有效权威 X-Zhku-Session-Id -> 连续两次追问正常沿用同一会话。
+  const boundCreates = []
+  let seq = 0
+  const timers = []
+  const boundClient = {
+    cancelResults() {},
+    async listSessions() { throw { status: 503 } },
+    async snapshot(taskId) {
+      return attachSnapshotSessionId(completeSnap(taskId), s1)
+    },
+    async create(question, clientRequestId, options) {
+      boundCreates.push({ question, clientRequestId, options })
+      seq++
+      const nextTask = seq === 1 ? t2 : t3
+      return attachAcceptedSessionId({ taskId: nextTask, turnId: turn1, runId: run1, version: 1, duplicate: false }, s1)
+    },
+  }
+  const boundFlow = createRuleTaskWorkflow({
+    client: boundClient, session, history,
+    schedule: fn => { timers.push(fn); return timers.length },
+    unschedule() {},
+  })
+  try {
+    await boundFlow.loadSessions()
+    assert.equal(boundFlow.state.sessionsEnabled, true)
+    assert.equal(boundFlow.state.sessionsLoaded, false)
+    await boundFlow.resume(t1)
+    assert.equal(boundFlow.state.activeSessionId, s1)
+
+    await boundFlow.start('列表503下追问一', { parentTaskId: t1 })
+    assert.equal(boundCreates.length, 1)
+    assert.equal(boundCreates[0].options?.sessionId, s1)
+    assert.equal(boundCreates[0].options?.parentTaskId, t1)
+    await timers.shift()()
+
+    await boundFlow.start('列表503下追问二', { parentTaskId: t2 })
+    assert.equal(boundCreates.length, 2)
+    assert.equal(boundCreates[1].options?.sessionId, s1)
+    assert.equal(boundCreates[1].options?.parentTaskId, t2)
+    assert.equal(boundFlow.state.activeSessionId, s1)
+  } finally {
+    boundFlow.dispose()
+  }
+
+  // 3) 非持久旧入口（如 simulated / http-fixture 显式 persistentSessions: false）即使 client 带 listSessions 仍兼容无 sessionId 追问。
+  let listCalls = 0
+  const legacyCreates = []
+  const legacyClient = {
+    cancelResults() {},
+    async listSessions() { listCalls++; return { sessions: [], nextCursor: null } },
+    async snapshot(taskId) { return completeSnap(taskId) },
+    async create(question, clientRequestId, options) {
+      legacyCreates.push({ question, clientRequestId, options })
+      return { taskId: t2, turnId: turn1, runId: run1, version: 1, duplicate: false }
+    },
+  }
+  const legacyFlow = createRuleTaskWorkflow({
+    client: legacyClient, session, history, persistentSessions: false,
+    schedule: () => 1, unschedule() {},
+  })
+  try {
+    assert.equal(legacyFlow.state.sessionsEnabled, false)
+    await legacyFlow.loadSessions()
+    assert.equal(listCalls, 0)
+    await legacyFlow.resume(t1)
+    assert.equal(legacyFlow.state.activeSessionId, null)
+    await legacyFlow.start('非持久旧入口追问', { parentTaskId: t1 })
+    assert.equal(legacyCreates.length, 1)
+    assert.equal(legacyCreates[0].options?.parentTaskId, t1)
+    assert.equal(legacyCreates[0].options?.sessionId, undefined)
+    assert.equal(listCalls, 0)
+  } finally {
+    legacyFlow.dispose()
+  }
+})
+
 test('ruleTaskClient rejects malformed session responses and validates optional sessionId on create', async () => {
   const fakeFetch = async () => ({
     ok: true,

@@ -28,7 +28,10 @@ const simulated = computed(() => runtime?.simulated ?? import.meta.env.VITE_DEMO
 const httpFixture = runtime?.httpFixture ?? import.meta.env.VITE_DEMO_MODE === 'http-fixture'
 const session = runtime?.session || ruleCheckSession
 const api = runtime?.client || ruleTaskClient
-const flow = runtime?.workflow || createRuleTaskWorkflow({ client: api, session })
+// 持久会话模式仅由入口类型决定，与历史列表是否加载成功解耦；模拟/fixture/注入测试运行时保持非持久兼容。
+const persistentSessions = !simulated.value && !httpFixture
+  && (runtime ? Boolean(runtime.persistentSessions) : typeof api.listSessions === 'function')
+const flow = runtime?.workflow || createRuleTaskWorkflow({ client: api, session, persistentSessions })
 const state = flow.state
 
 const username = ref('')
@@ -44,8 +47,8 @@ const originalOpen = computed(() => !!state.originalToken)
 let alive = true
 
 const student = computed(() => session.state.actor?.role === 'USER')
-const persistentSessionsActive = computed(() => student.value && !runtime && !simulated.value && !httpFixture
-  && !session.state.identityBusy && !authChecking.value && typeof api.listSessions === 'function')
+const persistentSessionsActive = computed(() => student.value && persistentSessions
+  && !session.state.identityBusy && !authChecking.value)
 const contextOwner = computed(() => student.value && !runtime && !simulated.value && !httpFixture
   && !session.state.identityBusy && !authChecking.value ? session.state.actor.userId : null)
 const {

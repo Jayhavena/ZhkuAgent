@@ -16,8 +16,10 @@ function sessionPreviews(session){
 }
 
 /** 本地只管理请求和显示；任务成功、资料缺失、取消退出及长期会话均取服务端快照。 */
-export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckSession,history=ruleTaskHistory,keyFactory=()=>crypto.randomUUID(),schedule=(fn,ms)=>setTimeout(fn,ms),unschedule=id=>clearTimeout(id),now=()=>Date.now()}={}){
-  const state=reactive({question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,polling:false,cancelRequested:false,error:'',original:null,originalBusy:false,originalError:'',originalToken:null,evidenceUnavailable:false,lastQuestion:'',recent:[],feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:'',sessions:[],sessionsNextCursor:null,sessionsBusy:false,sessionsError:'',sessionsEnabled:false,activeSessionId:null,activeSessionTitle:'',activeSessionVersion:0,historyReadOnly:false,historyEvidenceState:null,historyEvidenceReason:'',historyClarificationExpired:false,historyClarificationQuestion:'',sessionItems:[]})
+export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckSession,history=ruleTaskHistory,persistentSessions=typeof client?.listSessions==='function'||typeof client?.getSession==='function',keyFactory=()=>crypto.randomUUID(),schedule=(fn,ms)=>setTimeout(fn,ms),unschedule=id=>clearTimeout(id),now=()=>Date.now()}={}){
+  // 持久会话模式由入口能力显式决定，不与首次历史列表请求是否成功耦合，避免列表 503/断网导致追问保护失效。
+  const persistentMode=Boolean(persistentSessions)
+  const state=reactive({question:'',ticket:null,snapshot:null,pending:null,abandonedRequest:null,busy:false,polling:false,cancelRequested:false,error:'',original:null,originalBusy:false,originalError:'',originalToken:null,evidenceUnavailable:false,lastQuestion:'',recent:[],feedbackStatus:'idle',feedbackRating:'',feedbackReason:'',feedbackError:'',sessions:[],sessionsNextCursor:null,sessionsBusy:false,sessionsError:'',sessionsLoaded:false,sessionsEnabled:persistentMode,activeSessionId:null,activeSessionTitle:'',activeSessionVersion:0,historyReadOnly:false,historyEvidenceState:null,historyEvidenceReason:'',historyClarificationExpired:false,historyClarificationQuestion:'',sessionItems:[]})
   const previews=sessionPreviews(session)
   let generation=0,originalGeneration=0,sessionListGeneration=0,timer=null,alive=true,deadline=0,pendingMeta=null
   const usable=()=>alive&&!session.state.identityBusy&&session.state.actor?.role==='USER'
@@ -36,7 +38,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
   }
   function clearSessions(){
     sessionListGeneration++
-    Object.assign(state,{sessions:[],sessionsNextCursor:null,sessionsBusy:false,sessionsError:'',sessionsEnabled:false})
+    Object.assign(state,{sessions:[],sessionsNextCursor:null,sessionsBusy:false,sessionsError:'',sessionsLoaded:false,sessionsEnabled:persistentMode})
     clearActiveSession()
   }
   // P0-B：reset 撤回任务现场，但保留上一次问题文本，供依据变化后一键重查；身份边界另行清空。
@@ -57,7 +59,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     }
   }
   async function loadSessions({append=false}={}){
-    if(!usable()||typeof client.listSessions!=='function')return
+    if(!persistentMode||!usable()||typeof client.listSessions!=='function')return
     const listRound=++sessionListGeneration,epoch=session.state.epoch
     const cursor=append?state.sessionsNextCursor:null
     if(append&&!cursor)return
@@ -65,7 +67,6 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     try{
       const page=await client.listSessions({limit:30,cursor})
       if(!alive||epoch!==session.state.epoch||listRound!==sessionListGeneration)return
-      state.sessionsEnabled=true
       if(append){
         const existing=new Set(state.sessions.map(item=>item.sessionId))
         state.sessions=[...state.sessions,...page.sessions.filter(item=>!existing.has(item.sessionId))]
@@ -73,6 +74,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
         state.sessions=page.sessions
       }
       state.sessionsNextCursor=page.nextCursor
+      state.sessionsLoaded=true
     }catch(error){
       if(alive&&epoch===session.state.epoch&&listRound===sessionListGeneration&&error.code!=='STALE_RESPONSE'){
         state.sessionsError='历史会话列表暂不可用，请稍后重试。'
@@ -82,11 +84,10 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     }
   }
   async function openSession(sessionId){
-    if(!usable()||state.busy||state.pending||state.snapshot?.taskStatus==='ACTIVE'||typeof client.getSession!=='function')return
+    if(!persistentMode||!usable()||state.busy||state.pending||state.snapshot?.taskStatus==='ACTIVE'||typeof client.getSession!=='function')return
     reset();const current=guard();state.busy=true
     try{
       const detail=await client.getSession(sessionId);if(!current())return
-      state.sessionsEnabled=true
       Object.assign(state,{activeSessionId:detail.sessionId,activeSessionTitle:detail.title,activeSessionVersion:detail.version})
       upsertSessionSummary({sessionId:detail.sessionId,title:detail.title,userRenamed:detail.userRenamed,version:detail.version,itemCount:detail.itemCount,lastActivityAt:detail.lastActivityAt,createdAt:detail.createdAt,updatedAt:detail.updatedAt})
       if(!detail.items.length){
@@ -165,7 +166,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     }
   }
   async function renameSession(sessionId,title){
-    if(!usable()||typeof client.renameSession!=='function')return false
+    if(!persistentMode||!usable()||typeof client.renameSession!=='function')return false
     const trimmed=typeof title==='string'?title.trim():''
     if(!trimmed||trimmed.length>120){state.sessionsError='会话名称需为 1 至 120 个字符。';return false}
     const epoch=session.state.epoch
@@ -196,7 +197,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
     }
   }
   async function deleteSession(sessionId){
-    if(!usable()||typeof client.deleteSession!=='function')return false
+    if(!persistentMode||!usable()||typeof client.deleteSession!=='function')return false
     const epoch=session.state.epoch
     state.sessionsError=''
     try{
@@ -281,7 +282,7 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
       if(boundSessionId)state.activeSessionId=boundSessionId
     }
     state.ticket=ticket;remember(ticket);state.pending=null;pendingMeta=null;state.abandonedRequest=null;state.error='';state.originalError='';if(action==='CANCEL')state.cancelRequested=true
-    if(action==='CREATE'&&typeof client.listSessions==='function')loadSessions()
+    if(action==='CREATE'&&persistentMode&&typeof client.listSessions==='function')loadSessions()
     deadline=now()+900000;queuePoll(0)
   }
   const MAX_SAFE_CREATE_RETRIES=1
@@ -331,9 +332,9 @@ export function createRuleTaskWorkflow({client=ruleTaskClient,session=ruleCheckS
         || state.snapshot.taskId !== options.parentTaskId || state.ticket?.taskId !== options.parentTaskId)) return
       const isFollowUp = Boolean(options?.parentTaskId)
       const explicitSessionId = options?.sessionId ?? null
-      // 已启用持久会话时，若原会话已删除或恢复快照未回传真实 sessionId，绝不静默新建替代会话或复活已删会话。
-      if (isFollowUp && state.sessionsEnabled && !state.historyReadOnly && !explicitSessionId && !state.activeSessionId) {
-        state.error = '原查证会话已删除或无法确认绑定，无法继续原历史追问，请点击「新提问」主动发起独立查证。'
+      // 持久模式与历史列表加载状态解耦：只要处于持久模式且缺少权威会话绑定（即使列表 503/断网），一律禁止追问，不退化为无 sessionId 新建会话。
+      if (isFollowUp && persistentMode && !explicitSessionId && (state.historyReadOnly || !state.activeSessionId)) {
+        state.error = '原查证会话已删除或无法确认绑定，无法继续原历史追问，请重试或点击「新提问」主动发起独立查证。'
         return
       }
       const keepSession = isFollowUp && Boolean(state.activeSessionId) && !state.historyReadOnly

@@ -184,7 +184,7 @@ function logout() {
           <h2 id="history-heading">{{ sessionsEnabled ? '历史会话' : '最近查证' }}</h2>
           <p v-if="sessionsError" class="sidebar-history-error" role="alert">{{ sessionsError }}</p>
           <template v-if="sessionsEnabled">
-            <p v-if="!sessionEntries.length && !sessionsBusy">暂无查证记录</p>
+            <p v-if="!sessionEntries.length && !sessionsBusy && !sessionsError">暂无查证记录</p>
             <ul v-if="sessionEntries.length" class="session-list" data-testid="session-list">
               <li v-for="entry in sessionEntries" :key="entry.sessionId" class="session-row"
                 :class="{ 'session-row--active': entry.sessionId === activeSessionId }"
