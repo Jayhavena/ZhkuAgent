@@ -1,40 +1,41 @@
 :root {
-  /* 表面层级（Surface Hierarchy） */
-  --za-bg-canvas: #F7F5F0;         /* L0：暖纸页面底色 */
-  --za-bg-surface: #FFFFFF;        /* L1：独立圆角主卡片 */
-  --za-bg-subtle: #F2EFE9;         /* L2：条文摘录、次级容器、输入框静默底 */
-  --za-bg-hover: #ECE8DF;          /* 轻量交互悬停态 */
+  /* 表面层级（Surface Hierarchy）：清透瓷白体系，告别泛黄纸面与高对比分割 */
+  --za-bg-canvas: #FCFCF9;         /* L0：清透瓷白主画布 */
+  --za-bg-surface: #FFFFFF;        /* L1：纯白独立表面（输入框、分组列表、浮层） */
+  --za-bg-subtle: #F4F3EE;         /* L2：轻量次级容器、静默底色 */
+  --za-bg-hover: #ECEBE5;          /* 轻量悬停态与用户提问气泡底 */
 
   /* 墨色层级（Ink） */
-  --za-ink-primary: #181A18;       /* 主标题、核心结论 */
-  --za-ink-secondary: #4A504B;     /* 正文、摘录、标签 */
-  --za-ink-muted: #616862;         /* 弱化备注、页脚免责、占位符（白底与暖纸底均满足 >= 4.5:1） */
-  --za-ink-inverse: #FAF9F6;       /* 深色按钮文字 */
+  --za-ink-primary: #1C1B18;       /* 主标题、核心结论 */
+  --za-ink-secondary: #55534D;     /* 正文、摘录、次级标签 */
+  --za-ink-muted: #726F68;         /* 弱化备注、页脚、占位符（白底与瓷白底均满足 >= 4.7:1） */
+  --za-ink-inverse: #FFFFFF;       /* 深色按钮文字 */
 
-  /* 品牌强调色（严格控制全屏面积占比 < 3%） */
-  --za-accent: #173B2E;            /* 主强调：深林绿（主按钮、激活态、焦点环） */
-  --za-accent-hover: #1F4E3D;      /* 主强调悬停 */
-  --za-accent-soft: #E8F0EC;       /* 极浅林绿底（行内引用、选中指示） */
+  /* 品牌强调色（单点克制，仲恺深青绿） */
+  --za-accent: #0F5C52;            /* 主强调：深青绿（主按钮、激活态、焦点环） */
+  --za-accent-hover: #0B4A42;      /* 主强调悬停 */
+  --za-accent-soft: #EBF4F2;       /* 极浅青绿底（行内引用、命中条款柔和底） */
 
-  /* 语义状态色（低饱和克制态，禁止高饱和大色块） */
-  --za-status-ok-fg: #173B2E;
-  --za-status-ok-bg: #E8F0EC;
-  --za-status-warn-fg: #9A4D00;    /* 部分确认 / 暂时无法确认 / 表单校验警告（在白底与暖黄底均 >= 5.4:1） */
+  /* 语义状态色（四边统一圆角柔和底 + 细边，高可读低噪音） */
+  --za-status-ok-fg: #0F5C52;
+  --za-status-ok-bg: #EBF4F2;
+  --za-status-warn-fg: #9A4D00;    /* 部分确认 / 暂时无法确认 / 提醒（白底与暖黄底均 >= 5.4:1） */
   --za-status-warn-bg: #FEF3C7;
-  --za-status-warn-border: #D97706;
-  --za-status-danger-fg: #8E2C24;  /* 失败 / 撤回 / 退出登录 */
-  --za-status-danger-bg: #FDF2F1;
-  --za-status-danger-border: #C4453B;
-  --za-mark-bg: #F6E9C3;           /* 原文逐字高亮底色（深墨字高对比） */
+  --za-status-warn-border: #F2D28B;
+  --za-status-danger-fg: #B42318;  /* 失败 / 撤回 / 退出登录 */
+  --za-status-danger-bg: #FEF2F2;
+  --za-status-danger-border: #F6C5C5;
+  --za-mark-bg: #D5ECE7;           /* 原文逐字高亮底色（清透淡青绿，深墨字高对比） */
 
-  /* 边框与极轻阴影 */
-  --za-border-hairline: rgba(24, 26, 24, 0.08);
-  --za-border-strong: rgba(24, 26, 24, 0.16);
-  --za-shadow-card: 0 1px 2px rgba(24, 26, 24, 0.04), 0 4px 16px rgba(24, 26, 24, 0.03);
-  --za-shadow-popover: 0 8px 24px rgba(24, 26, 24, 0.08);
+  /* 发丝线与漫反射轻阴影 */
+  --za-border-hairline: #E6E4DD;
+  --za-border-strong: #D2CFC6;
+  --za-shadow-card: 0 2px 10px rgba(28, 27, 24, 0.04), 0 1px 2px rgba(28, 27, 24, 0.025);
+  --za-shadow-composer: 0 4px 20px rgba(28, 27, 24, 0.055), 0 1px 2px rgba(28, 27, 24, 0.03);
+  --za-shadow-popover: 0 10px 28px rgba(28, 27, 24, 0.09), 0 2px 6px rgba(28, 27, 24, 0.04);
 
   /* 排版 */
-  --za-font-sans: "Plus Jakarta Sans", "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --za-font-sans: "Plus Jakarta Sans", "Inter", "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
   --za-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* 布局与动效 */
@@ -53,7 +54,7 @@
   font: 14px/1.6 var(--za-font-sans);
 }
 
-/* 统一键盘焦点：深林绿焦点环，禁用浏览器默认蓝框 */
+/* 统一键盘焦点：深青绿焦点环，禁用浏览器默认蓝框 */
 .za-shell :focus-visible,
 .za-account-shell :focus-visible,
 .za-portal:focus-visible,
@@ -70,9 +71,9 @@
   }
 }
 
-/* 学生查证视图沿用全局暖纸与深林绿令牌，仅补充侧栏底色与遮罩变量。 */
+/* 侧栏底色按 Linear 退后原则略暗于主画布，让注意力聚焦在查证正文。 */
 .chat-page {
-  --chat-rail: #EFECE5;
-  --chat-shade: rgba(24, 26, 24, 0.28);
-  --chat-shadow: 0 2px 10px rgba(24, 26, 24, 0.06), 0 1px 2px rgba(24, 26, 24, 0.04);
+  --chat-rail: #F6F6F2;
+  --chat-shade: rgba(24, 24, 22, 0.30);
+  --chat-shadow: var(--za-shadow-composer);
 }

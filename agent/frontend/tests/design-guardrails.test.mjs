@@ -190,6 +190,20 @@ test('all required runtime selectors and test hooks remain intact across student
   assert.deepEqual(missing, [])
 })
 
+test('mobile viewport, rounded notices, copy conclusion, and draft preservation regressions stay guarded', async () => {
+  const indexHtml = await readFile(path.join(frontendRoot, 'index.html'), 'utf8')
+  const noticeVue = await readFile(path.join(srcRoot, 'components/ui/UiNotice.vue'), 'utf8')
+  const answerVue = await readFile(path.join(srcRoot, 'components/rule-check/RuleAnswer.vue'), 'utf8')
+  const memoryVue = await readFile(path.join(srcRoot, 'components/rule-check/StudentMemory.vue'), 'utf8')
+  const checkView = await readFile(path.join(srcRoot, 'views/RuleCheckView.vue'), 'utf8')
+
+  assert.match(indexHtml, /viewport-fit=cover/)
+  assert.doesNotMatch(noticeVue, /border-l-\[3px\]/)
+  assert.match(answerVue, /data-testid="copy-answer"/)
+  assert.doesNotMatch(memoryVue, /draft\.value\s*=\s*null/)
+  assert.match(checkView, /if\s*\(state\.ticket\s*\|\|\s*state\.pending\)/)
+})
+
 test('negative cases: guardrails catch every targeted design and security violation', () => {
   assert.deepEqual(
     checkPackageJson({ devDependencies: { tailwindcss: '^4.0.0', '@tailwindcss/vite': '^4.0.0' }, dependencies: { pinia: '^2.0.0' } }),

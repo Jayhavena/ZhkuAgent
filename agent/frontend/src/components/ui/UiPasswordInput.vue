@@ -11,24 +11,40 @@ const props = defineProps({
   id: { type: String, required: true },
   disabled: Boolean,
 })
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'capsLock'])
 
+const inputRef = ref(null)
 const visible = ref(false)
 // 提交、重置或身份换代清空密码时立即恢复掩码，避免明文残留给下一次输入。
 watch(() => props.modelValue, value => {
   if (!value) visible.value = false
 })
+
+function handleKeyModifier(event) {
+  if (typeof event.getModifierState === 'function') {
+    emit('capsLock', event.getModifierState('CapsLock'))
+  }
+}
+
+function focus() {
+  inputRef.value?.element?.focus()
+}
+
+defineExpose({ focus })
 </script>
 
 <template>
   <div class="password-field">
     <UiInput
+      ref="inputRef"
       :id="id"
       v-bind="$attrs"
       :model-value="modelValue"
       :type="visible ? 'text' : 'password'"
       :disabled="disabled"
       @update:model-value="emit('update:modelValue', $event)"
+      @keyup="handleKeyModifier"
+      @keydown="handleKeyModifier"
     />
     <UiButton
       type="button"

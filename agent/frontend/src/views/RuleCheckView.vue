@@ -268,11 +268,16 @@ async function submitQuestion() {
   if (composerDisabled.value) return
   const value = question.value.trim()
   if (!value) return
+  const epoch = session.state.epoch
   pendingExample.value = ''
-  const pending = flow.start(value, optionsForQuestion())
-  resetOptions()
-  question.value = ''
-  await pending
+  const options = optionsForQuestion()
+  await flow.start(value, options)
+  if (!alive || session.state.epoch !== epoch) return
+  // 受理成功（拿到 ticket）或进入受理未知态（pending）才清空输入框；明确被拒（如 429 频控）时保留原题供原地重试。
+  if (state.ticket || state.pending) {
+    resetOptions()
+    question.value = ''
+  }
 }
 function useExample(value) {
   if (composerDisabled.value) return

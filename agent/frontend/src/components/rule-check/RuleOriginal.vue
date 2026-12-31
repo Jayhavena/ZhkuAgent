@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Copy, ExternalLink, RotateCw, X } from '@lucide/vue'
+import { Check, Copy, ExternalLink, RotateCw, X } from '@lucide/vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDisclosure from '../ui/UiDisclosure.vue'
 import UiNotice from '../ui/UiNotice.vue'
@@ -10,14 +10,23 @@ const emit = defineEmits(['close', 'retryOriginal', 'showOriginal'])
 
 const sourceHost = computed(() => props.originalLink ? new URL(props.originalLink).hostname : '')
 const copyStatus = ref('')
-watch(() => props.originalLink, () => { copyStatus.value = '' })
+let copyResetTimer
+function clearCopyTimer() {
+  if (copyResetTimer !== undefined) clearTimeout(copyResetTimer)
+  copyResetTimer = undefined
+}
+watch(() => props.originalLink, () => { clearCopyTimer(); copyStatus.value = '' })
 async function copySource() {
   // 仅复制原文接口允许的外部地址，不能把带凭据的原文请求地址带出页面。
   const link = props.originalLink
   if (!link) return
+  clearCopyTimer()
   try {
     await navigator.clipboard.writeText(link)
-    if (link === props.originalLink) copyStatus.value = '已复制原件地址'
+    if (link === props.originalLink) {
+      copyStatus.value = '已复制原件地址'
+      copyResetTimer = setTimeout(() => { copyStatus.value = '' }, 1800)
+    }
   } catch {
     if (link === props.originalLink) copyStatus.value = '复制失败，请长按或右键复制链接'
   }
@@ -41,6 +50,38 @@ const hasLongMeta = computed(() => {
     || (original.sourceLocator?.length || 0) > 28
     || (original.sectionTitle?.length || 0) > 32
 })
+
+// 移动端底抽屉顶部抓手区支持真实触摸下滑关闭，与正文滚动隔离。
+let dragStartY = 0
+let dragDeltaY = 0
+let draggingSheet = false
+function onSheetTouchStart(event) {
+  if (!narrow.value || !event.touches?.length || event.target.closest('button')) return
+  dragStartY = event.touches[0].clientY
+  dragDeltaY = 0
+  draggingSheet = true
+}
+function onSheetTouchMove(event) {
+  if (!draggingSheet || !event.touches?.length) return
+  const dy = event.touches[0].clientY - dragStartY
+  if (dy <= 0) return
+  dragDeltaY = dy
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  if (!reduced && panelEl.value) {
+    panelEl.value.style.transition = 'none'
+    panelEl.value.style.transform = `translateY(${dy}px)`
+  }
+}
+function onSheetTouchEnd() {
+  if (!draggingSheet) return
+  draggingSheet = false
+  if (panelEl.value) {
+    panelEl.value.style.transition = ''
+    panelEl.value.style.transform = ''
+  }
+  if (dragDeltaY > 68) emit('close')
+  dragDeltaY = 0
+}
 
 // 移动端或长前文场景下，自动把高亮片段滚入面板可见区域，避免首屏被长元信息或前文占满。
 async function revealHighlight() {
@@ -84,6 +125,7 @@ onMounted(() => {
   document.addEventListener('keydown', onKeydown)
 })
 onUnmounted(() => {
+  clearCopyTimer()
   media?.removeEventListener('change', syncPanel)
   document.removeEventListener('keydown', onKeydown)
 })
@@ -95,7 +137,7 @@ onUnmounted(() => {
     <component :is="narrow ? 'dialog' : 'aside'" ref="panelEl" class="original-panel" aria-label="原文核对"
       data-testid="original-panel" @cancel.prevent="$emit('close')"
       @click.self="narrow && $event.clientY < panelEl.getBoundingClientRect().top && $emit('close')">
-      <header class="original-header">
+      <header class="original-header" @touchstart.passive="onSheetTouchStart" @touchmove.passive="onSheetTouchMove" @touchend="onSheetTouchEnd" @touchcancel="onSheetTouchEnd">
         <h2>原文依据</h2>
         <UiButton variant="ghost" size="icon" class="original-close" title="关闭原文" aria-label="关闭原文" data-testid="close-original" @click="$emit('close')">
           <X :size="18" aria-hidden="true" />
@@ -164,7 +206,8 @@ onUnmounted(() => {
               <ExternalLink :size="14" aria-hidden="true" /><span class="original-link-copy"><span class="original-link-title">{{ state.original.title || '打开原件' }}</span><small v-if="sourceHost">{{ sourceHost }}</small></span>
             </UiButton>
             <UiButton variant="ghost" size="sm" class="copy-source" @click="copySource">
-              <Copy :size="14" aria-hidden="true" />复制地址
+              <Check v-if="copyStatus === '已复制原件地址'" :size="14" aria-hidden="true" />
+              <Copy v-else :size="14" aria-hidden="true" />{{ copyStatus === '已复制原件地址' ? '已复制' : '复制地址' }}
             </UiButton>
             <span v-if="copyStatus" role="status">{{ copyStatus }}</span>
           </div>

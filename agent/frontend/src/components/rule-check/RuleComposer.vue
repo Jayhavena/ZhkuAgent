@@ -17,9 +17,23 @@ function autoResize() {
   input.style.height = input.scrollHeight + 'px'
 }
 
+let composing = false
+let compositionEndedAt = 0
+
+function onCompositionStart() {
+  composing = true
+}
+
+function onCompositionEnd() {
+  composing = false
+  compositionEndedAt = Date.now()
+}
+
 function submitOnEnter(event) {
-  // 输入法确认候选词时不能把尚未完成的中文问题发出去。
-  if (event.isComposing || event.keyCode === 229) return
+  // 防御 macOS Safari 在 compositionend 后同帧触发 keydown Enter 误发未完成中文。
+  if (event.isComposing || event.keyCode === 229 || composing || Date.now() - compositionEndedAt < 80) return
+  // 手机触屏软键盘的回车保留换行，避免单手输入长问题时误发。
+  if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return
   event.preventDefault()
   emit('submit')
 }
@@ -55,6 +69,8 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
       placeholder="输入你的问题"
       data-testid="question-home"
       class="composer-input border-0 bg-transparent focus:bg-transparent"
+      @compositionstart="onCompositionStart"
+      @compositionend="onCompositionEnd"
       @keydown.enter.exact="submitOnEnter"
     />
     <div class="composer-footer composer-footer--end">
@@ -88,6 +104,8 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
         :placeholder="evidenceUnavailable ? '可重新查证或输入新问题…' : waitingForClarification ? '请先补充条件…' : followUp ? '继续追问…' : '输入新问题…'"
         data-testid="question-next"
         class="composer-input border-0 bg-transparent focus:bg-transparent"
+        @compositionstart="onCompositionStart"
+        @compositionend="onCompositionEnd"
         @keydown.enter.exact="submitOnEnter"
       />
       <div class="composer-footer">

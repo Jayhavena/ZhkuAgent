@@ -1,74 +1,167 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { AlertCircle, Check } from '@lucide/vue'
 import UiButton from '../ui/UiButton.vue'
 import { ruleTaskClient } from '../../api/rule-task.js'
 import { levels } from '../../state/student-memory.js'
 
 const draft = ref(null)
 const status = ref('')
+const statusTone = ref('ok')
 const busy = ref(false)
+const confirmingClear = ref(false)
 const years = Array.from({ length: 30 }, (_, i) => String(2039 - i))
 let alive = true
+let statusTimer
+
+function clearStatusTimer() {
+  if (statusTimer !== undefined) clearTimeout(statusTimer)
+  statusTimer = undefined
+}
+
+function setStatus(text, tone = 'ok', autoClear = false) {
+  clearStatusTimer()
+  status.value = text
+  statusTone.value = tone
+  if (autoClear) {
+    statusTimer = setTimeout(() => {
+      if (alive && status.value === text) status.value = ''
+    }, 2200)
+  }
+}
+
 async function update(action) {
   if (busy.value) return
   busy.value = true
-  status.value = ''
+  confirmingClear.value = false
+  if (action === 'GET') setStatus('', 'ok')
   try {
     const result = await ruleTaskClient.memory(action, action === 'PUT' ? { ...draft.value } : undefined)
     if (!alive) return
     draft.value = result
-    status.value = action === 'DELETE' ? '记忆已清空。' : action === 'PUT' ? '账号记忆已保存。' : ''
+    if (action === 'DELETE') setStatus('记忆已清空', 'ok', true)
+    else if (action === 'PUT') setStatus('已自动保存', 'ok', true)
+    else setStatus('', 'ok')
   } catch (e) {
     if (alive && e.code !== 'STALE_RESPONSE') {
-      status.value = action === 'GET' ? '暂时无法读取记忆。' : '操作未确认，请重新读取记忆。'
-      draft.value = null
+      // 写入失败时保留用户当前草稿，绝不把已选内容清零。
+      setStatus(action === 'GET' ? '暂时无法读取记忆' : '保存未确认，请重试', 'warn', false)
     }
-  } finally { busy.value = false }
+  } finally {
+    busy.value = false
+  }
 }
+
 onMounted(() => update('GET'))
-onUnmounted(() => { alive = false })
+onUnmounted(() => {
+  alive = false
+  clearStatusTimer()
+})
 </script>
 
 <template>
-  <section aria-labelledby="memory-heading" class="my-5">
-    <h2 id="memory-heading">我的记忆</h2>
-    <p class="field-hint">仅保存你选择的资料。提问时可取消，清空后不影响已有任务。</p>
-    <div v-if="draft" class="grid gap-3 mt-3">
-      <label class="flex items-center justify-between">入学年级
-        <select v-model="draft.cohort" class="memory-choice" :disabled="busy">
-          <option :value="null">未设置</option>
-          <option v-for="year in years" :key="year" :value="year">{{ year }} 级</option>
-        </select>
+  <section aria-labelledby="memory-heading" class="settings-group">
+    <div class="settings-group-head">
+      <h2 id="memory-heading" class="settings-group-title">我的记忆</h2>
+      <p
+        v-if="status"
+        role="status"
+        class="settings-autosave-status"
+        :class="{ 'settings-autosave-status--warn': statusTone === 'warn' }"
+        data-testid="memory-status"
+      >
+        <AlertCircle v-if="statusTone === 'warn'" :size="13" aria-hidden="true" />
+        <Check v-else :size="13" aria-hidden="true" />
+        <span>{{ status }}</span>
+      </p>
+    </div>
+
+    <div v-if="draft" class="settings-list">
+      <label class="settings-row">
+        <span class="settings-row-label">
+          <span class="settings-row-title">入学年级</span>
+          <span class="settings-row-desc block">匹配对应届别手册</span>
+        </span>
+        <span class="settings-row-control">
+          <select v-model="draft.cohort" class="memory-choice" :disabled="busy" @change="update('PUT')">
+            <option :value="null">未设置</option>
+            <option v-for="year in years" :key="year" :value="year">{{ year }} 级</option>
+          </select>
+        </span>
       </label>
-      <label class="flex items-center justify-between">培养层次
-        <select v-model="draft.educationLevel" class="memory-choice" :disabled="busy">
-          <option :value="null">未设置</option>
-          <option v-for="(label, code) in levels" :key="code" :value="code">{{ label }}</option>
-        </select>
+
+      <label class="settings-row">
+        <span class="settings-row-label">
+          <span class="settings-row-title">培养层次</span>
+        </span>
+        <span class="settings-row-control">
+          <select v-model="draft.educationLevel" class="memory-choice" :disabled="busy" @change="update('PUT')">
+            <option :value="null">未设置</option>
+            <option v-for="(label, code) in levels" :key="code" :value="code">{{ label }}</option>
+          </select>
+        </span>
       </label>
-      <label class="flex items-center justify-between">回答详略
-        <select v-model="draft.detail" class="memory-choice" :disabled="busy">
-          <option value="BRIEF">简洁 · 收起依据</option>
-          <option value="DETAILED">详细 · 展开依据</option>
-        </select>
+
+      <label class="settings-row">
+        <span class="settings-row-label">
+          <span class="settings-row-title">回答详略</span>
+          <span class="settings-row-desc block">默认是否展开原文依据</span>
+        </span>
+        <span class="settings-row-control">
+          <select v-model="draft.detail" class="memory-choice" :disabled="busy" @change="update('PUT')">
+            <option value="BRIEF">简洁 · 收起依据</option>
+            <option value="DETAILED">详细 · 展开依据</option>
+          </select>
+        </span>
       </label>
-      <div class="flex gap-2">
-        <UiButton size="sm" :disabled="busy" @click="update('PUT')">保存记忆</UiButton>
-        <UiButton size="sm" variant="ghost" :disabled="busy" @click="update('DELETE')">清空记忆</UiButton>
+
+      <div class="settings-list-footer">
+        <span class="settings-footer-hint">选择后自动保存 · 提问时可随时取消</span>
+        <div class="settings-confirm-actions">
+          <UiButton v-if="statusTone === 'warn' && status" size="sm" variant="secondary" :disabled="busy" @click="update('PUT')">重试保存</UiButton>
+          <button type="button" class="settings-muted-action" :disabled="busy" @click="confirmingClear = !confirmingClear">清空记忆</button>
+        </div>
+      </div>
+
+      <div v-if="confirmingClear" class="settings-confirm-bar" role="region" aria-label="确认清空记忆">
+        <span>确认清空全部记忆设置吗？不影响已有查证记录。</span>
+        <div class="settings-confirm-actions">
+          <UiButton size="sm" variant="danger" :disabled="busy" data-testid="confirm-clear-memory" @click="update('DELETE')">确认清空</UiButton>
+          <UiButton size="sm" variant="ghost" :disabled="busy" @click="confirmingClear = false">取消</UiButton>
+        </div>
       </div>
     </div>
-    <UiButton v-else-if="!busy" size="sm" variant="secondary" @click="update('GET')">重新读取</UiButton>
-    <p role="status" class="field-hint">{{ status }}</p>
+
+    <div v-else-if="!busy" class="settings-list">
+      <div class="settings-row">
+        <span class="settings-row-label">
+          <span class="settings-row-title">暂未读取到记忆资料</span>
+          <span class="settings-row-desc block">网络波动或服务暂时不可用</span>
+        </span>
+        <span class="settings-row-control">
+          <UiButton size="sm" variant="secondary" @click="update('GET')">重新读取</UiButton>
+        </span>
+      </div>
+    </div>
   </section>
 </template>
 
 <style scoped>
+/* 16px 字号与 44px 最小触控高度杜绝 iOS Safari 点击 select 自动放大页面。 */
 .memory-choice {
-  min-width: 10rem;
-  padding: .5rem;
+  min-width: 8.5rem;
+  min-height: 44px;
+  padding: 0 10px;
   border: 1px solid var(--za-border-strong);
   border-radius: 8px;
   color: var(--za-ink-primary);
-  background: var(--za-bg-surface);
+  background: var(--za-bg-canvas);
+  font-size: 16px;
+  font-weight: 500;
+}
+.memory-choice:focus {
+  outline: none;
+  border-color: var(--za-accent);
+  box-shadow: 0 0 0 3px var(--za-accent-soft);
 }
 </style>

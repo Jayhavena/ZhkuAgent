@@ -99,7 +99,10 @@ function logout() {
         v-show="!wide || expanded" class="chat-sidebar" aria-label="查证导航"
         @keydown.esc.capture="onSidebarEscape" @close="closeDrawer" @click.self="dismissBackdrop">
         <div class="sidebar-top">
-          <BookOpen class="sidebar-brand-icon" :size="21" aria-hidden="true" />
+          <span class="sidebar-brand-group">
+            <BookOpen class="sidebar-brand-icon" :size="19" aria-hidden="true" />
+            <span>ZhkuAgent</span>
+          </span>
           <button class="chat-icon" type="button" aria-label="收起侧栏" @click="toggleSidebar">
             <component :is="wide ? PanelLeft : X" :size="20" aria-hidden="true" />
           </button>
@@ -124,7 +127,7 @@ function logout() {
             <template #trigger>
               <button type="button" class="chat-link account-trigger" data-testid="identity-button"
                 :disabled="identityBusy" :aria-label="'账号信息：' + roleLabel">
-                <User :size="18" aria-hidden="true" />我的账号
+                <User :size="18" aria-hidden="true" /><span>{{ actor.username || '我的账号' }}</span>
                 <Ellipsis :size="17" aria-hidden="true" />
               </button>
             </template>

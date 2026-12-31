@@ -11,13 +11,14 @@ defineProps({
 })
 
 const icons = { info: Info, warn: AlertTriangle, danger: AlertCircle, ok: CheckCircle2 }
-const notice = cva('flex items-start gap-2 rounded-r-[8px] rounded-l-none border-0 border-l-[3px] border-solid px-3 py-2 text-[13px] leading-relaxed', {
+// 遵循 Apple/Notion/Linear 统一圆角提示范式：四边统一圆角 + 柔和浅底 + 极细边框，取消突兀的左直角硬竖线。
+const notice = cva('flex items-start gap-2.5 rounded-[10px] border border-solid px-3.5 py-2.5 text-[13px] leading-relaxed', {
   variants: {
     variant: {
-      info: 'border-l-strong bg-subtle text-ink-secondary',
-      warn: 'border-l-status-warn-border bg-status-warn-bg text-status-warn-fg',
-      danger: 'border-l-status-danger-border bg-status-danger-bg text-status-danger-fg',
-      ok: 'border-l-accent bg-status-ok-bg text-status-ok-fg',
+      info: 'border-hairline bg-subtle text-ink-secondary',
+      warn: 'border-status-warn-border bg-status-warn-bg text-status-warn-fg',
+      danger: 'border-status-danger-border bg-status-danger-bg text-status-danger-fg',
+      ok: 'border-hairline bg-status-ok-bg text-status-ok-fg',
     },
   },
 })

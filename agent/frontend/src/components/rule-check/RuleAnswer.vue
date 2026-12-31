@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AlertCircle, AlertTriangle, CheckCircle2, Flag, RotateCw, Square, ThumbsUp } from '@lucide/vue'
+import { AlertCircle, AlertTriangle, Check, CheckCircle2, Copy, Flag, RotateCw, Square, ThumbsUp } from '@lucide/vue'
 import RuleClarification from './RuleClarification.vue'
 import AnswerText from './AnswerText.vue'
 import { answerBlocks } from './answer-blocks.js'
@@ -42,6 +42,29 @@ function resetWait() {
   elapsedSeconds.value = 0
 }
 
+const copiedAnswer = ref(false)
+let copyTimer
+function resetCopy() {
+  if (copyTimer !== undefined) clearTimeout(copyTimer)
+  copyTimer = undefined
+  copiedAnswer.value = false
+}
+
+async function copyConclusion() {
+  const lines = (props.result?.items || [])
+    .flatMap(item => item.claims.map(claim => claim.text.trim()))
+    .filter(Boolean)
+  if (!lines.length) return
+  try {
+    await navigator.clipboard.writeText(lines.join('\n\n'))
+    copiedAnswer.value = true
+    if (copyTimer !== undefined) clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => { copiedAnswer.value = false }, 1800)
+  } catch {
+    copiedAnswer.value = false
+  }
+}
+
 onMounted(() => {
   watch(
     () => (props.state.busy || props.active) && !props.state.cancelRequested,
@@ -56,7 +79,10 @@ onMounted(() => {
     { immediate: true }
   )
 })
-onBeforeUnmount(resetWait)
+onBeforeUnmount(() => {
+  resetWait()
+  resetCopy()
+})
 
 // 反馈只收集固定枚举：不提供自由文本，避免前端把后端不接受的字段带进请求。
 const feedbackReasons = [
@@ -69,10 +95,10 @@ const feedbackReasons = [
 ]
 const showReasonPicker = ref(false)
 const selectedReason = ref('')
-// 换任务、结果更新或提交完成后收起原因选择，避免把上一题的报错原因带到下一题。
+// 换任务、结果更新或提交完成后收起原因选择并复位复制状态。
 watch(
   [() => props.result, () => props.state?.ticket?.taskId, () => props.state?.feedbackStatus],
-  () => { showReasonPicker.value = false; selectedReason.value = '' }
+  () => { showReasonPicker.value = false; selectedReason.value = ''; resetCopy() }
 )
 
 // 说明性缺口与技术失败必须保持视觉区分：前者用淡琥珀提示，后者用危险态收尾，
@@ -130,6 +156,7 @@ const hasRecoveryNotice = computed(() =>
     (!!props.state.ticket && !props.state.polling && !props.state.busy && !props.state.snapshot)
   )
 )
+const isSoftRateLimitError = computed(() => /频繁|稍后/.test(props.state.error || ''))
 </script>
 
 <template>
@@ -174,7 +201,7 @@ const hasRecoveryNotice = computed(() =>
 
     <UiNotice
       v-if="hasRecoveryNotice"
-      :variant="state.error ? 'danger' : 'warn'"
+      :variant="state.error && !isSoftRateLimitError ? 'danger' : 'warn'"
       :role="state.error ? 'alert' : 'status'"
       class="notice-banner flex-wrap items-center"
     >
@@ -341,6 +368,20 @@ const hasRecoveryNotice = computed(() =>
         >
           <slot name="context" />
         </RuleEvidence>
+
+        <UiButton
+          v-if="terminal && result && !state.evidenceUnavailable && hasClaims"
+          variant="ghost"
+          size="sm"
+          class="copy-answer-btn"
+          :class="{ 'copy-answer-btn--done': copiedAnswer }"
+          data-testid="copy-answer"
+          :aria-label="copiedAnswer ? '已复制结论' : '复制结论'"
+          @click="copyConclusion"
+        >
+          <component :is="copiedAnswer ? Check : Copy" :size="14" aria-hidden="true" />
+          <span>{{ copiedAnswer ? '已复制' : '复制结论' }}</span>
+        </UiButton>
 
         <!-- 回答级反馈：只对终态结果展示，提交后收敛为单行确认，不重复滚动区主内容。 -->
         <section
