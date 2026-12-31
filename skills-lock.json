@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "oil-motion-effect": {
+      "commit": "5c8578209764900df93fba6762cd74ba88e23cab",
+      "computedHash": "7c88d065967ad43e6b3d71545d58fac644c2deed7481429e0415aaea7f76ff1f",
+      "skillPath": "skills/oil-motion-effect/SKILL.md",
+      "source": "oil-oil/oil-ui",
+      "sourceType": "github"
+    },
+    "oil-ui": {
+      "commit": "5c8578209764900df93fba6762cd74ba88e23cab",
+      "computedHash": "b3dd6b84609d67e7d030c2c1e63bf2af29edbf6bd7e781b3e80627bbb6effab0",
+      "skillPath": "SKILL.md",
+      "source": "oil-oil/oil-ui",
+      "sourceType": "github"
+    },
+    "oil-ux": {
+      "commit": "5c8578209764900df93fba6762cd74ba88e23cab",
+      "computedHash": "1750645d2df3e7578e91aba152e8c8049c222b09948f2cb27b3c211d515714c2",
+      "skillPath": "skills/oil-ux/SKILL.md",
+      "source": "oil-oil/oil-ui",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
