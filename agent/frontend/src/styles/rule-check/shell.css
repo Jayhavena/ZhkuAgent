@@ -185,13 +185,79 @@ body.rule-check-page .rule-app.rule-app--conversation {
   text-align: left;
   overflow: auto;
   overscroll-behavior: contain;
+  flex-direction: column;
 }
 .chat-page aside.chat-sidebar,
 .chat-page dialog.chat-sidebar[open] {
   display: flex;
-  flex-direction: column;
 }
-.chat-page .chat-sidebar::backdrop { background: var(--za-bg-backdrop); }
+/* 移动端原生模态抽屉：以 @starting-style + allow-discrete 实现无定时器滑入滑出，不破坏 Esc 与焦点陷阱。 */
+.chat-page dialog.chat-sidebar {
+  transform: translateX(-100%);
+  opacity: 0;
+  transition:
+    transform var(--za-duration-exit) var(--za-ease-exit),
+    opacity var(--za-duration-exit) var(--za-ease-exit),
+    overlay var(--za-duration-exit) var(--za-ease-exit) allow-discrete,
+    display var(--za-duration-exit) var(--za-ease-exit) allow-discrete;
+}
+.chat-page dialog.chat-sidebar[open] {
+  transform: translateX(0);
+  opacity: 1;
+  transition:
+    transform var(--za-duration) var(--za-ease),
+    opacity var(--za-duration) var(--za-ease),
+    overlay var(--za-duration) var(--za-ease) allow-discrete,
+    display var(--za-duration) var(--za-ease) allow-discrete;
+}
+@starting-style {
+  .chat-page dialog.chat-sidebar[open] {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
+.chat-page .chat-sidebar::backdrop {
+  background: transparent;
+  transition:
+    background-color var(--za-duration-exit) var(--za-ease-exit),
+    overlay var(--za-duration-exit) var(--za-ease-exit) allow-discrete,
+    display var(--za-duration-exit) var(--za-ease-exit) allow-discrete;
+}
+.chat-page dialog.chat-sidebar[open]::backdrop {
+  background: var(--za-bg-backdrop);
+  transition:
+    background-color var(--za-duration) var(--za-ease),
+    overlay var(--za-duration) var(--za-ease) allow-discrete,
+    display var(--za-duration) var(--za-ease) allow-discrete;
+}
+@starting-style {
+  .chat-page dialog.chat-sidebar[open]::backdrop {
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-page dialog.chat-sidebar,
+  .chat-page dialog.chat-sidebar[open] {
+    transform: none;
+    transition:
+      opacity 140ms ease-out,
+      overlay 140ms ease-out allow-discrete,
+      display 140ms ease-out allow-discrete;
+  }
+  @starting-style {
+    .chat-page dialog.chat-sidebar[open] {
+      transform: none;
+      opacity: 0;
+    }
+  }
+  .chat-page .chat-sidebar::backdrop,
+  .chat-page dialog.chat-sidebar[open]::backdrop {
+    transition:
+      background-color 140ms ease-out,
+      overlay 140ms ease-out allow-discrete,
+      display 140ms ease-out allow-discrete;
+  }
+}
 .chat-page .sidebar-top {
   display: flex;
   align-items: center;
@@ -243,7 +309,7 @@ body.rule-check-page .rule-app.rule-app--conversation {
   background-color: var(--za-bg-hover);
   color: var(--za-ink-primary);
 }
-.chat-page :is(.chat-icon, .sidebar-new-question, .example-prompt-chip, .send-button, .inline-ref):active:not(:disabled) {
+.chat-page :is(.chat-icon, .sidebar-new-question, .example-prompt-chip, .send-button, .inline-ref, .option-chip, .usage-note):active:not(:disabled) {
   transform: scale(0.97);
 }
 .chat-page .sidebar-history {
@@ -337,7 +403,7 @@ body.rule-check-page .rule-app.rule-app--conversation .app-footer {
   background: transparent;
   color: inherit;
   font: 400 var(--za-text-xs)/20px var(--za-font-sans);
-  transition: color var(--za-duration-fast) var(--za-ease), background-color var(--za-duration-fast) var(--za-ease);
+  transition: color var(--za-duration-fast) var(--za-ease), background-color var(--za-duration-fast) var(--za-ease), transform var(--za-duration-fast) var(--za-ease);
 }
 .rule-app .usage-note:hover {
   color: var(--za-ink-secondary);
@@ -345,10 +411,6 @@ body.rule-check-page .rule-app.rule-app--conversation .app-footer {
 }
 
 /* ---------- 轻量全局 Toast ---------- */
-@keyframes za-toast-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 .za-toast-region {
   position: fixed;
   top: max(14px, env(safe-area-inset-top, 0px));
@@ -373,7 +435,27 @@ body.rule-check-page .rule-app.rule-app--conversation .app-footer {
   font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
-  animation: za-toast-in var(--za-duration-fast) var(--za-ease);
+}
+.za-toast-enter-active {
+  transition: opacity var(--za-duration-fast) var(--za-ease), transform var(--za-duration-fast) var(--za-ease);
+}
+.za-toast-leave-active {
+  transition: opacity var(--za-duration-fast) var(--za-ease-exit), transform var(--za-duration-fast) var(--za-ease-exit);
+}
+.za-toast-enter-from,
+.za-toast-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .za-toast-enter-active,
+  .za-toast-leave-active {
+    transition: opacity 140ms ease-out;
+  }
+  .za-toast-enter-from,
+  .za-toast-leave-to {
+    transform: none;
+  }
 }
 .za-toast--ok svg { color: var(--za-status-ok-fg); }
 .za-toast--warn { border-color: var(--za-status-warn-border); background: var(--za-status-warn-bg); color: var(--za-status-warn-fg); }

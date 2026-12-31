@@ -336,81 +336,90 @@ async function logout() {
             </span>
           </button>
 
-          <div v-show="passwordPanelOpen" class="settings-pwd-panel">
-            <form @submit.prevent="submit">
-              <div class="auth-field">
-                <label for="current-password">当前密码</label>
-                <UiPasswordInput
-                  id="current-password"
-                  ref="currentPasswordInputRef"
-                  v-model="currentPassword"
-                  placeholder="输入当前密码"
-                  autocomplete="current-password"
-                  required
-                  :disabled="busy"
-                  @caps-lock="capsLockOn = $event"
-                />
+          <div
+            class="settings-pwd-collapse"
+            :class="{ 'settings-pwd-collapse--open': passwordPanelOpen }"
+            :inert="!passwordPanelOpen"
+            :aria-hidden="!passwordPanelOpen ? 'true' : undefined"
+          >
+            <div class="settings-pwd-collapse-inner">
+              <div class="settings-pwd-panel">
+                <form @submit.prevent="submit">
+                  <div class="auth-field">
+                    <label for="current-password">当前密码</label>
+                    <UiPasswordInput
+                      id="current-password"
+                      ref="currentPasswordInputRef"
+                      v-model="currentPassword"
+                      placeholder="输入当前密码"
+                      autocomplete="current-password"
+                      required
+                      :disabled="busy"
+                      @caps-lock="capsLockOn = $event"
+                    />
+                  </div>
+                  <div class="auth-field">
+                    <div class="auth-field-head">
+                      <label for="account-password">新密码</label>
+                      <span v-if="capsLockOn" class="auth-caps-hint">已开启大写锁定</span>
+                      <span v-else class="auth-field-count">{{ password.length }} / {{ registerPolicy.minPasswordLength }}–64</span>
+                    </div>
+                    <UiPasswordInput
+                      id="account-password"
+                      ref="passwordInputRef"
+                      v-model="password"
+                      :placeholder="`输入 ${registerPolicy.minPasswordLength}–64 位新密码`"
+                      autocomplete="new-password"
+                      maxlength="64"
+                      required
+                      :disabled="busy"
+                      @blur="passwordTouched = true"
+                      @caps-lock="capsLockOn = $event"
+                    />
+                    <ul class="password-rules" aria-label="密码格式要求" data-testid="password-rules">
+                      <li class="rule-check-item" :class="passwordLengthOk ? 'rule-check-item--ok' : showPasswordWarnings && password.length ? 'rule-check-item--warn' : 'rule-check-item--idle'">
+                        <Check v-if="passwordLengthOk" :size="13" aria-hidden="true" />
+                        <AlertCircle v-else-if="showPasswordWarnings && password.length" :size="13" aria-hidden="true" />
+                        <Circle v-else :size="12" aria-hidden="true" />
+                        <span>{{ registerPolicy.minPasswordLength }}–64 位</span>
+                      </li>
+                      <li class="rule-check-item" :class="passwordCharsOk ? 'rule-check-item--ok' : showPasswordWarnings && password.length ? 'rule-check-item--warn' : 'rule-check-item--idle'">
+                        <Check v-if="passwordCharsOk" :size="13" aria-hidden="true" />
+                        <AlertCircle v-else-if="showPasswordWarnings && password.length" :size="13" aria-hidden="true" />
+                        <Circle v-else :size="12" aria-hidden="true" />
+                        <span>仅英文、数字或常见符号</span>
+                      </li>
+                    </ul>
+                    <p class="sr-only">密码须为 {{ registerPolicy.minPasswordLength }}–64 位英文、数字或常见符号。</p>
+                  </div>
+                  <div class="auth-field">
+                    <label for="confirm-password">确认密码</label>
+                    <UiPasswordInput
+                      id="confirm-password"
+                      v-model="confirmPassword"
+                      placeholder="再次输入新密码"
+                      autocomplete="new-password"
+                      maxlength="64"
+                      required
+                      :disabled="busy"
+                      @blur="confirmTouched = true"
+                    />
+                    <p v-if="confirmMatchState !== 'idle'" class="field-hint rule-check-item" :class="'rule-check-item--' + confirmMatchState" data-testid="confirm-rule">
+                      <Check v-if="confirmMatchState === 'ok'" :size="13" aria-hidden="true" />
+                      <AlertCircle v-else :size="13" aria-hidden="true" />
+                      <span>{{ confirmMatchState === 'ok' ? '两次密码一致' : '两次输入的密码不一致' }}</span>
+                    </p>
+                  </div>
+                  <UiNotice v-show="message" as="p" class="feedback" variant="warn" role="status" aria-live="polite">{{ message }}</UiNotice>
+                  <div class="settings-pwd-actions">
+                    <UiButton type="button" size="sm" variant="secondary" :disabled="busy" @click="togglePasswordPanel">取消</UiButton>
+                    <UiButton type="submit" size="sm" :disabled="busy || session.state.identityBusy">
+                      <KeyRound :size="15" aria-hidden="true" />{{ busy ? '正在处理…' : '修改密码' }}
+                    </UiButton>
+                  </div>
+                </form>
               </div>
-              <div class="auth-field">
-                <div class="auth-field-head">
-                  <label for="account-password">新密码</label>
-                  <span v-if="capsLockOn" class="auth-caps-hint">已开启大写锁定</span>
-                  <span v-else class="auth-field-count">{{ password.length }} / {{ registerPolicy.minPasswordLength }}–64</span>
-                </div>
-                <UiPasswordInput
-                  id="account-password"
-                  ref="passwordInputRef"
-                  v-model="password"
-                  :placeholder="`输入 ${registerPolicy.minPasswordLength}–64 位新密码`"
-                  autocomplete="new-password"
-                  maxlength="64"
-                  required
-                  :disabled="busy"
-                  @blur="passwordTouched = true"
-                  @caps-lock="capsLockOn = $event"
-                />
-                <ul class="password-rules" aria-label="密码格式要求" data-testid="password-rules">
-                  <li class="rule-check-item" :class="passwordLengthOk ? 'rule-check-item--ok' : showPasswordWarnings && password.length ? 'rule-check-item--warn' : 'rule-check-item--idle'">
-                    <Check v-if="passwordLengthOk" :size="13" aria-hidden="true" />
-                    <AlertCircle v-else-if="showPasswordWarnings && password.length" :size="13" aria-hidden="true" />
-                    <Circle v-else :size="12" aria-hidden="true" />
-                    <span>{{ registerPolicy.minPasswordLength }}–64 位</span>
-                  </li>
-                  <li class="rule-check-item" :class="passwordCharsOk ? 'rule-check-item--ok' : showPasswordWarnings && password.length ? 'rule-check-item--warn' : 'rule-check-item--idle'">
-                    <Check v-if="passwordCharsOk" :size="13" aria-hidden="true" />
-                    <AlertCircle v-else-if="showPasswordWarnings && password.length" :size="13" aria-hidden="true" />
-                    <Circle v-else :size="12" aria-hidden="true" />
-                    <span>仅英文、数字或常见符号</span>
-                  </li>
-                </ul>
-                <p class="sr-only">密码须为 {{ registerPolicy.minPasswordLength }}–64 位英文、数字或常见符号。</p>
-              </div>
-              <div class="auth-field">
-                <label for="confirm-password">确认密码</label>
-                <UiPasswordInput
-                  id="confirm-password"
-                  v-model="confirmPassword"
-                  placeholder="再次输入新密码"
-                  autocomplete="new-password"
-                  maxlength="64"
-                  required
-                  :disabled="busy"
-                  @blur="confirmTouched = true"
-                />
-                <p v-if="confirmMatchState !== 'idle'" class="field-hint rule-check-item" :class="'rule-check-item--' + confirmMatchState" data-testid="confirm-rule">
-                  <Check v-if="confirmMatchState === 'ok'" :size="13" aria-hidden="true" />
-                  <AlertCircle v-else :size="13" aria-hidden="true" />
-                  <span>{{ confirmMatchState === 'ok' ? '两次密码一致' : '两次输入的密码不一致' }}</span>
-                </p>
-              </div>
-              <UiNotice v-show="message" as="p" class="feedback" variant="warn" role="status" aria-live="polite">{{ message }}</UiNotice>
-              <div class="settings-pwd-actions">
-                <UiButton type="button" size="sm" variant="secondary" :disabled="busy" @click="togglePasswordPanel">取消</UiButton>
-                <UiButton type="submit" size="sm" :disabled="busy || session.state.identityBusy">
-                  <KeyRound :size="15" aria-hidden="true" />{{ busy ? '正在处理…' : '修改密码' }}
-                </UiButton>
-              </div>
-            </form>
+            </div>
           </div>
 
           <button

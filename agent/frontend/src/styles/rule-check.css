@@ -29,6 +29,8 @@
     gap: 16px;
   }
   .rule-app .original-layer { position: fixed; inset: 0; z-index: 40; height: 100dvh; justify-content: flex-end; }
+  .rule-app .original-panel-enter-from,
+  .rule-app .original-panel-leave-to { transform: none; }
   .rule-app .original-panel {
     position: relative;
     z-index: 1;
@@ -38,7 +40,16 @@
     border-bottom: 0;
     border-radius: var(--za-radius-lg) var(--za-radius-lg) 0 0;
     box-shadow: var(--za-shadow-popover);
-    animation: za-sheet-up var(--za-duration) var(--za-ease);
+  }
+  .rule-app .original-panel-enter-active .original-panel { animation: za-sheet-up var(--za-duration) var(--za-ease); }
+  .rule-app .original-panel-leave-active .original-panel { animation: za-sheet-down var(--za-duration-exit) var(--za-ease-exit) forwards; }
+  .rule-app .original-panel-enter-active dialog.original-panel::backdrop { animation: za-fade-in var(--za-duration) var(--za-ease); }
+  .rule-app .original-panel-leave-active dialog.original-panel::backdrop { animation: za-fade-out var(--za-duration-exit) var(--za-ease-exit) forwards; }
+  @media (prefers-reduced-motion: reduce) {
+    .rule-app .original-panel-enter-active .original-panel,
+    .rule-app .original-panel-enter-active dialog.original-panel::backdrop { animation: za-fade-in 140ms ease-out; }
+    .rule-app .original-panel-leave-active .original-panel,
+    .rule-app .original-panel-leave-active dialog.original-panel::backdrop { animation: za-fade-out 120ms ease-out forwards; }
   }
   .rule-app .original-header { padding-block: 16px 10px; }
   .rule-app .original-header::before {

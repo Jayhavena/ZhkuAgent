@@ -30,7 +30,7 @@ const open = defineModel('open', { type: Boolean, default: undefined })
 /* Radix 跨组件挂载内容，使用浮层专属选择器避免 scoped 标记丢失。 */
 .za-portal.ui-popover { transform-origin: var(--radix-popover-content-transform-origin); }
 .za-portal.ui-popover[data-state="open"] { animation: za-popover-in var(--za-duration) var(--za-ease); }
-.za-portal.ui-popover[data-state="closed"] { animation: za-popover-out 260ms var(--za-ease) forwards; }
+.za-portal.ui-popover[data-state="closed"] { animation: za-popover-out var(--za-duration-exit) var(--za-ease-exit) forwards; }
 @keyframes za-popover-in {
   from { opacity: 0; transform: translateY(-4px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -38,5 +38,9 @@ const open = defineModel('open', { type: Boolean, default: undefined })
 @keyframes za-popover-out {
   from { opacity: 1; transform: translateY(0) scale(1); }
   to { opacity: 0; transform: translateY(-4px) scale(0.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .za-portal.ui-popover[data-state="open"] { animation: za-fade-in 140ms ease-out; }
+  .za-portal.ui-popover[data-state="closed"] { animation: za-fade-out 120ms ease-out forwards; }
 }
 </style>

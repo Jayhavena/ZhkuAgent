@@ -21,11 +21,19 @@ const recentEntries = computed(() => (props.recentTasks || []).slice(0, 5))
 const time = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const wide = ref(false)
 const expanded = ref(false)
+const drawerClosing = ref(false)
+let drawerCloseTimer
 const drawer = ref(null)
 const opener = ref(null)
 let media
+function clearDrawerCloseTimer() {
+  if (drawerCloseTimer !== undefined) clearTimeout(drawerCloseTimer)
+  drawerCloseTimer = undefined
+}
 function syncWidth() {
   openMenu.value = null
+  clearDrawerCloseTimer()
+  drawerClosing.value = false
   if (drawer.value?.open) drawer.value.close()
   wide.value = media.matches
   expanded.value = props.chat && wide.value
@@ -35,7 +43,10 @@ onMounted(() => {
   if (props.chat) syncWidth()
   media.addEventListener('change', syncWidth)
 })
-onUnmounted(() => media?.removeEventListener('change', syncWidth))
+onUnmounted(() => {
+  clearDrawerCloseTimer()
+  media?.removeEventListener('change', syncWidth)
+})
 watch(() => props.chat, chat => {
   if (chat && media) syncWidth()
   else expanded.value = false
@@ -54,6 +65,8 @@ function toggleSidebar() {
   } else if (drawer.value?.open) {
     drawer.value.close()
   } else {
+    clearDrawerCloseTimer()
+    drawerClosing.value = false
     drawer.value?.showModal()
     expanded.value = true
   }
@@ -78,10 +91,18 @@ function onSidebarEscape(event) {
   setMenu('identity', false)
   nextTick(() => drawer.value?.querySelector('.account-trigger')?.focus())
 }
+function finishDrawerClose() {
+  if (expanded.value) return
+  clearDrawerCloseTimer()
+  drawerClosing.value = false
+}
 function closeDrawer() {
   if (wide.value) return
   setMenu('identity', false)
   expanded.value = false
+  drawerClosing.value = true
+  clearDrawerCloseTimer()
+  drawerCloseTimer = setTimeout(finishDrawerClose, 260)
 }
 function logout() {
   setMenu('identity', false)
@@ -93,12 +114,12 @@ function logout() {
   <header class="app-header" :class="{ 'has-sidebar': chat && wide && expanded }" data-testid="app-header">
     <template v-if="chat">
       <button v-show="!wide || !expanded" ref="opener" class="chat-icon" type="button" aria-label="打开侧栏"
-        aria-controls="chat-sidebar" :aria-expanded="expanded" @click="toggleSidebar">
+        aria-controls="chat-sidebar" :aria-expanded="expanded" :aria-haspopup="!wide ? 'dialog' : undefined" @click="toggleSidebar">
         <PanelLeft :size="20" aria-hidden="true" />
       </button>
       <component :is="wide ? 'aside' : 'dialog'" id="chat-sidebar" ref="drawer"
         v-show="!wide || expanded" class="chat-sidebar" aria-label="查证导航"
-        @keydown.esc.capture="onSidebarEscape" @close="closeDrawer" @click.self="dismissBackdrop">
+        @keydown.esc.capture="onSidebarEscape" @close="closeDrawer" @transitionend.self="finishDrawerClose" @click.self="dismissBackdrop">
         <div class="sidebar-top">
           <span class="sidebar-brand-group">
             <BrandMark size="sm" />
@@ -111,7 +132,7 @@ function logout() {
         <button class="chat-link sidebar-new-question" type="button" :disabled="newQuestionDisabled" @click="startNew">
           <SquarePen :size="17" aria-hidden="true" />新提问
         </button>
-        <section v-if="expanded" class="sidebar-history" aria-labelledby="history-heading">
+        <section v-if="expanded || drawerClosing" class="sidebar-history" aria-labelledby="history-heading">
           <div class="sidebar-history-head">
             <h2 id="history-heading">最近查证</h2>
             <UiPopover v-if="recentEntries.length" inline align="start" side="bottom" width="216px" class="history-info-popover" aria-label="记录留存说明">

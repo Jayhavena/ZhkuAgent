@@ -58,9 +58,13 @@ export default {
         card: 'var(--za-shadow-card)',
         popover: 'var(--za-shadow-popover)',
       },
-      transitionTimingFunction: { za: 'var(--za-ease)' },
+      transitionTimingFunction: {
+        za: 'var(--za-ease)',
+        'za-exit': 'var(--za-ease-exit)',
+      },
       transitionDuration: {
         'za-fast': 'var(--za-duration-fast)',
+        'za-exit': 'var(--za-duration-exit)',
         za: 'var(--za-duration)',
       },
     },

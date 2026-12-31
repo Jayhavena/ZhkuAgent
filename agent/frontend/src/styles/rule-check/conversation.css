@@ -157,6 +157,7 @@
   font-weight: 400;
   height: 40px;
 }
+.rule-app .more-examples svg { transition: transform var(--za-duration-fast) var(--za-ease); }
 .rule-app .more-examples[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 /* ---------- 提问条件轻胶囊与追问开关 ---------- */
@@ -180,7 +181,7 @@
   font-size: var(--za-text-xs);
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color var(--za-duration-fast) var(--za-ease), border-color var(--za-duration-fast) var(--za-ease), color var(--za-duration-fast) var(--za-ease);
+  transition: background-color var(--za-duration-fast) var(--za-ease), border-color var(--za-duration-fast) var(--za-ease), color var(--za-duration-fast) var(--za-ease), transform var(--za-duration-fast) var(--za-ease);
 }
 .chat-page .option-chip:hover:not(:disabled) {
   background: var(--za-bg-hover);

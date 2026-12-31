@@ -275,6 +275,7 @@
 }
 .za-account-shell .settings-row-btn:last-child { border-bottom: 0; }
 .za-account-shell .settings-row-btn:hover:not(:disabled) { background: var(--za-bg-canvas); }
+.za-account-shell .settings-row-btn:active:not(:disabled) { background: var(--za-bg-hover); }
 .za-account-shell .settings-row-label { min-width: 0; flex: 1; }
 .za-account-shell .settings-row-title { font-size: var(--za-text-base); font-weight: 500; color: var(--za-ink-primary); line-height: 1.35; }
 .za-account-shell .settings-row-title--danger { color: var(--za-status-danger-fg); }
@@ -349,10 +350,40 @@
   font-size: var(--za-text-sm);
 }
 .za-account-shell .settings-confirm-actions { display: inline-flex; align-items: center; gap: 6px; }
+/* 用 grid-template-rows 0fr→1fr 实现自然折叠，规避直接过渡 height 造成的重排硬伤。 */
+.za-account-shell .settings-pwd-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--za-duration-exit) var(--za-ease-exit),
+    opacity var(--za-duration-exit) var(--za-ease-exit),
+    visibility 0s linear var(--za-duration-exit);
+}
+.za-account-shell .settings-pwd-collapse--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--za-duration) var(--za-ease),
+    opacity var(--za-duration-fast) var(--za-ease),
+    visibility 0s linear 0s;
+}
+.za-account-shell .settings-pwd-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
 .za-account-shell .settings-pwd-panel {
   padding: 16px;
   background: var(--za-bg-canvas);
   border-bottom: 1px solid var(--za-border-hairline);
+}
+@media (prefers-reduced-motion: reduce) {
+  .za-account-shell .settings-pwd-collapse,
+  .za-account-shell .settings-pwd-collapse--open {
+    transition: opacity 140ms ease-out;
+  }
 }
 .za-account-shell .settings-pwd-panel form { margin-top: 0; }
 .za-account-shell .settings-pwd-actions { display: flex; justify-content: flex-end; gap: 8px; }

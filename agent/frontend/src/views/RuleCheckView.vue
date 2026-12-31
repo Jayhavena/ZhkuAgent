@@ -164,6 +164,7 @@ const displayQuestion = computed(() => {
   return entry?.preview || '已恢复的查证任务'
 })
 const questionExpanded = ref(false)
+const originalLeaving = ref(false)
 const isLongQuestion = computed(() => displayQuestion.value.length > 110 || displayQuestion.value.includes('\n'))
 watch(displayQuestion, () => { questionExpanded.value = false })
 
@@ -422,7 +423,7 @@ watch(
       <QuestionOptions v-model:choices="choices" v-model:skill="skill" :memory="memory" :skills="skills" :disabled="composerDisabled" />
     </RuleWelcome>
 
-    <section v-else class="conversation-layout" :class="{ 'conversation-layout--with-original': originalOpen }" aria-label="规则查证对话">
+    <section v-else class="conversation-layout" :class="{ 'conversation-layout--with-original': originalOpen || originalLeaving }" aria-label="规则查证对话">
       <div class="conversation-main">
         <!-- 只有查证报告流进入滚动区，底部输入区留在滚动区之外，避免长回答顶走输入框。 -->
         <div class="conversation-scroll">
@@ -487,9 +488,11 @@ watch(
         </RuleComposer>
       </div>
 
-      <RuleOriginal v-if="originalOpen" :state="state"
-        :row="selectedRow" :rows="evidenceRows" :role-labels="roleLabels" @show-original="showOriginal"
-        :original-parts="originalParts" :original-link="originalLink" @close="flow.closeOriginal" @retry-original="retryOriginal" />
+      <Transition name="original-panel" @before-leave="originalLeaving = true" @after-leave="originalLeaving = false" @leave-cancelled="originalLeaving = false">
+        <RuleOriginal v-if="originalOpen" :state="state"
+          :row="selectedRow" :rows="evidenceRows" :role-labels="roleLabels" @show-original="showOriginal"
+          :original-parts="originalParts" :original-link="originalLink" @close="flow.closeOriginal" @retry-original="retryOriginal" />
+      </Transition>
     </section>
 
     <footer class="app-footer">

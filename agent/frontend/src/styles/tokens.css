@@ -58,10 +58,22 @@
   --za-radius-lg: 20px;
   --za-radius-pill: 9999px;
 
-  /* 两档动效节奏：微交互 160ms，面板/浮层展开 280ms（处于 260ms~320ms 区间） */
+  /* 动效节奏：微交互 160ms，面板进场 280ms 减速落定，离场 180ms 加速收起（约为进场 64%） */
   --za-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --za-ease-exit: cubic-bezier(0.55, 0, 1, 0.45);
   --za-duration-fast: 160ms;
+  --za-duration-exit: 180ms;
   --za-duration: 280ms;
+}
+
+/* 减少动态效果共享的纯透明度关键帧（零位移、零缩放） */
+@keyframes za-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes za-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 /* 浮层挂到 body 后失去学生端容器的排版和状态选择器，需在浮层根节点恢复作用域。 */
@@ -80,13 +92,25 @@
   outline-offset: 2px;
 }
 
+/* 减弱动态效果：剥离所有位移/缩放与无限循环，但保留 140ms 柔和透明度切换，避免硬切闪烁。 */
 @media (prefers-reduced-motion: reduce) {
-  .za-shell *, .za-shell *::before, .za-shell *::after,
-  .za-account-shell *, .za-account-shell *::before, .za-account-shell *::after,
-  .za-portal, .za-portal *, .za-portal *::before, .za-portal *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  .za-shell, .za-shell *,
+  .za-account-shell, .za-account-shell *,
+  .za-portal, .za-portal * {
     scroll-behavior: auto !important;
+  }
+  .za-shell .breath-dot,
+  .za-shell .composer-spinner {
+    animation: none !important;
+  }
+  .za-shell :is(button, a, .chat-icon, .sidebar-new-question, .example-prompt-chip, .send-button, .inline-ref, .option-chip, .usage-note):active,
+  .za-account-shell :is(button, a):active {
+    transform: none !important;
+    scale: none !important;
+  }
+  .za-portal.citation-preview-card,
+  .za-portal .za-toast {
+    animation: za-fade-in 140ms ease-out;
   }
 }
 

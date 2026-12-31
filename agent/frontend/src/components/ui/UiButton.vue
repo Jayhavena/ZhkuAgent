@@ -4,7 +4,7 @@ import { cva } from 'class-variance-authority'
 import { cn } from '../../lib/cn.js'
 
 // Preflight 关闭时原生按钮自带边框，每个变体都要声明边框宽度和样式。
-const button = cva('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-za-sm font-medium transition-colors duration-za-fast ease-za disabled:cursor-not-allowed disabled:opacity-[.56]', {
+const button = cva('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-za-sm font-medium transition-[background-color,border-color,color,transform] duration-za-fast ease-za enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-[.56]', {
   variants: {
     variant: {
       primary: 'border border-solid border-accent bg-accent text-ink-inverse font-semibold enabled:hover:bg-accent-hover',

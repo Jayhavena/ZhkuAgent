@@ -8,18 +8,20 @@ const icons = { ok: CheckCircle2, info: Info, warn: AlertTriangle, danger: Alert
 
 <template>
   <div class="za-toast-region za-portal" aria-live="polite" aria-atomic="true">
-    <div
-      v-if="state.current"
-      :key="state.current.id"
-      class="za-toast"
-      :class="'za-toast--' + state.current.tone"
-      role="status"
-      data-testid="toast"
-      @mouseenter="pauseToast"
-      @mouseleave="resumeToast"
-    >
-      <component :is="icons[state.current.tone] || CheckCircle2" :size="15" aria-hidden="true" />
-      <span>{{ state.current.message }}</span>
-    </div>
+    <Transition name="za-toast">
+      <div
+        v-if="state.current"
+        :key="state.current.id"
+        class="za-toast"
+        :class="'za-toast--' + state.current.tone"
+        role="status"
+        data-testid="toast"
+        @mouseenter="pauseToast"
+        @mouseleave="resumeToast"
+      >
+        <component :is="icons[state.current.tone] || CheckCircle2" :size="15" aria-hidden="true" />
+        <span>{{ state.current.message }}</span>
+      </div>
+    </Transition>
   </div>
 </template>
