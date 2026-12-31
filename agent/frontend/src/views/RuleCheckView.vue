@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, inject, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { LogIn, LogOut, RefreshCw } from '@lucide/vue'
+import { Info, LogIn, LogOut, RefreshCw } from '@lucide/vue'
 import QuestionOptions from '../components/rule-check/QuestionOptions.vue'
 import TaskContext from '../components/rule-check/TaskContext.vue'
 import { useStudentContext } from '../state/use-student-context.js'
@@ -14,10 +14,12 @@ import UiPopover from '../components/ui/UiPopover.vue'
 import UiBadge from '../components/ui/UiBadge.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
+import UiToastRegion from '../components/ui/UiToastRegion.vue'
 import { ruleTaskClient } from '../api/rule-task.js'
 import { ruleCheckSession } from '../state/rule-check-session.js'
 import { createRuleTaskWorkflow } from '../state/rule-task-workflow.js'
 import { ruleCheckConditionLabel } from '../state/rule-check-labels.js'
+import '../styles/rule-check.css'
 
 const router = useRouter()
 const runtime = inject('rule-task-runtime', null)
@@ -161,6 +163,9 @@ const displayQuestion = computed(() => {
     : null
   return entry?.preview || '已恢复的查证任务'
 })
+const questionExpanded = ref(false)
+const isLongQuestion = computed(() => displayQuestion.value.length > 110 || displayQuestion.value.includes('\n'))
+watch(displayQuestion, () => { questionExpanded.value = false })
 
 // 按用途关系汇总证据条目，并保留 1-based 序号供行内引用与「依据与原文」对齐。
 const roleLabels = { CLAIM: '支持本条结论', CLARIFICATION: '用于澄清条件', SCOPE: '限定适用范围', CONFLICT: '与其他依据冲突' }
@@ -375,6 +380,7 @@ watch(
 
 <template>
   <main ref="appEl" class="rule-app za-shell" :class="{ 'chat-page': student, 'rule-app--conversation': hasConversation && student }">
+    <UiToastRegion />
     <RuleHeader :chat="student" :actor="session.state.actor" :identity-busy="session.state.identityBusy" :can-ask-new="hasConversation && student" :new-question-disabled="authChecking || state.busy || !!state.pending || active" :recent-tasks="student ? state.recent : []" :active-task-id="state.ticket?.taskId || null" :recent-disabled="state.busy || !!state.pending || active || session.state.identityBusy" @resume="flow.resume" @logout="logout" @new-question="newQuestion" />
 
     <UiNotice v-if="student && state.error && !hasConversation" as="p" class="shell-notice" variant="danger" role="alert">{{ state.error }}</UiNotice>
@@ -421,9 +427,14 @@ watch(
         <!-- 只有查证报告流进入滚动区，底部输入区留在滚动区之外，避免长回答顶走输入框。 -->
         <div class="conversation-scroll">
           <header class="question-bar" aria-label="本次提问">
-            <span class="question-bar-label">查证问题</span>
-            <p class="question-bar-text" data-testid="question-heading" :title="displayQuestion">{{ displayQuestion }}</p>
-            <UiBadge v-if="restoredTask && displayQuestion !== '已恢复的查证任务'" variant="neutral" class="question-bar-tag">已恢复</UiBadge>
+            <div class="question-bar-head">
+              <span class="question-bar-label">查证问题</span>
+              <p class="question-bar-text" :class="{ 'question-bar-text--clamped': isLongQuestion && !questionExpanded }" data-testid="question-heading" :title="displayQuestion">{{ displayQuestion }}</p>
+              <UiBadge v-if="restoredTask && displayQuestion !== '已恢复的查证任务'" variant="neutral" class="question-bar-tag">已恢复</UiBadge>
+            </div>
+            <button v-if="isLongQuestion" type="button" class="question-bar-expand" data-testid="toggle-question-expand" @click="questionExpanded = !questionExpanded">
+              {{ questionExpanded ? '收起' : '展开完整问题' }}
+            </button>
           </header>
 
           <RuleAnswer
@@ -458,7 +469,20 @@ watch(
           </RuleAnswer>
         </div>
 
-        <RuleComposer v-if="!hasClarificationForm" v-model:question="question" :busy="state.busy" :follow-up="canFollowUp && followUp" :disabled="composerDisabled" :waiting-for-clarification="waitingForClarification" :evidence-unavailable="state.evidenceUnavailable" :terminal="terminal" @submit="submitQuestion">
+        <RuleComposer
+          v-if="!hasClarificationForm"
+          v-model:question="question"
+          :busy="state.busy"
+          :can-stop="active && !!state.ticket && !state.pending"
+          :cancel-requested="state.cancelRequested"
+          :follow-up="canFollowUp && followUp"
+          :disabled="composerDisabled"
+          :waiting-for-clarification="waitingForClarification"
+          :evidence-unavailable="state.evidenceUnavailable"
+          :terminal="terminal"
+          @submit="submitQuestion"
+          @cancel="flow.cancel"
+        >
           <QuestionOptions v-model:follow-up="followUp" :can-follow-up="canFollowUp" v-model:choices="choices" v-model:skill="skill" :memory="memory" :skills="skills" :disabled="composerDisabled" />
         </RuleComposer>
       </div>
@@ -471,12 +495,10 @@ watch(
     <footer class="app-footer">
       <UiPopover aria-label="使用说明">
         <template #trigger>
-          <button type="button" class="usage-note">仅供参考，以学校正式认定为准</button>
+          <button type="button" class="usage-note"><Info :size="13" aria-hidden="true" />仅供参考，以学校正式认定为准</button>
         </template>
         ZhkuAgent 是校园规则查证辅助工具，不替代学校部门的正式认定或办理。
       </UiPopover>
     </footer>
   </main>
 </template>
-
-<style src="../styles/rule-check.css"></style>

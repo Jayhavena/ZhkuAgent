@@ -9,7 +9,7 @@ defineExpose({ element })
 
 <template>
   <details ref="element" class="ui-disclosure">
-    <summary class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-za-sm px-2 py-1.5 text-ink-secondary transition-colors duration-za ease-za hover:bg-hover">
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-za-sm px-2 py-1.5 text-ink-secondary transition-colors duration-za-fast ease-za hover:bg-hover">
       <slot name="summary" />
       <ChevronDown :size="16" class="disclosure-chevron shrink-0 transition-transform duration-za ease-za" aria-hidden="true" />
     </summary>

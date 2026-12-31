@@ -8,6 +8,7 @@ import RuleEvidence from './RuleEvidence.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiNotice from '../ui/UiNotice.vue'
+import { showToast } from '../../state/toast.js'
 
 const props = defineProps([
   'detailed',
@@ -35,11 +36,49 @@ const props = defineProps([
 defineEmits(['cancel', 'recover', 'abandon', 'refresh', 'newQuestion', 'update:choice', 'clarify', 'showOriginal', 'submitFeedback'])
 
 const elapsedSeconds = ref(0)
+// 客户端延迟 200ms 显示等待条防止快响应闪烁；SSR 渲染保持立即可见以契合服务端断言。
+const showProgress = ref(typeof window === 'undefined')
 let waitTimer
+let progressDelayTimer
+function clearProgressDelay() {
+  if (progressDelayTimer !== undefined) clearTimeout(progressDelayTimer)
+  progressDelayTimer = undefined
+}
 function resetWait() {
   if (waitTimer !== undefined) clearInterval(waitTimer)
   waitTimer = undefined
   elapsedSeconds.value = 0
+}
+
+const hoverPreview = ref(null)
+let hoverTimer
+function clearHoverPreview() {
+  if (hoverTimer !== undefined) clearTimeout(hoverTimer)
+  hoverTimer = undefined
+  hoverPreview.value = null
+}
+function scheduleHoverPreview(evidenceId, event) {
+  if (typeof window === 'undefined' || !window.matchMedia?.('(hover: hover)').matches) return
+  const target = event?.currentTarget
+  if (!target) return
+  clearHoverPreview()
+  const row = (props.evidenceRows || []).find(item => item.evidence.id === evidenceId)
+  if (!row) return
+  hoverTimer = setTimeout(() => {
+    const rect = target.getBoundingClientRect()
+    const cardWidth = Math.min(320, window.innerWidth - 24)
+    const left = Math.min(Math.max(12, rect.left - 8), window.innerWidth - cardWidth - 12)
+    const showAbove = rect.top > 180
+    const top = showAbove ? Math.max(12, rect.top - 10) : Math.min(window.innerHeight - 12, rect.bottom + 10)
+    hoverPreview.value = {
+      index: row.index,
+      revision: row.evidence.revision,
+      quote: row.evidence.quote,
+      left,
+      top,
+      showAbove,
+    }
+  }, 220)
 }
 
 const copiedAnswer = ref(false)
@@ -58,6 +97,7 @@ async function copyConclusion() {
   try {
     await navigator.clipboard.writeText(lines.join('\n\n'))
     copiedAnswer.value = true
+    showToast('已复制结论')
     if (copyTimer !== undefined) clearTimeout(copyTimer)
     copyTimer = setTimeout(() => { copiedAnswer.value = false }, 1800)
   } catch {
@@ -67,9 +107,18 @@ async function copyConclusion() {
 
 onMounted(() => {
   watch(
-    () => (props.state.busy || props.active) && !props.state.cancelRequested,
-    waiting => {
-      if (!waiting) return resetWait()
+    () => props.state.cancelRequested ? 'canceling' : (props.state.busy || props.active) ? 'waiting' : 'idle',
+    phase => {
+      clearProgressDelay()
+      if (phase === 'idle') {
+        showProgress.value = false
+        return resetWait()
+      }
+      if (phase === 'canceling') {
+        showProgress.value = true
+        return resetWait()
+      }
+      progressDelayTimer = setTimeout(() => { showProgress.value = true }, 200)
       // 手机切到后台时定时器可能被限频，按实际经过时间更新。
       const started = Date.now()
       waitTimer = setInterval(() => {
@@ -80,6 +129,8 @@ onMounted(() => {
   )
 })
 onBeforeUnmount(() => {
+  clearProgressDelay()
+  clearHoverPreview()
   resetWait()
   resetCopy()
 })
@@ -95,10 +146,10 @@ const feedbackReasons = [
 ]
 const showReasonPicker = ref(false)
 const selectedReason = ref('')
-// 换任务、结果更新或提交完成后收起原因选择并复位复制状态。
+// 换任务、结果更新或提交完成后收起原因选择并复位复制与悬停预览状态。
 watch(
   [() => props.result, () => props.state?.ticket?.taskId, () => props.state?.feedbackStatus],
-  () => { showReasonPicker.value = false; selectedReason.value = ''; resetCopy() }
+  () => { showReasonPicker.value = false; selectedReason.value = ''; resetCopy(); clearHoverPreview() }
 )
 
 // 说明性缺口与技术失败必须保持视觉区分：前者用淡琥珀提示，后者用危险态收尾，
@@ -161,7 +212,7 @@ const isSoftRateLimitError = computed(() => /频繁|稍后/.test(props.state.err
 
 <template>
   <section class="assistant-turn" aria-label="查证结果" aria-live="polite">
-    <div v-if="state.busy || active" class="progress-bar" role="status">
+    <div v-if="(state.busy || active) && showProgress" class="progress-bar" role="status">
       <p class="progress-message">
         <span class="breath-dot" aria-hidden="true"></span>
         <span>{{ state.cancelRequested ? '已收到停止请求，正在确认本轮状态…' : '正在查证相关规则…' }}</span>
@@ -273,12 +324,14 @@ const isSoftRateLimitError = computed(() => /频繁|稍后/.test(props.state.err
         <h2 v-if="!leadClaim || titleLead" class="answer-title"><span data-testid="answer-title">{{ answerTitle }}</span><template v-for="(evidence, idx) in leadCitations" :key="evidence.id">{{ idx === 0 || leadCitations.length === 2 ? '\u2060' : ' ' }}<UiButton
             variant="ghost"
             size="sm"
-            class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
+            class="inline-ref"
             :class="{ 'inline-ref--active': selectedEvidenceId === evidence.id }"
             :aria-pressed="selectedEvidenceId === evidence.id"
             data-testid="inline-ref"
             :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
-            @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
+            @mouseenter="scheduleHoverPreview(evidence.id, $event)"
+            @mouseleave="clearHoverPreview"
+            @click="clearHoverPreview(); $emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
           >{{ evidenceIndex(evidence.id) }}</UiButton></template></h2>
         <p v-if="titleLead?.condition" class="claim-condition" data-testid="answer-conditions">
           <span data-testid="condition-tag">{{ titleLead.condition }}</span>
@@ -312,12 +365,14 @@ const isSoftRateLimitError = computed(() => /频繁|稍后/.test(props.state.err
             <div class="claim-text" :data-testid="claim === leadClaim?.claim ? 'answer-title' : 'claim-text'"><AnswerText :text="claim.text"><template v-for="(evidence, idx) in claimCitations(item, claim)" :key="evidence.id">{{ idx === 0 || claimCitations(item, claim).length === 2 ? '\u2060' : ' ' }}<!-- 行内引用只锚定 CLAIM 用途的已发布证据，编号与「依据与原文」序号一致。 --><UiButton
                 variant="ghost"
                 size="sm"
-                class="inline-ref h-auto rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-hover hover:text-accent-hover"
+                class="inline-ref"
                 :class="{ 'inline-ref--active': selectedEvidenceId === evidence.id }"
                 :aria-pressed="selectedEvidenceId === evidence.id"
                 data-testid="inline-ref"
                 :aria-label="'依据 ' + evidenceIndex(evidence.id) + '：核对原文'"
-                @click="$emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
+                @mouseenter="scheduleHoverPreview(evidence.id, $event)"
+                @mouseleave="clearHoverPreview"
+                @click="clearHoverPreview(); $emit('showOriginal', { id: evidence.id, trigger: $event.currentTarget })"
               >{{ evidenceIndex(evidence.id) }}</UiButton></template></AnswerText></div>
             <p v-if="condition" class="claim-condition" data-testid="answer-conditions">
               <span data-testid="condition-tag">{{ condition }}</span>
@@ -334,7 +389,7 @@ const isSoftRateLimitError = computed(() => /频繁|稍后/.test(props.state.err
         >
           <h3 class="visually-hidden">{{ hasProcessingFailure ? '本次处理情况' : '需要注意' }}</h3>
           <div v-for="issue in group.issues" :key="issue.id" class="issue" :class="'issue--' + issueTone(issue.kind)">
-            <UiBadge :variant="issue.kind === 'PROCESSING_FAILURE' ? 'danger' : 'warn'" class="issue-label gap-1 px-2 py-0.5">
+            <UiBadge :variant="issue.kind === 'PROCESSING_FAILURE' ? 'danger' : 'warn'" class="issue-label gap-1">
               <component :is="issue.kind === 'PROCESSING_FAILURE' ? AlertCircle : AlertTriangle" :size="12" aria-hidden="true" />
               {{ issueLabels[issue.kind] }}
             </UiBadge>
@@ -442,5 +497,26 @@ const isSoftRateLimitError = computed(() => /频繁|稍后/.test(props.state.err
         </section>
       </div>
     </template>
+
+    <Teleport to="body">
+      <div
+        v-if="hoverPreview"
+        class="za-portal citation-preview-card"
+        data-testid="citation-preview"
+        aria-hidden="true"
+        :style="{
+          left: hoverPreview.left + 'px',
+          top: hoverPreview.top + 'px',
+          transform: hoverPreview.showAbove ? 'translateY(-100%)' : 'none',
+        }"
+      >
+        <div class="citation-preview-head">
+          <span class="citation-preview-index">依据 {{ hoverPreview.index }}</span>
+          <span v-if="hoverPreview.revision">· {{ hoverPreview.revision }}</span>
+        </div>
+        <p class="citation-preview-quote">{{ hoverPreview.quote }}</p>
+        <p class="citation-preview-hint">点击核对原文</p>
+      </div>
+    </Teleport>
   </section>
 </template>

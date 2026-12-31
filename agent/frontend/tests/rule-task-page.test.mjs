@@ -728,18 +728,19 @@ test('520px rules protect header, touch targets and both bottom safe areas', asy
   const style = selector => mobile.get('.rule-app ' + selector)
   assert.equal(style('.brand-copy small').display, 'none')
   assert.equal(style('.header-button')['white-space'], 'nowrap')
-  assert.equal(style('.new-question-button svg').display, 'none')
+  // 手机端顶栏「新提问」为纯图标按钮，绝不能隐藏其 SVG 导致按钮隐身。
+  assert.equal(style('.new-question-button svg'), undefined)
   for (const selector of ['.header-button', '.progress-bar button', '.feedback-actions button',
     '.feedback-submit', '.evidence-locate', '.original-close']) {
-    assert.equal(style(selector)['min-height'], '40px', selector)
+    assert.equal(style(selector)['min-height'], '44px', selector)
   }
   assert.equal(style('.feedback-actions').gap, '8px')
-  assert.equal(style('.feedback-reason')['min-height'], '38px')
+  assert.equal(style('.feedback-reason')['min-height'], '40px')
   assert.equal(style('.feedback-reason').padding, '6px 12px')
   assert.equal(style('.feedback-submit').width, '100%')
   assert.equal(style('.feedback-submit')['margin-left'], '0')
   const send = style('.composer--bottom .send-button')
-  assert.deepEqual([send.width, send.height], ['40px', '40px'])
+  assert.deepEqual([send.width, send.height], ['44px', '44px'])
   const safeArea = /calc\(\d+px \+ env\(safe-area-inset-bottom, 0px\)\)/
   assert.match(style('.original-panel').padding, safeArea)
   assert.match(mobile.get('body.rule-check-page .rule-app.rule-app--conversation')['padding-bottom'], safeArea)

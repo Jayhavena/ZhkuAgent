@@ -1,16 +1,19 @@
 <script setup>
 import { computed, nextTick, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AlertCircle, ArrowLeft, BookOpen, Check, ChevronRight, Circle, Copy, KeyRound, LogIn, LogOut, RefreshCw, UserPlus } from '@lucide/vue'
+import { AlertCircle, ArrowLeft, Check, ChevronRight, Circle, Copy, KeyRound, LogIn, LogOut, RefreshCw, UserPlus } from '@lucide/vue'
 import { ruleTaskClient as api } from '../api/rule-task.js'
 import { ruleCheckSession as session } from '../state/rule-check-session.js'
 import { safeRuleReturn } from '../router/rule-auth.js'
+import { showToast } from '../state/toast.js'
 import StudentMemory from '../components/rule-check/StudentMemory.vue'
 import RuleHeader from '../components/rule-check/RuleHeader.vue'
+import BrandMark from '../components/ui/BrandMark.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiInput from '../components/ui/UiInput.vue'
 import UiNotice from '../components/ui/UiNotice.vue'
 import UiPasswordInput from '../components/ui/UiPasswordInput.vue'
+import UiToastRegion from '../components/ui/UiToastRegion.vue'
 import '../styles/rule-check.css'
 
 const route = useRoute(), router = useRouter()
@@ -87,6 +90,7 @@ async function copyUserId() {
   if (alive && session.state.epoch === epoch && mode.value === 'account') {
     copyStatus.value = copied
     if (copied) {
+      showToast('已复制用户 ID')
       copyResetTimer = setTimeout(() => {
         if (alive && session.state.epoch === epoch) copyStatus.value = null
       }, 1800)
@@ -250,7 +254,8 @@ async function logout() {
 </script>
 <template>
   <main class="account-page za-account-shell">
-    <RuleHeader>
+    <UiToastRegion />
+    <RuleHeader v-if="mode === 'account'">
       <RouterLink v-slot="{ href, navigate }" to="/rules" custom>
         <UiButton as="a" class="header-button" size="sm" variant="secondary" :href="href" @click="navigate">
           <ArrowLeft :size="15" aria-hidden="true" />返回规则查证
@@ -422,9 +427,7 @@ async function logout() {
     <!-- 登录 / 注册模式：去卡片化 368px 居中极简表单 -->
     <div v-else class="account-card account-card--auth">
       <div class="auth-head">
-        <span class="auth-head-mark" aria-hidden="true">
-          <BookOpen :size="18" />
-        </span>
+        <BrandMark size="lg" class="auth-head-mark" />
         <h1>{{ mode === 'login' ? '登录规则查证' : '注册账号' }}</h1>
         <p v-if="mode === 'login'" class="field-hint auth-subtitle">
           {{ showSessionResetHint ? '重新登录后无法恢复上次的查证，请重新提问。' : '使用学生账号登录，查校园规章并核对原文依据。' }}

@@ -1,11 +1,14 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ArrowUp, Loader2 } from '@lucide/vue'
+import { ArrowUp, Loader2, Square } from '@lucide/vue'
 import UiButton from '../ui/UiButton.vue'
 import UiTextarea from '../ui/UiTextarea.vue'
 
-const props = defineProps(['question', 'hero', 'disabled', 'busy', 'waitingForClarification', 'evidenceUnavailable', 'terminal', 'followUp'])
-const emit = defineEmits(['update:question', 'submit'])
+const props = defineProps([
+  'question', 'hero', 'disabled', 'busy', 'canStop', 'cancelRequested',
+  'waitingForClarification', 'evidenceUnavailable', 'terminal', 'followUp'
+])
+const emit = defineEmits(['update:question', 'submit', 'cancel'])
 const questionModel = computed({ get: () => props.question, set: value => emit('update:question', value) })
 const nextQuestion = ref(null)
 
@@ -68,7 +71,7 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
       :disabled="disabled"
       placeholder="输入你的问题"
       data-testid="question-home"
-      class="composer-input border-0 bg-transparent focus:bg-transparent"
+      class="composer-input"
       @compositionstart="onCompositionStart"
       @compositionend="onCompositionEnd"
       @keydown.enter.exact="submitOnEnter"
@@ -76,7 +79,7 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
     <div class="composer-footer composer-footer--end">
       <slot />
       <UiButton
-        class="send-button h-[44px] w-[44px] rounded-full border-0 p-0"
+        class="send-button"
         type="submit"
         variant="primary"
         size="icon"
@@ -89,10 +92,9 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
       </UiButton>
     </div>
   </form>
-  <!-- 对话态输入栏与提示留在报告滚动区之外，长内容仍能在输入栏内继续滚动。 -->
+  <!-- 对话态统一采用上写字、下工具栏两层结构，保持首页与手机端一致的操作肌肉记忆。 -->
   <div v-else class="composer-bottom">
     <form class="composer composer--bottom" @submit.prevent="$emit('submit')">
-      <slot v-if="!disabled" />
       <label class="visually-hidden" for="question-next">{{ followUp ? '输入追问' : '提出新的校园规则问题' }}</label>
       <UiTextarea
         id="question-next"
@@ -103,14 +105,31 @@ watch(() => nextQuestion.value?.element, (input, _, onCleanup) => {
         :disabled="disabled"
         :placeholder="evidenceUnavailable ? '可重新查证或输入新问题…' : waitingForClarification ? '请先补充条件…' : followUp ? '继续追问…' : '输入新问题…'"
         data-testid="question-next"
-        class="composer-input border-0 bg-transparent focus:bg-transparent"
+        class="composer-input"
         @compositionstart="onCompositionStart"
         @compositionend="onCompositionEnd"
         @keydown.enter.exact="submitOnEnter"
       />
       <div class="composer-footer">
+        <slot v-if="!disabled" />
         <UiButton
-          class="send-button h-[44px] w-[44px] rounded-full border-0 p-0"
+          v-if="canStop"
+          class="send-button send-button--stop"
+          type="button"
+          variant="primary"
+          size="icon"
+          aria-label="停止本次查证"
+          title="停止本次查证"
+          data-testid="composer-stop"
+          :disabled="busy || cancelRequested"
+          @click="$emit('cancel')"
+        >
+          <Loader2 v-if="cancelRequested" :size="15" class="composer-spinner" aria-hidden="true" />
+          <Square v-else :size="13" aria-hidden="true" />
+        </UiButton>
+        <UiButton
+          v-else
+          class="send-button"
           type="submit"
           variant="primary"
           size="icon"

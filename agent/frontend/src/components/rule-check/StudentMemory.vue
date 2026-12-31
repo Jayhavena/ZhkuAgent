@@ -1,9 +1,10 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
-import { AlertCircle, Check } from '@lucide/vue'
+import { AlertCircle, Check, ChevronDown } from '@lucide/vue'
 import UiButton from '../ui/UiButton.vue'
 import { ruleTaskClient } from '../../api/rule-task.js'
 import { levels } from '../../state/student-memory.js'
+import { showToast } from '../../state/toast.js'
 
 const draft = ref(null)
 const status = ref('')
@@ -39,9 +40,15 @@ async function update(action) {
     const result = await ruleTaskClient.memory(action, action === 'PUT' ? { ...draft.value } : undefined)
     if (!alive) return
     draft.value = result
-    if (action === 'DELETE') setStatus('记忆已清空', 'ok', true)
-    else if (action === 'PUT') setStatus('已自动保存', 'ok', true)
-    else setStatus('', 'ok')
+    if (action === 'DELETE') {
+      setStatus('记忆已清空', 'ok', true)
+      showToast('记忆已清空')
+    } else if (action === 'PUT') {
+      setStatus('已自动保存', 'ok', true)
+      showToast('已自动保存')
+    } else {
+      setStatus('', 'ok')
+    }
   } catch (e) {
     if (alive && e.code !== 'STALE_RESPONSE') {
       // 写入失败时保留用户当前草稿，绝不把已选内容清零。
@@ -83,22 +90,29 @@ onUnmounted(() => {
           <span class="settings-row-desc block">匹配对应届别手册</span>
         </span>
         <span class="settings-row-control">
-          <select v-model="draft.cohort" class="memory-choice" :disabled="busy" @change="update('PUT')">
-            <option :value="null">未设置</option>
-            <option v-for="year in years" :key="year" :value="year">{{ year }} 级</option>
-          </select>
+          <span class="memory-select-wrap">
+            <select v-model="draft.cohort" class="memory-choice" :disabled="busy" @change="update('PUT')">
+              <option :value="null">未设置</option>
+              <option v-for="year in years" :key="year" :value="year">{{ year }} 级</option>
+            </select>
+            <ChevronDown :size="15" class="memory-select-chevron" aria-hidden="true" />
+          </span>
         </span>
       </label>
 
       <label class="settings-row">
         <span class="settings-row-label">
           <span class="settings-row-title">培养层次</span>
+          <span class="settings-row-desc block">区分本科与研究生适用条款</span>
         </span>
         <span class="settings-row-control">
-          <select v-model="draft.educationLevel" class="memory-choice" :disabled="busy" @change="update('PUT')">
-            <option :value="null">未设置</option>
-            <option v-for="(label, code) in levels" :key="code" :value="code">{{ label }}</option>
-          </select>
+          <span class="memory-select-wrap">
+            <select v-model="draft.educationLevel" class="memory-choice" :disabled="busy" @change="update('PUT')">
+              <option :value="null">未设置</option>
+              <option v-for="(label, code) in levels" :key="code" :value="code">{{ label }}</option>
+            </select>
+            <ChevronDown :size="15" class="memory-select-chevron" aria-hidden="true" />
+          </span>
         </span>
       </label>
 
@@ -108,10 +122,13 @@ onUnmounted(() => {
           <span class="settings-row-desc block">默认是否展开原文依据</span>
         </span>
         <span class="settings-row-control">
-          <select v-model="draft.detail" class="memory-choice" :disabled="busy" @change="update('PUT')">
-            <option value="BRIEF">简洁 · 收起依据</option>
-            <option value="DETAILED">详细 · 展开依据</option>
-          </select>
+          <span class="memory-select-wrap">
+            <select v-model="draft.detail" class="memory-choice" :disabled="busy" @change="update('PUT')">
+              <option value="BRIEF">简洁 · 收起依据</option>
+              <option value="DETAILED">详细 · 展开依据</option>
+            </select>
+            <ChevronDown :size="15" class="memory-select-chevron" aria-hidden="true" />
+          </span>
         </span>
       </label>
 
@@ -145,23 +162,3 @@ onUnmounted(() => {
     </div>
   </section>
 </template>
-
-<style scoped>
-/* 16px 字号与 44px 最小触控高度杜绝 iOS Safari 点击 select 自动放大页面。 */
-.memory-choice {
-  min-width: 8.5rem;
-  min-height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--za-border-strong);
-  border-radius: 8px;
-  color: var(--za-ink-primary);
-  background: var(--za-bg-canvas);
-  font-size: 16px;
-  font-weight: 500;
-}
-.memory-choice:focus {
-  outline: none;
-  border-color: var(--za-accent);
-  box-shadow: 0 0 0 3px var(--za-accent-soft);
-}
-</style>

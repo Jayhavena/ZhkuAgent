@@ -48,16 +48,21 @@ export default {
       },
       maxWidth: { za: 'var(--za-max-width)' },
       borderRadius: {
+        'za-xs': 'var(--za-radius-xs)',
         'za-sm': 'var(--za-radius-sm)',
         'za-md': 'var(--za-radius-md)',
         'za-lg': 'var(--za-radius-lg)',
+        'za-pill': 'var(--za-radius-pill)',
       },
       boxShadow: {
         card: 'var(--za-shadow-card)',
         popover: 'var(--za-shadow-popover)',
       },
       transitionTimingFunction: { za: 'var(--za-ease)' },
-      transitionDuration: { za: 'var(--za-duration)' },
+      transitionDuration: {
+        'za-fast': 'var(--za-duration-fast)',
+        za: 'var(--za-duration)',
+      },
     },
   },
 }

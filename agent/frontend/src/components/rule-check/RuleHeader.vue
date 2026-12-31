@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { BookOpen, PanelLeft, SquarePen, Ellipsis, X, ChevronDown, LogOut, User, UserRoundCog } from '@lucide/vue'
+import { PanelLeft, SquarePen, Ellipsis, X, ChevronDown, LogOut, User, UserRoundCog } from '@lucide/vue'
+import BrandMark from '../ui/BrandMark.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiPopover from '../ui/UiPopover.vue'
@@ -100,7 +101,7 @@ function logout() {
         @keydown.esc.capture="onSidebarEscape" @close="closeDrawer" @click.self="dismissBackdrop">
         <div class="sidebar-top">
           <span class="sidebar-brand-group">
-            <BookOpen class="sidebar-brand-icon" :size="19" aria-hidden="true" />
+            <BrandMark size="sm" />
             <span>ZhkuAgent</span>
           </span>
           <button class="chat-icon" type="button" aria-label="收起侧栏" @click="toggleSidebar">
@@ -144,7 +145,7 @@ function logout() {
       </component>
     </template>
     <RouterLink to="/rules" class="brand" aria-label="ZhkuAgent 校园规则查证助手首页">
-      <span class="brand-mark" aria-hidden="true">Z</span>
+      <BrandMark size="sm" />
       <span class="brand-copy"><strong>ZhkuAgent</strong><small>校园规则查证</small></span>
     </RouterLink>
     <div class="header-actions">

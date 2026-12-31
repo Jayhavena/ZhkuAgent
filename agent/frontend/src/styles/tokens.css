@@ -1,9 +1,11 @@
 :root {
   /* 表面层级（Surface Hierarchy）：清透瓷白体系，告别泛黄纸面与高对比分割 */
   --za-bg-canvas: #FCFCF9;         /* L0：清透瓷白主画布 */
+  --za-bg-rail: #F6F6F2;           /* 侧栏退后底色，略暗于主画布以聚焦正文 */
   --za-bg-surface: #FFFFFF;        /* L1：纯白独立表面（输入框、分组列表、浮层） */
   --za-bg-subtle: #F4F3EE;         /* L2：轻量次级容器、静默底色 */
   --za-bg-hover: #ECEBE5;          /* 轻量悬停态与用户提问气泡底 */
+  --za-bg-backdrop: rgba(24, 24, 22, 0.30);
 
   /* 墨色层级（Ink） */
   --za-ink-primary: #1C1B18;       /* 主标题、核心结论 */
@@ -27,31 +29,46 @@
   --za-status-danger-border: #F6C5C5;
   --za-mark-bg: #D5ECE7;           /* 原文逐字高亮底色（清透淡青绿，深墨字高对比） */
 
-  /* 发丝线与漫反射轻阴影 */
+  /* 发丝线、漫反射轻阴影与统一焦点光环 */
   --za-border-hairline: #E6E4DD;
   --za-border-strong: #D2CFC6;
+  --za-focus-ring: 0 0 0 3px var(--za-accent-soft);
   --za-shadow-card: 0 2px 10px rgba(28, 27, 24, 0.04), 0 1px 2px rgba(28, 27, 24, 0.025);
   --za-shadow-composer: 0 4px 20px rgba(28, 27, 24, 0.055), 0 1px 2px rgba(28, 27, 24, 0.03);
   --za-shadow-popover: 0 10px 28px rgba(28, 27, 24, 0.09), 0 2px 6px rgba(28, 27, 24, 0.04);
 
-  /* 排版 */
-  --za-font-sans: "Plus Jakarta Sans", "Inter", "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
-  --za-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* 诚实系统字体栈：不声明项目未加载的 Web 字体，避免跨平台静默漂移 */
+  --za-font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --za-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
-  /* 布局与动效 */
+  /* 7 档整数字号阶梯（规避半像素碎字号与 App.vue 移动端 rem 缩水） */
+  --za-text-xs: 12px;
+  --za-text-sm: 13px;
+  --za-text-base: 14px;
+  --za-text-md: 15px;
+  --za-text-lg: 17px;
+  --za-text-xl: 22px;
+  --za-text-2xl: 28px;
+
+  /* 4 档语义圆角 + 全圆（遵循同心圆角：20px 外容器 - 10px 内边距 = 10px 内控件） */
   --za-max-width: 1240px;
-  --za-radius-sm: 8px;
-  --za-radius-md: 12px;
-  --za-radius-lg: 16px;
+  --za-radius-xs: 6px;
+  --za-radius-sm: 10px;
+  --za-radius-md: 16px;
+  --za-radius-lg: 20px;
+  --za-radius-pill: 9999px;
+
+  /* 两档动效节奏：微交互 160ms，面板/浮层展开 280ms（处于 260ms~320ms 区间） */
   --za-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --za-duration: 280ms;            /* 严格处于 260ms~320ms 区间 */
+  --za-duration-fast: 160ms;
+  --za-duration: 280ms;
 }
 
 /* 浮层挂到 body 后失去学生端容器的排版和状态选择器，需在浮层根节点恢复作用域。 */
 .za-portal {
   color: var(--za-ink-primary);
   color-scheme: light;
-  font: 14px/1.6 var(--za-font-sans);
+  font: var(--za-text-base)/1.6 var(--za-font-sans);
 }
 
 /* 统一键盘焦点：深青绿焦点环，禁用浏览器默认蓝框 */
@@ -64,16 +81,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .za-shell *, .za-account-shell *, .za-portal, .za-portal * {
+  .za-shell *, .za-shell *::before, .za-shell *::after,
+  .za-account-shell *, .za-account-shell *::before, .za-account-shell *::after,
+  .za-portal, .za-portal *, .za-portal *::before, .za-portal *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }
 
-/* 侧栏底色按 Linear 退后原则略暗于主画布，让注意力聚焦在查证正文。 */
-.chat-page {
-  --chat-rail: #F6F6F2;
-  --chat-shade: rgba(24, 24, 22, 0.30);
-  --chat-shadow: var(--za-shadow-composer);
+/* 渐进增强超椭圆平滑圆角（仅支持 corner-shape: squircle 的浏览器生效，不改变圆形胶囊） */
+@supports (corner-shape: squircle) {
+  :is(.za-shell, .za-account-shell) :is(.composer, .account-identity, .settings-list, .clarification-form, .original-panel, .original-text, .brand-mark, .auth-head-mark, .ui-popover, .answer-table-frame, .feedback-reasons) {
+    corner-shape: squircle;
+  }
 }

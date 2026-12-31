@@ -12,7 +12,7 @@ defineProps({
 
 const icons = { info: Info, warn: AlertTriangle, danger: AlertCircle, ok: CheckCircle2 }
 // 遵循 Apple/Notion/Linear 统一圆角提示范式：四边统一圆角 + 柔和浅底 + 极细边框，取消突兀的左直角硬竖线。
-const notice = cva('flex items-start gap-2.5 rounded-[10px] border border-solid px-3.5 py-2.5 text-[13px] leading-relaxed', {
+const notice = cva('flex items-start gap-2.5 rounded-za-sm border border-solid px-3.5 py-2.5 text-[13px] leading-relaxed', {
   variants: {
     variant: {
       info: 'border-hairline bg-subtle text-ink-secondary',

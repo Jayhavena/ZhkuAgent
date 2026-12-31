@@ -1,14 +1,18 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Check, Copy, ExternalLink, RotateCw, X } from '@lucide/vue'
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, RotateCw, X } from '@lucide/vue'
 import UiButton from '../ui/UiButton.vue'
 import UiDisclosure from '../ui/UiDisclosure.vue'
 import UiNotice from '../ui/UiNotice.vue'
+import { showToast } from '../../state/toast.js'
 
 const props = defineProps(['state', 'originalParts', 'originalLink', 'row', 'rows', 'roleLabels'])
 const emit = defineEmits(['close', 'retryOriginal', 'showOriginal'])
 
 const sourceHost = computed(() => props.originalLink ? new URL(props.originalLink).hostname : '')
+const currentRowIndex = computed(() => (props.rows || []).findIndex(entry => entry === props.row))
+const prevRow = computed(() => currentRowIndex.value > 0 ? props.rows[currentRowIndex.value - 1] : null)
+const nextRow = computed(() => currentRowIndex.value >= 0 && currentRowIndex.value < (props.rows?.length || 0) - 1 ? props.rows[currentRowIndex.value + 1] : null)
 const copyStatus = ref('')
 let copyResetTimer
 function clearCopyTimer() {
@@ -25,6 +29,7 @@ async function copySource() {
     await navigator.clipboard.writeText(link)
     if (link === props.originalLink) {
       copyStatus.value = '已复制原件地址'
+      showToast('已复制原件地址')
       copyResetTimer = setTimeout(() => { copyStatus.value = '' }, 1800)
     }
   } catch {
@@ -116,7 +121,22 @@ function syncPanel() {
   })
 }
 function onKeydown(event) {
-  if (!narrow.value && event.key === 'Escape' && !event.defaultPrevented) emit('close')
+  if (narrow.value || event.defaultPrevented) return
+  // 若当前有打开的浮层菜单（如账号/技能 Popover），让 Esc 优先关闭浮层而不误关右侧原文栏。
+  if (event.key === 'Escape') {
+    if (document.querySelector('[data-radix-popper-content-wrapper], .ui-popover[data-state="open"]')) return
+    emit('close')
+    return
+  }
+  if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && panelEl.value?.contains(document.activeElement)) {
+    const tag = document.activeElement?.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+    const target = event.key === 'ArrowLeft' ? prevRow.value : nextRow.value
+    if (target) {
+      event.preventDefault()
+      emit('showOriginal', { id: target.evidence.id })
+    }
+  }
 }
 onMounted(() => {
   media = window.matchMedia('(max-width: 1023px)')
@@ -138,10 +158,23 @@ onUnmounted(() => {
       data-testid="original-panel" @cancel.prevent="$emit('close')"
       @click.self="narrow && $event.clientY < panelEl.getBoundingClientRect().top && $emit('close')">
       <header class="original-header" @touchstart.passive="onSheetTouchStart" @touchmove.passive="onSheetTouchMove" @touchend="onSheetTouchEnd" @touchcancel="onSheetTouchEnd">
-        <h2>原文依据</h2>
-        <UiButton variant="ghost" size="icon" class="original-close" title="关闭原文" aria-label="关闭原文" data-testid="close-original" @click="$emit('close')">
-          <X :size="18" aria-hidden="true" />
-        </UiButton>
+        <div class="original-header-title">
+          <h2>原文依据</h2>
+        </div>
+        <div class="original-header-actions">
+          <div v-if="rows?.length > 1 && currentRowIndex >= 0" class="original-pager" role="group" aria-label="切换上下条依据">
+            <UiButton variant="ghost" size="icon-sm" aria-label="上一条依据" :disabled="!prevRow" @click="prevRow && $emit('showOriginal', { id: prevRow.evidence.id })">
+              <ChevronLeft :size="15" aria-hidden="true" />
+            </UiButton>
+            <span class="original-pager-count" data-testid="original-pager">{{ currentRowIndex + 1 }} / {{ rows.length }}</span>
+            <UiButton variant="ghost" size="icon-sm" aria-label="下一条依据" :disabled="!nextRow" @click="nextRow && $emit('showOriginal', { id: nextRow.evidence.id })">
+              <ChevronRight :size="15" aria-hidden="true" />
+            </UiButton>
+          </div>
+          <UiButton variant="ghost" size="icon" class="original-close" title="关闭原文" aria-label="关闭原文" data-testid="close-original" @click="$emit('close')">
+            <X :size="18" aria-hidden="true" />
+          </UiButton>
+        </div>
       </header>
       <div class="original-body" aria-live="polite">
         <div v-if="rows?.length > 1" class="source-switch" role="group" aria-label="切换依据">

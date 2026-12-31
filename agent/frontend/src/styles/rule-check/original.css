@@ -1,0 +1,159 @@
+/* ==========================================================================
+   原文核对面板：桌面撑满工作区高度的贴边分栏；移动端自适应底抽屉
+   ========================================================================== */
+
+@keyframes za-panel-in {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes za-sheet-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.rule-app .original-layer { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.rule-app .original-panel {
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px 20px;
+  border: 1px solid var(--za-border-hairline);
+  border-radius: var(--za-radius-md);
+  background: var(--za-bg-surface);
+  box-shadow: none;
+  animation: za-panel-in var(--za-duration) var(--za-ease);
+}
+.rule-app dialog.original-panel {
+  inset: auto 0 0 0;
+  margin: 0;
+  width: 100%;
+  max-width: 100%;
+  height: fit-content;
+  max-height: 82dvh;
+  color: var(--za-ink-primary);
+}
+.rule-app dialog.original-panel::backdrop { background: var(--za-bg-backdrop); }
+
+.rule-app .original-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0 11px;
+  background: var(--za-bg-surface);
+  border-bottom: 1px solid var(--za-border-hairline);
+  touch-action: none;
+}
+.rule-app .original-header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.rule-app .original-header h2 { color: var(--za-ink-primary); font-size: var(--za-text-base); font-weight: 600; }
+.rule-app .original-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.rule-app .original-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+  font-size: var(--za-text-xs);
+  color: var(--za-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rule-app .original-pager-count { padding: 0 4px; }
+.rule-app .original-pager button { width: 32px; height: 32px; padding: 0; color: var(--za-ink-secondary); }
+.rule-app .original-close,
+.rule-app .source-switch button { height: 40px; width: 40px; padding: 0; font-variant-numeric: tabular-nums; }
+.rule-app .source-switch { display: flex; flex-wrap: wrap; gap: 4px; }
+.rule-app .source-switch [aria-pressed="true"] { background: var(--za-accent); color: var(--za-ink-inverse); }
+.rule-app .source-guide { color: var(--za-ink-muted); font-size: var(--za-text-xs); }
+.rule-app .original-body { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
+.rule-app .original-status { display: inline-flex; align-items: center; gap: 8px; }
+.rule-app .original-title { color: var(--za-ink-primary); font-size: var(--za-text-md); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+
+.rule-app .original-meta-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--za-border-hairline);
+  background: transparent;
+}
+.rule-app .original-meta-item { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 100%; }
+.rule-app .original-meta-item dt { color: var(--za-ink-muted); font-size: var(--za-text-xs); line-height: 1.4; flex: 0 0 auto; }
+.rule-app .original-meta-item dd { margin: 0; color: var(--za-ink-secondary); font-size: var(--za-text-xs); font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+.rule-app .original-text {
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--za-radius-sm);
+  background: var(--za-bg-canvas);
+  color: var(--za-ink-primary);
+  white-space: normal;
+  line-break: strict;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  font: 400 var(--za-text-md)/1.82 var(--za-font-sans);
+}
+.rule-app .whole-context { border: 0; padding: 14px 16px; border-radius: var(--za-radius-sm); background: var(--za-accent-soft); }
+.rule-app .whole-context mark { padding: 0; background: transparent; }
+.rule-app mark { color: var(--za-ink-primary); background: var(--za-mark-bg); padding: 1px 4px; border-radius: var(--za-radius-xs); box-decoration-break: clone; }
+
+.rule-app .original-meta-full { display: none; color: var(--za-ink-muted); font-size: var(--za-text-xs); }
+.rule-app .original-meta-full-list { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 4px 10px; margin-top: 6px; }
+.rule-app .original-meta-full-list dt { color: var(--za-ink-muted); }
+.rule-app .original-meta-full-list dd { margin: 0; color: var(--za-ink-secondary); overflow-wrap: anywhere; }
+
+.rule-app .original-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; font-size: var(--za-text-base); }
+.rule-app .original-link {
+  flex: 1 1 160px;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 6px 0;
+  line-height: 1.5;
+  text-decoration: none;
+}
+.rule-app .original-link svg { flex-shrink: 0; margin-top: 3px; }
+.rule-app .original-link-copy { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.rule-app .original-link-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rule-app .original-link small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--za-text-xs)/1.6 var(--za-font-sans); color: var(--za-ink-muted); }
+.rule-app .copy-source { min-height: 44px; flex-shrink: 0; }
+.rule-app .original-meta-full > summary,
+.rule-app .original-notes > summary { padding: 4px 6px; margin-inline: -6px; font-size: var(--za-text-xs); color: var(--za-ink-muted); user-select: none; }
+.rule-app .original-meta-full > summary:hover,
+.rule-app .original-notes > summary:hover { color: var(--za-ink-secondary); }
+.rule-app .original-meta-full > summary .disclosure-chevron,
+.rule-app .original-notes > summary .disclosure-chevron { width: 14px; height: 14px; }
+.rule-app .original-notes { border-top: 1px solid var(--za-border-hairline); padding-top: 8px; color: var(--za-ink-muted); font-size: var(--za-text-xs); }
+.rule-app .original-unknown { margin-top: 8px; padding-left: 18px; color: var(--za-ink-muted); font-size: var(--za-text-xs); line-height: 1.65; }
+
+/* 失败或占位提示直接融入面板表面，不再嵌套小卡片。 */
+.rule-app .original-body > .original-retry,
+.rule-app .original-body > .original-unavailable,
+.rule-app .original-body > .original-placeholder {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 6px 0;
+}
+.rule-app .original-retry { gap: 10px 12px; align-items: center; }
+.rule-app .original-unavailable,
+.rule-app .original-placeholder { font-size: var(--za-text-sm); line-height: 1.55; overflow-wrap: anywhere; }

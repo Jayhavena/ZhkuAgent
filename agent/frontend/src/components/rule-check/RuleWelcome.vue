@@ -33,7 +33,7 @@ defineEmits(['update:question', 'submit', 'example', 'confirmExample', 'cancelEx
         :key="example"
         variant="secondary"
         size="sm"
-        class="example-prompt-chip h-auto min-h-[40px] rounded-full whitespace-normal px-3.5 py-2 text-left font-medium text-ink-secondary hover:text-accent"
+        class="example-prompt-chip"
         :disabled="composerDisabled"
         @click="$emit('example', example)"
       >{{ example }}</UiButton>
