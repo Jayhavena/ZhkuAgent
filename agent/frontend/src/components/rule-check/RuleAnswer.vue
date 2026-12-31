@@ -68,7 +68,9 @@ function scheduleHoverPreview(evidenceId, event) {
     const rect = target.getBoundingClientRect()
     const cardWidth = Math.min(320, window.innerWidth - 24)
     const left = Math.min(Math.max(12, rect.left - 8), window.innerWidth - cardWidth - 12)
-    const showAbove = rect.top > 180
+    // 默认向下弹出避免遮挡当前正在阅读的结论句，仅底部剩余空间不足时上翻。
+    const spaceBelow = window.innerHeight - rect.bottom
+    const showAbove = spaceBelow < 170 && rect.top > 180
     const top = showAbove ? Math.max(12, rect.top - 10) : Math.min(window.innerHeight - 12, rect.bottom + 10)
     hoverPreview.value = {
       index: row.index,

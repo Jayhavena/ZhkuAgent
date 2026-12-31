@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { PanelLeft, SquarePen, Ellipsis, X, ChevronDown, LogOut, User, UserRoundCog } from '@lucide/vue'
+import { Info, PanelLeft, SquarePen, Ellipsis, X, ChevronDown, LogOut, User, UserRoundCog } from '@lucide/vue'
 import BrandMark from '../ui/BrandMark.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -112,7 +112,17 @@ function logout() {
           <SquarePen :size="17" aria-hidden="true" />新提问
         </button>
         <section v-if="expanded" class="sidebar-history" aria-labelledby="history-heading">
-          <h2 id="history-heading">最近查证</h2>
+          <div class="sidebar-history-head">
+            <h2 id="history-heading">最近查证</h2>
+            <UiPopover v-if="recentEntries.length" inline align="start" side="bottom" width="216px" class="history-info-popover" aria-label="记录留存说明">
+              <template #trigger>
+                <button type="button" class="history-info-btn" aria-label="记录留存说明" title="记录留存说明">
+                  <Info :size="13" aria-hidden="true" />
+                </button>
+              </template>
+              本次登录仅在此标签页暂存最近 5 条，约 15 分钟。重新登录后需重新提问。
+            </UiPopover>
+          </div>
           <p v-if="!recentEntries.length">暂无查证记录</p>
           <button v-for="entry in recentEntries" :key="entry.taskId" class="chat-link"
             :class="{ 'chat-link--active': entry.taskId === activeTaskId }"
@@ -120,7 +130,7 @@ function logout() {
             type="button" :disabled="recentDisabled" :title="entry.preview" @click="resume(entry.taskId)">
             <span>{{ entry.preview || '查证记录 · ' + time.format(entry.recordedAt) }}</span>
           </button>
-          <p v-if="recentEntries.length">本次登录仅在此标签页暂存最近 5 条，约 15 分钟。重新登录后需重新提问。</p>
+          <p v-if="recentEntries.length" class="sidebar-history-caption">仅本页暂存最近 5 条</p>
         </section>
         <div v-if="actor" class="sidebar-account">
           <UiPopover inline align="start" side="top" width="226px" class="account-actions" aria-label="账号操作"

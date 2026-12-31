@@ -55,22 +55,7 @@
   .rule-app .original-body { gap: 8px; padding-top: 10px; }
   .rule-app .original-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .rule-app .original-meta-full { display: block; }
-  .rule-app .original-meta-list { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; padding: 0; border-bottom: 0; background: transparent; }
-  .rule-app .original-meta-item { display: flex; align-items: baseline; gap: 4px; max-width: 100%; min-width: 0; }
-  .rule-app .original-meta-item:first-child, .rule-app .original-meta-item--page { flex: 0 0 auto; }
-  .rule-app .original-meta-item--page { order: 1; }
-  .rule-app .original-meta-item--locator { order: 2; flex: 1 1 110px; }
-  .rule-app .original-meta-item--section { order: 3; flex: 1 0 100%; }
-  .rule-app .original-meta-item:not(.original-meta-item--page) dt {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
-  .rule-app .original-meta-item:is(.original-meta-item--locator, .original-meta-item--page)::before { content: "·"; color: var(--za-ink-muted); flex: 0 0 auto; }
-  .rule-app .original-meta-item dd { margin: 0; color: var(--za-ink-secondary); font-size: var(--za-text-xs); }
+  .rule-app .original-meta-list { padding: 0; border-bottom: 0; }
   .rule-app .original-meta-item--locator dd,
   .rule-app .original-meta-item--section dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 }
@@ -117,7 +102,6 @@
 @media (max-width: 520px) {
   .za-account-shell { padding-inline: 14px; }
   .za-account-shell .account-card { margin-top: 24px; }
-  .za-account-shell .account-identity { padding: 14px; }
   .za-account-shell .settings-row,
   .za-account-shell .settings-row-btn { padding: 12px 14px; }
   .za-shell .login-card { padding: 12px 4px; }
@@ -140,6 +124,10 @@
   .rule-app .feedback-reason { min-height: 40px; padding: 6px 12px; }
   .rule-app .feedback-submit { width: 100%; margin-left: 0; min-height: 44px; }
   .rule-app .inline-ref { padding: 2px 7px; }
+  /* 窄屏压紧底部追问栏的条件胶囊与追问开关，尽量单行容纳，留出更多阅读区。 */
+  .chat-page .composer--bottom .chat-options { gap: 4px; }
+  .chat-page .composer--bottom .option-chip { height: 28px; padding: 0 8px; gap: 3px; }
+  .chat-page .composer--bottom .chat-follow { min-height: 28px; padding: 0 2px; gap: 4px; }
   .rule-app .composer--bottom .send-button { width: 44px; height: 44px; }
   .rule-app .original-panel { padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
   .rule-app .clarification-form { padding: 14px; gap: 10px; }

@@ -82,12 +82,12 @@
   margin: 0;
 }
 
-/* 顶部紧凑身份锚点：DOM 严格保留 dl > dt/dd 供验收脚本直接读取完整 userId。 */
+/* 顶部无框身份锚点：直接落于瓷白画布上，避免与下方两个分组白卡形成“三块齐框”；DOM 严格保留 dl > dt/dd。 */
 .za-account-shell .account-identity {
-  padding: 16px 18px;
-  background: var(--za-bg-surface);
-  border: 1px solid var(--za-border-hairline);
-  border-radius: var(--za-radius-md);
+  padding: 2px 2px 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 .za-account-shell .account-identity-row {
   display: flex;
@@ -95,9 +95,9 @@
   gap: 14px;
 }
 .za-account-shell .account-avatar {
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
   border-radius: var(--za-radius-pill);
   background: var(--za-accent-soft);
   color: var(--za-accent);
@@ -131,59 +131,69 @@
 .za-account-shell .account-name {
   margin: 0;
   color: var(--za-ink-primary);
-  font-size: var(--za-text-md);
+  font-size: var(--za-text-lg);
   font-weight: 600;
   line-height: 1.35;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
 .za-account-shell .account-uid-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex-wrap: wrap;
+  margin-top: 2px;
 }
 .za-account-shell .account-user-id {
   margin: 0;
-  max-width: 19ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--za-ink-muted);
   font: var(--za-text-xs)/1.6 var(--za-font-mono);
-  cursor: pointer;
+}
+/* 折叠态使用视觉隐藏而非 display:none，确保屏幕阅读器与验收脚本仍能读取完整 userId。 */
+.za-account-shell .account-user-id--collapsed {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .za-account-shell .account-user-id--full {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+  user-select: all;
 }
 .za-account-shell .account-uid-toggle {
-  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
   margin-left: -6px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--za-radius-xs);
   background: transparent;
-  color: var(--za-accent);
+  color: var(--za-ink-muted);
   font-size: var(--za-text-xs);
   font-weight: 500;
-  transition: background-color var(--za-duration-fast) var(--za-ease);
+  transition: background-color var(--za-duration-fast) var(--za-ease), color var(--za-duration-fast) var(--za-ease);
 }
-.za-account-shell .account-uid-toggle:hover { background: var(--za-accent-soft); }
-.za-account-shell .account-copy {
-  min-width: 44px;
-  height: 44px;
-  flex: 0 0 auto;
-  color: var(--za-ink-muted);
-  border-radius: var(--za-radius-sm);
+.za-account-shell .account-uid-toggle:hover { background: var(--za-bg-hover); color: var(--za-ink-primary); }
+.za-account-shell .account-uid-copy {
+  margin-left: 0;
+  color: var(--za-accent);
 }
-.za-account-shell .account-copy:hover:not(:disabled) { color: var(--za-accent); background: var(--za-accent-soft); }
+.za-account-shell .account-uid-copy:hover { background: var(--za-accent-soft); color: var(--za-accent-hover); }
 .za-account-shell .account-copy-status {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-top: 8px;
+  margin-top: 6px;
+  padding-left: 62px;
   font-size: var(--za-text-xs);
   line-height: 1.45;
 }
@@ -211,6 +221,11 @@
   color: var(--za-ink-muted);
   letter-spacing: 0.02em;
 }
+.za-account-shell .settings-group-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .za-account-shell .settings-autosave-status {
   display: inline-flex;
   align-items: center;
@@ -225,6 +240,13 @@
   border: 1px solid var(--za-border-hairline);
   border-radius: var(--za-radius-md);
   overflow: hidden;
+}
+.za-account-shell .settings-group-footnote {
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--za-text-xs);
+  color: var(--za-ink-muted);
+  line-height: 1.5;
 }
 .za-account-shell .settings-row {
   display: flex;
@@ -302,25 +324,14 @@
   color: var(--za-ink-muted);
 }
 
-.za-account-shell .settings-list-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 16px;
-  background: var(--za-bg-canvas);
-  border-top: 1px solid var(--za-border-hairline);
-}
-.za-account-shell .settings-footer-hint { font-size: var(--za-text-xs); color: var(--za-ink-muted); }
 .za-account-shell .settings-muted-action {
-  min-height: 36px;
-  padding: 0 10px;
+  min-height: 28px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--za-radius-sm);
+  border-radius: var(--za-radius-xs);
   background: transparent;
-  color: var(--za-ink-secondary);
-  font-size: var(--za-text-sm);
+  color: var(--za-ink-muted);
+  font-size: var(--za-text-xs);
   font-weight: 500;
   transition: background-color var(--za-duration-fast) var(--za-ease), color var(--za-duration-fast) var(--za-ease);
 }

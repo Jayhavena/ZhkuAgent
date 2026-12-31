@@ -86,14 +86,35 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 14px;
+  gap: 4px 6px;
   padding: 0 0 10px;
   border-bottom: 1px solid var(--za-border-hairline);
   background: transparent;
 }
-.rule-app .original-meta-item { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 100%; }
-.rule-app .original-meta-item dt { color: var(--za-ink-muted); font-size: var(--za-text-xs); line-height: 1.4; flex: 0 0 auto; }
+.rule-app .original-meta-item { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; max-width: 100%; }
+.rule-app .original-meta-item:first-child { order: 0; flex: 0 0 auto; }
+.rule-app .original-meta-item--page { order: 1; flex: 0 0 auto; }
+.rule-app .original-meta-item--locator { order: 2; }
+.rule-app .original-meta-item--section { order: 3; flex: 1 0 100%; }
+/* 双端统一隐藏冗余字段前缀词，仅保留可访问语义；用中点分隔版本、页码与条款定位。 */
+.rule-app .original-meta-item dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.rule-app .original-meta-item:is(.original-meta-item--page, .original-meta-item--locator)::before {
+  content: "·";
+  color: var(--za-ink-muted);
+  flex: 0 0 auto;
+}
 .rule-app .original-meta-item dd { margin: 0; color: var(--za-ink-secondary); font-size: var(--za-text-xs); font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.rule-app .original-meta-item--section dd { color: var(--za-ink-muted); font-weight: 400; }
 
 .rule-app .original-text {
   margin: 0;
@@ -117,7 +138,7 @@
 .rule-app .original-meta-full-list dt { color: var(--za-ink-muted); }
 .rule-app .original-meta-full-list dd { margin: 0; color: var(--za-ink-secondary); overflow-wrap: anywhere; }
 
-.rule-app .original-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; font-size: var(--za-text-base); }
+.rule-app .original-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--za-text-base); }
 .rule-app .original-link {
   flex: 1 1 160px;
   justify-content: flex-start;
@@ -127,15 +148,18 @@
   height: auto;
   white-space: normal;
   overflow-wrap: anywhere;
-  padding: 6px 0;
+  padding: 6px 4px;
+  color: var(--za-accent);
   line-height: 1.5;
   text-decoration: none;
 }
+.rule-app .original-link:hover:not(:disabled) { color: var(--za-accent-hover); }
 .rule-app .original-link svg { flex-shrink: 0; margin-top: 3px; }
 .rule-app .original-link-copy { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .rule-app .original-link-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rule-app .original-link small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--za-text-xs)/1.6 var(--za-font-sans); color: var(--za-ink-muted); }
-.rule-app .copy-source { min-height: 44px; flex-shrink: 0; }
+.rule-app .original-link small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--za-text-xs)/1.5 var(--za-font-sans); color: var(--za-ink-muted); }
+.rule-app .copy-source { min-height: 44px; flex-shrink: 0; color: var(--za-accent); }
+.rule-app .copy-source:hover:not(:disabled) { color: var(--za-accent-hover); }
 .rule-app .original-meta-full > summary,
 .rule-app .original-notes > summary { padding: 4px 6px; margin-inline: -6px; font-size: var(--za-text-xs); color: var(--za-ink-muted); user-select: none; }
 .rule-app .original-meta-full > summary:hover,

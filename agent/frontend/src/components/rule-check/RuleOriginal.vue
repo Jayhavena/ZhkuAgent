@@ -236,7 +236,7 @@ onUnmounted(() => {
               :title="state.original.title || undefined"
               data-testid="original-link"
             >
-              <ExternalLink :size="14" aria-hidden="true" /><span class="original-link-copy"><span class="original-link-title">{{ state.original.title || '打开原件' }}</span><small v-if="sourceHost">{{ sourceHost }}</small></span>
+              <ExternalLink :size="14" aria-hidden="true" /><span class="original-link-copy"><span class="original-link-title">查看官方原文</span><small v-if="sourceHost">{{ sourceHost }}</small></span>
             </UiButton>
             <UiButton variant="ghost" size="sm" class="copy-source" @click="copySource">
               <Check v-if="copyStatus === '已复制原件地址'" :size="14" aria-hidden="true" />

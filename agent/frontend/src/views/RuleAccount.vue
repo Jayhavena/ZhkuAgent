@@ -277,22 +277,34 @@ async function logout() {
               <dt>用户 ID</dt>
               <dd
                 class="account-user-id"
-                :class="{ 'account-user-id--full': showFullUserId }"
+                :class="showFullUserId ? 'account-user-id--full' : 'account-user-id--collapsed'"
                 :title="session.state.actor?.userId || undefined"
-                @click="session.state.actor?.userId && (showFullUserId = !showFullUserId)"
               >{{ session.state.actor?.userId || '未提供' }}</dd>
             </dl>
             <div v-if="session.state.actor?.userId" class="account-uid-row">
-              <button type="button" class="account-uid-toggle" @click="showFullUserId = !showFullUserId">
-                {{ showFullUserId ? '收起完整 ID' : '展开完整 ID' }}
+              <button
+                type="button"
+                class="account-uid-toggle"
+                :aria-expanded="showFullUserId"
+                data-testid="toggle-user-id"
+                @click="showFullUserId = !showFullUserId"
+              >
+                {{ showFullUserId ? '收起账号 ID' : '查看账号 ID' }}
+              </button>
+              <button
+                v-if="showFullUserId"
+                type="button"
+                class="account-uid-toggle account-uid-copy"
+                aria-label="复制用户 ID"
+                data-testid="copy-user-id"
+                @click="copyUserId"
+              >
+                <Check v-if="copyStatus === true" :size="13" aria-hidden="true" />
+                <Copy v-else :size="13" aria-hidden="true" />
+                <span>{{ copyStatus === true ? '已复制' : '复制 ID' }}</span>
               </button>
             </div>
           </div>
-          <UiButton v-if="session.state.actor?.userId" class="account-copy" variant="ghost" size="icon-sm"
-            aria-label="复制用户 ID" title="复制用户 ID" @click="copyUserId">
-            <Check v-if="copyStatus === true" :size="16" aria-hidden="true" />
-            <Copy v-else :size="16" aria-hidden="true" />
-          </UiButton>
         </div>
         <p v-if="copyStatus !== null" class="account-copy-status" :class="copyStatus ? 'account-copy-status--ok' : 'account-copy-status--warn'" role="status">
           <Check v-if="copyStatus" :size="13" aria-hidden="true" />

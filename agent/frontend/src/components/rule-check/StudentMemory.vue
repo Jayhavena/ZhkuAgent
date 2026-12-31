@@ -70,84 +70,84 @@ onUnmounted(() => {
   <section aria-labelledby="memory-heading" class="settings-group">
     <div class="settings-group-head">
       <h2 id="memory-heading" class="settings-group-title">我的记忆</h2>
-      <p
-        v-if="status"
-        role="status"
-        class="settings-autosave-status"
-        :class="{ 'settings-autosave-status--warn': statusTone === 'warn' }"
-        data-testid="memory-status"
-      >
-        <AlertCircle v-if="statusTone === 'warn'" :size="13" aria-hidden="true" />
-        <Check v-else :size="13" aria-hidden="true" />
-        <span>{{ status }}</span>
-      </p>
+      <div class="settings-group-actions">
+        <p
+          v-if="status"
+          role="status"
+          class="settings-autosave-status"
+          :class="{ 'settings-autosave-status--warn': statusTone === 'warn' }"
+          data-testid="memory-status"
+        >
+          <AlertCircle v-if="statusTone === 'warn'" :size="13" aria-hidden="true" />
+          <Check v-else :size="13" aria-hidden="true" />
+          <span>{{ status }}</span>
+        </p>
+        <UiButton v-if="draft && statusTone === 'warn' && status" size="sm" variant="secondary" :disabled="busy" @click="update('PUT')">重试保存</UiButton>
+        <button v-if="draft" type="button" class="settings-muted-action" :disabled="busy" @click="confirmingClear = !confirmingClear">清空记忆</button>
+      </div>
     </div>
 
-    <div v-if="draft" class="settings-list">
-      <label class="settings-row">
-        <span class="settings-row-label">
-          <span class="settings-row-title">入学年级</span>
-          <span class="settings-row-desc block">匹配对应届别手册</span>
-        </span>
-        <span class="settings-row-control">
-          <span class="memory-select-wrap">
-            <select v-model="draft.cohort" class="memory-choice" :disabled="busy" @change="update('PUT')">
-              <option :value="null">未设置</option>
-              <option v-for="year in years" :key="year" :value="year">{{ year }} 级</option>
-            </select>
-            <ChevronDown :size="15" class="memory-select-chevron" aria-hidden="true" />
+    <template v-if="draft">
+      <div class="settings-list">
+        <label class="settings-row">
+          <span class="settings-row-label">
+            <span class="settings-row-title">入学年级</span>
+            <span class="settings-row-desc block">匹配对应届别手册</span>
           </span>
-        </span>
-      </label>
-
-      <label class="settings-row">
-        <span class="settings-row-label">
-          <span class="settings-row-title">培养层次</span>
-          <span class="settings-row-desc block">区分本科与研究生适用条款</span>
-        </span>
-        <span class="settings-row-control">
-          <span class="memory-select-wrap">
-            <select v-model="draft.educationLevel" class="memory-choice" :disabled="busy" @change="update('PUT')">
-              <option :value="null">未设置</option>
-              <option v-for="(label, code) in levels" :key="code" :value="code">{{ label }}</option>
-            </select>
-            <ChevronDown :size="15" class="memory-select-chevron" aria-hidden="true" />
+          <span class="settings-row-control">
+            <span class="memory-select-wrap">
+              <select v-model="draft.cohort" class="memory-choice" :disabled="busy" @change="update('PUT')">
+                <option :value="null">未设置</option>
+                <option v-for="year in years" :key="year" :value="year">{{ year }} 级</option>
+              </select>
+              <ChevronDown :size="15" class="memory-select-chevron" aria-hidden="true" />
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
 
-      <label class="settings-row">
-        <span class="settings-row-label">
-          <span class="settings-row-title">回答详略</span>
-          <span class="settings-row-desc block">默认是否展开原文依据</span>
-        </span>
-        <span class="settings-row-control">
-          <span class="memory-select-wrap">
-            <select v-model="draft.detail" class="memory-choice" :disabled="busy" @change="update('PUT')">
-              <option value="BRIEF">简洁 · 收起依据</option>
-              <option value="DETAILED">详细 · 展开依据</option>
-            </select>
-            <ChevronDown :size="15" class="memory-select-chevron" aria-hidden="true" />
+        <label class="settings-row">
+          <span class="settings-row-label">
+            <span class="settings-row-title">培养层次</span>
+            <span class="settings-row-desc block">区分本科与研究生适用条款</span>
           </span>
-        </span>
-      </label>
+          <span class="settings-row-control">
+            <span class="memory-select-wrap">
+              <select v-model="draft.educationLevel" class="memory-choice" :disabled="busy" @change="update('PUT')">
+                <option :value="null">未设置</option>
+                <option v-for="(label, code) in levels" :key="code" :value="code">{{ label }}</option>
+              </select>
+              <ChevronDown :size="15" class="memory-select-chevron" aria-hidden="true" />
+            </span>
+          </span>
+        </label>
 
-      <div class="settings-list-footer">
-        <span class="settings-footer-hint">选择后自动保存 · 提问时可随时取消</span>
-        <div class="settings-confirm-actions">
-          <UiButton v-if="statusTone === 'warn' && status" size="sm" variant="secondary" :disabled="busy" @click="update('PUT')">重试保存</UiButton>
-          <button type="button" class="settings-muted-action" :disabled="busy" @click="confirmingClear = !confirmingClear">清空记忆</button>
+        <label class="settings-row">
+          <span class="settings-row-label">
+            <span class="settings-row-title">回答详略</span>
+            <span class="settings-row-desc block">默认是否展开原文依据</span>
+          </span>
+          <span class="settings-row-control">
+            <span class="memory-select-wrap">
+              <select v-model="draft.detail" class="memory-choice" :disabled="busy" @change="update('PUT')">
+                <option value="BRIEF">简洁 · 收起依据</option>
+                <option value="DETAILED">详细 · 展开依据</option>
+              </select>
+              <ChevronDown :size="15" class="memory-select-chevron" aria-hidden="true" />
+            </span>
+          </span>
+        </label>
+
+        <div v-if="confirmingClear" class="settings-confirm-bar" role="region" aria-label="确认清空记忆">
+          <span>确认清空全部记忆设置吗？不影响已有查证记录。</span>
+          <div class="settings-confirm-actions">
+            <UiButton size="sm" variant="danger" :disabled="busy" data-testid="confirm-clear-memory" @click="update('DELETE')">确认清空</UiButton>
+            <UiButton size="sm" variant="ghost" :disabled="busy" @click="confirmingClear = false">取消</UiButton>
+          </div>
         </div>
       </div>
 
-      <div v-if="confirmingClear" class="settings-confirm-bar" role="region" aria-label="确认清空记忆">
-        <span>确认清空全部记忆设置吗？不影响已有查证记录。</span>
-        <div class="settings-confirm-actions">
-          <UiButton size="sm" variant="danger" :disabled="busy" data-testid="confirm-clear-memory" @click="update('DELETE')">确认清空</UiButton>
-          <UiButton size="sm" variant="ghost" :disabled="busy" @click="confirmingClear = false">取消</UiButton>
-        </div>
-      </div>
-    </div>
+      <p class="settings-group-footnote">选择后自动保存 · 提问时可随时取消</p>
+    </template>
 
     <div v-else-if="!busy" class="settings-list">
       <div class="settings-row">
